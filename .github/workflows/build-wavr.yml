@@ -1942,7 +1942,7 @@ jobs:
           print("ui17 ok")
           PYEOF
 
-      - name: Apply wavr v1.3i rebrand footer
+      - name: wavr rebrand footer
         env:
           TAG: ${{ inputs.release_tag }}
         run: |
@@ -2007,7 +2007,7 @@ jobs:
           print("ui18 rebrand ok")
           PYEOF
 
-      - name: Apply wavr v1.3i library grid and album top bar
+      - name: wavr library grid
         run: |
           python3 - . <<'PYEOF'
           import sys
@@ -2074,7 +2074,7 @@ jobs:
                           row.forEach { t ->
                               Box(
                                   Modifier.weight(1f).aspectRatio(1f)
-                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
                                       .background(androidx.compose.ui.graphics.Color(0xFF1B1812))
                                       .clickable { t.onClick() },
                                   contentAlignment = Alignment.Center,
@@ -2093,7 +2093,7 @@ jobs:
                                   if (t.icon != null) {
                                       androidx.compose.material3.Icon(t.icon, contentDescription = t.title, tint = champ, modifier = Modifier.size(34.dp))
                                   }
-                                  Box(
+                                  if (t.art == null) Box(
                                       Modifier.fillMaxSize().background(
                                           androidx.compose.ui.graphics.Brush.verticalGradient(
                                               listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color(0xCC0B0A08)),
@@ -2101,7 +2101,7 @@ jobs:
                                           ),
                                       ),
                                   )
-                                  Text(
+                                  if (t.art == null) Text(
                                       t.title,
                                       color = androidx.compose.ui.graphics.Color(0xFFF4EEDF),
                                       style = MaterialTheme.typography.labelSmall,
@@ -2172,7 +2172,7 @@ jobs:
           print("pause ok")
           PYEOF
 
-      - name: Apply wavr v1.3j round top bar icons
+      - name: wavr round top icons
         run: |
           python3 - . <<'PYEOF'
           import sys
@@ -2226,7 +2226,7 @@ jobs:
           print("ui20 ok")
           PYEOF
 
-      - name: Apply wavr v1.3m top bar backdrop
+      - name: wavr top bar backdrop
         run: |
           python3 - . <<'PYEOF'
           import sys
