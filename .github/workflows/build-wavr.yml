@@ -2131,6 +2131,45 @@ jobs:
           m=m.replace(b,"                                if (isLocalDetail) IconButton(\n                                    onClick = { if (isLocalDetail) folderMenuOpen = true else songSortMenuOpen = true },",1)
           open(M,"w").write(m)
           print("topbar ok")
+
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          d=open(D).read()
+          old='''        Icon(
+                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                      if (nowPlaying) "Pause" else "Play",
+                      tint = Color(0xFF15110B),
+                      modifier = Modifier
+                          .size(46.dp)
+                          .clickable { if (nowPlaying) com.music.bitchord.ui.components.WavrNav.toggle?.invoke() else onPlay() }
+                          .padding(4.dp),
+                  )
+          '''
+          assert old in d
+          new='''        if (nowPlaying) {
+                      androidx.compose.foundation.layout.Row(
+                          modifier = Modifier
+                              .size(46.dp)
+                              .clickable { com.music.bitchord.ui.components.WavrNav.toggle?.invoke() },
+                          horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp, androidx.compose.ui.Alignment.CenterHorizontally),
+                          verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                      ) {
+                          androidx.compose.foundation.layout.Box(Modifier.size(width = 7.dp, height = 22.dp).background(Color(0xFF15110B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                          androidx.compose.foundation.layout.Box(Modifier.size(width = 7.dp, height = 22.dp).background(Color(0xFF15110B), androidx.compose.foundation.shape.RoundedCornerShape(2.dp)))
+                      }
+                  } else {
+                      Icon(
+                          androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                          "Play",
+                          tint = Color(0xFF15110B),
+                          modifier = Modifier
+                              .size(46.dp)
+                              .clickable { onPlay() }
+                              .padding(4.dp),
+                      )
+                  }
+          '''
+          open(D,"w").write(d.replace(old,new,1))
+          print("pause ok")
           PYEOF
 
       - name: Fixed signing key and increasing versionCode
