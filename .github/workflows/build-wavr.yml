@@ -2325,6 +2325,56 @@ jobs:
           print("ui23 ok")
           PYEOF
 
+      - name: wavr rank cards art
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a='''                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize(),
+                          )'''
+          assert a in s
+          b='''                val same = top.mapNotNull { it.thumbnailUrl }.distinct().size <= 1
+                          val ox = floatArrayOf(0.12f, 0.88f, 0.5f, 0.2f, 0.8f, 0.5f)[i % 6]
+                          val oy = floatArrayOf(0.2f, 0.3f, 0.85f, 0.7f, 0.8f, 0.15f)[i % 6]
+                          AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),
+                              contentDescription = null,
+                              contentScale = ContentScale.Crop,
+                              modifier = Modifier.fillMaxSize().graphicsLayer {
+                                  if (same) {
+                                      scaleX = 2.2f
+                                      scaleY = 2.2f
+                                      transformOrigin = androidx.compose.ui.graphics.TransformOrigin(ox, oy)
+                                  }
+                              },
+                          )'''
+          s=s.replace(a,b,1)
+          t='''                Text(
+                              song.title,
+                              color = Color(0xFFF4EEDF),
+                              style = MaterialTheme.typography.labelMedium,
+                              maxLines = 2,
+                              modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                          )
+                      }
+                  }
+              }
+          }'''
+          assert t in s
+          s=s.replace(t,'''            }
+                  }
+              }
+          }''',1)
+          open(D,"w").write(s)
+          print("ui24 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
