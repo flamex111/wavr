@@ -2255,6 +2255,76 @@ jobs:
           print("ui21 ok")
           PYEOF
 
+      - name: wavr sharper art and smaller fan
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          def sub(path,a,b,cnt=1):
+              s=open(path).read()
+              assert a in s,(path,a[:60])
+              open(path,"w").write(s.replace(a,b,cnt))
+          M=root+"/shared/src/commonMain/kotlin/com/music/bitchord/data/model/Models.kt"
+          sub(M,"const val ROW_ART_PX = 160","const val ROW_ART_PX = 360")
+          sub(M,"const val CARD_ART_PX = 480","const val CARD_ART_PX = 720")
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          sub(D,"private const val SLEEVE_FRACTION = 0.76f","private const val SLEEVE_FRACTION = 0.40f")
+          sub(D,"private const val SLEEVE_MAX_HEIGHT = 0.5f","private const val SLEEVE_MAX_HEIGHT = 0.30f")
+          sub(D,"WavrFanWrap(songs.mapNotNull { it.thumbnailUrl }.distinct().take(6), sleeveSize","WavrFanWrap(songs.mapNotNull { it.thumbnailUrl.artworkAt(720) }.distinct().take(6), sleeveSize")
+          sub(D,"""                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl,""","""                if (top.mapNotNull { it.thumbnailUrl }.distinct().size > 1) AsyncImage(
+                              model = song.thumbnailUrl.artworkAt(720),""")
+          # Library sort control: arrows instead of A-Z
+          L=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/LibraryScreen.kt"
+          sub(L,'Text("A-Z", color','Text("\\u2193\\u2191", color')
+          print("ui22 ok")
+          PYEOF
+
+      - name: wavr velora album header
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          def rep(a,b):
+              global s
+              assert s.count(a)==1,(s.count(a),a[:70])
+              s=s.replace(a,b,1)
+          rep("val bleed = fullBleed && page.thumbnailUrl != null && !artFailed","val bleed = false && fullBleed && page.thumbnailUrl != null && !artFailed")
+          pill='''        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp), horizontalArrangement = Arrangement.Center) {
+                      Box(
+                          Modifier
+                              .clip(CircleShape)
+                              .background(Color(0x22FFFFFF))
+                              .border(1.dp, Color(0xFFD6C39A).copy(alpha = 0.45f), CircleShape)
+                              .clickable { com.music.bitchord.ui.components.WavrNav.openSpotify?.invoke() }
+                              .padding(horizontal = 12.dp, vertical = 5.dp),
+                      ) {
+                          Text("Connect Spotify", color = Color(0xFFD6C39A), style = MaterialTheme.typography.labelSmall)
+                      }
+                  }
+          '''
+          rep("        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n        if (bleed) {\n            Box(","        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n"+pill+"        if (bleed) {\n            Box(")
+          rep("        if (true) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {","        if (false) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {")
+          # reorder credit above title
+          t0=s.index("        Spacer(Modifier.height(20.dp))\n        Text(\n            text = page.title,")
+          c0=s.index("        if (credit.isNotBlank()) {",t0)
+          m0=s.index("        if (meta.isNotBlank()) {",c0)
+          title=s[t0:c0]; credit=s[c0:m0]
+          title=title.replace("Spacer(Modifier.height(20.dp))","Spacer(Modifier.height(2.dp))").replace("style = MaterialTheme.typography.headlineMedium,","style = MaterialTheme.typography.headlineMedium.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),")
+          credit=credit.replace("fontSize = 19.sp","fontSize = 14.sp").replace("Spacer(Modifier.height(2.dp))","Spacer(Modifier.height(16.dp))")
+          s=s[:t0]+credit+title+s[m0:]
+          # actions row
+          rep("                CircleIconButton(\n                    icon = BitChordIcons.Shuffle,\n                    contentDescription = stringResource(R.string.shuffle),\n                    onClick = onShuffle,\n                    haptic = Haptic.Resume,","                if (false) CircleIconButton(\n                    icon = BitChordIcons.Shuffle,\n                    contentDescription = stringResource(R.string.shuffle),\n                    onClick = onShuffle,\n                    haptic = Haptic.Resume,")
+          rep("WavrTransportPill(onPlay, Modifier.weight(1f))","WavrTransportPill(onPlay, Modifier.width(150.dp))")
+          rep("                if (library != null) {\n                    CircleIconButton(\n                        // A tick","                if (false && library != null) {\n                    CircleIconButton(\n                        // A tick")
+          rep("                } else {\n                    // Shown but greyed out for a guest","                } else if (false) {\n                    // Shown but greyed out for a guest")
+          rep("                horizontalArrangement = Arrangement.spacedBy(RELEASE_ACTION_GAP),\n                verticalAlignment = Alignment.CenterVertically,\n            ) {\n                if (page.browseId.startsWith","                horizontalArrangement = Arrangement.Center,\n                verticalAlignment = Alignment.CenterVertically,\n            ) {\n                if (page.browseId.startsWith")
+          open(D,"w").write(s)
+          print("ui23 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
