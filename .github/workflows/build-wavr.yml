@@ -2226,6 +2226,35 @@ jobs:
           print("ui20 ok")
           PYEOF
 
+      - name: Apply wavr v1.3m top bar backdrop
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          m=open(M).read()
+          a="                FrostedTopBar(\n                    title = when (route) {"
+          assert m.count(a)==1
+          new='''                // wavr: solid backdrop under the top bar so scrolled content never shows through it.
+                          Box(
+                              modifier = Modifier
+                                  .align(Alignment.TopCenter)
+                                  .fillMaxWidth()
+                                  .height(topBarContentPadding())
+                                  .background(
+                                      androidx.compose.ui.graphics.Brush.verticalGradient(
+                                          0f to MaterialTheme.colorScheme.background,
+                                          0.82f to MaterialTheme.colorScheme.background,
+                                          1f to Color.Transparent,
+                                      ),
+                                  ),
+                          )
+          '''
+          m=m.replace(a,new+a,1)
+          open(M,"w").write(m)
+          print("ui21 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
