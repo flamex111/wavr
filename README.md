@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="wavr" width="100%" />
+<img src="docs/assets/poster-readme.jpg" alt="wavr: all the music, none of the noise" width="100%" />
 
 # wavr
 
