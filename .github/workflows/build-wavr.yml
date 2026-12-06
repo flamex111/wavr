@@ -2172,6 +2172,60 @@ jobs:
           print("pause ok")
           PYEOF
 
+      - name: Apply wavr v1.3j round top bar icons
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          F=root+"/app/src/main/java/com/music/bitchord/ui/components/FrostedTopBar.kt"
+          s=open(F).read()
+          # 1. no shared pill surface: each action becomes its own round icon
+          a='''            .then(artworkPageSurface(shape = CircleShape, hazeState = hazeState))
+                      // Keep the right edge fixed while a new action opens room to its'''
+          assert a in s
+          s=s.replace(a,'''            // wavr: round icons, one circle per action (drawn in ActionsRow)
+                      // Keep the right edge fixed while a new action opens room to its''',1)
+          b="            .artworkActionEdgePadding(),\n    ) {\n        // Apple's pill"
+          assert b in s
+          s=s.replace(b,"            ,\n    ) {\n        // Apple's pill",1)
+          # 2. ActionsRow draws a circle behind each child
+          c='''    Layout(content = content, modifier = modifier) { measurables, constraints ->'''
+          assert c in s
+          s=s.replace(c,'''    val wavrRects = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(listOf<androidx.compose.ui.geometry.Rect>()) }
+              Layout(content = content, modifier = modifier.androidx_wavrDraw(wavrRects.value)) { measurables, constraints ->''',1)
+          d='''            var x = 0
+                      placeables.forEachIndexed { index, placeable ->
+                          x += gaps[index]
+                          placeable.placeRelative(x, (height - placeable.height) / 2)
+                          x += placeable.width
+                      }'''
+          assert d in s
+          s=s.replace(d,'''            var x = 0
+                      val rs = ArrayList<androidx.compose.ui.geometry.Rect>()
+                      placeables.forEachIndexed { index, placeable ->
+                          x += gaps[index]
+                          placeable.placeRelative(x, (height - placeable.height) / 2)
+                          if (placeable.width > 0) {
+                              val d = maxOf(placeable.width, placeable.height).toFloat()
+                              rs.add(androidx.compose.ui.geometry.Rect(x + placeable.width / 2f - d / 2f, height / 2f - d / 2f, x + placeable.width / 2f + d / 2f, height / 2f + d / 2f))
+                          }
+                          x += placeable.width
+                      }
+                      if (rs != wavrRects.value) wavrRects.value = rs''',1)
+          s+='''
+
+          private fun Modifier.androidx_wavrDraw(rects: List<androidx.compose.ui.geometry.Rect>): Modifier = this.drawBehind {
+              rects.forEach { r ->
+                  drawCircle(color = Color(0xB3181510), radius = r.width / 2f, center = r.center)
+                  drawCircle(color = Color(0x40D6C39A), radius = r.width / 2f, center = r.center, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+              }
+          }
+          '''
+          s=s.replace("import androidx.compose.ui.draw.clip\n","import androidx.compose.ui.draw.clip\nimport androidx.compose.ui.draw.drawBehind\n",1)
+          open(F,"w").write(s)
+          print("ui20 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
