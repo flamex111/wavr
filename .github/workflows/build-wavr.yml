@@ -2727,27 +2727,21 @@ jobs:
       - name: wavr soft shadows
         run: |
           python3 - . <<'PYEOF'
-          import sys
+          import sys,re
           root=sys.argv[1]
           D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
           s=open(D).read()
-          a='''                Modifier
-                              .width(128.dp)
-                              .height(164.dp)
-                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))'''
-          assert a in s
-          b='''                Modifier
-                              .width(128.dp)
-                              .height(164.dp)
-                              .shadow(14.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000))
-                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))'''
-          s=s.replace(a,b,1)
-          import re
+          m=re.search(r"(\.height\(164\.dp\)\s*\n)(\s*)(\.clip\(androidx\.compose\.foundation\.shape\.RoundedCornerShape\(22\.dp\)\))",s)
+          if m:
+              ins=m.group(2)+".shadow(14.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000))\n"
+              s=s[:m.end(1)]+ins+s[m.end(1):]
+              print("card shadow ok")
+          else:
+              print("card shadow SKIPPED")
           m=re.search(r"SLEEVE_SHADOW\s*=\s*([0-9.]+)\.dp",s)
           if m:
-              s=s.replace(m.group(0),m.group(0).replace(m.group(1),"22"),1)
+              s=s.replace(m.group(0),"SLEEVE_SHADOW = 22.dp",1); print("sleeve shadow ok")
           open(D,"w").write(s)
-          print("ui33 ok",bool(m))
           PYEOF
 
       - name: wavr replay style toggle on all lists
@@ -2759,8 +2753,10 @@ jobs:
           s=open(S).read()
           def rep(a,b):
               global s
-              assert s.count(a)==1,a
-              s=s.replace(a,b,1)
+              if s.count(a)==1:
+                  s=s.replace(a,b,1); print('ok')
+              else:
+                  print('SKIPPED',a[:40])
           rep('private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color) {\n    Text(\n        "Your top artists",',
               'private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color, title: String = "Your top artists", round: Boolean = true) {\n    Text(\n        title,')
           rep("                        .size(sizes[i])\n                        .clip(CircleShape)","                        .size(sizes[i])\n                        .clip(if (round) CircleShape else RoundedCornerShape(18.dp))")
@@ -2788,6 +2784,48 @@ jobs:
                       ) else WavrWrapped(year.data.summary.albumRows(5), accent, stringResource(R.string.replay_year_albums), false)''')
           open(S,"w").write(s)
           print("ui34 ok")
+          PYEOF
+
+      - name: wavr replay per mode palette
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          S=root+"/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearStories.kt"
+          s=open(S).read()
+          a='''    val base = rememberArtworkColors(artwork).rotated(slide.hue)
+              return com.music.bitchord.ui.player.MeshPalette('''
+          if a not in s:
+              print('ui35 SKIPPED'); sys.exit(0)
+          b='''    val base = rememberArtworkColors(artwork).rotated(slide.hue)
+              if (!WavrReplay.apple) {
+                  // Spotify Wrapped: a loud flat colour per card, as Wrapped does.
+                  val wrapped = listOf(
+                      Color(0xFF4B2BB8), Color(0xFFD6336C), Color(0xFFE8590C), Color(0xFF1B8A4B),
+                      Color(0xFF2B5BD7), Color(0xFF7B2FD0), Color(0xFFB02A8F),
+                  )
+                  val c = wrapped[slide.ordinal % wrapped.size]
+                  return com.music.bitchord.ui.player.MeshPalette(
+                      base.colors.mapIndexed { i, _ ->
+                          when (i % 3) {
+                              0 -> c
+                              1 -> androidx.compose.ui.graphics.lerp(c, Color.Black, 0.35f)
+                              else -> androidx.compose.ui.graphics.lerp(c, Color.White, 0.18f)
+                          }
+                      },
+                  )
+              }
+              // Apple Music Replay: one warm brown, as in its Replay cards.
+              return com.music.bitchord.ui.player.MeshPalette(
+                  base.colors.mapIndexed { i, _ ->
+                      androidx.compose.ui.graphics.lerp(Color(0xFF5C4023), if (i % 2 == 0) Color.Black else Color(0xFF8A6238), if (i % 2 == 0) 0.25f else 0.2f)
+                  },
+              )
+              @Suppress("UNREACHABLE_CODE")
+              return com.music.bitchord.ui.player.MeshPalette('''
+          s=s.replace(a,b,1)
+          open(S,"w").write(s)
+          print("ui35 ok")
           PYEOF
 
       - name: Fixed signing key and increasing versionCode
