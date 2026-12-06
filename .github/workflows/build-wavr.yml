@@ -2462,6 +2462,113 @@ jobs:
           print("ui27 ok")
           PYEOF
 
+      - name: wavr convert to audio fallback
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          B=root+"/app/src/main/java/com/music/bitchord/"
+          P=B+"playback/MusicOnlyPlayback.kt"
+          s=open(P).read()
+          a="    fun showsPicture(videoId: String): Boolean = !isActive() || videoId in kept.value"
+          assert a in s
+          s=s.replace(a,"    fun showsPicture(videoId: String): Boolean = videoId !in audioOnly.value && (!isActive() || videoId in kept.value)\n\n    /** Videos the listener converted to audio by hand with no separate song found: their own audio, no picture. */\n    private val audioOnly = MutableStateFlow<Set<String>>(emptySet())\n    fun hidePicture(videoId: String) = audioOnly.update { it + videoId }\n    fun restorePicture(videoId: String) = audioOnly.update { it - videoId }\n    fun pictureHidden(videoId: String): Boolean = videoId in audioOnly.value",1)
+          open(P,"w").write(s)
+          M=B+"MainActivity.kt"
+          m=open(M).read()
+          old='''            val audio = runCatching { YtMusicRepository.resolveAudio(song) }.getOrNull()
+                      val stillCurrent = c.currentMediaItemIndex == index &&
+                          c.currentMediaItem?.mediaId == song.videoId
+
+                      // The original MediaItem was never removed, so failure only needs
+                      // to release the loading state and resume it immediately.
+                      if (audio == null || audio.videoId == song.videoId) {
+                          TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
+                          // The switch is always offered now, so say when there was nothing to switch to.
+                          if (song.videoId !in missingVersions) missingVersions += song.videoId
+                          if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_audio_version))
+                          if (stillCurrent && resumeAfterResolution) c.play()
+                          return
+                      }'''
+          assert old in m
+          new='''            val audioResult = runCatching { YtMusicRepository.resolveAudio(song) }
+                      val audio = audioResult.getOrNull()
+                      val stillCurrent = c.currentMediaItemIndex == index &&
+                          c.currentMediaItem?.mediaId == song.videoId
+
+                      if (audio == null || audio.videoId == song.videoId) {
+                          TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
+                          if (stillCurrent) {
+                              if (audio == null) {
+                                  showQueueNotice("Could not search YouTube Music. Check your connection and try again.")
+                              } else {
+                                  // No separate song: play this video's own audio, without the picture.
+                                  MusicOnlyPlayback.hidePicture(song.videoId)
+                                  showQueueNotice("No separate audio song found. Playing this video's audio only.")
+                              }
+                          }
+                          if (stillCurrent && resumeAfterResolution) c.play()
+                          return
+                      }'''
+          m=m.replace(old,new,1)
+          t="                    when {\n                        c == null -> Unit\n                        original != null && ("
+          assert t in m
+          m=m.replace(t,"                    when {\n                        c == null -> Unit\n                        MusicOnlyPlayback.pictureHidden(song.videoId) -> {\n                            MusicOnlyPlayback.restorePicture(song.videoId)\n                            showQueueNotice(\"Video picture is back.\")\n                        }\n                        original != null && (",1)
+          if "import com.music.bitchord.playback.MusicOnlyPlayback\n" not in m:
+              m=m.replace("\nimport ","\nimport com.music.bitchord.playback.MusicOnlyPlayback\nimport ",1)
+          open(M,"w").write(m)
+          print("ui28 ok")
+          PYEOF
+
+      - name: wavr convert to audio speed
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          Y=root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/YtMusicRepository.kt"
+          s=open(Y).read()
+          a='''        for (query in TrackMatcher.queries(target)) {
+                      val candidates = search(query, SearchFilter.SONGS)
+                          .onFailure { searchFailed = true }
+                          .getOrNull()
+                          ?.filterIsInstance<SearchResult.Track>()
+                          ?.map { it.song }
+                          .orEmpty()
+                      TrackMatcher.best(candidates, target)?.let { match ->
+                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
+          assert a in s
+          b='''        // wavr: all queries run at once rather than one after another.
+                  val wavrQueries = TrackMatcher.queries(target)
+                  val wavrAll = coroutineScope {
+                      wavrQueries.map { q ->
+                          async {
+                              kotlinx.coroutines.withTimeoutOrNull(5000L) { search(q, SearchFilter.SONGS) }
+                          }
+                      }.awaitAll()
+                  }
+                  for ((wavrI, query) in wavrQueries.withIndex()) {
+                      val candidates = wavrAll[wavrI]
+                          ?.onFailure { searchFailed = true }
+                          ?.getOrNull()
+                          ?.filterIsInstance<SearchResult.Track>()
+                          ?.map { it.song }
+                          .orEmpty()
+                      TrackMatcher.best(candidates, target)?.let { match ->
+                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
+          s=s.replace(a,b,1)
+          open(Y,"w").write(s)
+          M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
+          m=open(M).read()
+          k="        val holdUntilAligned = AppSettings.smartVersionAlignment.value\n        if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = true\n        if (pauseWhileResolving) c.pause()\n        try {\n            TrackLog.d(\"Player\", \"audio switch requested"
+          assert k in m
+          m=m.replace(k,k.replace("AppSettings.smartVersionAlignment.value","false"),1)
+          r="runCatching { YtMusicRepository.resolveAudio(song) }\n            val audio = audioResult.getOrNull()"
+          assert r in m
+          m=m.replace(r,"runCatching { kotlinx.coroutines.withTimeout(8000L) { YtMusicRepository.resolveAudio(song) } }\n            val audio = audioResult.getOrNull()",1)
+          open(M,"w").write(m)
+          print("ui29 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
