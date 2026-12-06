@@ -2679,6 +2679,20 @@ jobs:
           print("ui30 ok")
           PYEOF
 
+      - name: wavr fix smart cast
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a="if (false && library != null) {"
+          assert s.count(a)==1
+          s=s.replace(a,"if (library != null && false) {")
+          open(D,"w").write(s)
+          print("ui31 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
