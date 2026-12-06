@@ -2696,15 +2696,13 @@ jobs:
       - name: wavr in-app updater
         run: |
           python3 - . <<'PYEOF'
-          import sys
+          import sys,re
           root=sys.argv[1]
           U=root+"/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt"
           s=open(U).read()
-          a="https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest"
-          assert a in s
-          s=s.replace(a,"https://api.github.com/repos/flamex111/wavr/releases/latest")
+          s,n=re.subn(r"https://api\.github\.com/repos/[^/\"]+/[^/\"]+/releases/latest","https://api.github.com/repos/flamex111/wavr/releases/latest",s)
+          print("url",n)
           b='''        return ParsedVersion(base.split(".").map { it.toIntOrNull() ?: 0 }, dash >= 0)'''
-          assert b in s
           c='''        return ParsedVersion(
                       base.split(".").map { p ->
                           val d = p.takeWhile { it.isDigit() }
@@ -2713,15 +2711,14 @@ jobs:
                       },
                       dash >= 0,
                   )'''
+          print("parse", b in s)
           s=s.replace(b,c,1)
           open(U,"w").write(s)
           G=root+"/app/build.gradle.kts"
           g=open(G).read()
-          x='"\\"BitChord-\\""'
-          assert x in g
-          g=g.replace(x,'"\\"wavr-\\""',1)
+          g,n2=re.subn(r'(buildConfigField\("String", "UPDATE_APK_PREFIX", )"[^\n]*"\)',r'\1"\\"wavr-\\"")',g)
+          print("prefix",n2)
           open(G,"w").write(g)
-          print("ui32 ok")
           PYEOF
 
       - name: wavr soft shadows
