@@ -2693,6 +2693,103 @@ jobs:
           print("ui31 ok")
           PYEOF
 
+      - name: wavr in-app updater
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          U=root+"/app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt"
+          s=open(U).read()
+          a="https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest"
+          assert a in s
+          s=s.replace(a,"https://api.github.com/repos/flamex111/wavr/releases/latest")
+          b='''        return ParsedVersion(base.split(".").map { it.toIntOrNull() ?: 0 }, dash >= 0)'''
+          assert b in s
+          c='''        return ParsedVersion(
+                      base.split(".").map { p ->
+                          val d = p.takeWhile { it.isDigit() }
+                          val l = p.drop(d.length).firstOrNull()?.lowercaseChar()
+                          (d.toIntOrNull() ?: 0) * 100 + (if (l != null && l in 'a'..'z') (l - 'a' + 1) else 0)
+                      },
+                      dash >= 0,
+                  )'''
+          s=s.replace(b,c,1)
+          open(U,"w").write(s)
+          G=root+"/app/build.gradle.kts"
+          g=open(G).read()
+          x='"\\"BitChord-\\""'
+          assert x in g
+          g=g.replace(x,'"\\"wavr-\\""',1)
+          open(G,"w").write(g)
+          print("ui32 ok")
+          PYEOF
+
+      - name: wavr soft shadows
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a='''                Modifier
+                              .width(128.dp)
+                              .height(164.dp)
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))'''
+          assert a in s
+          b='''                Modifier
+                              .width(128.dp)
+                              .height(164.dp)
+                              .shadow(14.dp, androidx.compose.foundation.shape.RoundedCornerShape(22.dp), ambientColor = Color(0xFF000000), spotColor = Color(0xFF000000))
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))'''
+          s=s.replace(a,b,1)
+          import re
+          m=re.search(r"SLEEVE_SHADOW\s*=\s*([0-9.]+)\.dp",s)
+          if m:
+              s=s.replace(m.group(0),m.group(0).replace(m.group(1),"22"),1)
+          open(D,"w").write(s)
+          print("ui33 ok",bool(m))
+          PYEOF
+
+      - name: wavr replay style toggle on all lists
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          S=root+"/app/src/main/java/com/music/bitchord/ui/replay/year/ReplayYearSlides.kt"
+          s=open(S).read()
+          def rep(a,b):
+              global s
+              assert s.count(a)==1,a
+              s=s.replace(a,b,1)
+          rep('private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color) {\n    Text(\n        "Your top artists",',
+              'private fun ColumnScope.WavrWrapped(rows: List<ReplayRow>, accent: Color, title: String = "Your top artists", round: Boolean = true) {\n    Text(\n        title,')
+          rep("                        .size(sizes[i])\n                        .clip(CircleShape)","                        .size(sizes[i])\n                        .clip(if (round) CircleShape else RoundedCornerShape(18.dp))")
+          rep('''            YearSlide.TOP_SONGS -> RankList(
+                          stringResource(R.string.replay_year_top_songs),
+                          year.data.summary.songRows(5).drop(1),
+                          circular = false,
+                          accent = accent,
+                      )''','''            YearSlide.TOP_SONGS -> if (WavrReplay.apple) RankList(
+                          stringResource(R.string.replay_year_top_songs),
+                          year.data.summary.songRows(5).drop(1),
+                          circular = false,
+                          accent = accent,
+                      ) else WavrWrapped(year.data.summary.songRows(5).drop(1), accent, stringResource(R.string.replay_year_top_songs), false)''')
+          rep('''            YearSlide.ALBUMS -> RankList(
+                          stringResource(R.string.replay_year_albums),
+                          year.data.summary.albumRows(5),
+                          circular = false,
+                          accent = accent,
+                      )''','''            YearSlide.ALBUMS -> if (WavrReplay.apple) RankList(
+                          stringResource(R.string.replay_year_albums),
+                          year.data.summary.albumRows(5),
+                          circular = false,
+                          accent = accent,
+                      ) else WavrWrapped(year.data.summary.albumRows(5), accent, stringResource(R.string.replay_year_albums), false)''')
+          open(S,"w").write(s)
+          print("ui34 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
@@ -2707,6 +2804,10 @@ jobs:
           fi
           sed -i "s|extra\[\"bitchordVersionCode\"\] = 43|extra[\"bitchordVersionCode\"] = $((1000 + ${{ github.run_number }}))|" build.gradle.kts
           grep -n bitchordVersionCode build.gradle.kts
+          TAGV="${{ inputs.release_tag }}"
+          TAGV="${TAGV#v}"
+          if [ -n "$TAGV" ]; then sed -i "s|extra\[\"bitchordVersionName\"\] = \"1.10.1\"|extra[\"bitchordVersionName\"] = \"$TAGV\"|" build.gradle.kts; fi
+          grep -n bitchordVersionName build.gradle.kts
           : > local.properties
       - run: chmod +x gradlew
       - run: ./gradlew assembleProdRelease --no-daemon --stacktrace
