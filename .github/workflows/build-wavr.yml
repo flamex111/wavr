@@ -2442,6 +2442,26 @@ jobs:
           print("ui26 ok")
           PYEOF
 
+      - name: wavr home chip and dots
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          H=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/screens/HomeScreen.kt"
+          s=open(H).read()
+          a="private val HOME_TITLE_LIFT = 28.dp"
+          assert a in s
+          s=s.replace(a,"private val HOME_TITLE_LIFT = 0.dp",1)
+          b="        if (onLongPress != null) {\n            RowMoreButton(onClick = onLongPress)\n        }\n    }\n}\n\n/**\n * Listen now's large heading"
+          assert b in s
+          s=s.replace(b,"        if (false && onLongPress != null) {\n            RowMoreButton(onClick = onLongPress!!)\n        }\n    }\n}\n\n/**\n * Listen now's large heading",1)
+          c="Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {\n        // The wordmark, and"
+          assert c in s
+          s=s.replace(c,"Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 14.dp, bottom = 8.dp)) {\n        // The wordmark, and",1)
+          open(H,"w").write(s)
+          print("ui27 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
