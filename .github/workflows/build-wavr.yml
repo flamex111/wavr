@@ -2375,6 +2375,73 @@ jobs:
           print("ui24 ok")
           PYEOF
 
+      - name: wavr spotify search retry
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          L=root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/spotify/SpotifyLibrary.kt"
+          s=open(L).read()
+          a='''        val text = Http.client.newCall(request).execute().use { r ->
+                      val p = r.body?.string().orEmpty()
+                      if (!r.isSuccessful) throw IllegalStateException("Spotify search failed (" + r.code + ")")
+                      p
+                  }
+                  val items = json.parseToJsonElement(text).jsonObject["tracks"]'''
+          assert a in s
+          b='''        var text = ""
+                  var attempt = 0
+                  while (true) {
+                      var wait = 0L
+                      var done = false
+                      Http.client.newCall(request).execute().use { r ->
+                          val p = r.body?.string().orEmpty()
+                          if (r.isSuccessful) { text = p; done = true }
+                          else if (r.code == 429 && attempt < 3) {
+                              val ra = r.header("Retry-After")?.trim()?.toLongOrNull() ?: (attempt + 1).toLong()
+                              wait = (ra.coerceIn(1L, 6L)) * 1000L
+                          } else if (r.code == 429) {
+                              throw IllegalStateException("Spotify is busy, try again in a few seconds")
+                          } else if (r.code == 401 || r.code == 403) {
+                              throw IllegalStateException("Spotify sign-in expired, connect again")
+                          } else {
+                              throw IllegalStateException("Spotify search failed (" + r.code + ")")
+                          }
+                      }
+                      if (done) break
+                      attempt++
+                      kotlinx.coroutines.delay(wait)
+                  }
+                  val items = json.parseToJsonElement(text).jsonObject["tracks"]'''
+          s=s.replace(a,b,1)
+          open(L,"w").write(s)
+          U=root+"/app/src/main/java/com/music/bitchord/ui/screens/WavrSpotifySearch.kt"
+          u=open(U).read()
+          x="        delay(500)\n        status = \"Searching...\""
+          assert x in u
+          u=u.replace(x,"        if (query.trim().length < 2) { results = emptyList(); status = \"Type at least 2 letters\"; needsLogin = false; return@LaunchedEffect }\n        delay(800)\n        status = \"Searching...\"",1)
+          open(U,"w").write(u)
+          print("ui25 ok")
+          PYEOF
+
+      - name: wavr hide connect when connected
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(D).read()
+          a="        Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 14.dp), horizontalArrangement = Arrangement.Center) {"
+          assert s.count(a)==1
+          b="        val wavrSpOn by com.music.bitchord.data.settings.AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()\n        Row(Modifier.fillMaxWidth().then(if (wavrSpOn.isNotBlank()) Modifier.height(0.dp).clipToBounds() else Modifier.padding(top = 2.dp, bottom = 14.dp)), horizontalArrangement = Arrangement.Center) {"
+          s=s.replace(a,b)
+          for imp in ["androidx.compose.ui.draw.clipToBounds","androidx.compose.foundation.layout.height","androidx.lifecycle.compose.collectAsStateWithLifecycle"]:
+              if "import "+imp+"\n" not in s:
+                  s=s.replace("\nimport ","\nimport "+imp+"\nimport ",1)
+          open(D,"w").write(s)
+          print("ui26 ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
