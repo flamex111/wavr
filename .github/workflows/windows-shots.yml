@@ -36,7 +36,7 @@ jobs:
           "@
           New-Item -ItemType Directory -Force shots | Out-Null
           function Shot($n){ $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $bmp.Save("shots\$n.png"); "shot $n $($b.Width)x$($b.Height)" }
-          $exe = Get-ChildItem "C:\Program Files" -Recurse -Filter "wavr*.exe" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch "unins" } | Select-Object -First 1
+          $roots=@("C:\Program Files","C:\Program Files (x86)",$env:LOCALAPPDATA,$env:ProgramData); $exe = $roots | ForEach-Object { Get-ChildItem $_ -Recurse -Filter "*.exe" -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match "wavr" -and $_.Name -notmatch "unins|mpv" } } | Select-Object -First 1; if(-not $exe){ Get-ChildItem C:\ -Directory | Select-Object Name | Out-String; Get-Package | Where-Object Name -match "wavr" | Out-String; exit 1 }
           $exe.FullName
           $p = Start-Process $exe.FullName -PassThru
           Start-Sleep 30
