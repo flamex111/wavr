@@ -24,7 +24,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 | Platform | Get it | Notes |
 | --- | --- | --- |
 | **Android** | [Latest APK](https://github.com/flamex111/wavr/releases/latest) | Android 8.0 or newer. Open the APK and allow "Install unknown apps" when asked. |
-| **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.exe) | [Windows release notes](https://github.com/flamex111/wavr/releases/tag/desktop-build-4). Mac is coming. |
+| **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.exe) | [Windows release page](https://github.com/flamex111/wavr/releases/tag/windows-1.10.1). Mac is coming. |
 
 Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
