@@ -3314,7 +3314,7 @@ jobs:
                               contentAlignment = Alignment.Center,
                           ) {
                               Icon(
-                                  imageVector = if (wavrMotionOn) androidx.compose.material.icons.Icons.Rounded.Image else androidx.compose.material.icons.Icons.Rounded.Movie,
+                                  imageVector = if (wavrMotionOn) androidx.compose.material.icons.Icons.Rounded.Image else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
                                   contentDescription = null,
                                   tint = Color.White,
                                   modifier = Modifier.size(18.dp),
@@ -3333,6 +3333,47 @@ jobs:
           # 4 honest Lossless tier subtitle
           rw("app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt",
              lambda s: s.replace('"Bit-exact if a source has it, best Opus if not"','"Lossless files only when a source has them. Otherwise the best lossy stream"'))
+
+          PYEOF
+      - name: wavr jiosaavn lookup dedupe
+        run: |
+          python3 - . <<'PYEOF'
+          import glob
+          for F in glob.glob("app/src/main/java/com/music/bitchord/data/sources/JioSaavnSource.kt"):
+              s=open(F).read()
+              if "wavrCached" in s: print("already"); continue
+              a="val results = prioritizeExplicit(JioSaavnService.searchSongs(query))"
+              b="val stream = JioSaavnService.getStreamUrl(trackId)"
+              if a not in s or b not in s or "private companion object {" not in s:
+                  print("jiosaavn pattern not found"); continue
+              s=s.replace(a,'val results = wavrCached("q:$query", 60_000L) { prioritizeExplicit(JioSaavnService.searchSongs(query)) } ?: emptyList()')
+              s=s.replace(b,'val stream = wavrCached("s:$trackId", 120_000L) { JioSaavnService.getStreamUrl(trackId) }')
+              helper='''
+              @Suppress("UNCHECKED_CAST")
+              private suspend fun <T : Any> wavrCached(key: String, ttlMs: Long, block: suspend () -> T?): T? {
+                  val lock = wavrLocks.getOrPut(key) { kotlinx.coroutines.sync.Mutex() }
+                  return lock.withLock {
+                      val now = System.currentTimeMillis()
+                      val hit = wavrCache[key]
+                      if (hit != null && now - hit.first < ttlMs) {
+                          return@withLock hit.second as T
+                      }
+                      val fresh = block()
+                      if (fresh != null && !(fresh is Collection<*> && fresh.isEmpty())) {
+                          if (wavrCache.size > 200) wavrCache.clear()
+                          wavrCache[key] = now to fresh
+                      }
+                      fresh
+                  }
+              }
+
+              private companion object {
+                  val wavrCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Any>>()
+                  val wavrLocks = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
+          '''
+              s=s.replace("\n    private companion object {\n",helper,1)
+              s=s.replace("import com.music.bitchord.data.model.Song\n","import com.music.bitchord.data.model.Song\nimport kotlinx.coroutines.sync.withLock\n",1)
+              open(F,"w").write(s); print("jiosaavn dedupe ok")
 
           PYEOF
       - name: Fixed signing key and increasing versionCode
