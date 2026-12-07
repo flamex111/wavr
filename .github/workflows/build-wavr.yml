@@ -3455,6 +3455,9 @@ jobs:
 
           PYEOF
 
+      - name: wavr manual check for updates
+        run: python3 tools/wavr_ui50.py .
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
