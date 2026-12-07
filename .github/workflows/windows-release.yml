@@ -50,4 +50,4 @@ jobs:
           Licence: GPL-3.0. Based on BitChord by kushagrasinghx. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
           NOTES
           sed -i 's/^          //' ../notes.md 2>/dev/null || true
-          gh release create "${{ inputs.tag }}" dl/* --repo "$GITHUB_REPOSITORY" --target main --title "wavr for Windows" --notes-file ../notes.md --latest=false
+          gh release create "${{ inputs.tag }}" ./* --repo "$GITHUB_REPOSITORY" --target main --title "wavr for Windows" --notes-file ../notes.md --latest=false
