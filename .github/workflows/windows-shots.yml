@@ -1,0 +1,54 @@
+name: windows-shots
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag holding the MSI"
+        default: "desktop-build-4"
+      clicks:
+        description: "Optional 'name:x:y' list, comma separated, clicked in order after Home"
+        default: ""
+jobs:
+  shots:
+    runs-on: windows-latest
+    steps:
+      - name: Install wavr and mpv
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" --repo flamex111/wavr --pattern "*.msi" --dir msi
+          Get-ChildItem msi
+          choco install mpv -y --no-progress
+          $msi = (Get-ChildItem msi -Filter *.msi | Select-Object -First 1).FullName
+          Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
+          Get-ChildItem "C:\Program Files" -Directory | Where-Object { $_.Name -match "wavr" } | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter *.exe | Select-Object -First 10 FullName }
+      - name: Launch and capture
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public class Win { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(int f,int dx,int dy,int d,int e);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h,int c); }
+          "@
+          New-Item -ItemType Directory -Force shots | Out-Null
+          function Shot($n){ $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $bmp.Save("shots\$n.png"); "shot $n $($b.Width)x$($b.Height)" }
+          $exe = Get-ChildItem "C:\Program Files" -Recurse -Filter "wavr*.exe" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch "unins" } | Select-Object -First 1
+          $exe.FullName
+          $p = Start-Process $exe.FullName -PassThru
+          Start-Sleep 30
+          Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Name,MainWindowTitle | Format-Table | Out-String
+          [Win]::ShowWindow($p.MainWindowHandle,3) | Out-Null
+          [Win]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
+          Start-Sleep 5
+          Shot "01-home"
+          $i=2
+          foreach($c in ("${{ inputs.clicks }}" -split ",")){ if($c.Trim()){ $a=$c.Split(":"); [Win]::SetCursorPos([int]$a[1],[int]$a[2])|Out-Null; Start-Sleep -Milliseconds 300; [Win]::mouse_event(2,0,0,0,0); [Win]::mouse_event(4,0,0,0,0); Start-Sleep 6; Shot ("{0:D2}-{1}" -f $i,$a[0]); $i++ } }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-shots
+          path: shots
