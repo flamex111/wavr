@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="1.0.2%" />
+<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="1.0.3%" />
 
 # wavr
 
@@ -23,8 +23,8 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [wavr-1.0.2.apk](https://github.com/flamex111/wavr/releases/download/1.0.2/wavr-1.0.2.apk) | [1.0.2](https://github.com/flamex111/wavr/releases/tag/1.0.2). Android 8.0 or newer. |
-| **Windows** | [wavr-1.0.2.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.2.0/wavr-1.0.2.0.msi) or [wavr-1.0.2.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.2.0/wavr-1.0.2.0.exe) | [windows-1.0.2.0](https://github.com/flamex111/wavr/releases/tag/windows-1.0.2.0). Uninstall an older Windows version first. |
+| **Android** | [wavr-1.0.3.apk](https://github.com/flamex111/wavr/releases/download/1.0.3/wavr-1.0.3.apk) | [1.0.3](https://github.com/flamex111/wavr/releases/tag/1.0.3). Android 8.0 or newer. |
+| **Windows** | [wavr-1.0.3.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.3.0/wavr-1.0.3.0.msi) or [wavr-1.0.3.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.3.0/wavr-1.0.3.0.exe) | [windows-1.0.3.0](https://github.com/flamex111/wavr/releases/tag/windows-1.0.3.0). Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
