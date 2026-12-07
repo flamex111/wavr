@@ -1006,6 +1006,28 @@ func handleSocketFrame(p *party.Party, member *party.Member, sc *hub.SafeConn, f
 			}
 		}
 
+	case protocol.FrameRelay:
+		// Opaque member-to-members message (phone-to-desktop handoff acks and
+		// errors, future device-to-device signals). The server keeps no state
+		// for it; the frame budget already spent above is the rate limit. The
+		// sender id is stamped here so a client cannot speak as someone else.
+		name, _ := frame["name"].(string)
+		if name == "" || len(name) > 64 {
+			_ = sc.WriteJSON(map[string]interface{}{
+				"type":    protocol.FrameError,
+				"error":   "bad_relay",
+				"message": "Relay frames need a name (max 64 chars).",
+			})
+			return
+		}
+		p.Touch()
+		hubInst.Broadcast(p.Code, map[string]interface{}{
+			"type": protocol.FrameRelay,
+			"from": member.UserId,
+			"name": name,
+			"data": frame["data"],
+		}, "")
+
 	case protocol.FrameControl:
 		if !p.SpendControlBudget(member) {
 			_ = sc.WriteJSON(map[string]interface{}{
