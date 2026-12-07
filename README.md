@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/icon.svg" alt="wavr" width="108" />
+<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="100%" />
 
 # wavr
 
@@ -41,8 +41,6 @@ Builds are signed with a CI key, so a build signed with a different key has to b
 </tr>
 <tr>
 <td align="center"><img src="docs/assets/4-s-art.jpg" width="220" alt="Artwork first" /><br /><sub>Artwork first</sub></td>
-<td align="center"><img src="docs/assets/5-s-glass.jpg" width="220" alt="Glass card" /><br /><sub>Glass card</sub></td>
-<td align="center"><img src="docs/assets/6-s-minimal.jpg" width="220" alt="Minimal" /><br /><sub>Minimal</sub></td>
 </tr>
 </table>
 
@@ -68,7 +66,7 @@ Builds are signed with a CI key, so a build signed with a different key has to b
 
 **Made to look good**
 - A dark glass interface with a champagne accent, a floating tab bar and a calm home screen.
-- Player styles to pick from: the default player, artwork first, glass card and minimal.
+- Player styles to pick from: the default player and artwork first.
 - Replay, your year in music, in the style you like.
 
 <a id="build"></a>
