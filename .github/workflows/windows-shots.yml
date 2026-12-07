@@ -46,7 +46,7 @@ jobs:
           Start-Sleep 5
           Shot "01-home"
           $i=2
-          foreach($c in ("${{ inputs.clicks }}" -split ",")){ if($c.Trim()){ $a=$c.Split(":"); [Win]::SetCursorPos([int]$a[1],[int]$a[2])|Out-Null; Start-Sleep -Milliseconds 300; [Win]::mouse_event(2,0,0,0,0); [Win]::mouse_event(4,0,0,0,0); Start-Sleep 6; Shot ("{0:D2}-{1}" -f $i,$a[0]); $i++ } }
+          foreach($c in ("${{ inputs.clicks }}" -split ",")){ if($c.Trim()){ $a=$c.Split(":"); if($a[0] -eq "type"){ [System.Windows.Forms.SendKeys]::SendWait($a[1].Replace("_"," ")); Start-Sleep 2 } elseif($a[0] -eq "key"){ [System.Windows.Forms.SendKeys]::SendWait($a[1]); Start-Sleep 8; Shot ("{0:D2}-key" -f $i); $i++ } elseif($a[0] -eq "wait"){ Start-Sleep ([int]$a[1]) } else { [Win]::SetCursorPos([int]$a[1],[int]$a[2])|Out-Null; Start-Sleep -Milliseconds 300; [Win]::mouse_event(2,0,0,0,0); [Win]::mouse_event(4,0,0,0,0); Start-Sleep 6; Shot ("{0:D2}-{1}" -f $i,$a[0]); $i++ } } }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
