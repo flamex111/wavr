@@ -2989,7 +2989,7 @@ jobs:
           t=open(S).read()
           row='''            row("Interface", "interface", "ipod", "classipod", "click wheel") {
                           SettingsRow(
-                              icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                              icon = SfIcons.Extension,
                               title = "Interface",
                               subtitle = "wavr, or a classic iPod click wheel",
                           )
@@ -3115,6 +3115,87 @@ jobs:
                       .setSessionActivity(sessionActivity())'''
           print("bitmap loader", s.count(old))
           s=s.replace(old,new,1)
+          open(p,"w").write(s)
+          PYEOF
+
+      - name: wavr album numbered cards show the whole cover
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          p=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
+          s=open(p).read()
+          # 1) one rule for "the same cover": size variants of one picture are one picture
+          n1=s.count("songs.mapNotNull { it.thumbnailUrl.artworkAt(720) }.distinct().take(7)")
+          s=s.replace("songs.mapNotNull { it.thumbnailUrl.artworkAt(720) }.distinct().take(7)",
+                      "songs.mapNotNull { it.thumbnailUrl.artworkAt(720) }.distinctBy { it.substringBefore(\"=w\").substringBefore(\"=s\").substringBefore(\"?\") }.take(7)")
+          # 2) the numbered cards: the whole cover, never a zoomed crop
+          i=s.find("private fun WavrRankRow(")
+          if i>=0:
+              i=s.rfind("@androidx.compose.runtime.Composable",0,i)
+              j=s.index("{",s.index("onClick: (Int) -> Unit)",i))
+              d=1;k=j+1
+              while d>0:
+                  c=s[k]
+                  if c=="{": d+=1
+                  elif c=="}": d-=1
+                  k+=1
+              new='''@androidx.compose.runtime.Composable
+          private fun WavrRankRow(top: List<Song>, onClick: (Int) -> Unit) {
+              androidx.compose.foundation.lazy.LazyRow(
+                  contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.padding(vertical = 10.dp),
+              ) {
+                  itemsIndexed(top) { i, song ->
+                      Column(
+                          Modifier
+                              .width(128.dp)
+                              .clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+                              .background(Color(0xFF1B1813))
+                              .clickable { onClick(i) },
+                      ) {
+                          Box(Modifier.fillMaxWidth().height(128.dp)) {
+                              AsyncImage(
+                                  model = song.thumbnailUrl.artworkAt(720),
+                                  contentDescription = null,
+                                  contentScale = ContentScale.Crop,
+                                  modifier = Modifier.fillMaxSize(),
+                              )
+                              Box(
+                                  Modifier
+                                      .align(Alignment.TopStart)
+                                      .padding(8.dp)
+                                      .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                                      .background(Color(0x99000000))
+                                      .padding(horizontal = 9.dp, vertical = 3.dp),
+                              ) {
+                                  Text(
+                                      (i + 1).toString(),
+                                      color = Color(0xFFF4EEDF),
+                                      fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                      fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                  )
+                              }
+                          }
+                          Text(
+                              song.artist,
+                              color = Color(0xFFD6C39A),
+                              fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
+                              fontSize = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp),
+                              fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                              maxLines = 1,
+                              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                          )
+                      }
+                  }
+              }
+          }'''
+              s=s[:i]+new+s[k:]
+              print("rank row replaced")
+          else: print("rank row NOT found")
+          print("fan distinct",n1)
           open(p,"w").write(s)
           PYEOF
 
