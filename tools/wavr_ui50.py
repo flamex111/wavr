@@ -135,3 +135,7 @@ else:
 import subprocess
 subprocess.check_call(["python3", root+"/tools/wavr_ui51.py", root])
 subprocess.check_call(["python3", root+"/tools/wavr_ui52.py", root])
+subprocess.check_call(["python3", root+"/tools/wavr_ui53.py", root])
+subprocess.check_call(["python3", root+"/tools/wavr_ui54.py", root])
+subprocess.check_call(["python3", root+"/tools/wavr_ui55.py", root])
+subprocess.check_call(["python3", root+"/tools/wavr_ui56.py", root])
