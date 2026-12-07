@@ -1005,7 +1005,7 @@ jobs:
                       modifier = Modifier.clickable { com.music.bitchord.ui.components.WavrNav.prev?.invoke() }.padding(8.dp),
                   )
                   Icon(
-                      androidx.compose.material.icons.Icons.Rounded.PlayArrow, "Play",
+                      BitChordIcons.Play, "Play",
                       tint = Color(0xFF15110B),
                       modifier = Modifier.clickable { onPlay() }.padding(6.dp),
                   )
@@ -1895,12 +1895,12 @@ jobs:
           "                    com.music.bitchord.ui.components.WavrNav.next = { controller?.seekToNextMediaItem() }\n                    com.music.bitchord.ui.components.WavrNav.toggle = { togglePlayPause() }\n                    com.music.bitchord.ui.components.WavrNav.playing.value = player.isPlaying")
           D=A+"ui/screens/DetailScreen.kt"
           rep(D,'''        Icon(
-                      androidx.compose.material.icons.Icons.Rounded.PlayArrow, "Play",
+                      BitChordIcons.Play, "Play",
                       tint = Color(0xFF15110B),
                       modifier = Modifier.clickable { onPlay() }.padding(6.dp),
                   )''','''        val nowPlaying = com.music.bitchord.ui.components.WavrNav.playing.value
                   Icon(
-                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else BitChordIcons.Play,
                       if (nowPlaying) "Pause" else "Play",
                       tint = Color(0xFF15110B),
                       modifier = Modifier
@@ -2135,7 +2135,7 @@ jobs:
           D=root+"/app/src/main/java/com/music/bitchord/ui/screens/DetailScreen.kt"
           d=open(D).read()
           old='''        Icon(
-                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                      if (nowPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else BitChordIcons.Play,
                       if (nowPlaying) "Pause" else "Play",
                       tint = Color(0xFF15110B),
                       modifier = Modifier
@@ -2158,7 +2158,7 @@ jobs:
                       }
                   } else {
                       Icon(
-                          androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                          BitChordIcons.Play,
                           "Play",
                           tint = Color(0xFF15110B),
                           modifier = Modifier
@@ -3314,7 +3314,7 @@ jobs:
                               contentAlignment = Alignment.Center,
                           ) {
                               Icon(
-                                  imageVector = if (wavrMotionOn) androidx.compose.material.icons.Icons.Rounded.Image else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
+                                  imageVector = if (wavrMotionOn) BitChordIcons.MusicNote else BitChordIcons.Play,
                                   contentDescription = null,
                                   tint = Color.White,
                                   modifier = Modifier.size(18.dp),
