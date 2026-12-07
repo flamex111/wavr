@@ -23,6 +23,13 @@ jobs:
           $msi = (Get-ChildItem msi -Filter *.msi | Select-Object -First 1).FullName
           Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart" -Wait
           Get-ChildItem "C:\Program Files" -Directory | Where-Object { $_.Name -match "wavr" } | ForEach-Object { Get-ChildItem $_.FullName -Recurse -Filter *.exe | Select-Object -First 10 FullName }
+      - name: Audio setup
+        shell: pwsh
+        run: |
+          try { Set-Service audiosrv -StartupType Automatic; Start-Service audiosrv } catch { "audiosrv: $_" }
+          New-Item -ItemType Directory -Force "$env:APPDATA\mpv" | Out-Null
+          Set-Content "$env:APPDATA\mpv\mpv.conf" "ao=null`n"
+          Get-Service audiosrv | Out-String
       - name: Launch and capture
         shell: pwsh
         run: |
