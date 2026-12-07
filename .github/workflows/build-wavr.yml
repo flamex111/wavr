@@ -3413,6 +3413,48 @@ jobs:
 
           PYEOF
 
+      - name: wavr clip guards first frame and crossfade
+        run: |
+          python3 - . <<'PYEOF'
+          import glob
+          for F in glob.glob("app/src/main/java/com/music/bitchord/ui/player/CanvasArtworkPlayer.kt"):
+              s=open(F).read()
+              if "wavrFirstFrameOk" in s: print("already"); continue
+              n=0
+              a="        if (rendered) return true\n        val transformed = view.applyContentTransform("
+              if a in s:
+                  s=s.replace(a,"""        if (rendered) return true
+                  // wavr: the first latched frame can be a low-detail keyframe or a black one.
+                  // Wait until the clip has run a moment and the frame is not near-black.
+                  // Fails open after the repaint timeout, and never for a paused clip.
+                  if (nowPlaying && player.isPlaying && player.currentPosition - currentStartPositionMs < 180L) return false
+                  if (nowPlaying && !wavrFirstFrameOk(view)) return false
+                  val transformed = view.applyContentTransform(""",1); n+=1
+              b="animationSpec = if (revealInstantly) snap() else tween(durationMillis = 320),\n        label = \"canvasAlpha\","
+              if b in s:
+                  s=s.replace(b,b.replace("320","400"),1); n+=1
+              helper='''
+          /** False when the TextureView's current frame is near-black (average luma under about 6%). */
+          private fun wavrFirstFrameOk(view: android.view.TextureView): Boolean = try {
+              val bmp = view.getBitmap(24, 24)
+              if (bmp == null) true else {
+                  var sum = 0L
+                  val px = IntArray(24 * 24)
+                  bmp.getPixels(px, 0, 24, 0, 0, 24, 24)
+                  for (p in px) {
+                      val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val bl = p and 0xFF
+                      sum += (r * 299 + g * 587 + bl * 114) / 1000
+                  }
+                  bmp.recycle()
+                  (sum / px.size) >= 15
+              }
+          } catch (e: Throwable) { true }
+          '''
+              s=s.rstrip("\n")+"\n"+helper
+              open(F,"w").write(s); print("clip guards ok",n,F)
+
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
