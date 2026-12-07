@@ -7,7 +7,7 @@ on:
         default: "desktop-build-8"
       tag:
         description: "New release tag"
-        default: "windows-1.10.1"
+        default: "windows-1.0.0"
 permissions:
   contents: write
 jobs:
@@ -30,8 +30,8 @@ jobs:
 
           ### Download
 
-          - `wavr-1.10.1.msi` is the standard installer (recommended).
-          - `wavr-1.10.1.exe` is the same app as a single setup file.
+          - `wavr-1.0.0.msi` is the standard installer (recommended).
+          - `wavr-1.0.0.exe` is the same app as a single setup file.
           - `.sha256` files are checksums if you want to verify the download.
 
           ### Install
