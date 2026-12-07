@@ -3049,6 +3049,52 @@ jobs:
           print("main hook ok")
           PYEOF
 
+      - name: wavr widget state follows every tap
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          W=root+"/app/src/main/java/com/music/bitchord/widget/"
+          # 1) a late render must not push an old snapshot over a newer state
+          p=W+"MediaWidgetPill.kt"; s=open(p).read()
+          n1=s.count("manager.push(id, views(context, snapshot, disc, body))")
+          s=s.replace("manager.push(id, views(context, snapshot, disc, body))","manager.push(id, views(context, MediaWidgetSnapshot.load(context), disc, body))")
+          n2=s.count("manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))")
+          s=s.replace("manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))","manager.push(id, views(context, MediaWidgetSnapshot.load(context), cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))")
+          open(p,"w").write(s)
+          p=W+"MediaWidget.kt"; s=open(p).read()
+          n3=s.count("manager.push(id, views(context, snapshot, size, art))")
+          s=s.replace("manager.push(id, views(context, snapshot, size, art))","manager.push(id, views(context, MediaWidgetSnapshot.load(context), size, art))")
+          n4=s.count("manager.push(id, views(context, snapshot, size, lastArt[id]))")
+          s=s.replace("manager.push(id, views(context, snapshot, size, lastArt[id]))","manager.push(id, views(context, MediaWidgetSnapshot.load(context), size, lastArt[id]))")
+          open(p,"w").write(s)
+          # 2) a tap shows at once: flip the stored state, then redraw, before the service answers
+          p=W+"MediaWidgetActions.kt"; s=open(p).read()
+          hook='''        val action = intent.action?.takeIf { it in ACTIONS } ?: return
+                  val app = context.applicationContext
+          '''
+          add=hook+'''        runCatching {
+                      val cur = MediaWidgetSnapshot.load(app)
+                      if (cur.hasTrack) {
+                          val next = when (action) {
+                              ACTION_TOGGLE -> cur.copy(isPlaying = !cur.isPlaying)
+                              ACTION_LIKE -> cur.copy(isLiked = !cur.isLiked)
+                              ACTION_SHUFFLE -> cur.copy(shuffleEnabled = !cur.shuffleEnabled)
+                              else -> cur
+                          }
+                          if (next != cur) {
+                              MediaWidgetSnapshot.save(app, next)
+                              MediaWidget.refresh(app)
+                          }
+                      }
+                  }
+          '''
+          n5=s.count(hook)
+          s=s.replace(hook,add,1)
+          open(p,"w").write(s)
+          print("widget patch",n1,n2,n3,n4,n5)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
