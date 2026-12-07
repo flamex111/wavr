@@ -1,0 +1,71 @@
+name: Patch site
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch docs/index.html
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          p='docs/index.html'
+          s=open(p).read()
+          # 1 screens
+          a=s.index('<div class="screens-rail')
+          b=s.index('</div></div></section>',a)
+          def fig(img,alt,k,t,w=400,h=890):
+              return ('<figure class="screen-card glass"><span class="frame"><img src="assets/shots/%s" alt="%s" width="%d" height="%d" loading="lazy" decoding="async" /></span><figcaption><span class="screen-k">%s</span><span class="screen-t">%s</span></figcaption></figure>'%(img,alt,w,h,k,t))
+          figs=''.join([
+           fig('android-home.jpg','wavr home on Android','Home','Recents, albums and singles, music videos and the Replay chip. A floating tab bar.'),
+           fig('android-nowplaying.jpg','wavr now playing on Android','Now playing','The default player. Artwork fills the screen and the current lyric line sits under the title.'),
+           fig('android-bestpart.jpg','wavr Best Part clip on Android','Best Part','A short clip plays behind the player when the song has one.'),
+           fig('android-search.jpg','wavr search on Android','Search','Songs, videos, albums and artists in one list.'),
+           fig('android-album.jpg','wavr album page on Android','Album page','Cover stack, track list and a play button that stays put.'),
+           fig('windows-home.jpg','wavr on Windows','Windows','The desktop build, Home screen, with the player bar always visible.',960,720),
+          ])
+          s=s[:a]+'<div class="screens-rail reveal" data-stagger style="margin-top:1.6rem">'+figs+s[b:]
+          s=re.sub(r'Frames straight from the current Android build\..*?stays the one you know\.','Real captures from the current builds: Android 1.4j and the Windows desktop build. Nothing here is a mock-up.',s,count=1,flags=re.S)
+          # 2 mix: video card + tweak styles
+          vid=('<article class="mix-card glass glass--chroma tilt"><h3 class="mix-card__title">Video</h3><div class="mix-card__list">'
+           '<span class="mix-card__item">tap a song, get the matching video</span>'
+           '<span class="mix-card__item">Song / Video switch, Prefer video setting</span>'
+           '<span class="mix-card__item">Best Part clips behind the player</span>'
+           '<span class="mix-card__item">clips fade in only once frames are ready</span></div></article>')
+          k=s.index('<h3 class="mix-card__title">Open source</h3>')
+          k=s.rfind('<article',0,k)
+          s=s[:k]+vid+s[k:]
+          # 3 downloads
+          s=s.replace('One file for every Android device. About 48 MB.','One file for every Android device. About 85 MB.')
+          s=s.replace('data-count="48" data-suf=" MB">48 MB','data-count="85" data-suf=" MB">85 MB')
+          s=s.replace('<span class="stat__l">one universal APK</span>','<span class="stat__l">one universal APK</span>')
+          a=s.index('<article class="pressing-row')
+          e=s.index('</article>',a)+len('</article>')
+          row=s[a:e]
+          w=row
+          w=w.replace('Universal</h3>','Windows</h3>')
+          w=re.sub(r'<p class="pressing-row__kind">.*?</p>','<p class="pressing-row__kind">installer &middot; msi or exe &middot; unsigned &middot; build 9</p>',w)
+          w=re.sub(r'<p class="pressing-row__note">.*?</p>','<p class="pressing-row__note">About 123 MB. Needs mpv installed and on your PATH.</p>',w)
+          w=re.sub(r'<div class="pressing-row__cta">.*?</div></div>','<div class="pressing-row__cta"><a class="chip chip--ink" href="https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.msi">Download .msi &rarr;</a> <a class="chip" href="https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.exe">.exe</a></div></div>',w,count=1,flags=re.S)
+          w=re.sub(r'<p class="mono">.*?</p>','<p class="mono">The installers are unsigned, so SmartScreen may warn you: choose More info, then Run anyway. Audio plays through mpv, which has to be installed and on your PATH.</p>',w,count=1,flags=re.S)
+          s=s[:e]+w+s[e:]
+          s=s.replace('<b>Desktop &middot; Mac &amp; Windows</b><span>Coming. Planned, not built yet, no date.</span>','<b>Mac</b><span>Coming. Planned, not built yet, no date.</span>')
+          s=s.replace('The APK is signed and free, forever.','The builds are free, forever. The APK is signed with a CI key.')
+          s=s.replace('releases page</a>.</p>','releases page</a>. The Windows installers are on the <a href="https://github.com/flamex111/wavr/releases/tag/windows-1.10.1" target="_blank" rel="noopener">windows-1.10.1 release</a>.</p>',1)
+          # 4 faq
+          s=s.replace('on Android today, with word-synced lyrics, Replay, extra player styles and a Spotify playlist import.','for Android and Windows, with word-synced lyrics, Best Part video clips, Replay, extra player styles and a Spotify playlist import.')
+          s=s.replace('Which devices work? What about Mac, Windows and TV?','Which devices work? What about Mac and TV?')
+          s=s.replace('Android 8.0 or newer works today. The universal APK covers arm64, arm32 and x86_64. Desktop (Mac and Windows) and Android TV are planned. They are not available yet and have no release date.','Android 8.0 or newer works today, and so does a Windows desktop build (unsigned, needs mpv). The universal APK covers arm64, arm32 and x86_64. Mac and Android TV are planned. They are not available yet and have no release date.')
+          open(p,'w').write(s)
+          print('ok')
+          PYEOF
+      - name: Commit
+        run: |
+          git config user.name "wavr-bot"
+          git config user.email "wavr-bot@users.noreply.github.com"
+          git add docs
+          git commit -m "Site: real screenshots, Windows download, video features, current versions" || echo nothing
+          git push
