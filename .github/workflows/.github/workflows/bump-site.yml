@@ -1,0 +1,26 @@
+name: Bump site links
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Android release tag
+        required: true
+        default: 1.4j
+permissions:
+  contents: write
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rewrite Android links
+        run: |
+          sed -i "s/1\.3z/${{ inputs.tag }}/g" docs/index.html
+          grep -n "${{ inputs.tag }}" docs/index.html | cut -c1-200 | head
+      - name: Commit
+        run: |
+          git config user.name "wavr-bot"
+          git config user.email "wavr-bot@users.noreply.github.com"
+          git add docs
+          git commit -m "Site: point Android download to ${{ inputs.tag }}" || echo nothing
+          git push
