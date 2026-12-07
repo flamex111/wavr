@@ -15,6 +15,7 @@ const (
 	FrameError   = "error"
 	FrameBye     = "bye"
 	FrameActivity = "activity"
+	FrameRelay   = "relay"
 )
 
 // Client -> Server frame types
