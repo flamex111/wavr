@@ -3376,6 +3376,43 @@ jobs:
               open(F,"w").write(s); print("jiosaavn dedupe ok")
 
           PYEOF
+      - name: wavr search tap plays the matching video
+        run: |
+          python3 - . <<'PYEOF'
+          import glob
+          for F in glob.glob("sharedUi/src/**/ui/screens/SearchScreen.kt", recursive=True):
+              s=open(F).read()
+              if "wavrVideoTwin" in s: print("already"); continue
+              old="onSongClick(tracks, tracks.indexOf(row.song).coerceAtLeast(0))"
+              if s.count(old)<1 or "private fun nameKey(" not in s:
+                  print("pattern missing", s.count(old), "nameKey" in s); continue
+              s=s.replace(old,"onSongClick(tracks, tracks.indexOf(wavrVideoTwin(row.song, tracks) ?: row.song).coerceAtLeast(0))")
+              helper='''/**
+           * A catalogue song has no picture. When the same results hold a music video of it
+           * (same title, same artist, length within 5 s), that video is what a tap should play,
+           * so the art-then-video flow still happens. The player's Song/Video switch stays.
+           */
+          private fun wavrVideoTwin(song: com.music.bitchord.data.model.Song, all: List<com.music.bitchord.data.model.Song>): com.music.bitchord.data.model.Song? {
+              if (song.isVideo) return null
+              val t = nameKey(song.title)
+              val a = nameKey(song.artist)
+              if (t.isEmpty()) return null
+              val sd = song.durationMillis()
+              return all.firstOrNull { v ->
+                  val vd = v.durationMillis()
+                  v.isVideo && v.videoId != song.videoId && nameKey(v.title).let { it == t || it.startsWith(t) } &&
+                      (a.isEmpty() || nameKey(v.artist).let { x -> x.isNotEmpty() && (x.contains(a) || a.contains(x)) }) &&
+                      (sd == 0L || vd == 0L || kotlin.math.abs(sd - vd) <= 5_000L)
+              }
+          }
+
+          '''
+              s=s.replace("private fun nameKey(",helper+"private fun nameKey(",1)
+              if "import com.music.bitchord.data.model.durationMillis" not in s: s=s.replace("\nimport java.util.Locale","\nimport com.music.bitchord.data.model.durationMillis\nimport java.util.Locale",1)
+              open(F,"w").write(s); print("video twin ok",F)
+
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
