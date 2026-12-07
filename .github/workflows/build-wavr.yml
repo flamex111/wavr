@@ -3282,6 +3282,59 @@ jobs:
                   open(F,"w").write(s); print("mini art ok")
               else: print("mini art pattern not found")
           PYEOF
+      - name: wavr art/motion toggle and honest lossless subtitle
+        run: |
+          python3 - . <<'PYEOF'
+          import glob,re
+          def rw(path,fn):
+              for F in glob.glob(path):
+                  s=open(F).read(); n=fn(s)
+                  if n!=s: open(F,"w").write(n); print("patched",F)
+                  else: print("unchanged",F)
+          # 1 interface setter
+          rw("sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/PlayerHost.kt",
+             lambda s: s if "fun setAnimatedCanvas" in s else s.replace("    val animatedCanvas: StateFlow<Boolean>\n",
+             "    val animatedCanvas: StateFlow<Boolean>\n    @Suppress(\"UNCHECKED_CAST\")\n    fun setAnimatedCanvas(on: Boolean) { (animatedCanvas as? MutableStateFlow<Boolean>)?.value = on }\n",1))
+          # 2 android persist
+          rw("app/src/main/java/com/music/bitchord/ui/player/AndroidPlayerHost.kt",
+             lambda s: s if "override fun setAnimatedCanvas" in s else s.replace("        override val animatedCanvas get() = AppSettings.animatedCanvas\n",
+             "        override val animatedCanvas get() = AppSettings.animatedCanvas\n        override fun setAnimatedCanvas(on: Boolean) { AppSettings.setAnimatedCanvas(on) }\n",1))
+          # 3 toggle button on the portrait sleeve
+          BTN='''            WhileShown({ !collapsePastHalf }) {
+                          val wavrMotionOn by PlayerPlatform.host.settings.animatedCanvas.collectAsStateWithLifecycle()
+                          Box(
+                              modifier = Modifier
+                                  .align(Alignment.TopEnd)
+                                  .padding(10.dp)
+                                  .size(30.dp)
+                                  .graphicsLayer { alpha = (1f - p() * 2f).coerceIn(0f, 1f) }
+                                  .clip(RoundedCornerShape(15.dp))
+                                  .background(Color.Black.copy(alpha = 0.38f))
+                                  .clickable { PlayerPlatform.host.settings.setAnimatedCanvas(!wavrMotionOn) },
+                              contentAlignment = Alignment.Center,
+                          ) {
+                              Icon(
+                                  imageVector = if (wavrMotionOn) androidx.compose.material.icons.Icons.Rounded.Image else androidx.compose.material.icons.Icons.Rounded.Movie,
+                                  contentDescription = null,
+                                  tint = Color.White,
+                                  modifier = Modifier.size(18.dp),
+                              )
+                          }
+                      }
+          '''
+          def np(s):
+              if "wavrMotionOn" in s: return s
+              m=re.search(r"^( *)WhileShown\(\{ !collapsePastHalf \}\) \{\n\s*SleeveNerdStats\(",s,re.M)
+              if not m: print("np pattern not found"); return s
+              ind=m.group(1)
+              blk="".join((ind+l[12:] if l.strip() else l) for l in BTN.splitlines(True))
+              return s[:m.start()]+blk+s[m.start():]
+          rw("sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt",np)
+          # 4 honest Lossless tier subtitle
+          rw("app/src/main/java/com/music/bitchord/data/settings/AppSettings.kt",
+             lambda s: s.replace('"Bit-exact if a source has it, best Opus if not"','"Lossless files only when a source has them. Otherwise the best lossy stream"'))
+
+          PYEOF
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
