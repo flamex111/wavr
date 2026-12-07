@@ -4,7 +4,7 @@ on:
     inputs:
       src:
         description: "Existing release tag that holds the msi/exe"
-        default: "desktop-build-7"
+        default: "desktop-build-8"
       tag:
         description: "New release tag"
         default: "windows-1.10.1"
@@ -50,4 +50,5 @@ jobs:
           Licence: GPL-3.0. Based on BitChord by kushagrasinghx. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
           NOTES
           sed -i 's/^          //' ../notes.md 2>/dev/null || true
+          gh release delete "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
           gh release create "${{ inputs.tag }}" ./* --repo "$GITHUB_REPOSITORY" --target main --title "wavr for Windows" --notes-file ../notes.md --latest=false
