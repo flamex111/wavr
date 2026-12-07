@@ -3095,6 +3095,29 @@ jobs:
           print("widget patch",n1,n2,n3,n4,n5)
           PYEOF
 
+      - name: wavr notification artwork loader
+        run: |
+          python3 - . <<'PYEOF'
+          import sys
+          root=sys.argv[1]
+          p=root+"/app/src/main/java/com/music/bitchord/playback/PlaybackService.kt"
+          s=open(p).read()
+          old="            .setId(SESSION_ID)\n            .setSessionActivity(sessionActivity())"
+          new='''            .setId(SESSION_ID)
+                      .setBitmapLoader(
+                          androidx.media3.datasource.DataSourceBitmapLoader(
+                              com.google.common.util.concurrent.MoreExecutors.listeningDecorator(
+                                  java.util.concurrent.Executors.newFixedThreadPool(2),
+                              ),
+                              androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(okhttp3.OkHttpClient()),
+                          ),
+                      )
+                      .setSessionActivity(sessionActivity())'''
+          print("bitmap loader", s.count(old))
+          s=s.replace(old,new,1)
+          open(p,"w").write(s)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
