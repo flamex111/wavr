@@ -3026,24 +3026,40 @@ jobs:
               elif ch=="}": depth-=1
               k+=1
           hook='''        val classipodOn = com.music.bitchord.data.settings.AppSettings.appUi.collectAsStateWithLifecycle().value == com.music.bitchord.data.settings.AppUi.CLASSIPOD
-                  if (classipodOn) {
-                      com.music.bitchord.ui.classipod.ClassipodHost(
-                          darkTheme = darkTheme,
-                          viewModel = viewModel,
-                          player = player,
-                          controller = controller,
-                          onPlaySongs = { songs, index, source -> playFrom(songs, index, source) },
-                          onQueueSongs = addSongsToQueue,
-                          onPlayNext = playSongsNext,
-                          onDownloadSong = downloadSong,
-                          onOpenLyricsSources = { showLyricsSources = true },
-                          onOpenTranslationLanguage = { showTranslationLanguage = true },
-                          onOpenAppLanguage = { showAppLanguage = true },
-                          queueNotice = queueNotice,
-                          modifier = Modifier.fillMaxSize(),
-                      )
-                  } else {
+                  com.music.bitchord.ui.classipod.WavrUiSwitch(
+                      classipodOn = classipodOn,
+                      classipod = {
+                          com.music.bitchord.ui.classipod.ClassipodHost(
+                              darkTheme = darkTheme,
+                              viewModel = viewModel,
+                              player = player,
+                              controller = controller,
+                              onPlaySongs = { songs, index, source -> playFrom(songs, index, source) },
+                              onQueueSongs = addSongsToQueue,
+                              onPlayNext = playSongsNext,
+                              onDownloadSong = downloadSong,
+                              onOpenLyricsSources = { showLyricsSources = true },
+                              onOpenTranslationLanguage = { showTranslationLanguage = true },
+                              onOpenAppLanguage = { showAppLanguage = true },
+                              queueNotice = queueNotice,
+                              modifier = Modifier.fillMaxSize(),
+                          )
+                      },
+                  ) {
           '''
+          open(J+"ui/classipod/WavrUiSwitch.kt","w").write("""package com.music.bitchord.ui.classipod
+          
+          import androidx.compose.runtime.Composable
+          
+          @Composable
+          fun WavrUiSwitch(
+              classipodOn: Boolean,
+              classipod: @Composable () -> Unit,
+              normal: @Composable () -> Unit,
+          ) {
+              if (classipodOn) classipod() else normal()
+          }
+          """)
           m=m[:r]+hook+m[r:k]+"\n        }\n"+m[k:]
           open(M,"w").write(m)
           print("main hook ok")
