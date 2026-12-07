@@ -134,3 +134,4 @@ else:
     open(M,"w").write(k); print("main patched")
 import subprocess
 subprocess.check_call(["python3", root+"/tools/wavr_ui51.py", root])
+subprocess.check_call(["python3", root+"/tools/wavr_ui52.py", root])
