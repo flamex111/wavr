@@ -6,7 +6,7 @@
 
 **Your music. Your wave.**
 
-A free, open-source music app for Android and Windows. Sign in with Spotify, bring your playlists, and play every track from YouTube in a dark glass interface that stays out of the way.
+A free, open-source music app for Android and Windows. Sign in with Spotify, bring your playlists, and play every track from YouTube in a dark interface that stays out of the way.
 
 <a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=RELEASE" alt="Latest release" /></a>
 <a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=DOWNLOADS" alt="Downloads" /></a>
@@ -21,53 +21,68 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 ## Download
 
-| Platform | Get it | Notes |
+| Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [Latest APK](https://github.com/flamex111/wavr/releases/latest) | Android 8.0 or newer. Open the APK and allow "Install unknown apps" when asked. |
-| **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.exe) | [Windows release page](https://github.com/flamex111/wavr/releases/tag/windows-1.10.1). Mac is coming. |
+| **Android** | [wavr-1.4j.apk](https://github.com/flamex111/wavr/releases/download/1.4j/wavr-1.4j.apk) | [1.4j](https://github.com/flamex111/wavr/releases/tag/1.4j). Android 8.0 or newer. |
+| **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/windows-1.10.1/wavr-1.10.1.exe) | [windows-1.10.1](https://github.com/flamex111/wavr/releases/tag/windows-1.10.1), desktop build 9.. |
 
-Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
+**Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
+
+**Install on Windows.** The installers are unsigned, so SmartScreen may warn you: choose *More info*, then *Run anyway*. wavr plays audio through [mpv](https://mpv.io), which must be installed and on your PATH. The window fits your screen's usable area and keeps the player bar above the taskbar. Mac is coming.
 
 <a id="screenshots"></a>
 
 ## Screenshots
 
+Real captures from the current builds. Android is from a phone running the 1.4 series. Windows is from the build 9 installer.
+
 <div align="center">
 <table>
 <tr>
-<td align="center"><img src="docs/assets/1-s-home.jpg" width="220" alt="Home" /><br /><sub>Home</sub></td>
-<td align="center"><img src="docs/assets/2-s-np.jpg" width="220" alt="Now playing" /><br /><sub>Now playing</sub></td>
-<td align="center"><img src="docs/assets/3-s-lyrics.jpg" width="220" alt="Lyrics" /><br /><sub>Lyrics</sub></td>
+<td align="center"><img src="docs/assets/shots/android-home.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
+<td align="center"><img src="docs/assets/shots/android-nowplaying.jpg" width="200" alt="Now playing" /><br /><sub>Now playing</sub></td>
+<td align="center"><img src="docs/assets/shots/android-bestpart.jpg" width="200" alt="Best Part clip" /><br /><sub>Best Part clip</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/4-s-art.jpg" width="220" alt="Artwork first" /><br /><sub>Artwork first</sub></td>
+<td align="center"><img src="docs/assets/shots/android-search.jpg" width="200" alt="Search" /><br /><sub>Search</sub></td>
+<td align="center"><img src="docs/assets/shots/android-album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+<td></td>
 </tr>
 </table>
 
-<img src="https://raw.githubusercontent.com/flamex111/wavr/desktop-krishna/captures/1-01-b2btn_default-db6c995d.png" width="720" alt="wavr on Windows" />
-<br /><sub>Desktop (Windows)</sub>
+<img src="docs/assets/shots/windows-home.jpg" width="640" alt="wavr on Windows" />
+<br /><sub>Windows, Home (build 9)</sub>
 </div>
 
 <a id="features"></a>
 
 ## Features
 
-**Play anything**
-- Search and play music and videos from YouTube Music, with no ads.
-- Gapless playback, crossfade, offline downloads and background playback.
-- Word-synced lyrics with translations, sleep timer, equalizer and playback speed.
-- Your local music library sits next to the streaming catalogue.
-
-**Bring your music**
-- Sign in with Spotify to browse your playlists and Liked Songs. Each track is matched to YouTube and played from there. wavr does not stream audio from Spotify.
-- Sign in with Google for personalised picks.
-- Last.fm and ListenBrainz scrobbling, Discord Rich Presence.
+**One place for what you listen to**
+- Sign in with Spotify and your playlists and Liked Songs show up inside wavr. Each track is matched to YouTube and played from there. wavr does not stream audio from Spotify.
+- Search songs, videos, albums and artists in one list, with no ads.
+- Your local music files sit next to the online catalogue.
 - An optional JioSaavn source, off by default (Settings > Sources).
 
-**Made to look good**
-- A dark glass interface with a champagne accent, a floating tab bar and a calm home screen.
-- Player styles to pick from: the default player and artwork first.
-- Replay, your year in music, in the style you like.
+**Video that follows the song**
+- Tap a song and wavr plays the matching video when one exists. The Song/Video switch lets you flip any time, and "Prefer video" decides which one starts first.
+- Best Part clips: a short looping video shown behind the player while the song plays. A clip only fades in once it has real frames on screen.
+
+**Player and lyrics**
+- Word-synced lyrics with translations.
+- Artwork-first and glass-card player styles, plus the standard player.
+- Gapless playback, crossfade, offline downloads, background playback, sleep timer, equalizer and playback speed.
+
+**Yours to keep**
+- Replay'26, your year in music, with its own purple look.
+- Last.fm and ListenBrainz scrobbling, and Discord Rich Presence.
+- Sign in with Google for personalised picks.
+
+**Honest about quality**
+- wavr only shows "Lossless" or "Hi-Res" when the stream is measured to be lossless. YouTube audio is labelled as what it is.
+
+**Look**
+- Obsidian black with a champagne accent, a floating tab bar and a calm home screen. Windows uses the same look and a sidebar.
 
 <a id="build"></a>
 
