@@ -3629,5 +3629,6 @@ jobs:
 
           Licence: GPL-3.0. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
           NOTES
-          printf '\n<!-- wavr-build: %s -->\n' "$((1000 + ${{ github.run_number }}))" >> notes.md
-          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "${GITHUB_SHA}" --title "wavr $TAG" --notes-file notes.md
+          BN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id || github.run_id }}" --jq .run_number)
+          printf '\n<!-- wavr-build: %s -->\n' "$((1000 + BN))" >> notes.md
+          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target main --title "wavr $TAG" --notes-file notes.md
