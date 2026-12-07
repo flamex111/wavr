@@ -1,0 +1,70 @@
+name: Discord download update
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag just published (e.g. 1.0.3)'
+        required: true
+      notes:
+        description: 'What changed; one bullet per line'
+        required: false
+        default: ''
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rewrite the pinned #download message for the new release
+        env:
+          T: ${{ secrets.DISCORD_BOT_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 - <<'PY'
+          import os, json, time, urllib.request, urllib.error
+          T = os.environ["T"]; TAG = os.environ["TAG"].strip()
+          NOTES = os.environ.get("NOTES", "")
+          A = "https://discord.com/api/v10"
+          def c(m, p, b=None):
+              for _ in range(6):
+                  r = urllib.request.Request(A + p, method=m,
+                      data=json.dumps(b).encode() if b is not None else None,
+                      headers={"Authorization": "Bot " + T, "Content-Type": "application/json",
+                               "User-Agent": "DiscordBot (https://github.com/flamex111/wavr, 1.0)"})
+                  try:
+                      with urllib.request.urlopen(r) as x:
+                          d = x.read(); time.sleep(.6)
+                          return json.loads(d) if d else {}
+                  except urllib.error.HTTPError as e:
+                      body = e.read().decode()
+                      if e.code == 429:
+                          time.sleep(float(json.loads(body).get("retry_after", 2)) + .3); continue
+                      print("ERR", m, p, e.code, body[:300]); return None
+          me = c("GET", "/users/@me")
+          G = c("GET", "/users/@me/guilds")[0]["id"]
+          chans = c("GET", f"/guilds/{G}/channels")
+          dl = next((x for x in chans if x["name"] == "download"), None)
+          if not dl:
+              raise SystemExit("no #download channel")
+          ch = dl["id"]
+          bullets = [l.strip() for l in NOTES.splitlines() if l.strip()]
+          content = f"**wavr {TAG} is out**\n"
+          content += f"APK: https://github.com/flamex111/wavr/releases/download/{TAG}/wavr-{TAG}.apk\n"
+          if bullets:
+              content += "What's new:\n" + "\n".join("- " + b for b in bullets) + "\n"
+          content += f"Release notes: https://github.com/flamex111/wavr/releases/tag/{TAG}"
+          pins = c("GET", f"/channels/{ch}/pins") or []
+          mine = next((m for m in pins if m.get("author", {}).get("id") == me["id"]), None)
+          if mine:
+              r = c("PATCH", f"/channels/{ch}/messages/{mine['id']}", {"content": content})
+              print("edited pinned message", mine["id"], bool(r))
+          else:
+              m = c("POST", f"/channels/{ch}/messages", {"content": content})
+              if m:
+                  c("PUT", f"/channels/{ch}/pins/{m['id']}")
+                  print("posted and pinned new message", m["id"])
+          check = c("GET", f"/channels/{ch}/pins") or []
+          ok = any(TAG in (m.get("content") or "") for m in check)
+          print("verify tag in pins:", ok)
+          if not ok:
+              raise SystemExit("verification failed")
+          PY
