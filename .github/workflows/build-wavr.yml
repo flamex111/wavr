@@ -2918,6 +2918,137 @@ jobs:
           print("de-brand ok")
           PYEOF
 
+      - name: wavr classipod click wheel player (port)
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re,os,tarfile,io,base64,lzma
+          root=sys.argv[1]
+          src=sys.argv[2] if len(sys.argv)>2 else "port/classipod.tar.xz.b64"
+          J=root+"/app/src/main/java/com/music/bitchord/"
+          # 1) unpack sources and resources
+          raw=base64.b64decode(open(root+"/"+src).read())
+          tf=tarfile.open(fileobj=io.BytesIO(lzma.decompress(raw)))
+          os.makedirs(J+"ui/classipod",exist_ok=True)
+          os.makedirs(root+"/app/src/main/res/font",exist_ok=True)
+          os.makedirs(root+"/app/src/main/res/raw",exist_ok=True)
+          for m in tf.getmembers():
+              if not m.isfile(): continue
+              b=tf.extractfile(m).read()
+              if m.name.endswith(".kt"): open(J+"ui/classipod/"+os.path.basename(m.name),"wb").write(b)
+              elif m.name.endswith(".ttf"): open(root+"/app/src/main/res/font/"+os.path.basename(m.name),"wb").write(b)
+              elif m.name.endswith(".wav"): open(root+"/app/src/main/res/raw/"+os.path.basename(m.name),"wb").write(b)
+          print("unpacked")
+          # 2) AppSettings
+          F=J+"data/settings/AppSettings.kt"
+          s=open(F).read()
+          enum='''/** Which interface shell the app wears: the wavr UI, or the Classipod click-wheel player. */
+          enum class AppUi(val label: String) {
+              WAVR("wavr"), CLASSIPOD("Classipod")
+          }
+          
+          '''
+          s=s.replace("enum class ThemeMode(",enum+"enum class ThemeMode(",1)
+          s=s.replace("    val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)",
+          '''    val automixPerformanceMode = MutableStateFlow(AutomixPerformanceMode.BALANCED)
+              val appUi = MutableStateFlow(AppUi.WAVR)
+              val classipodColorway = MutableStateFlow("Champagne")
+              val classipodClicks = MutableStateFlow(true)
+              val classipodWheelSteps = MutableStateFlow(36)''',1)
+          s=s.replace("        automixPerformanceMode.value = runCatching {",
+          '''        appUi.value = runCatching { AppUi.valueOf(prefs.getString("app_ui", null) ?: "WAVR") }.getOrDefault(AppUi.WAVR)
+                  classipodColorway.value = prefs.getString("classipod_colorway", "Champagne").orEmpty()
+                  classipodClicks.value = prefs.getBoolean("classipod_clicks", true)
+                  classipodWheelSteps.value = prefs.getInt("classipod_wheel_steps", 36).coerceIn(12, 72)
+                  automixPerformanceMode.value = runCatching {''',1)
+          s=s.replace("    fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {",
+          '''    fun setAppUi(value: AppUi) {
+                  appUi.value = value
+                  prefs.edit().putString("app_ui", value.name).apply()
+              }
+          
+              fun setClassipodColorway(value: String) {
+                  classipodColorway.value = value
+                  prefs.edit().putString("classipod_colorway", value).apply()
+              }
+          
+              fun setClassipodClicks(value: Boolean) {
+                  classipodClicks.value = value
+                  prefs.edit().putBoolean("classipod_clicks", value).apply()
+              }
+          
+              fun setClassipodWheelSteps(value: Int) {
+                  classipodWheelSteps.value = value.coerceIn(12, 72)
+                  prefs.edit().putInt("classipod_wheel_steps", classipodWheelSteps.value).apply()
+              }
+          
+              fun setAutomixPerformanceMode(value: AutomixPerformanceMode) {''',1)
+          open(F,"w").write(s)
+          print("settings ok", "setAppUi" in s, "val appUi" in s, "appUi.value = runCatching" in s)
+          # 3) Settings row
+          S=J+"ui/screens/SettingsSheet.kt"
+          t=open(S).read()
+          row='''            row("Interface", "interface", "ipod", "classipod", "click wheel") {
+                          SettingsRow(
+                              icon = androidx.compose.material.icons.Icons.Rounded.MusicNote,
+                              title = "Interface",
+                              subtitle = "wavr, or a classic iPod click wheel",
+                          )
+                          SegmentedControl(
+                              options = com.music.bitchord.data.settings.AppUi.entries.map { it.label },
+                              selectedIndex = com.music.bitchord.data.settings.AppUi.entries.indexOf(AppSettings.appUi.collectAsStateWithLifecycle().value),
+                              onSelect = { AppSettings.setAppUi(com.music.bitchord.data.settings.AppUi.entries[it]) },
+                              modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                          )
+                      }
+          '''
+          a="            val reduceAnimationTitle = stringResource(R.string.reduce_animation)\n"
+          print("settings anchor", a in t)
+          t=t.replace(a,row+a,1)
+          open(S,"w").write(t)
+          # 4) MainActivity hook: wrap the main Row
+          M=J+"MainActivity.kt"
+          m=open(M).read()
+          c=m.index("// On a tablet the page and the player stand side by side")
+          mm=re.compile(r"Row\(\s*Modifier\s*\.fillMaxSize\(\)").search(m,c)
+          r=mm.start()
+          k=r+3; pd=0
+          while True:
+              ch=m[k]
+              if ch=="(": pd+=1
+              elif ch==")": pd-=1
+              elif ch=="{" and pd==0: break
+              k+=1
+          i=k+1
+          depth=1;k=i
+          while depth>0:
+              ch=m[k]
+              if ch=="{": depth+=1
+              elif ch=="}": depth-=1
+              k+=1
+          hook='''        val classipodOn = com.music.bitchord.data.settings.AppSettings.appUi.collectAsStateWithLifecycle().value == com.music.bitchord.data.settings.AppUi.CLASSIPOD
+                  if (classipodOn) {
+                      com.music.bitchord.ui.classipod.ClassipodHost(
+                          darkTheme = darkTheme,
+                          viewModel = viewModel,
+                          player = player,
+                          controller = controller,
+                          onPlaySongs = { songs, index, source -> playFrom(songs, index, source) },
+                          onQueueSongs = addSongsToQueue,
+                          onPlayNext = playSongsNext,
+                          onDownloadSong = downloadSong,
+                          onOpenLyricsSources = { showLyricsSources = true },
+                          onOpenTranslationLanguage = { showTranslationLanguage = true },
+                          onOpenAppLanguage = { showAppLanguage = true },
+                          queueNotice = queueNotice,
+                          modifier = Modifier.fillMaxSize(),
+                      )
+                  } else {
+          '''
+          m=m[:r]+hook+m[r:k]+"\n        }\n"+m[k:]
+          open(M,"w").write(m)
+          print("main hook ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
