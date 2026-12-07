@@ -2928,6 +2928,48 @@ jobs:
           open(M,"w").write(m)
           PYEOF
 
+      - name: wavr settings glass and cursive artist on cards
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re
+          root=sys.argv[1]
+          B=root+"/app/src/main/java/com/music/bitchord/ui/screens/"
+          S=B+"SettingsSheet.kt"
+          s=open(S).read()
+          a="internal val GroupShape = RoundedCornerShape(14.dp)"
+          if a in s:
+              s=s.replace(a,"internal val GroupShape = RoundedCornerShape(22.dp)",1); print("shape ok")
+          else: print("shape SKIPPED")
+          old=re.search(r"\.clip\(GroupShape\)\s*\n(\s*)\.background\(MaterialTheme\.colorScheme\.surfaceVariant\),",s)
+          if old:
+              ind=old.group(1)
+              new=(".clip(GroupShape)\n"+ind+".background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))\n"
+                   +ind+".background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x1FFFFFFF), Color(0x08FFFFFF))))\n"
+                   +ind+".border(0.8.dp, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14D6C39A))), GroupShape),")
+              s=s[:old.start()]+new+s[old.end():]; print("group glass ok")
+          else: print("group glass SKIPPED")
+          if "import androidx.compose.foundation.border" not in s:
+              s=s.replace("import androidx.compose.ui.graphics.Color\n","import androidx.compose.foundation.border\nimport androidx.compose.ui.graphics.Color\n",1)
+          open(S,"w").write(s)
+          D=B+"DetailScreen.kt"
+          d=open(D).read()
+          m=re.search(r"\n(\s*)Text\(\s*\n\s*\(i \+ 1\)\.toString\(\),",d)
+          if m:
+              ind=m.group(1)
+              add=("\n"+ind+"Text(\n"+ind+"    song.artist,\n"+ind+"    color = Color(0xFFF4EEDF),\n"
+                   +ind+"    fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,\n"
+                   +ind+"    fontSize = androidx.compose.ui.unit.TextUnit(21f, androidx.compose.ui.unit.TextUnitType.Sp),\n"
+                   +ind+"    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,\n"
+                   +ind+"    maxLines = 2,\n"
+                   +ind+"    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,\n"
+                   +ind+"    modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 10.dp, bottom = 12.dp),\n"
+                   +ind+")")
+              # insert after the rank number Text block: find its end by locating next occurrence of '\n'+ind[:-4]+'}' is fragile; insert BEFORE the number text instead
+              d=d[:m.start()]+add+d[m.start():]; print("artist ok")
+          else: print("artist SKIPPED")
+          open(D,"w").write(d)
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
