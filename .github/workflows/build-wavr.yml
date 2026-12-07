@@ -2897,6 +2897,27 @@ jobs:
           open(D,"w").write(d)
           PYEOF
 
+      - name: wavr in-app de-branding and licences entry
+        run: |
+          python3 - . <<'PYEOF'
+          import sys,re,glob
+          root=sys.argv[1]
+          A=root+"/app/src/main/java/com/music/bitchord/"
+          S=A+"ui/screens/SettingsSheet.kt"
+          s=open(S).read()
+          pat=re.compile(r'append\("\\nBased on "\)\s*withLink\(LinkAnnotation\.Url\("https://github\.com/kushagrasinghx/BitChord", linkStyles\)\) \{\s*append\("BitChord"\)\s*\}\s*append\(" - GPL-3\.0"\)')
+          new='append("\\n")\n                withLink(LinkAnnotation.Url("https://github.com/flamex111/wavr/blob/main/NOTICE.md", linkStyles)) {\n                    append("Open source licences")\n                }\n                append("  GPL-3.0")'
+          s2,n=pat.subn(lambda m:new,s)
+          print("footer replaced",n)
+          s2=s2.replace('"Music/BitChord"','"Music/wavr"')
+          open(S,"w").write(s2)
+          for f in glob.glob(root+"/app/src/main/res/values*/strings.xml"):
+              t=open(f,encoding="utf-8").read()
+              t=t.replace("bitchord %1$s","wavr %1$s").replace("Saved to Music/BitChord","Saved to Music/wavr")
+              open(f,"w",encoding="utf-8").write(t)
+          print("de-brand ok")
+          PYEOF
+
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
