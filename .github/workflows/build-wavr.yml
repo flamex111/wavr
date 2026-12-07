@@ -2989,7 +2989,7 @@ jobs:
           t=open(S).read()
           row='''            row("Interface", "interface", "ipod", "classipod", "click wheel") {
                           SettingsRow(
-                              icon = androidx.compose.material.icons.Icons.Rounded.MusicNote,
+                              icon = androidx.compose.material.icons.Icons.Rounded.PlayArrow,
                               title = "Interface",
                               subtitle = "wavr, or a classic iPod click wheel",
                           )
@@ -3190,15 +3190,34 @@ jobs:
           cp "$F" "wavr-${TAG}.apk"
           sha256sum "wavr-${TAG}.apk" | tee SHA256.txt
           cat > notes.md <<'NOTES'
-          First public build of wavr, a fork of BitChord (GPL-3.0) by kushagrasinghx.
 
-          - Own name, wave-w icon and splash, dark aurora onboarding, violet and cyan accents, branded loading indicators.
-          - Plays from YouTube Music and your local library. Spotify login imports your playlists; tracks play from YouTube, not Spotify.
+          A free, open-source music app. Spotify login and playlist import, YouTube playback, a dark glass interface.
+
+          ### Downloads
+
+          | Platform | Get it |
+          | --- | --- |
+          | **Android** | the `.apk` file below. Android 8.0 or newer. |
+          | **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.exe), from the [Windows release](https://github.com/flamex111/wavr/releases/tag/desktop-build-4). |
+
+          ### Screenshots
+
+          <img src="https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-s-home.jpg" width="31%" alt="Home" /> <img src="https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/2-s-np.jpg" width="31%" alt="Now playing" /> <img src="https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/3-s-lyrics.jpg" width="31%" alt="Lyrics" />
+
+          <img src="https://raw.githubusercontent.com/flamex111/wavr/desktop-krishna/captures/1-01-b2btn_default-db6c995d.png" width="95%" alt="wavr on Windows" />
+
+          ### What is in this build
+
+          - Home with top picks, recents, moods and the Replay chip, and a floating tab bar.
+          - Album pages: one cover shows straight, a mix of covers shows as a fan.
+          - Readable cards on the NITROUS page, glass Settings and a cursive artist name.
+          - Plays from YouTube. Spotify is for login and playlist import only, wavr does not stream audio from Spotify.
           - Optional JioSaavn source, off by default (Settings > Sources).
-          - Requires Android 8.0 or newer.
 
-          Known limits: this APK is signed with a throwaway CI key, so a future build signed with another key must be installed fresh, not as an update. Home and player screens were not exercised on a device in CI.
+          ### Install
 
-          Not affiliated with BitChord's author, YouTube, Google or Spotify.
+          Open the APK and allow "Install unknown apps" when asked. Builds are signed with a CI key, so an app installed from a differently signed build has to be removed first.
+
+          Licence: GPL-3.0. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
           NOTES
           gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "${GITHUB_SHA}" --title "$TAG" --notes-file notes.md
