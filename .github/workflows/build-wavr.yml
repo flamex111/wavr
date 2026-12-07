@@ -3215,6 +3215,73 @@ jobs:
           open(p,"w").write(s)
           PYEOF
 
+      - name: wavr search all ordering
+        run: |
+          python3 - . <<'PYEOF'
+          import re,os,glob
+          fs=glob.glob("sharedUi/src/**/ui/screens/SearchScreen.kt",recursive=True)
+          print("search files",fs)
+          for F in fs:
+              s=open(F).read()
+              if "artistNameScore" in s:
+                  continue
+              s=s.replace("searchSections(results.data, filter)","searchSections(results.data, filter, query)")
+              i=s.find("private fun searchSections(")
+              if i<0:
+                  print("searchSections not found"); continue
+              j=s.find("\n}\n",i)+3
+              new='''private fun nameKey(s: String): String = s.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+          /** 4 exact, 3 prefix, 2 contains, 0 no match, ignoring spaces, hyphens and case. */
+          private fun artistNameScore(title: String, query: String): Int {
+              val t = nameKey(title)
+              val q = nameKey(query)
+              if (q.isEmpty() || t.isEmpty()) return 0
+              return when {
+                  t == q -> 4
+                  t.startsWith(q) || q.startsWith(t) -> 3
+                  t.contains(q) || q.contains(t) -> 2
+                  else -> 0
+              }
+          }
+
+          private fun searchSections(rows: List<SearchResult>, filter: SearchFilter, query: String = ""): List<SearchSection> {
+              if (filter != SearchFilter.ALL) return listOf(SearchSection(null, rows))
+              val tracks = rows.filterIsInstance<SearchResult.Track>()
+              val artists = rows.filterIsInstance<SearchResult.Browse>()
+                  .filter { it.item.type == BrowseType.ARTIST }
+                  .sortedByDescending { artistNameScore(it.item.title, query) }
+              val strongArtist = artists.isNotEmpty() && artistNameScore(artists.first().item.title, query) >= 3
+              val artistSection = SearchSection("Artists", artists)
+              return buildList {
+                  if (strongArtist) add(artistSection)
+                  add(SearchSection("Songs", tracks.filter { !it.song.isVideo }))
+                  add(SearchSection("Videos", tracks.filter { it.song.isVideo }))
+                  add(SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }))
+                  if (!strongArtist) add(artistSection)
+                  add(SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }))
+                  add(SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }))
+              }.filter { it.rows.isNotEmpty() }
+          }
+          '''
+              s=s[:i]+new+s[j:]
+              open(F,"w").write(s); print("search reorder ok",F)
+          PYEOF
+      - name: wavr mini player art fallback
+        run: |
+          python3 - . <<'PYEOF'
+          import glob
+          for F in glob.glob("app/src/main/java/com/music/bitchord/ui/components/MiniPlayer.kt"):
+              s=open(F).read()
+              old="val model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX)"
+              new='val model = (rememberRemoteArtworkUrl(song)?.takeIf { it.isNotBlank() } ?: song.videoId.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })?.artworkAt(ROW_ART_PX)'
+              if old in s:
+                  s=s.replace(old,new)
+                  s=s.replace("AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)",
+                    "AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, placeholder = androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color(0xFF1E1A14)), error = androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color(0xFF1E1A14)), modifier = modifier)")
+                  open(F,"w").write(s); print("mini art ok")
+              else: print("mini art pattern not found")
+          PYEOF
       - name: Fixed signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
