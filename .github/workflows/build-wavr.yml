@@ -3607,7 +3607,7 @@ jobs:
           | Platform | Get it |
           | --- | --- |
           | **Android** | the `.apk` file below. Android 8.0 or newer. |
-          | **Windows** | [wavr-1.10.1.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.msi) or [wavr-1.10.1.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-4/wavr-1.10.1.exe), from the [Windows release](https://github.com/flamex111/wavr/releases/tag/desktop-build-4). |
+          | **Windows** | [wavr-1.0.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.msi) or [wavr-1.0.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.exe), from the [Windows release](https://github.com/flamex111/wavr/releases/tag/windows-1.0.0). |
 
           ### Screenshots
 
@@ -3629,4 +3629,5 @@ jobs:
 
           Licence: GPL-3.0. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
           NOTES
-          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "${GITHUB_SHA}" --title "$TAG" --notes-file notes.md
+          printf '\n<!-- wavr-build: %s -->\n' "$((1000 + ${{ github.run_number }}))" >> notes.md
+          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "${GITHUB_SHA}" --title "wavr $TAG" --notes-file notes.md
