@@ -52,6 +52,8 @@ Real captures straight off the phone, from a phone running 1.0.7. A fresh Window
 
 ## Features
 
+### Android
+
 **One place for what you listen to**
 - Sign in with Spotify and your playlists and Liked Songs show up inside wavr. Each track is matched to YouTube and played from there. wavr does not stream audio from Spotify.
 - Search songs, videos, albums and artists in one list, with no ads.
@@ -79,6 +81,18 @@ Real captures straight off the phone, from a phone running 1.0.7. A fresh Window
 - Obsidian black with a champagne accent, a floating tab bar and a calm home screen. Windows uses the same look and a sidebar.
 
 <a id="build"></a>
+
+### Windows
+
+- Spotify login and playlist import. Tracks are matched to YouTube and played from there.
+- Home, Search, Library, and album and artist pages.
+- Now Playing with word-synced lyrics and lyric translation.
+- Queue drawer and AutoPlay radio (on by default).
+- Playback through mpv, with a gapless option and an audio quality setting.
+- Keyboard shortcuts for play/pause, mute, volume, queue, Now Playing and Search.
+- Obsidian look with a champagne accent and a sidebar. In-app "Download and install update".
+
+These come from what the code does. Only 1.0.6 has been run on Windows (by the owner); 1.0.10 is compile-checked only. The Android list above is from the app's code and the owner's phone and is not fully re-tested for every release.
 
 ## Build from source
 
