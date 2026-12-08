@@ -116,9 +116,12 @@ jobs:
           ls -la apk
           APK=$(ls -S apk/*.apk | head -1)
           adb install -r "$APK"
-          adb shell monkey -p com.dev.bitchord.tv -c android.intent.category.LEANBACK_LAUNCHER 1 || \
-            adb shell am start -n com.dev.bitchord.tv/com.music.bitchord.TvActivity
-          sleep 25
+          adb shell wm size 1920x1080
+          adb shell wm density 240
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 1
+          adb shell am start -n com.dev.bitchord.tv/com.music.bitchord.TvActivity
+          sleep 30
           adb exec-out screencap -p > shots/tv-1-launch.png
           adb shell input keyevent 20
           sleep 4
@@ -143,7 +146,7 @@ jobs:
         with:
           api-level: 33
           arch: x86_64
-          target: android-tv
+          target: google_apis
           script: bash shots.sh
       - uses: actions/upload-artifact@v4
         if: always()
