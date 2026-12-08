@@ -23,7 +23,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [wavr-1.0.5.apk](https://github.com/flamex111/wavr/releases/download/1.0.5/wavr-1.0.5.apk) | [1.0.5](https://github.com/flamex111/wavr/releases/tag/1.0.5). Android 8.0 or newer. |
+| **Android** | [wavr-1.0.6.apk](https://github.com/flamex111/wavr/releases/download/1.0.6/wavr-1.0.6.apk) | [1.0.6](https://github.com/flamex111/wavr/releases/tag/1.0.6). Android 8.0 or newer. |
 | **Windows** | [wavr-1.0.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.msi) or [wavr-1.0.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.exe) | [windows-1.0.0](https://github.com/flamex111/wavr/releases/tag/windows-1.0.0). Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
@@ -33,7 +33,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 <a id="screenshots"></a>
 
 ## Screenshots
-Real captures from the current builds, straight off the phone and the laptop. Android is from a phone running 1.0.5; Windows is the 1.0.0 desktop build.
+Real captures from the current builds, straight off the phone and the laptop. Android is from a phone running 1.0.6; Windows is the 1.0.0 desktop build.
 <div align="center">
 <table>
 <tr>
