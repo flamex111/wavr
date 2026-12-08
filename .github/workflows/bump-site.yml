@@ -35,6 +35,23 @@ jobs:
             sed -i -E "s/(^|[^0-9A-Za-z])$FE([^0-9A-Za-z]|$)/\\1$NEW_TAG\\2/g" "$f"
           done
           grep -n "releases/download/$NEW_TAG/wavr-$NEW_TAG.apk" docs/index.html README.md | cut -c1-160
+      - name: Regenerate the install QR
+        run: |
+          pip install --quiet qrcode
+          python3 - "$NEW_TAG" <<'PY'
+          import sys, qrcode
+          from qrcode.image.styledpil import StyledPilImage
+          from qrcode.image.styles.moduledrawers import RoundedModuleDrawer
+          from qrcode.image.styles.colormasks import SolidFillColorMask
+          tag = sys.argv[1]
+          q = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=20, border=2)
+          q.add_data(f"https://github.com/flamex111/wavr/releases/download/{tag}/wavr-{tag}.apk")
+          q.make(fit=True)
+          img = q.make_image(image_factory=StyledPilImage, module_drawer=RoundedModuleDrawer(), color_mask=SolidFillColorMask(back_color=(247,239,223), front_color=(11,10,8)))
+          img.save("docs/assets/qr-apk.png")
+          print("qr regenerated for", tag)
+          PY
+
       - name: Fail if anything unrelated changed
         run: |
           # Every removed line must contain the old tag, every added line the
@@ -51,6 +68,6 @@ jobs:
         run: |
           git config user.name "wavr-bot"
           git config user.email "wavr-bot@users.noreply.github.com"
-          git add docs/index.html README.md
+          git add docs/index.html README.md docs/assets/qr-apk.png
           git commit -m "Site: point Android download to $NEW_TAG" || echo nothing
           git push
