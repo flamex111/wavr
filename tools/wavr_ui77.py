@@ -67,4 +67,25 @@ if "rpc.prefetchArt" not in s and a in s:
     s = s.replace(a, b, 1); open(P, "w").write(s); n += 1
 elif "rpc.prefetchArt" not in s:
     print("ui77 service anchor MISS")
+
+# 4. fire at track change, and don't tear the presence down for a buffering gap
+s = open(P).read()
+old1 = "            if (isPlaying) {\n                pushDiscordPresence(exoPlayer)\n                startLyricsTicker()\n            } else {\n                clearDiscordPresence()"
+new1 = "            if (isPlaying) {\n                pushDiscordPresence(exoPlayer)\n                startLyricsTicker()\n            } else {\n                if (!exoPlayer.playWhenReady || exoPlayer.playbackState == Player.STATE_ENDED || exoPlayer.playbackState == Player.STATE_IDLE) clearDiscordPresence()"
+if old1 in s:
+    s = s.replace(old1, new1, 1); n += 1
+else:
+    print("ui77 pause anchor MISS")
+old2 = "        // in between is Discord's own arithmetic.\n        if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)"
+new2 = "        // in between is Discord's own arithmetic.\n        if (exoPlayer.isPlaying || exoPlayer.playWhenReady) pushDiscordPresence(exoPlayer)"
+if old2 in s:
+    s = s.replace(old2, new2, 1); n += 1
+else:
+    print("ui77 transition anchor MISS")
+open(P, "w").write(s)
+d = open(D).read()
+o3 = "endTime = currentTime + adjustedRemainingDuration,"
+if o3 in d:
+    d = d.replace(o3, "endTime = if (durationMillis > 0) currentTime + adjustedRemainingDuration else null,", 1)
+    open(D, "w").write(d); n += 1
 print("ui77 edits", n)
