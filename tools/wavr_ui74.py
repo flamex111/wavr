@@ -62,3 +62,6 @@ else:
     else:
         print("row anchor MISS")
 print("ui74 done, edits", n)
+
+import subprocess as _sp, os as _os
+_sp.check_call(["python3", _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "wavr_ui75.py"), root])
