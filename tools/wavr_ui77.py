@@ -88,4 +88,13 @@ o3 = "endTime = currentTime + adjustedRemainingDuration,"
 if o3 in d:
     d = d.replace(o3, "endTime = if (durationMillis > 0) currentTime + adjustedRemainingDuration else null,", 1)
     open(D, "w").write(d); n += 1
+
+# 5. DM list / friends card status line: show the song title (details) like Spotify does
+d = open(D).read()
+o4 = "statusDisplayType = if (useDetails) StatusDisplayType.DETAILS else StatusDisplayType.STATE,"
+if o4 in d:
+    d = d.replace(o4, "statusDisplayType = StatusDisplayType.DETAILS,", 1)
+    open(D, "w").write(d); n += 1
+else:
+    print("ui77 statusDisplay anchor MISS")
 print("ui77 edits", n)
