@@ -52,6 +52,7 @@ jobs:
           if bullets:
               content += "What's new:\n" + "\n".join("- " + b for b in bullets) + "\n"
           content += f"Release notes: https://github.com/flamex111/wavr/releases/tag/{TAG}"
+          content += "\nWindows (Krishna's build, unsigned, untested): https://github.com/flamex111/wavr/releases/tag/desktop-build-24"
           pins = c("GET", f"/channels/{ch}/pins") or []
           mine = next((m for m in pins if m.get("author", {}).get("id") == me["id"]), None)
           if mine:
