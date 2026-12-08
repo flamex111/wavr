@@ -52,7 +52,7 @@ jobs:
           if bullets:
               content += "What's new:\n" + "\n".join("- " + b for b in bullets) + "\n"
           content += f"Release notes: https://github.com/flamex111/wavr/releases/tag/{TAG}"
-          content += "\nWindows (tested on Windows 1.0.6 by the owner, only the icon changed since; unsigned, SmartScreen may warn): https://github.com/flamex111/wavr/releases/tag/desktop-build-25"
+          content += "\nWindows 1.0.10 (tested on Windows: only 1.0.6, by the owner; 1.0.10 not run on a PC yet; unsigned, SmartScreen may warn): https://github.com/flamex111/wavr/releases/tag/desktop-build-28"
           pins = c("GET", f"/channels/{ch}/pins") or []
           mine = next((m for m in pins if m.get("author", {}).get("id") == me["id"]), None)
           if mine:
