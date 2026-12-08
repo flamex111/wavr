@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="1.0.4%" />
+<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="100%" />
 
 # wavr
 
@@ -24,7 +24,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 | Platform | Get it | Version |
 | --- | --- | --- |
 | **Android** | [wavr-1.0.4.apk](https://github.com/flamex111/wavr/releases/download/1.0.4/wavr-1.0.4.apk) | [1.0.4](https://github.com/flamex111/wavr/releases/tag/1.0.4). Android 8.0 or newer. |
-| **Windows** | [wavr-1.0.4.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.4.0/wavr-1.0.4.0.msi) or [wavr-1.0.4.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.4.0/wavr-1.0.4.0.exe) | [windows-1.0.4.0](https://github.com/flamex111/wavr/releases/tag/windows-1.0.4.0). Uninstall an older Windows version first. |
+| **Windows** | [wavr-1.0.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.msi) or [wavr-1.0.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.exe) | [windows-1.0.0](https://github.com/flamex111/wavr/releases/tag/windows-1.0.0). Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
@@ -33,27 +33,23 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 <a id="screenshots"></a>
 
 ## Screenshots
-
-Real captures from the current builds. Android is from a phone running the 1.4 series. Windows is from the build 9 installer.
-
+Real captures from the current builds, straight off the phone and the laptop. Android is from a phone running 1.0.4; Windows is the 1.0.0 desktop build.
 <div align="center">
 <table>
 <tr>
-<td align="center"><img src="docs/assets/shots/android-home.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
-<td align="center"><img src="docs/assets/shots/android-nowplaying.jpg" width="200" alt="Now playing" /><br /><sub>Now playing</sub></td>
-<td align="center"><img src="docs/assets/shots/android-bestpart.jpg" width="200" alt="Best Part clip" /><br /><sub>Best Part clip</sub></td>
+<td align="center"><img src="docs/assets/shots/home.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
+<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub>Playlist (Spotify import)</sub></td>
+<td align="center"><img src="docs/assets/shots/nowplaying.jpg" width="200" alt="Now playing" /><br /><sub>Now playing</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/shots/android-search.jpg" width="200" alt="Search" /><br /><sub>Search</sub></td>
-<td align="center"><img src="docs/assets/shots/android-album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+<td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+<td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen together" /><br /><sub>Listen together</sub></td>
 <td></td>
 </tr>
 </table>
-
-<img src="docs/assets/shots/windows-home.jpg" width="640" alt="wavr on Windows" />
-<br /><sub>Windows, Home (build 9)</sub>
+<img src="docs/assets/shots/windows.png" width="720" alt="wavr on Windows" />
+<br /><sub>Windows, Home</sub>
 </div>
-
 <a id="features"></a>
 
 ## Features
