@@ -37,7 +37,7 @@ jobs:
           grep -n "releases/download/$NEW_TAG/wavr-$NEW_TAG.apk" docs/index.html README.md | cut -c1-160
       - name: Regenerate the install QR
         run: |
-          pip install --quiet qrcode
+          pip install --quiet --break-system-packages "qrcode[pil]" || pip install --quiet "qrcode[pil]"
           python3 - "$NEW_TAG" <<'PY'
           import sys, qrcode
           from qrcode.image.styledpil import StyledPilImage
