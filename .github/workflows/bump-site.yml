@@ -3,36 +3,54 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Android release tag
+        description: New Android release tag (full version, e.g. 1.0.5)
         required: true
-        default: 1.4l
+        default: 1.0.5
       from:
-        description: Tag currently on the site and README
+        description: Android tag currently on the site and README
         required: true
-        default: 1.4k
+        default: 1.0.4
 permissions:
   contents: write
 jobs:
   bump:
     runs-on: ubuntu-latest
+    env:
+      FROM_TAG: ${{ inputs.from }}
+      NEW_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - name: Rewrite Android links
+      - name: Validate inputs
         run: |
-          FROM="${{ inputs.from }}"
-          TAG="${{ inputs.tag }}"
-          # Guard: a short or empty FROM matches inside CSS ("100%", "1200", ...)
-          # and once destroyed the whole page. Require a full x.y.z-ish tag.
-          if ! printf '%s' "$FROM" | grep -qE '^[0-9]+\.[0-9]+\.[0-9a-z]+$'; then
-            echo "from must be a full version like 1.0.4, got: '$FROM'" >&2; exit 1
+          for v in "$FROM_TAG" "$NEW_TAG"; do
+            printf '%s' "$v" | grep -qE '^[0-9]+\.[0-9]+\.[0-9a-z]+$' || { echo "bad tag: '$v'" >&2; exit 1; }
+          done
+          [ "$FROM_TAG" != "$NEW_TAG" ] || { echo "tag and from are identical" >&2; exit 1; }
+      - name: Rewrite Android links and labels only
+        run: |
+          # Escaped, token-boundary match: a tag can never match inside CSS
+          # ("100%", "1200"), base64, or a longer version string.
+          FE=$(printf '%s' "$FROM_TAG" | sed 's/[.[\\*^$]/\\&/g')
+          for f in docs/index.html README.md; do
+            sed -i -E "s/(^|[^0-9A-Za-z])$FE([^0-9A-Za-z]|$)/\\1$NEW_TAG\\2/g" "$f"
+          done
+          grep -n "releases/download/$NEW_TAG/wavr-$NEW_TAG.apk" docs/index.html README.md | cut -c1-160
+      - name: Fail if anything unrelated changed
+        run: |
+          # Every removed line must contain the old tag, every added line the
+          # new one. A diff line without either means the rewrite touched
+          # images, CSS, SVG, Windows links or other content: refuse it.
+          bad=$(git diff -U0 -- docs/index.html README.md | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | grep -vF "$FROM_TAG" | grep -vF "$NEW_TAG" || true)
+          if [ -n "$bad" ]; then
+            echo "Rewrite touched unrelated lines:" >&2
+            printf '%s\n' "$bad" | cut -c1-200 >&2
+            exit 1
           fi
-          FROME=$(printf '%s' "$FROM" | sed 's/[.[\*^$]/\\&/g')
-          sed -i "s/$FROME/$TAG/g" docs/index.html README.md
-          grep -n "$TAG" docs/index.html | cut -c1-200 | head
+          git diff --stat -- docs/index.html README.md
       - name: Commit
         run: |
           git config user.name "wavr-bot"
           git config user.email "wavr-bot@users.noreply.github.com"
-          git add docs README.md
-          git commit -m "Site: point Android download to ${{ inputs.tag }}" || echo nothing
+          git add docs/index.html README.md
+          git commit -m "Site: point Android download to $NEW_TAG" || echo nothing
           git push
