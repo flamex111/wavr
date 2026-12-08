@@ -1,30 +1,70 @@
 import re, sys, os
 root = sys.argv[1] if len(sys.argv) > 1 else "."
-F = root + "/app/src/main/java/com/music/bitchord/data/discord/DiscordRPC.kt"
-s = open(F).read()
-if "wavr presence" in s:
-    print("ui77 already"); sys.exit(0)
-a = s.find("        setActivity(\n            name = name,")
-endm = re.search(r"            status = status,\n        \)\n", s[a:])
-im = re.search(r"largeImage = (song\.artworkAt\(ART_PX\).*?\?\.let\(RpcImage::ExternalImage\)),", s, re.S)
-if a < 0 or not endm or not im:
-    print("ui77 anchors MISS", a, bool(endm), bool(im)); sys.exit(0)
-call = s[a:a + endm.end()]
-art_expr = im.group(1)
-call2 = call.replace(im.group(0), "largeImage = img,")
-call2 = call2.replace("        setActivity(", "        suspend fun push(img: RpcImage?) = setActivity(", 1)
-# wavr presence: Discord shows "Listening to <song>" when the activity name is the title
-call2 = call2.replace("            name = name,", "            name = if (activityName.isEmpty()) song.title else name,", 1)
-call2 = call2.replace("statusDisplayType = if (useDetails) StatusDisplayType.DETAILS else StatusDisplayType.STATE,",
-                      "statusDisplayType = if (activityName.isEmpty()) StatusDisplayType.NAME else if (useDetails) StatusDisplayType.DETAILS else StatusDisplayType.STATE,", 1)
-tail = '''
-        // wavr presence: text first, cover second. Mirroring the cover onto Discord's CDN is a
-        // separate HTTP round trip, and the card used to wait for it before showing at all.
-        val art: RpcImage? = ''' + art_expr + '''
-        if (art != null) push(null)
-        push(art)
+A = root + "/app/src/main/java/com/music/bitchord/"
+n = 0
+# 1. KizzyRPC: resolve (and cache) a cover ahead of time
+K = root + "/shared/src/jvmSharedMain/kotlin/com/my/kizzy/rpc/KizzyRPC.kt"
+s = open(K).read()
+if "prefetchImage" not in s:
+    a = "    suspend fun setActivity("
+    add = '''    /** wavr: resolves a cover onto Discord's CDN ahead of time so the next presence needs no round trip. */
+    suspend fun prefetchImage(applicationId: String, image: RpcImage) {
+        runCatching {
+            image.resolveImage { url ->
+                fetchExternalAsset(
+                    client = discordApiClient,
+                    applicationId = applicationId,
+                    token = token,
+                    imageUrl = url,
+                    userAgent = userAgent,
+                    superPropertiesBase64 = superPropertiesBase64,
+                )
+            }
+        }
+    }
+
 '''
-s = s[:a] + call2 + tail + s[a + len(call):]
-s = s.replace("https://github.com/kushagrasinghx/BitChord", "https://github.com/flamex111/wavr").replace('"Visit BitChord"', '"Visit wavr"')
-open(F, "w").write(s)
-print("ui77 ok")
+    if a in s:
+        s = s.replace(a, add + a, 1); open(K, "w").write(s); n += 1
+    else:
+        print("ui77 kizzy anchor MISS")
+# 2. DiscordRPC: prefetch helper, wavr button text and link (activity name stays the app name)
+D = A + "data/discord/DiscordRPC.kt"
+s = open(D).read()
+if "prefetchArt" not in s:
+    s = s.replace("https://github.com/kushagrasinghx/BitChord", "https://github.com/flamex111/wavr").replace('"Visit BitChord"', '"Visit wavr"')
+    a = "    /**\n     * The name Discord puts after"
+    add = '''    /** wavr: mirrors the next track's cover to Discord ahead of time. */
+    suspend fun prefetchArt(song: Song) {
+        val art = song.artworkAt(ART_PX)
+            ?.let { youTubeThumbnailFallback(it) ?: it }
+            ?.takeIf { it.startsWith("http") }
+            ?.let(RpcImage::ExternalImage) ?: return
+        prefetchImage(DiscordApplication.ID, art)
+    }
+
+'''
+    if a in s:
+        s = s.replace(a, add + a, 1); n += 1
+    else:
+        print("ui77 discord anchor MISS")
+    open(D, "w").write(s)
+# 3. PlaybackService: prefetch the next track's cover when a presence is pushed
+P = A + "playback/PlaybackService.kt"
+s = open(P).read()
+a = "        discordPresenceUp = true\n        discordUpdateJob = scope.launch(Dispatchers.IO) {\n            rpc.updateSong("
+if "rpc.prefetchArt" not in s and a in s:
+    b = '''        discordPresenceUp = true
+        runCatching {
+            val nx = exoPlayer.nextMediaItemIndex
+            if (nx != androidx.media3.common.C.INDEX_UNSET) {
+                val ns = exoPlayer.getMediaItemAt(nx).toSong()
+                scope.launch(Dispatchers.IO) { runCatching { rpc.prefetchArt(ns) } }
+            }
+        }
+        discordUpdateJob = scope.launch(Dispatchers.IO) {
+            rpc.updateSong('''
+    s = s.replace(a, b, 1); open(P, "w").write(s); n += 1
+elif "rpc.prefetchArt" not in s:
+    print("ui77 service anchor MISS")
+print("ui77 edits", n)
