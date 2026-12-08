@@ -120,7 +120,7 @@ jobs:
           adb shell wm density 240
           adb shell settings put system accelerometer_rotation 0
           adb shell settings put system user_rotation 1
-          adb shell am start -n com.dev.bitchord.tv/com.music.bitchord.TvActivity
+          adb shell am start -n com.dev.bitchord.tv/com.music.bitchord.MainActivity
           sleep 30
           adb exec-out screencap -p > shots/tv-1-launch.png
           adb shell input keyevent 20
