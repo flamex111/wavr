@@ -117,3 +117,11 @@ Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr
 wavr is free software under the **GNU General Public License v3.0** and is based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
 
 wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discretion and follow the terms of the services you sign in to.
+
+<a id="disclaimer"></a>
+
+## Disclaimer
+
+wavr is an independent, non-commercial project made by its contributors. It is a modified version of [BitChord](https://github.com/kushagrasinghx/BitChord) and keeps its GPL-3.0 licence. It is not made, endorsed or sponsored by BitChord's author, YouTube, YouTube Music, Google, Spotify, Last.fm or any music label or artist, and all names and logos belong to their owners.
+
+wavr does not host, store or sell any music. Songs, album art and lyrics come from third-party services at the moment you play them, and what you can hear depends on those services and on your own account and country. You are responsible for following the terms of every service you sign in to and the copyright rules where you live. The software comes with no warranty, as the GPL says, and the contributors are not liable for how it is used.
