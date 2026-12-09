@@ -1533,7 +1533,9 @@ private fun BitChordApp(
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
-            if (video == null || video.videoId == song.videoId) {
+            val noPicture = video != null && video.videoId != song.videoId &&
+                !MusicVideoEngine.hasPicture(video.videoId)
+            if (video == null || video.videoId == song.videoId || noPicture) {
                 TrackLog.w("Player", "video switch found no distinct video", song.videoId)
                 if (song.videoId !in missingVersions) missingVersions += song.videoId
                 if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_video_version))
