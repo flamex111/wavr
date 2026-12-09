@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LeakOSINT Dashboard</title>
+<link rel="icon" href="/assets/favicon.jpg">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--primary:#8B5CF6;--accent:#6366F1;--bg:#0a0a0f;--sidebar:#0c0c14;--card:rgba(255,255,255,.03);--border:rgba(255,255,255,.06);--text:#e2e8f0;--muted:#64748b;--success:#10b981;--danger:#ef4444;--warning:#f59e0b}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);background-image:radial-gradient(ellipse at 10% 10%,rgba(225,29,72,.06),transparent 50%),radial-gradient(ellipse at 90% 90%,rgba(99,102,241,.05),transparent 50%);color:var(--text);min-height:100vh;display:flex;overflow-y:auto;overflow-x:hidden}
+
+/* Sidebar */
+.sidebar{width:260px;min-height:100vh;background:rgba(12,12,20,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-right:1px solid rgba(255,255,255,.06);display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;z-index:10;transition:transform .3s ease}
+.sidebar-header{padding:24px 20px;border-bottom:1px solid var(--border);position:relative}
+.sidebar-brand{display:flex;align-items:center;gap:12px}
+.sidebar-close-btn{position:absolute;right:12px;top:20px;background:none;border:none;color:var(--muted);font-size:20px;cursor:pointer;padding:4px;line-height:1;transition:color .2s;display:none}
+.sidebar-close-btn:hover{color:var(--text)}
+.brand-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.brand-icon img{width:100%;height:100%;object-fit:cover}
+.brand-text h2{font-size:15px;font-weight:700;background:linear-gradient(135deg,var(--primary),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.brand-text p{font-size:11px;color:var(--muted);margin-top:1px}
+.sidebar-nav{flex:1;padding:16px 12px;overflow-y:auto}
+.nav-label{font-size:10px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:1px;padding:8px 12px;margin-top:8px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:#94a3b8;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;margin-bottom:2px;text-decoration:none}
+.nav-item:hover{background:rgba(139,92,246,.08);color:var(--text)}
+.nav-item.active{background:rgba(139,92,246,.12);color:var(--primary);box-shadow:inset 0 0 20px rgba(139,92,246,.06)}
+.nav-item svg{width:18px;height:18px;flex-shrink:0}
+.sidebar-footer{padding:16px 20px;border-top:1px solid var(--border)}
+.sidebar-footer a{color:var(--danger);font-size:12px;text-decoration:none;display:flex;align-items:center;gap:8px;opacity:.7;transition:all .2s ease}
+.sidebar-footer a:hover{opacity:1;text-shadow:0 0 10px rgba(239,68,68,.25)}
+
+/* Main */
+.main{flex:1;margin-left:260px;display:flex;flex-direction:column;min-height:100vh}
+.topbar{padding:16px 32px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;background:rgba(10,10,15,.6);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);position:sticky;top:0;z-index:5}
+.topbar h1{font-size:18px;font-weight:600}
+.topbar-right{display:flex;align-items:center;gap:12px}
+.badge{background:rgba(139,92,246,.15);color:var(--primary);padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600}
+.content{flex:1;padding:32px;overflow-y:auto}
+
+/* Pages */
+.page{display:none;opacity:0;transform:translateY(8px);transition:opacity .25s ease,transform .25s ease}
+.page.active{display:block;opacity:1;transform:translateY(0)}
+
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin-bottom:32px}
+.stat-card{background:rgba(255,255,255,.03);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:20px;position:relative;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+.stat-card::after{content:'';position:absolute;top:-20px;right:-20px;width:80px;height:80px;background:radial-gradient(circle,rgba(139,92,246,.18),transparent 70%);border-radius:50%;pointer-events:none;opacity:0;transition:opacity .3s ease}
+.stat-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(139,92,246,.12);border-color:rgba(139,92,246,.2)}
+.stat-card:hover::after{opacity:1}
+.stat-card .label{font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.5px}
+.stat-card .value{font-size:28px;font-weight:700;margin-top:6px;background:linear-gradient(135deg,#fff,var(--primary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.stat-card .sub{font-size:11px;color:var(--muted);margin-top:4px}
+
+/* Card */
+.card{background:rgba(255,255,255,.03);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:24px;margin-bottom:20px;transition:border-color .2s ease,box-shadow .2s ease}
+.card:hover{border-color:rgba(139,92,246,.15);box-shadow:0 8px 30px rgba(0,0,0,.25)}
+.card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.card-header h3{font-size:15px;font-weight:600}
+.btn{padding:8px 16px;border-radius:8px;font-size:12px;font-weight:600;font-family:'Inter',sans-serif;cursor:pointer;transition:all .2s ease;border:none}
+.btn:active{transform:scale(.96)}
+.btn-primary{background:linear-gradient(135deg,var(--primary),var(--accent));color:#fff;box-shadow:0 2px 12px rgba(139,92,246,.15)}
+.btn-primary:hover{box-shadow:0 4px 24px rgba(139,92,246,.4);transform:translateY(-1px)}
+.btn-primary:active{transform:scale(.96) translateY(0)}
+.btn-sm{padding:6px 12px;font-size:11px}
+.btn-danger{background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.2)}
+.btn-danger:hover{background:rgba(239,68,68,.25);transform:translateY(-1px)}
+.btn-success{background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.2)}
+.btn-success:hover{background:rgba(16,185,129,.25);transform:translateY(-1px)}
+
+/* Table */
+.table-wrap{overflow-x:auto;max-height:420px;overflow-y:auto;border:1px solid var(--border);border-radius:8px}
+.key-search{width:100%;padding:10px 14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;color:var(--text);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:border-color .2s ease,box-shadow .2s ease;margin-bottom:12px}
+.key-search:focus{border-color:rgba(139,92,246,.5);box-shadow:0 0 0 3px rgba(139,92,246,.1)}
+.api-badge{padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;white-space:nowrap}
+.api-all{background:rgba(139,92,246,.15);color:var(--primary)}
+.api-leakosint{background:rgba(16,185,129,.15);color:#10b981}
+.api-vehicle-info{background:rgba(245,158,11,.15);color:#f59e0b}
+.api-vehicle-v2{background:rgba(168,85,247,.15);color:#a855f7}
+.api-tg-num{background:rgba(34,211,238,.15);color:#22d3ee}
+.api-voter-id{background:rgba(6,182,212,.15);color:#06b6d4}
+.api-vehicle-v3{background:rgba(16,185,129,.15);color:#10b981}
+.api-challan{background:rgba(239,68,68,.15);color:#ef4444}
+.api-fastag{background:rgba(34,197,94,.15);color:#22c55e}
+.api-rchtml{background:rgba(6,182,214,.15);color:#06b6d4}
+.api-rc{background:rgba(234,179,8,.15);color:#eab308}
+.api-pan{background:rgba(245,158,11,.15);color:#f59e0b}
+.api-num2veh{background:rgba(99,102,241,.15);color:#818cf8}
+.api-apexmobile{background:rgba(236,72,153,.15);color:#ec4899}
+.api-apexrc{background:rgba(14,165,233,.15);color:#0ea5e9}
+.api-dl{background:rgba(250,204,21,.15);color:#facc15}
+.api-family{background:rgba(52,211,153,.15);color:#34d399}
+.api-panadv{background:rgba(251,146,60,.15);color:#fb923c}
+.api-numtoupi{background:rgba(45,212,191,.15);color:#2dd4bf}
+.api-numtoname{background:rgba(240,171,252,.15);color:#f0abfc}
+.api-chassis{background:rgba(167,139,250,.15);color:#a78bfa}
+.api-engine{background:rgba(253,224,71,.15);color:#fde047}
+.api-policyboss{background:rgba(34,211,238,.15);color:#22d3ee}
+.api-other{background:rgba(255,255,255,.1);color:var(--text)}
+.api-mode-btn{border:1px solid transparent}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;padding:10px 12px;border-bottom:1px solid var(--border)}
+td{padding:12px;font-size:13px;border-bottom:1px solid rgba(255,255,255,.03);transition:background .15s ease}
+tr{transition:background .15s ease}
+tr:hover td{background:rgba(139,92,246,.04)}
+.key-code{font-family:'Fira Code',monospace;background:rgba(139,92,246,.1);padding:4px 8px;border-radius:4px;font-size:12px;color:var(--primary);cursor:pointer;white-space:nowrap;transition:background .2s ease,transform .15s ease}
+.key-code:hover{background:rgba(139,92,246,.25);box-shadow:0 0 12px rgba(139,92,246,.2);transform:scale(1.02)}
+.status-badge{padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;transition:background .2s ease}
+.status-active{background:rgba(16,185,129,.15);color:#10b981}
+.status-inactive{background:rgba(239,68,68,.15);color:#ef4444}
+
+/* Modal */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0);backdrop-filter:blur(0px);-webkit-backdrop-filter:blur(0px);z-index:100;align-items:center;justify-content:center;transition:background .3s ease,backdrop-filter .3s ease}
+.modal-overlay.show{display:flex;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.modal{background:rgba(12,12,20,.95);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:32px;width:100%;max-width:480px;max-height:calc(100vh - 48px);overflow-y:auto;overflow-x:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5);opacity:0;transform:scale(.92) translateY(10px);transition:opacity .25s ease,transform .25s ease;-webkit-overflow-scrolling:touch}
+.modal-overlay.show .modal{opacity:1;transform:scale(1) translateY(0)}
+.modal h3{font-size:18px;font-weight:600;margin-bottom:20px}
+.form-group{margin-bottom:16px}
+.form-group label{display:block;font-size:12px;font-weight:500;color:#94a3b8;margin-bottom:6px}
+.form-group input,.form-group select{width:100%;padding:10px 14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;color:var(--text);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:border-color .2s ease,box-shadow .2s ease}
+.form-group input:focus{border-color:rgba(139,92,246,.5);box-shadow:0 0 0 3px rgba(139,92,246,.12);background:rgba(255,255,255,.06)}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:24px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.switch{position:relative;display:inline-block;width:44px;height:24px}
+.switch input{opacity:0;width:0;height:0}
+.slider{position:absolute;cursor:pointer;inset:0;background:rgba(255,255,255,.12);border-radius:24px;transition:.3s}
+.slider:before{content:'';position:absolute;height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s}
+.switch input:checked + .slider{background:linear-gradient(135deg,var(--primary),var(--accent))}
+.switch input:checked + .slider:before{transform:translateX(20px)}
+.api-check{display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;cursor:pointer;font-size:12px;color:var(--text);transition:.15s;min-width:0;overflow:hidden}
+.api-check:hover{background:rgba(139,92,246,.08);border-color:rgba(139,92,246,.2)}
+.api-check input{accent-color:var(--primary);width:16px;height:16px;cursor:pointer;flex-shrink:0}
+.api-check span{pointer-events:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.api-check:has(input:checked){background:rgba(139,92,246,.12);border-color:rgba(139,92,246,.35);color:var(--primary)}
+.api-grid-wrap{max-height:240px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:rgba(139,92,246,.3) transparent;-webkit-overflow-scrolling:touch;transition:max-height .3s ease,opacity .25s ease}
+#mApiGrid,#eApiGrid{max-height:0;opacity:0;overflow:hidden;transition:max-height .35s ease,opacity .25s ease}
+#mApiGrid.show,#eApiGrid.show{max-height:400px;opacity:1}
+.api-badge-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.api-badge-row .api-badge{margin:0}
+.api-badge-multi{font-size:10px;padding:3px 7px;border-radius:8px;background:rgba(255,255,255,.08);color:var(--muted);font-weight:600;letter-spacing:.3px}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:16px}
+
+/* Log items */
+@keyframes logSlideIn{from{opacity:0;transform:translateY(-12px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+.log-list{max-height:400px;overflow-y:auto}
+.log-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:13px;transition:background .15s ease}
+.log-item.new{animation:logSlideIn .35s ease both}
+.log-item:hover{background:rgba(139,92,246,.03);margin:0 -8px;padding:10px 8px;border-radius:6px}
+.log-item:last-child{border-bottom:none}
+.log-time{color:var(--muted);font-size:11px;white-space:nowrap;min-width:130px}
+.log-key{font-family:'Fira Code',monospace;color:var(--primary);font-size:11px;min-width:130px}
+.log-term{color:var(--text);flex:1}
+.log-ip{color:var(--muted);font-size:12px;min-width:100px;text-align:right}
+
+/* Sidebar nav animations */
+.nav-item{position:relative;overflow:hidden}
+.nav-item::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--primary);transform:scaleY(0);transition:transform .2s ease;border-radius:0 2px 2px 0}
+.nav-item.active::before{transform:scaleY(1)}
+
+/* Toast notification */
+.toast{position:fixed;bottom:24px;right:24px;background:var(--sidebar);border:1px solid var(--border);border-radius:10px;padding:12px 20px;font-size:13px;color:var(--text);box-shadow:0 8px 32px rgba(0,0,0,.4);z-index:200;opacity:0;transform:translateY(12px);transition:all .3s ease;pointer-events:none}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.success{border-color:rgba(16,185,129,.3)}
+.toast.error{border-color:rgba(239,68,68,.3)}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+.toast.show{animation:toastIn .25s ease}
+
+/* Micro animations */
+@keyframes rowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+#keysTable tr{animation:rowIn .25s ease both}
+@keyframes btnPop{0%{transform:scale(1)}40%{transform:scale(.92)}100%{transform:scale(1)}}
+.btn:active{animation:btnPop .2s ease}
+@keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,.4)}50%{box-shadow:0 0 0 6px rgba(16,185,129,0)}}
+.status-active{animation:badgePulse 1.6s ease-in-out infinite}
+
+/* Party popper confetti */
+.confetti{position:fixed;width:10px;height:10px;z-index:300;pointer-events:none;border-radius:2px;top:50%;left:50%;animation:confettiFly var(--dur) ease-out forwards}
+.confetti.round{border-radius:50%}
+.confetti.star{width:14px;height:14px;clip-path:polygon(50% 0%,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
+@keyframes confettiFly{
+0%{transform:translate(0,0) rotate(0) scale(1);opacity:1}
+70%{opacity:1}
+100%{transform:translate(var(--dx),var(--dy)) rotate(var(--rot)) scale(.6);opacity:0}
+}
+
+/* Destroy animation for key deletion */
+@keyframes destroyRow{
+0%{transform:scale(1);opacity:1}
+25%{transform:scale(1.03) translateX(-4px) skewX(-2deg)}
+50%{transform:scale(.96) translateX(4px) skewX(2deg)}
+75%{transform:scale(.8);opacity:.7}
+100%{transform:scale(.3) translateY(-30px);opacity:0}
+}
+tr.destroying{animation:destroyRow .5s ease forwards;pointer-events:none}
+.shatter{position:fixed;width:8px;height:8px;pointer-events:none;z-index:300;border-radius:2px;animation:shatterFly var(--dur) ease-out forwards}
+@keyframes shatterFly{
+0%{transform:translate(0,0) rotate(0);opacity:1}
+100%{transform:translate(var(--dx),var(--dy)) rotate(var(--rot));opacity:0}
+}
+
+@media(prefers-reduced-motion:reduce){
+#keysTable tr,.status-active,.toast.show,.btn{animation:none!important;transition:none!important}
+}
+
+/* Animate stat values on change */
+@keyframes countUp{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.stat-card .value{animation:countUp .3s ease}
+
+/* Responsive */
+.menu-toggle{display:none;background:none;border:none;color:var(--text);font-size:24px;cursor:pointer;padding:4px}
+.sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9;opacity:0;transition:opacity .3s ease}
+.sidebar-overlay.show{display:block;opacity:1}
+@media(max-width:768px){
+body{padding:0;margin:0;overflow-y:auto;overflow-x:hidden;height:auto;display:block}
+.sidebar{transform:translateX(-110%);width:280px;max-width:85vw;box-shadow:none;transition:transform .25s ease;height:100dvh;border-right:1px solid var(--border);position:fixed}
+.sidebar.open{transform:translateX(0);box-shadow:0 0 40px rgba(0,0,0,.6)}
+.sidebar-close-btn{display:block!important}
+.menu-toggle{display:block}
+.main{margin-left:0;width:100%;max-width:100vw;height:auto;min-height:100dvh;display:block;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.topbar{padding:10px 12px}
+.topbar h1{font-size:15px}
+.content{padding:10px;overflow:visible;flex:none}
+.stats-grid{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.stat-card{padding:12px}
+.stat-card .label{font-size:10px}
+.stat-card .value{font-size:18px}
+.stat-card .sub{font-size:10px}
+.card{padding:12px}
+.card-header{gap:8px}
+.card-header h3{font-size:14px}
+.card > p{font-size:12px}
+.modal{max-width:calc(100vw - 24px);padding:20px;max-height:90dvh;overflow-y:auto}
+.modal h3{font-size:16px}
+.modal-overlay{padding:12px}
+.form-group input,.form-group select{font-size:16px}
+.form-group{margin-bottom:12px}
+.form-grid{grid-template-columns:1fr}
+.btn{min-height:42px}
+.modal-actions{flex-wrap:wrap}
+.table-wrap{margin:0 -12px;padding:0 12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{min-width:540px}
+th{font-size:10px;padding:6px 6px}
+td{padding:6px;font-size:12px}
+.key-code{font-size:11px;padding:3px 6px}
+.btn-sm{padding:5px 8px;font-size:10px}
+.log-list{max-height:300px}
+.log-item{flex-wrap:wrap;gap:3px;padding:6px 0;font-size:12px}
+.log-time{min-width:auto;font-size:10px}
+.log-key{min-width:auto;font-size:10px}
+.log-ip{min-width:auto;text-align:left;font-size:10px}
+.backup-grid{grid-template-columns:1fr!important;gap:12px}
+.status-badge{font-size:10px;padding:2px 6px}
+}
+@media(max-width:380px){
+.stats-grid{grid-template-columns:1fr}
+.stat-card .value{font-size:16px}
+.topbar h1{font-size:13px}
+}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(139,92,246,.2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:rgba(139,92,246,.35)}
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+<aside class="sidebar" id="sidebar">
+<div class="sidebar-header">
+<div class="sidebar-brand">
+<div class="brand-icon"><img src="/assets/logo.jpg" alt="LeakOSINT"></div>
+<div class="brand-text">
+<h2>LeakOSINT</h2>
+<p>Admin Panel</p>
+</div>
+</div>
+<button class="sidebar-close-btn" onclick="closeSidebar()">&#10005;</button>
+</div>
+<nav class="sidebar-nav">
+<div class="nav-label">Main</div>
+<a class="nav-item active" data-page="dashboard" onclick="switchPage('dashboard')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+Dashboard
+</a>
+<div class="nav-label">Management</div>
+<a class="nav-item" data-page="keys" onclick="switchPage('keys')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+API Keys
+</a>
+<a class="nav-item" data-page="keycreate" onclick="switchPage('keycreate')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+Create Key
+</a>
+<a class="nav-item" data-page="logs" onclick="switchPage('logs')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+Access Logs
+</a>
+<div class="nav-label">System</div>
+<a class="nav-item" data-page="backup" onclick="switchPage('backup')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+Backup & Restore
+</a>
+<a class="nav-item" data-page="api-status" onclick="switchPage('api-status')">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+API Status
+</a>
+</nav>
+<div class="sidebar-footer">
+<a href="/rexadmin/logout">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+Logout
+</a>
+</div>
+</aside>
+
+<!-- Main Content -->
+<div class="main">
+<header class="topbar">
+<div style="display:flex;align-items:center;gap:12px">
+<button class="menu-toggle" onclick="toggleSidebar()">&#9776;</button>
+<h1 id="pageTitle">Dashboard</h1>
+</div>
+<div class="topbar-right">
+<span class="badge" id="keyCount">0 keys</span>
+</div>
+</header>
+
+<div class="content">
+
+<!-- Dashboard Page -->
+<div class="page active" id="page-dashboard">
+<div class="stats-grid">
+<div class="stat-card">
+<div class="label">Total Queries</div>
+<div class="value" id="totalQueries">0</div>
+<div class="sub">All time</div>
+</div>
+<div class="stat-card">
+<div class="label">Today's Queries</div>
+<div class="value" id="todayQueries">0</div>
+<div class="sub">Since midnight</div>
+</div>
+<div class="stat-card">
+<div class="label">Active Keys</div>
+<div class="value" id="activeKeys">0</div>
+<div class="sub">Enabled API keys</div>
+</div>
+<div class="stat-card">
+<div class="label">Total Keys</div>
+<div class="value" id="totalKeys">0</div>
+<div class="sub">All keys</div>
+</div>
+</div>
+<div class="card">
+<div class="card-header">
+<h3>Recent Queries</h3>
+<button class="btn btn-primary btn-sm" onclick="loadData()">Refresh</button>
+</div>
+<div class="log-list" id="dashLogs"><p style="color:var(--muted);font-size:13px">No queries yet</p></div>
+</div>
+</div>
+
+<!-- Keys Page -->
+<div class="page" id="page-keys">
+<div class="card">
+<div class="card-header">
+<h3>API Keys</h3>
+<button class="btn btn-primary btn-sm" onclick="switchPage('keycreate')">+ Create Key</button>
+</div>
+<input type="text" id="keySearch" class="key-search" placeholder="Search keys by key, label or customer..." oninput="keySearchTerm=this.value;renderKeys(keysData)">
+<div class="table-wrap">
+<table>
+<thead><tr><th>Key</th><th>API</th><th>Label</th><th>Customer</th><th>Queries</th><th>Per Min</th><th>Daily</th><th>Today</th><th>Status</th><th>Actions</th></tr></thead>
+<tbody id="keysTable"><tr><td colspan="10" style="color:var(--muted);text-align:center">No keys yet</td></tr></tbody>
+</table>
+</div>
+</div>
+</div>
+
+<!-- Create Key Page -->
+<div class="page" id="page-keycreate">
+<div class="card">
+<div class="card-header">
+<h3>Create New Key</h3>
+</div>
+<div class="form-grid">
+<div class="form-group">
+<label>Custom Key <span style="color:var(--muted);font-size:11px">(leave blank for auto-generate)</span></label>
+<input type="text" id="mCustomKey" placeholder="e.g. MYKEY-123">
+</div>
+<div class="toggle-row">
+<div>
+<div style="font-size:13px;font-weight:600;color:var(--text)">Auto-Secure</div>
+<div style="font-size:11px;color:var(--muted)">Automatically add @#$ etc to weak keys</div>
+</div>
+<label class="switch"><input type="checkbox" id="autoSecureToggle" checked><span class="slider"></span></label>
+</div>
+<div class="form-group">
+<label>API Access</label>
+<div class="toggle-row" style="margin-bottom:10px">
+<div>
+<div style="font-size:13px;font-weight:600;color:var(--text)">All APIs</div>
+<div style="font-size:11px;color:var(--muted)">Grant access to every endpoint</div>
+</div>
+<label class="switch"><input type="checkbox" id="mAllAccess" checked onchange="onCreateAllToggle()"><span class="slider"></span></label>
+</div>
+<div id="mApiGrid">
+<label style="font-size:12px;color:var(--muted);margin-bottom:8px;display:block">Select specific APIs for this key</label>
+<div class="api-grid-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;padding-right:4px">
+<label class="api-check"><input type="checkbox" value="leakosint"><span>LeakOSINT (Search)</span></label>
+<label class="api-check"><input type="checkbox" value="vehicle"><span>Vehicle Info</span></label>
+<label class="api-check"><input type="checkbox" value="challan"><span>Challan Info</span></label>
+<label class="api-check"><input type="checkbox" value="fastag"><span>Fastag Info</span></label>
+<label class="api-check"><input type="checkbox" value="rchtml"><span>RC HTML</span></label>
+<label class="api-check"><input type="checkbox" value="rc"><span>RC PDF</span></label>
+<label class="api-check"><input type="checkbox" value="tg-to-num"><span>TG ID to Number</span></label>
+<label class="api-check"><input type="checkbox" value="num2veh"><span>Number to Vehicle</span></label>
+<label class="api-check"><input type="checkbox" value="apex-mobile"><span>Apex Mobile</span></label>
+<label class="api-check"><input type="checkbox" value="apex-rc"><span>Apex RC</span></label>
+<label class="api-check"><input type="checkbox" value="dl"><span>DL Info</span></label>
+<label class="api-check"><input type="checkbox" value="family"><span>Family Info</span></label>
+<label class="api-check"><input type="checkbox" value="pan-adv"><span>PAN Adv Info</span></label>
+<label class="api-check"><input type="checkbox" value="num-to-upi"><span>Num to UPI</span></label>
+<label class="api-check"><input type="checkbox" value="num-to-name"><span>Num to Name</span></label>
+<label class="api-check"><input type="checkbox" value="chassis"><span>Chassis Info</span></label>
+<label class="api-check"><input type="checkbox" value="engine"><span>Engine Info</span></label>
+<label class="api-check"><input type="checkbox" value="policyboss"><span>Veh3</span></label>
+<label class="api-check"><input type="checkbox" value="voter-id"><span>Voter ID Info</span></label>
+<label class="api-check"><input type="checkbox" value="pan"><span>PAN Info</span></label>
+</div>
+</div>
+</div>
+<div class="form-group">
+<label>Label</label>
+<input type="text" id="mLabel" placeholder="e.g. Client A key">
+</div>
+<div class="form-group">
+<label>Customer</label>
+<input type="text" id="mCustomer" placeholder="e.g. John Doe">
+</div>
+<div class="form-group">
+<label>Price (optional)</label>
+<input type="number" id="mPrice" placeholder="0" min="0">
+</div>
+<div class="form-group">
+<label>Per Minute Limit <span style="color:var(--muted);font-size:11px">(0 = unlimited)</span></label>
+<input type="number" id="mPerMin" placeholder="0" min="0">
+</div>
+<div class="form-group">
+<label>Daily Limit <span style="color:var(--muted);font-size:11px">(0 = unlimited, resets at midnight)</span></label>
+<input type="number" id="mDaily" placeholder="0" min="0">
+</div>
+<div class="form-group">
+<label>Expiry Date (optional)</label>
+<input type="date" id="mExpiry">
+</div>
+</div>
+<div class="modal-actions" style="justify-content:flex-start">
+<button class="btn btn-primary" onclick="createKey()">Create Key</button>
+<button class="btn" style="background:rgba(255,255,255,.06);color:var(--text)" onclick="clearCreateForm()">Clear Form</button>
+</div>
+</div>
+</div>
+
+<!-- Logs Page -->
+<div class="page" id="page-logs">
+<div class="card">
+<div class="card-header">
+<h3>Access Logs</h3>
+<div style="display:flex;gap:8px">
+<button class="btn btn-danger btn-sm" onclick="clearStats()">Clear All</button>
+<button class="btn btn-primary btn-sm" onclick="loadData()">Refresh</button>
+</div>
+</div>
+<div class="log-list" id="fullLogs"><p style="color:var(--muted);font-size:13px">No logs yet</p></div>
+</div>
+</div>
+
+<!-- API Status Page -->
+<div class="page" id="page-api-status">
+<div class="card">
+<div class="card-header">
+<h3>API Maintenance Mode</h3>
+<p style="color:var(--muted);font-size:12px;margin-left:auto">Toggle maintenance per endpoint — users see your message</p>
+</div>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Endpoint</th><th>Status</th><th>Maintenance Message</th><th>Actions</th></tr></thead>
+<tbody id="maintenanceTable"><tr><td colspan="4" style="color:var(--muted);text-align:center">Loading...</td></tr></tbody>
+</table>
+</div>
+</div>
+</div>
+
+<!-- Backup Page -->
+<div class="page" id="page-backup">
+<div class="stats-grid" style="margin-bottom:20px">
+<div class="stat-card">
+<div class="label">Total Keys</div>
+<div class="value" id="backupKeyCount">0</div>
+<div class="sub">In database</div>
+</div>
+<div class="stat-card">
+<div class="label">Total Logs</div>
+<div class="value" id="backupLogCount">0</div>
+<div class="sub">Query history</div>
+</div>
+</div>
+<div class="backup-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+<div class="card">
+<div class="card-header"><h3>Export Backup</h3></div>
+<p style="color:var(--muted);font-size:13px;margin-bottom:16px">Download all keys, stats, and logs as a JSON file. Safe to keep as backup.</p>
+<button class="btn btn-primary" onclick="downloadBackup()">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+Download Backup
+</button>
+</div>
+<div class="card">
+<div class="card-header"><h3>Restore Backup</h3></div>
+<p style="color:var(--muted);font-size:13px;margin-bottom:16px">Upload a previously exported backup file. This will replace all current data.</p>
+<input type="file" id="restoreFile" accept=".json" style="display:none" onchange="handleRestoreFile(event)">
+<button class="btn btn-danger" onclick="document.getElementById('restoreFile').click()">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+Upload & Restore
+</button>
+<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+<button class="btn" style="background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.2)" onclick="document.getElementById('mergeFile').click()">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:6px;vertical-align:-2px"><path d="M8 7a3 3 0 1 0 0 6h8a3 3 0 1 0 0-6H8z"/><line x1="8" y1="7" x2="8" y2="7"/><line x1="16" y1="17" x2="16" y2="17"/></svg>
+Import &amp; Merge Keys
+</button>
+<input type="file" id="mergeFile" accept=".json" style="display:none" onchange="handleMergeFile(event)">
+</div>
+<p style="color:var(--muted);font-size:11px;margin-top:8px">Import keys from a backup file without wiping existing data. Existing keys get updated, new ones are added. Imported keys can be edited after.</p>
+<div id="mergeStatus" style="margin-top:8px;font-size:13px;display:none"></div>
+<div id="restoreStatus" style="margin-top:12px;font-size:13px;display:none"></div>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+
+<!-- Edit Key Modal -->
+<div class="modal-overlay" id="modal">
+<div class="modal">
+<h3>Edit Key</h3>
+<div id="editKeyDisplay" style="font-family:'Fira Code',monospace;color:var(--primary);font-size:12px;margin-bottom:16px;word-break:break-all"></div>
+<div class="form-grid">
+<div class="form-group">
+<label>Label</label>
+<input type="text" id="eLabel">
+</div>
+<div class="form-group">
+<label>Customer</label>
+<input type="text" id="eCustomer">
+</div>
+<div class="form-group">
+<label>Price (optional)</label>
+<input type="number" id="ePrice" min="0">
+</div>
+<div class="form-group">
+<label>Per Minute Limit <span style="color:var(--muted);font-size:11px">(0 = unlimited)</span></label>
+<input type="number" id="ePerMin" min="0">
+</div>
+<div class="form-group">
+<label>Daily Limit <span style="color:var(--muted);font-size:11px">(0 = unlimited, resets at midnight)</span></label>
+<input type="number" id="eDaily" min="0">
+</div>
+<div class="form-group">
+<label>Expiry Date (optional)</label>
+<input type="date" id="eExpiry">
+</div>
+<div class="form-group">
+<label>API Access</label>
+<div class="toggle-row" style="margin-bottom:10px">
+<div>
+<div style="font-size:13px;font-weight:600;color:var(--text)">All APIs</div>
+<div style="font-size:11px;color:var(--muted)">Grant access to every endpoint</div>
+</div>
+<label class="switch"><input type="checkbox" id="eAllAccess" checked onchange="onEditAllToggle()"><span class="slider"></span></label>
+</div>
+<div id="eApiGrid">
+<label style="font-size:12px;color:var(--muted);margin-bottom:8px;display:block">Select specific APIs for this key</label>
+<div class="api-grid-wrap" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;padding-right:4px">
+<label class="api-check"><input type="checkbox" value="leakosint"><span>LeakOSINT (Search)</span></label>
+<label class="api-check"><input type="checkbox" value="vehicle"><span>Vehicle Info</span></label>
+<label class="api-check"><input type="checkbox" value="challan"><span>Challan Info</span></label>
+<label class="api-check"><input type="checkbox" value="fastag"><span>Fastag Info</span></label>
+<label class="api-check"><input type="checkbox" value="rchtml"><span>RC HTML</span></label>
+<label class="api-check"><input type="checkbox" value="rc"><span>RC PDF</span></label>
+<label class="api-check"><input type="checkbox" value="tg-to-num"><span>TG ID to Number</span></label>
+<label class="api-check"><input type="checkbox" value="num2veh"><span>Number to Vehicle</span></label>
+<label class="api-check"><input type="checkbox" value="apex-mobile"><span>Apex Mobile</span></label>
+<label class="api-check"><input type="checkbox" value="apex-rc"><span>Apex RC</span></label>
+<label class="api-check"><input type="checkbox" value="dl"><span>DL Info</span></label>
+<label class="api-check"><input type="checkbox" value="family"><span>Family Info</span></label>
+<label class="api-check"><input type="checkbox" value="pan-adv"><span>PAN Adv Info</span></label>
+<label class="api-check"><input type="checkbox" value="num-to-upi"><span>Num to UPI</span></label>
+<label class="api-check"><input type="checkbox" value="num-to-name"><span>Num to Name</span></label>
+<label class="api-check"><input type="checkbox" value="chassis"><span>Chassis Info</span></label>
+<label class="api-check"><input type="checkbox" value="engine"><span>Engine Info</span></label>
+<label class="api-check"><input type="checkbox" value="policyboss"><span>Veh3</span></label>
+<label class="api-check"><input type="checkbox" value="voter-id"><span>Voter ID Info</span></label>
+<label class="api-check"><input type="checkbox" value="pan"><span>PAN Info</span></label>
+</div>
+</div>
+</div>
+<div class="form-group">
+<label>Status</label>
+<select id="eActive">
+<option value="true">Active</option>
+<option value="false">Disabled</option>
+</select>
+</div>
+</div>
+<div class="modal-actions">
+<button class="btn" style="background:rgba(255,255,255,.06);color:var(--text)" onclick="hideModal()">Cancel</button>
+<button class="btn btn-primary" onclick="saveEdit()">Save Changes</button>
+</div>
+</div>
+</div>
+
+<!-- Restore modal content already exists -->
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+function showToast(msg,type){
+const t=document.getElementById('toast');
+t.textContent=msg;
+t.className='toast '+type;
+t.classList.add('show');
+setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+function toggleSidebar(){
+const sb=document.getElementById('sidebar');
+const ov=document.getElementById('sidebarOverlay');
+sb.classList.toggle('open');
+ov.classList.toggle('show');
+}
+
+function closeSidebar(){
+document.getElementById('sidebar').classList.remove('open');
+document.getElementById('sidebarOverlay').classList.remove('show');
+}
+
+function switchPage(name){
+document.querySelectorAll('.page').forEach(p=>{p.classList.remove('active');p.style.display='none'});
+document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+const target=document.getElementById('page-'+name);
+target.style.display='block';
+target.offsetHeight;
+requestAnimationFrame(()=>{target.classList.add('active')});
+document.querySelector('[data-page="'+name+'"]').classList.add('active');
+const titles={dashboard:'Dashboard',keys:'API Keys',keycreate:'Create Key',logs:'Access Logs',backup:'Backup & Restore','api-status':'API Status'};
+document.getElementById('pageTitle').textContent=titles[name]||name;
+closeSidebar();
+}
+
+let keysData=[];
+let lastLogCount=0;
+let keySearchTerm='';
+let csrfToken='';
+async function getCSRF(){try{const r=await fetch('/rexadmin/api/session');const d=await r.json();csrfToken=d.csrf||'';}catch(e){}}
+function postJSON(path,body){return fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfToken},body:JSON.stringify(body||{})});}
+async function loadData(){
+const [stats,keys,logs]=await Promise.all([
+fetch('/rexadmin/api/stats').then(r=>r.json()).catch(()=>({total_queries:0,today_queries:0,queries:[]})),
+fetch('/rexadmin/api/keys').then(r=>r.json()).catch(()=>[]),
+fetch('/rexadmin/api/logs').then(r=>r.json()).catch(()=>[])
+]);
+document.getElementById('totalQueries').textContent=stats.total_queries||0;
+document.getElementById('todayQueries').textContent=stats.today_queries||0;
+keysData=keys;
+const active=keys.filter(k=>k.active);
+document.getElementById('activeKeys').textContent=active.length;
+document.getElementById('totalKeys').textContent=keys.length;
+document.getElementById('keyCount').textContent=keys.length+' keys';
+document.getElementById('backupKeyCount').textContent=keys.length;
+document.getElementById('backupLogCount').textContent=(logs||[]).length;
+renderKeys(keys);renderLogs(logs,stats.queries,false);
+lastLogCount=logs.length;
+}
+
+function apiBadge(api){
+const map={all:['All','api-all'],leakosint:['Leak','api-leakosint'],'vehicle':['Vehicle','api-vehicle-info'],challan:['Challan','api-challan'],fastag:['Fastag','api-fastag'],rchtml:['RC HTML','api-rchtml'],rc:['RC PDF','api-rc'],'tg-to-num':['TG to Num','api-tg-num'],num2veh:['Num2Veh','api-num2veh'],'apex-mobile':['ApexMob','api-apexmobile'],'apex-rc':['ApexRC','api-apexrc'],dl:['DL','api-dl'],family:['Family','api-family'],'pan-adv':['PanAdv','api-panadv'],'num-to-upi':['NumUPI','api-numtoupi'],'num-to-name':['NumName','api-numtoname'],chassis:['Chassis','api-chassis'],engine:['Engine','api-engine'],policyboss:['Veh3','api-policyboss'],'voter-id':['Voter','api-voter-id'],pan:['PAN','api-pan']};
+if(Array.isArray(api)){
+if(!api.length)return `<span class="api-badge api-all">None</span>`;
+const badges=api.map(a=>{const pair=map[a]||[''+a,'api-other'];return `<span class="api-badge ${pair[1]}">${pair[0]}</span>`;}).join('');
+return `<div class="api-badge-row">${badges}</div>`;
+}
+const pair=map[api]||['All','api-all'];
+return `<span class="api-badge ${pair[1]}">${pair[0]}</span>`;
+}
+
+function escapeHtml(str){
+const div=document.createElement('div');
+div.textContent=str;
+return div.innerHTML;
+}
+
+function renderKeys(keys){
+const t=document.getElementById('keysTable');
+if(!keys.length){t.innerHTML='<tr><td colspan="10" style="color:var(--muted);text-align:center">No keys yet. Create one!</td></tr>';return;}
+const q=(keySearchTerm||'').toLowerCase();
+const filtered=keys.filter(k=>!q||(k.key||'').toLowerCase().includes(q)||(k.label||'').toLowerCase().includes(q)||(k.customer||'').toLowerCase().includes(q));
+if(!filtered.length){t.innerHTML='<tr><td colspan="10" style="color:var(--muted);text-align:center">No keys match "'+escapeHtml(keySearchTerm)+'"</td></tr>';return;}
+t.innerHTML=filtered.map(k=>`<tr>
+<td><span class="key-code" onclick="copyKey('${k.key}')">${k.key}</span></td>
+<td>${apiBadge(k.allowed_api)}</td>
+<td>${k.label||'-'}</td>
+<td>${k.customer||'-'}</td>
+<td>${k.queries||0}</td>
+<td>${k.per_minute_limit>0?k.per_minute_limit:'∞'}</td>
+<td>${k.daily_limit>0?k.daily_limit:'∞'}</td>
+<td>${k.daily_count||0}</td>
+<td><span class="status-badge ${k.active?'status-active':'status-inactive'}">${k.active?'Active':'Disabled'}</span></td>
+<td style="white-space:nowrap">
+<button class="btn btn-sm" style="background:rgba(99,102,241,.15);color:#818cf8;border:1px solid rgba(99,102,241,.25)" onclick="editKey('${k.key}')">Edit</button>
+<button class="btn btn-sm ${k.active?'btn-danger':'btn-success'}" onclick="toggleKey('${k.key}')" style="margin-left:4px">${k.active?'Disable':'Enable'}</button>
+<button class="btn btn-sm btn-danger" onclick="deleteKey('${k.key}')" style="margin-left:4px">Del</button>
+</td>
+</tr>`).join('');
+}
+
+function renderLogs(apiLogs,queryLogs,isPoll){
+const all=[...(apiLogs||[]),...(queryLogs||[])].sort((a,b)=>b.timestamp?.localeCompare(a.timestamp)||0).slice(0,50);
+if(isPoll){
+const dashEl=document.getElementById('dashLogs');
+const fullEl=document.getElementById('fullLogs');
+const existing=dashEl.querySelectorAll('.log-item');
+const existingKeys=new Set;
+existing.forEach(el=>{const t=el.querySelector('.log-time')?.textContent;const k=el.querySelector('.log-term')?.textContent;if(t&&k)existingKeys.add(t+'|'+k)});
+const newItems=[];
+for(const l of all){const key=(l.timestamp||'-')+'|'+(l.term||l.query||'-');if(!existingKeys.has(key)){newItems.push(l);}else break;}
+if(newItems.length){
+const html=newItems.map(l=>`<div class="log-item new">
+<span class="log-time">${l.timestamp||'-'}</span>
+<span class="log-key">${l.key||'-'}</span>
+<span class="log-term">${l.term||l.query||'-'}</span>
+<span class="log-ip">${l.ip||'-'}</span>
+</div>`).join('');
+dashEl.innerHTML=html+dashEl.innerHTML;
+fullEl.innerHTML=html+fullEl.innerHTML;
+setTimeout(()=>dashEl.querySelectorAll('.log-item.new').forEach(el=>el.classList.remove('new')),500);
+if(dashEl.children.length>50)dashEl.innerHTML=dashEl.querySelector('.log-item')?Array.from(dashEl.children).slice(0,50).map(c=>c.outerHTML).join(''):dashEl.innerHTML;
+if(fullEl.children.length>50)fullEl.innerHTML=fullEl.querySelector('.log-item')?Array.from(fullEl.children).slice(0,50).map(c=>c.outerHTML).join(''):fullEl.innerHTML;
+}}else{
+const html=all.length?all.map(l=>`<div class="log-item">
+<span class="log-time">${l.timestamp||'-'}</span>
+<span class="log-key">${l.key||'-'}</span>
+<span class="log-term">${l.term||l.query||'-'}</span>
+<span class="log-ip">${l.ip||'-'}</span>
+</div>`).join(''):'<p style="color:var(--muted);font-size:13px">No logs yet</p>';
+document.getElementById('dashLogs').innerHTML=html;
+document.getElementById('fullLogs').innerHTML=html;
+}
+}
+
+// Auto-refresh everything every 6 seconds
+setInterval(async()=>{
+try{
+const [stats,keys,logs]=await Promise.all([
+fetch('/rexadmin/api/stats').then(r=>r.json()).catch(()=>({total_queries:0,today_queries:0,queries:[]})),
+fetch('/rexadmin/api/keys').then(r=>r.json()).catch(()=>[]),
+fetch('/rexadmin/api/logs').then(r=>r.json()).catch(()=>[])
+]);
+// Update stats
+document.getElementById('totalQueries').textContent=stats.total_queries||0;
+document.getElementById('todayQueries').textContent=stats.today_queries||0;
+const active=keys.filter(k=>k.active);
+document.getElementById('activeKeys').textContent=active.length;
+document.getElementById('totalKeys').textContent=keys.length;
+document.getElementById('keyCount').textContent=keys.length+' keys';
+document.getElementById('backupKeyCount').textContent=keys.length;
+document.getElementById('backupLogCount').textContent=(logs||[]).length;
+// Update keys if visible (not on dashboard page to avoid re-render conflicts)
+const currentPage=document.querySelector('.page.active');
+if(currentPage&&currentPage.id==='page-keys'){keysData=keys;renderKeys(keys);}
+// Update logs with animation for new items
+renderLogs(logs,stats.queries,true);
+lastLogCount=logs.length;
+}catch(e){}
+},6000);
+
+function clearCreateForm(){
+document.getElementById('mCustomKey').value='';document.getElementById('mLabel').value='';document.getElementById('mCustomer').value='';document.getElementById('mPrice').value='';document.getElementById('mPerMin').value='';document.getElementById('mDaily').value='';document.getElementById('mExpiry').value='';
+document.getElementById('mAllAccess').checked=true;
+document.getElementById('mApiGrid').classList.remove('show');
+document.querySelectorAll('#mApiGrid input[type=checkbox]').forEach(c=>c.checked=false);
+}
+async function createKey(){
+const autoSecure=document.getElementById('autoSecureToggle').checked;
+const allAccess=document.getElementById('mAllAccess').checked;
+const specificApis=getCheckedApis('mApiGrid');
+const body={customKey:document.getElementById('mCustomKey').value,label:document.getElementById('mLabel').value,customer:document.getElementById('mCustomer').value,price:document.getElementById('mPrice').value,per_minute_limit:document.getElementById('mPerMin').value,daily_limit:document.getElementById('mDaily').value,expiresAt:document.getElementById('mExpiry').value,allowed_api:allAccess?'all':specificApis,autoSecure};
+let res;
+try{
+res=await postJSON('/rexadmin/api/keys/create',body);
+}catch(e){showToast('Failed to create key','error');return;}
+if(res.ok){
+try{const data=await res.json();if(data.key)partyPopper(data.key);else partyPopper();}catch(e){partyPopper();}
+clearCreateForm();switchPage('keys');loadData();
+}else{let msg='Failed to create key';try{const d=await res.json();if(d.error)msg=d.error;}catch(e){}showToast(msg,'error');}
+}
+
+function partyPopper(newKey){
+const colors=['#8B5CF6','#6366F1','#10B981','#F59E0B','#EF4444','#EC4899','#06B6D4','#FACC15','#34D399'];
+const shapes=['','round','star'];
+const count=window.innerWidth<600?35:70;
+for(let i=0;i<count;i++){
+const c=document.createElement('div');
+c.className='confetti '+(shapes[Math.floor(Math.random()*shapes.length)]);
+const size=6+Math.random()*8;
+c.style.width=size+'px';c.style.height=(shapes.includes('star')?size:size*(Math.random()>.5?1:.4))+'px';
+c.style.background=colors[Math.floor(Math.random()*colors.length)];
+c.style.setProperty('--dx',(Math.random()*560-280)+'px');
+c.style.setProperty('--dy',(Math.random()*-420-40)+'px');
+c.style.setProperty('--rot',(Math.random()*1080-540)+'deg');
+c.style.setProperty('--dur',(0.8+Math.random()*0.9)+'s');
+document.body.appendChild(c);
+setTimeout(()=>c.remove(),1900);
+}
+if(newKey)showToast('Key created: '+newKey,'success');
+}
+
+function onCreateAllToggle(){
+const on=document.getElementById('mAllAccess').checked;
+document.getElementById('mApiGrid').classList.toggle('show',!on);
+if(on)document.querySelectorAll('#mApiGrid input[type=checkbox]').forEach(c=>c.checked=false);
+}
+function onEditAllToggle(){
+const on=document.getElementById('eAllAccess').checked;
+document.getElementById('eApiGrid').classList.toggle('show',!on);
+if(on)document.querySelectorAll('#eApiGrid input[type=checkbox]').forEach(c=>c.checked=false);
+}
+function getCheckedApis(gridId){
+return Array.from(document.querySelectorAll('#'+gridId+' input[type=checkbox]:checked')).map(c=>c.value);
+}
+function setApiCheckboxes(gridId,apis){
+document.querySelectorAll('#'+gridId+' input[type=checkbox]').forEach(c=>{c.checked=Array.isArray(apis)?apis.includes(c.value):false;});
+}
+
+function editKey(key){
+const k=keysData.find(x=>x.key===key);
+if(!k)return;
+document.getElementById('editKeyDisplay').textContent=key;
+document.getElementById('eLabel').value=k.label||'';
+document.getElementById('eCustomer').value=k.customer||'';
+document.getElementById('ePrice').value=k.price||0;
+document.getElementById('ePerMin').value=k.per_minute_limit||0;
+document.getElementById('eDaily').value=k.daily_limit||0;
+document.getElementById('eExpiry').value=k.expiresAt?String(k.expiresAt).slice(0,10):'';
+const cur=k.allowed_api||'all';
+const isAll=cur==='all';
+document.getElementById('eAllAccess').checked=isAll;
+document.getElementById('eApiGrid').classList.toggle('show',!isAll);
+setApiCheckboxes('eApiGrid',isAll?[]:cur);
+document.getElementById('eActive').value=k.active?'true':'false';
+document.getElementById('modal').classList.add('show');
+}
+async function saveEdit(){
+const key=document.getElementById('editKeyDisplay').textContent;
+const allAccess=document.getElementById('eAllAccess').checked;
+const specificApis=getCheckedApis('eApiGrid');
+const body={key,label:document.getElementById('eLabel').value,customer:document.getElementById('eCustomer').value,price:document.getElementById('ePrice').value,per_minute_limit:document.getElementById('ePerMin').value,daily_limit:document.getElementById('eDaily').value,expiresAt:document.getElementById('eExpiry').value,allowed_api:allAccess?'all':specificApis,active:document.getElementById('eActive').value==='true'};
+let res;
+try{
+res=await postJSON('/rexadmin/api/keys/edit',body);
+}catch(e){showToast('Failed to save','error');return;}
+if(res.ok){hideModal();loadData();showToast('Key updated','success');}
+else{let msg='Failed to save';try{const d=await res.json();if(d.error)msg=d.error;}catch(e){}showToast(msg,'error');}
+}
+
+async function toggleKey(key){
+await postJSON('/rexadmin/api/keys/toggle',{key});
+loadData();showToast('Key status updated','success');
+}
+
+async function deleteKey(key){
+if(!confirm('Delete this key?'))return;
+const row=[...document.querySelectorAll('#keysTable tr')].find(r=>r.textContent.includes(key));
+let destroyed=false;
+if(row){
+row.classList.add('destroying');
+shatterFragments(row);
+destroyed=true;
+setTimeout(()=>{if(row)row.remove();},480);
+}
+let res;
+try{
+res=await postJSON('/rexadmin/api/keys/delete',{key});
+}catch(e){if(row){row.classList.remove('destroying');}showToast('Failed to delete key','error');return;}
+loadData();
+showToast(res.ok?'Key deleted':'Delete failed',res.ok?'error':'error');
+}
+
+function shatterFragments(row){
+if(!row)return;
+const rect=row.getBoundingClientRect();
+const cx=rect.left+rect.width/2,cy=rect.top+rect.height/2;
+const colors=['#EF4444','#F97316','#F59E0B','#8B5CF6','#EC4899','#6366F1'];
+const count=window.innerWidth<600?16:28;
+for(let i=0;i<count;i++){
+const s=document.createElement('div');
+s.className='shatter';
+const size=4+Math.random()*6;
+s.style.width=size+'px';s.style.height=size+'px';
+s.style.background=colors[Math.floor(Math.random()*colors.length)];
+s.style.left=cx+'px';s.style.top=cy+'px';
+s.style.setProperty('--dx',(Math.random()*300-150)+'px');
+s.style.setProperty('--dy',(Math.random()*260-40)+'px');
+s.style.setProperty('--rot',(Math.random()*720-360)+'deg');
+s.style.setProperty('--dur',(0.5+Math.random()*0.5)+'s');
+document.body.appendChild(s);
+setTimeout(()=>s.remove(),1100);
+}
+}
+
+async function clearStats(){
+if(!confirm('Clear all stats and logs?'))return;
+await postJSON('/rexadmin/api/clear-stats',{});loadData();showToast('Stats cleared','success');
+}
+
+function copyKey(key){navigator.clipboard.writeText(key).then(()=>showToast('Key copied!','success'));}
+
+async function loadMaintenance(){
+try{
+const r=await fetch('/rexadmin/api/maintenance');
+const d=await r.json();
+const t=document.getElementById('maintenanceTable');
+if(!d.endpoints||!Object.keys(d.endpoints).length){t.innerHTML='<tr><td colspan="4" style="color:var(--muted);text-align:center">No endpoints</td></tr>';return;}
+t.innerHTML=Object.entries(d.endpoints).map(([path,ep])=>{
+const id=path.replace(/[^a-zA-Z0-9]/g,'_');
+return '<tr>'+
+'<td style="font-family:monospace;font-size:13px;color:var(--primary)">'+path+'</td>'+
+'<td><span class="status-badge '+(ep.enabled?'status-inactive':'status-active')+'">'+(ep.enabled?'Maintenance':'Active')+'</span></td>'+
+'<td><input type="text" id="msg_'+id+'" value="'+(ep.message||'').replace(/"/g,'&quot;')+'" placeholder="Under maintenance. Try again later..." style="background:rgba(255,255,255,.04);border:1px solid var(--border);border-radius:8px;padding:8px 12px;color:var(--text);font-size:13px;width:100%;max-width:350px" onblur="saveMaintenanceMsg(\''+path+'\',this.value)"></td>'+
+'<td><button class="btn btn-sm '+(ep.enabled?'btn-success':'btn-danger')+'" onclick="toggleMaintenance(\''+path+'\')">'+(ep.enabled?'Activate':'Maintain')+'</button></td>'+
+'</tr>';
+}).join('');
+}catch(e){}
+}
+
+async function toggleMaintenance(path){
+await postJSON('/rexadmin/api/maintenance/toggle',{endpoint:path});
+loadMaintenance();
+showToast('Status updated','success');
+}
+
+async function saveMaintenanceMsg(path,msg){
+await postJSON('/rexadmin/api/maintenance/message',{endpoint:path,message:msg});
+}
+
+function hideModal(){document.getElementById('modal').classList.remove('show');}
+
+async function downloadBackup(){
+const [keys,stats,logs]=await Promise.all([
+fetch('/rexadmin/api/keys').then(r=>r.json()),
+fetch('/rexadmin/api/stats').then(r=>r.json()),
+fetch('/rexadmin/api/logs').then(r=>r.json())
+]);
+const backup={version:1,created:new Date().toISOString(),keys,stats,logs};
+const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='leakosint-backup-'+new Date().toISOString().slice(0,10)+'.json';
+a.click();
+URL.revokeObjectURL(a.href);
+showToast('Backup downloaded!','success');
+}
+
+async function handleRestoreFile(e){
+const file=e.target.files[0];
+if(!file)return;
+const status=document.getElementById('restoreStatus');
+status.style.display='block';
+status.style.color='var(--warning)';
+status.textContent='Restoring...';
+try{
+const text=await file.text();
+const backup=JSON.parse(text);
+if(!backup.keys||!backup.stats){status.style.color='var(--danger)';status.textContent='Invalid backup file';return;}
+await postJSON('/rexadmin/api/restore',backup);
+status.style.color='var(--success)';
+status.textContent='Restored! Keys: '+backup.keys.length+', Logs: '+((backup.logs||[]).length);
+loadData();
+}catch(err){
+status.style.color='var(--danger)';
+status.textContent='Error: '+err.message;
+}
+e.target.value='';
+}
+
+async function handleMergeFile(e){
+const file=e.target.files[0];
+if(!file)return;
+const status=document.getElementById('mergeStatus');
+status.style.display='block';
+status.style.color='var(--warning)';
+status.textContent='Importing...';
+try{
+const text=await file.text();
+const backup=JSON.parse(text);
+if(!backup.keys||!Array.isArray(backup.keys)){status.style.color='var(--danger)';status.textContent='Invalid backup file';return;}
+const res=await postJSON('/rexadmin/api/keys/import',{keys:backup.keys});
+const d=await res.json();
+if(res.ok){status.style.color='var(--success)';status.textContent='Merged! Added: '+d.added+', Updated: '+d.updated+', Total keys: '+d.total;loadData();}
+else{status.style.color='var(--danger)';status.textContent=d.error||'Import failed';}
+}catch(err){
+status.style.color='var(--danger)';
+status.textContent='Import failed: '+err.message;
+}
+e.target.value='';
+}
+
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSidebar();hideModal()}});
+getCSRF();
+loadData();
+loadMaintenance();
+const urlPage=new URLSearchParams(location.search).get('page');
+if(urlPage&&document.getElementById('page-'+urlPage))switchPage(urlPage);
+</script>
+</body>
+</html>

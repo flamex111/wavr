@@ -1,0 +1,38 @@
+[
+  {
+    "key": "TEST-KEY-123-%",
+    "label": "Safety Test",
+    "customer": "Safety Check",
+    "price": 0,
+    "per_minute_limit": 0,
+    "daily_limit": 0,
+    "daily_date": "2026-11-14",
+    "daily_count": 2,
+    "minute_key": "2026-11-14 16:23",
+    "minute_count": 2,
+    "queries": 2,
+    "active": true,
+    "created": "2026-11-14 16:23:03",
+    "last_used": "2026-11-14 16:23:46",
+    "expiresAt": null,
+    "allowed_api": "all"
+  },
+  {
+    "key": "LOS-6AB1F667754E3C44",
+    "label": "User Key",
+    "customer": "ftgamer",
+    "price": 0,
+    "per_minute_limit": 0,
+    "daily_limit": 0,
+    "daily_date": "2026-11-14",
+    "daily_count": 0,
+    "minute_key": null,
+    "minute_count": 0,
+    "queries": 0,
+    "active": true,
+    "created": "2026-11-14 17:00:00",
+    "last_used": null,
+    "expiresAt": null,
+    "allowed_api": "all"
+  }
+]

@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: leakosint
+    env: docker
+    dockerfilePath: Dockerfile
+    plan: free
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+      - key: TG_NUM_KEY
+        sync: false
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: LEAK_OSINT_API_KEY
+        sync: false
+      - key: LYNX_OFFICIAL_CHANNEL_URL
+        sync: false
+      - key: FLAMEXOSINT_CHANNEL_URL
+        sync: false
+      - key: LEAK_OSINT_API_URL
+        value: https://osint-api-service-panel.vercel.app/v1/leak-osint

@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LeakOSINT - Premium Data Investigation Platform</title>
+    <link rel="icon" href="/assets/favicon.jpg">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        /* ===== Preloader ===== */
+        #preloader{position:fixed;inset:0;z-index:99999;background:#070b14;display:flex;align-items:center;justify-content:center;transition:opacity .5s ease,visibility .5s ease}
+        #preloader.done{opacity:0;visibility:hidden;pointer-events:none}
+        .preloader-inner{display:flex;flex-direction:column;align-items:center;gap:20px}
+        .preloader-logo{width:72px;height:72px;border-radius:18px;overflow:hidden;animation:prePulse 1.1s ease-in-out infinite}
+        .preloader-logo img{width:100%;height:100%;object-fit:cover}
+        .preloader-bar{width:170px;height:4px;border-radius:99px;background:rgba(99,102,241,.15);overflow:hidden;position:relative}
+        .preloader-fill{position:absolute;inset:0;background:linear-gradient(90deg,#FF2E63,#8B5CF6);border-radius:99px;animation:preFill 1.2s ease-in-out infinite}
+        @keyframes prePulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(225,29,72,.4)}50%{transform:scale(1.06);box-shadow:0 0 0 16px rgba(225,29,72,0)}}
+        @keyframes preFill{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+
+        /* ===== Page transition overlay ===== */
+        #navFade{position:fixed;inset:0;background:#070b14;opacity:0;pointer-events:none;transition:opacity .22s ease;z-index:99998}
+        #navFade.show{opacity:1}
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #070b14;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            -webkit-font-smoothing: antialiased;
+        }
+        .bg-glow {
+            position: fixed;
+            width: 500px; height: 500px;
+            border-radius: 50%;
+            filter: blur(80px);
+            pointer-events: none;
+            z-index: -1;
+        }
+        .bg-glow-1 { top: -200px; left: -200px; background: radial-gradient(circle, rgba(225,29,72,0.18), transparent); }
+        .bg-glow-2 { bottom: -200px; right: -200px; background: radial-gradient(circle, rgba(59,130,246,0.12), transparent); }
+        .beam{position:fixed;width:700px;height:300px;border-radius:50%;filter:blur(90px);pointer-events:none;z-index:-1;opacity:.22}
+        .beam-red{background:linear-gradient(90deg,#FF2E63,#FF6B6B);top:10%;left:-10%;animation:beamTravel 14s linear infinite}
+        .beam-blue{background:linear-gradient(90deg,#3B82F6,#06B6D4);top:55%;right:-10%;animation:beamTravel 18s linear infinite reverse}
+        @keyframes beamTravel{0%{transform:translateX(-20%) translateY(0) rotate(0deg)}50%{transform:translateX(20%) translateY(-30px) rotate(5deg)}100%{transform:translateX(-20%) translateY(0) rotate(0deg)}}
+        .bg-grid {
+            position: fixed; inset: 0;
+            background-image: radial-gradient(rgba(99,102,241,0.06) 1px, transparent 1px);
+            background-size: 24px 24px;
+            z-index: -1;
+        }
+        .home-layout{display:flex;min-height:100vh}
+        .home-sidebar{width:280px;background:rgba(12,12,20,.95);border-right:1px solid rgba(99,102,241,.08);display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;z-index:40;overflow-y:auto;backdrop-filter:blur(20px)}
+        .home-sidebar-header{padding:20px 18px;border-bottom:1px solid rgba(99,102,241,.08);display:flex;align-items:center;gap:10px}
+        .home-sidebar-brand{width:36px;height:36px;border-radius:10px;overflow:hidden;flex-shrink:0}
+        .home-sidebar-brand img{width:100%;height:100%;object-fit:cover}
+        .home-sidebar-title{font-weight:800;font-size:15px}
+        .home-sidebar-sub{font-size:11px;color:#64748b}
+        .cat-label{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#64748b;padding:16px 18px 6px}
+        .tool-item{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:2px 10px;border-radius:10px;font-size:13px;font-weight:600;color:#94a3b8;cursor:pointer;transition:all .2s;border:1px solid transparent}
+        .tool-item:hover{background:rgba(99,102,241,.08);color:#e2e8f0;border-color:rgba(99,102,241,.12)}
+        .tool-item.active{background:linear-gradient(135deg,rgba(99,102,241,.15),rgba(139,92,246,.12));color:#fff;border-color:rgba(99,102,241,.25);box-shadow:0 4px 16px rgba(99,102,241,.15)}
+        .tool-item i{width:18px;text-align:center;font-size:13px}
+        .tool-item .badge{margin-left:auto;font-size:9px;font-weight:800;padding:2px 6px;border-radius:20px;background:rgba(16,185,129,.15);color:#10b981}
+        .tool-item .badge.new{background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff}
+        .home-main{flex:1;margin-left:280px;display:flex;flex-direction:column;min-height:100vh;min-width:0}
+        .home-main header{position:sticky;top:0;z-index:30}
+        .mobile-menu-btn{display:none;background:none;border:none;color:#e2e8f0;font-size:20px;cursor:pointer;padding:6px}
+        .sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35;opacity:0;transition:opacity .3s}
+        .sidebar-overlay.show{display:block;opacity:1}
+        @media(max-width:1024px){.home-sidebar{transform:translateX(-100%);transition:transform .28s ease}.home-sidebar.open{transform:translateX(0)}.home-main{margin-left:0}.mobile-menu-btn{display:block}}
+        .search-box {
+            background: rgba(15,23,42,0.8);
+            border: 1px solid rgba(99,102,241,0.15);
+            backdrop-filter: blur(20px);
+            transition: all 0.3s ease;
+        }
+        .search-box:focus-within {
+            border-color: rgba(99,102,241,0.4);
+            box-shadow: 0 0 0 3px rgba(99,102,241,0.06);
+        }
+        .result-card {
+            background: rgba(15,23,42,0.6);
+            border: 1px solid rgba(99,102,241,0.08);
+            border-radius: 16px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+        .result-card:hover {
+            border-color: rgba(99,102,241,0.2);
+        }
+        .source-header {
+            background: rgba(99,102,241,0.06);
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        .source-header:hover { background: rgba(99,102,241,0.1); }
+        .source-header .arrow {
+            transition: transform 0.3s ease;
+            color: #6366f1;
+        }
+        .source-header.active .arrow { transform: rotate(180deg); }
+        .source-content { display: none; }
+        .source-content.open { display: block; }
+        .record-item {
+            padding: 12px 18px;
+            border-bottom: 1px solid rgba(148,163,184,0.06);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .record-item:last-child { border-bottom: none; }
+        .record-key {
+            font-size: 11px;
+            font-weight: 700;
+            color: #6366f1;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            min-width: 80px;
+        }
+        .record-value {
+            font-size: 14px;
+            font-weight: 500;
+            color: #e2e8f0;
+            word-break: break-all;
+            flex: 1;
+        }
+        .record-value.redacted { color: #f87171; }
+        .count-badge {
+            background: rgba(99,102,241,0.15);
+            color: #a5b4fc;
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+        .record-desc {
+            padding: 12px 18px 4px;
+            font-size: 12px;
+            color: #94a3b8;
+            line-height: 1.6;
+            border-bottom: 1px solid rgba(148,163,184,0.06);
+            margin-bottom: 4px;
+        }
+        .kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; padding: 14px 18px; }
+        .kv-card {
+            background: rgba(7,11,20,0.5);
+            border: 1px solid rgba(99,102,241,0.08);
+            border-radius: 10px;
+            padding: 10px 14px;
+            transition: border-color 0.2s;
+        }
+        .kv-card:hover { border-color: rgba(99,102,241,0.25); }
+        .kv-key {
+            font-size: 10px;
+            font-weight: 700;
+            color: #6366f1;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 4px;
+        }
+        .kv-value {
+            font-size: 13px;
+            font-weight: 500;
+            color: #e2e8f0;
+            word-break: break-all;
+        }
+        .kv-value.hl { color: #22d3ee; font-weight: 700; }
+        .raw-label {
+            display: flex; align-items: center; gap: 8px;
+            padding: 10px 18px 0;
+            font-size: 10px; font-weight: 700;
+            color: #64748b; text-transform: uppercase; letter-spacing: 0.08em;
+            cursor: pointer; user-select: none;
+            transition: color 0.2s;
+        }
+        .raw-label:hover { color: #94a3b8; }
+        .raw-label::after { content: ''; flex: 1; height: 1px; background: rgba(148,163,184,0.08); }
+        .raw-label .raw-chev {
+            font-size: 10px;
+            color: #64748b;
+            transition: transform 0.3s cubic-bezier(.16,1,.3,1);
+        }
+        .raw-label.open .raw-chev { transform: rotate(180deg); }
+        .raw-body { display: none; }
+        .raw-body.open { display: block; }
+        .src-copy {
+            opacity: 0;
+            font-size: 10px;
+            padding: 3px 10px;
+            border-radius: 6px;
+            background: rgba(99,102,241,0.12);
+            color: #a5b4fc;
+            border: none;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.2s;
+        }
+        .source-header:hover .src-copy { opacity: 1; }
+        .src-copy:hover { background: rgba(99,102,241,0.25); color: #fff; }
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(99,102,241,0.3); border-radius: 2px; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 0.4s ease forwards; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .loading-pulse { animation: pulse 1.5s ease-in-out infinite; }
+        .copy-btn {
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .source-header:hover .copy-btn { opacity: 1; }
+        @media (max-width: 640px) {
+            .record-item { flex-direction: column; gap: 2px; }
+            .record-key { min-width: auto; font-size: 10px; }
+            .record-value { font-size: 13px; }
+            .announcement-inner { gap: 8px; padding: 8px 12px; }
+            .ann-text { font-size: 12px; }
+            .ann-label { padding: 2px 8px; font-size: 9px; }
+            .ann-cta { padding: 4px 10px; font-size: 11px; }
+            .ann-close { font-size: 12px; padding: 3px 4px; }
+            .tab-btn { font-size: 11px; height: 34px; }
+        }
+        .terms-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;transition:opacity .4s ease;pointer-events:none}
+        .terms-overlay.show{opacity:1;pointer-events:auto}
+        .terms-modal{background:rgba(15,23,42,.95);border:1px solid rgba(99,102,241,.15);border-radius:20px;padding:32px 28px;max-width:480px;width:100%;transform:scale(.95) translateY(10px);transition:transform .4s ease;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+        .terms-overlay.show .terms-modal{transform:scale(1) translateY(0)}
+        .terms-modal .logo-wrap{text-align:center;margin-bottom:20px}
+        .terms-modal .logo-wrap img{width:48px;height:48px;border-radius:12px}
+        .terms-modal h2{font-size:20px;font-weight:700;text-align:center;margin-bottom:6px}
+        .terms-modal .desc{text-align:center;color:#64748b;font-size:13px;margin-bottom:24px;line-height:1.5}
+        .terms-modal .terms-text{background:rgba(0,0,0,.3);border:1px solid rgba(99,102,241,.08);border-radius:12px;padding:16px;max-height:140px;overflow-y:auto;font-size:12px;line-height:1.7;color:#94a3b8;margin-bottom:20px}
+        .terms-modal .terms-text strong{color:#e2e8f0}
+        .terms-modal .terms-text a{color:#818cf8;text-decoration:underline}
+        .terms-check{display:flex;align-items:flex-start;gap:10px;cursor:pointer;margin-bottom:20px}
+        .terms-check input[type="checkbox"]{width:18px;height:18px;margin-top:2px;accent-color:#6366f1;cursor:pointer;flex-shrink:0}
+        .terms-check label{font-size:13px;color:#94a3b8;cursor:pointer;line-height:1.5}
+        .terms-check label a{color:#818cf8;text-decoration:underline}
+        .terms-accept-btn{width:100%;padding:13px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border:none;border-radius:12px;color:#fff;font-size:14px;font-weight:700;cursor:pointer;transition:all .3s;font-family:'Inter',sans-serif;opacity:.5;pointer-events:none}
+        .terms-accept-btn.enabled{opacity:1;pointer-events:auto}
+        .terms-accept-btn.enabled:hover{transform:translateY(-1px);box-shadow:0 8px 30px rgba(99,102,241,.35)}
+        .terms-modal .terms-text::-webkit-scrollbar{width:4px}
+        .terms-modal .terms-text::-webkit-scrollbar-track{background:transparent}
+        .terms-modal .terms-text::-webkit-scrollbar-thumb{background:rgba(99,102,241,.3);border-radius:2px}
+        .announcement{
+            position:relative;
+            overflow:hidden;
+            background:linear-gradient(90deg,rgba(99,102,241,.12),rgba(139,92,246,.18),rgba(99,102,241,.12));
+            background-size:200% 100%;
+            animation:annShine 4s linear infinite;
+            border-bottom:1px solid rgba(99,102,241,.15);
+            z-index:60;
+        }
+        @keyframes annShine{0%{background-position:200% 0}100%{background-position:-200% 0}}
+        .announcement-inner{
+            max-width:48rem;margin:0 auto;padding:9px 16px;
+            display:flex;align-items:center;justify-content:center;gap:10px;
+            flex-wrap:nowrap;
+            animation:annDrop .6s cubic-bezier(.16,1,.3,1) both;
+            position:relative;
+        }
+        @keyframes annDrop{from{opacity:0;transform:translateY(-18px)}to{opacity:1;transform:translateY(0)}}
+        .ann-label{
+            background:linear-gradient(135deg,#f59e0b,#ef4444);
+            color:#fff;font-size:10px;font-weight:800;letter-spacing:.12em;
+            padding:3px 10px;border-radius:999px;text-transform:uppercase;
+            animation:labelPulse 2s ease-in-out infinite;
+            box-shadow:0 0 16px rgba(245,158,11,.35);
+        }
+        @keyframes labelPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+        .ann-text{font-size:13px;font-weight:600;color:#c7d2fe;letter-spacing:.01em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .ann-text strong{
+            background:linear-gradient(135deg,#818cf8,#c084fc);
+            -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+            font-weight:800;
+        }
+        .ann-cta{
+            display:inline-flex;align-items:center;gap:6px;
+            font-size:12px;font-weight:700;color:#fff;
+            background:linear-gradient(135deg,#6366f1,#8b5cf6);
+            padding:5px 14px;border-radius:999px;text-decoration:none;
+            transition:all .25s ease;cursor:pointer;border:none;font-family:'Inter',sans-serif;
+            flex-shrink:0;
+        }
+        .ann-cta:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(139,92,246,.45)}
+        .ann-cta:active{transform:scale(.95)}
+        .ann-close{
+            background:none;border:none;color:#64748b;font-size:14px;cursor:pointer;
+            padding:4px 6px;border-radius:6px;transition:all .2s;line-height:1;
+            flex-shrink:0;margin-left:auto;
+        }
+        .ann-close:hover{color:#fff;background:rgba(255,255,255,.06)}
+        .tab-switch{
+            position:relative;display:flex;gap:6px;padding:6px;
+            background:rgba(7,11,20,.6);border:1px solid rgba(99,102,241,.12);border-radius:12px;
+            overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-ms-overflow-style:none;scroll-behavior:smooth;scroll-snap-type:x proximity;
+        }
+        .tab-switch::-webkit-scrollbar{display:none}
+        .tab-indicator{
+            position:absolute;top:6px;bottom:6px;left:6px;border-radius:8px;
+            background:linear-gradient(135deg,#6366f1,#8b5cf6);
+            box-shadow:0 4px 18px rgba(99,102,241,.35);
+            transition:left .38s cubic-bezier(.16,1,.3,1),width .38s cubic-bezier(.16,1,.3,1),background .38s ease;
+            z-index:0;pointer-events:none;
+        }
+        .tab-indicator.mode-vehicle{background:linear-gradient(135deg,#f59e0b,#f97316);box-shadow:0 4px 18px rgba(245,158,11,.35)}
+        .tab-indicator.mode-challan{background:linear-gradient(135deg,#ef4444,#f97316);box-shadow:0 4px 18px rgba(239,68,68,.35)}
+        .tab-indicator.mode-fastag{background:linear-gradient(135deg,#22c55e,#16a34a);box-shadow:0 4px 18px rgba(34,197,94,.35)}
+        .tab-indicator.mode-rchtml{background:linear-gradient(135deg,#06b6d4,#6366f1);box-shadow:0 4px 18px rgba(6,182,214,.35)}
+        .tab-indicator.mode-rc{background:linear-gradient(135deg,#f59e0b,#eab308);box-shadow:0 4px 18px rgba(245,158,11,.35)}
+        .tab-indicator.mode-tg{background:linear-gradient(135deg,#22d3ee,#06b6d4);box-shadow:0 4px 18px rgba(34,211,238,.35)}
+.tab-indicator.mode-voter{background:linear-gradient(135deg,#0ea5e9,#2563eb);box-shadow:0 4px 18px rgba(14,165,233,.35)}
+.tab-indicator.mode-pan{background:linear-gradient(135deg,#f59e0b,#ef4444);box-shadow:0 4px 18px rgba(245,158,11,.35)}
+.tab-indicator.mode-voter2{background:linear-gradient(135deg,#6366f1,#8b5cf6);box-shadow:0 4px 18px rgba(99,102,241,.35)}
+.tab-indicator.mode-num2veh{background:linear-gradient(135deg,#818cf8,#6366f1);box-shadow:0 4px 18px rgba(129,140,248,.35)}
+.tab-indicator.mode-apexmob{background:linear-gradient(135deg,#ec4899,#f43f5e);box-shadow:0 4px 18px rgba(236,72,153,.35)}
+.tab-indicator.mode-apexrc{background:linear-gradient(135deg,#0ea5e9,#0284c7);box-shadow:0 4px 18px rgba(14,165,233,.35)}
+.tab-indicator.mode-dl{background:linear-gradient(135deg,#facc15,#eab308);box-shadow:0 4px 18px rgba(250,204,21,.35)}
+.tab-indicator.mode-family{background:linear-gradient(135deg,#34d399,#10b981);box-shadow:0 4px 18px rgba(52,211,153,.35)}
+.tab-indicator.mode-panadv{background:linear-gradient(135deg,#fb923c,#f97316);box-shadow:0 4px 18px rgba(251,146,60,.35)}
+.tab-indicator.mode-numtoupi{background:linear-gradient(135deg,#2dd4bf,#0d9488);box-shadow:0 4px 18px rgba(45,212,191,.35)}
+.tab-indicator.mode-numtoname{background:linear-gradient(135deg,#f0abfc,#d946ef);box-shadow:0 4px 18px rgba(240,171,252,.35)}
+.tab-indicator.mode-chassis{background:linear-gradient(135deg,#a78bfa,#8b5cf6);box-shadow:0 4px 18px rgba(167,139,250,.35)}
+.tab-indicator.mode-engine{background:linear-gradient(135deg,#fde047,#eab308);box-shadow:0 4px 18px rgba(253,224,71,.35)}
+.tab-indicator.mode-veh3{background:linear-gradient(135deg,#22d3ee,#0ea5e9);box-shadow:0 4px 18px rgba(34,211,238,.35)}
+        .tab-btn{
+            position:relative;z-index:1;flex:0 0 auto;padding:0 14px;height:36px;border-radius:8px;
+            font-size:12px;font-weight:700;color:#94a3b8;min-width:fit-content;
+            background:transparent;border:none;cursor:pointer;font-family:'Inter',sans-serif;
+            transition:color .3s ease,transform .12s ease;white-space:nowrap;flex-shrink:0;scroll-snap-align:center;
+        }
+        @media(max-width:640px){
+            .tab-switch{gap:4px;padding:4px}
+            .tab-btn{flex:0 0 auto;min-width:72px;padding:0 12px;font-size:11px;height:34px}
+        }
+        .tab-btn:active{transform:scale(.92)}
+        .tab-btn:hover{color:#e2e8f0}
+        .tab-btn.active{color:#fff;animation:tabPop .35s cubic-bezier(.16,1,.3,1)}
+        @keyframes tabPop{0%{transform:scale(.9);filter:brightness(1.6)}60%{transform:scale(1.06);filter:brightness(1.2)}100%{transform:scale(1);filter:brightness(1)}}
+        .skeleton-card {
+            background: rgba(15,23,42,0.6);
+            border: 1px solid rgba(99,102,241,0.08);
+            border-radius: 16px;
+            overflow: hidden;
+        }
+        .skeleton-line {
+            position: relative;
+            overflow: hidden;
+            background: rgba(99,102,241,0.08);
+            border-radius: 6px;
+        }
+        .skeleton-line::after {
+            content: '';
+            position: absolute; inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(99,102,241,0.12), transparent);
+            animation: skShimmer 1.6s ease-in-out infinite;
+        }
+        @keyframes skShimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+        @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
+        #priceSpoiler.revealed{filter:blur(0) !important;background:none !important;animation:none !important}
+        .reveal{opacity:0;transform:translateY(22px);transition:opacity .6s ease,transform .6s cubic-bezier(.16,1,.3,1)}
+        .reveal.visible{opacity:1;transform:translateY(0)}
+        .reveal-delay-1{transition-delay:.08s}
+        .reveal-delay-2{transition-delay:.16s}
+        .reveal-delay-3{transition-delay:.24s}
+        .result-card{animation:cardIn .45s cubic-bezier(.16,1,.3,1) both}
+        @keyframes cardIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+        .search-box{animation:cardIn .5s cubic-bezier(.16,1,.3,1) both}
+        @media(prefers-reduced-motion:reduce){
+        .announcement,.announcement-inner,.ann-label,.ann-text strong,.result-card,.search-box,.fade-in,.loading-pulse,.tab-indicator,.skeleton-line::after{animation:none!important;transition:none!important}
+        }
+
+        /* ===== Mobile header spacing ===== */
+        @media (max-width: 560px) {
+            .head-brand .text-lg { font-size: 15px !important; }
+            .head-left { gap: 8px !important; }
+            .head-right { gap: 8px !important; }
+            .head-right a { font-size: 11px !important; }
+        }
+        @media (max-width: 380px) {
+            .head-brand .text-lg { font-size: 13.5px !important; }
+            .head-right a { font-size: 10px !important; }
+        }
+    </style>
+</head>
+<body>
+    <div id="preloader">
+        <div class="preloader-inner">
+            <div class="preloader-logo"><img src="/assets/logo.jpg" alt="Loading"></div>
+            <div class="preloader-bar"><div class="preloader-fill"></div></div>
+        </div>
+    </div>
+    <div id="navFade"></div>
+    <div class="terms-overlay" id="termsOverlay">
+        <div class="terms-modal">
+            <div class="logo-wrap">
+                <img src="/assets/logo.jpg" alt="LeakOSINT">
+            </div>
+            <h2>Welcome to LeakOSINT</h2>
+            <p class="desc">Before you proceed, please review and accept our terms.</p>
+            <div class="terms-text">
+                <strong>Disclaimer:</strong> LeakOSINT is a research tool for authorized security professionals only. By using this service, you acknowledge that you bear <strong>full responsibility</strong> for how you use the data obtained through this platform.<br><br>
+                You agree <strong>not</strong> to use this service for unauthorized access, stalking, harassment, identity theft, or any illegal activity. The operators of LeakOSINT are <strong>not liable</strong> for any damages or legal consequences resulting from your use of this platform.<br><br>
+                By checking the box and continuing, you confirm that you are an authorized security professional or researcher, and you agree to our <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a>.
+            </div>
+            <label class="terms-check">
+                <input type="checkbox" id="termsCheck">
+                <label for="termsCheck">I have read and agree to the <a href="/terms" target="_blank">Terms of Service</a> and <a href="/privacy" target="_blank">Privacy Policy</a></label>
+            </label>
+            <button class="terms-accept-btn" id="termsAcceptBtn" onclick="acceptTerms()">Continue</button>
+        </div>
+    </div>
+    <div class="bg-grid"></div>
+    <div class="bg-glow bg-glow-1"></div>
+    <div class="bg-glow bg-glow-2"></div>
+    <div class="beam beam-red"></div>
+    <div class="beam beam-blue"></div>
+    <div style="position:fixed;inset:0;background:rgba(7,11,20,.55);backdrop-filter:blur(40px);z-index:-1;pointer-events:none"></div>
+    <div class="sidebar-overlay" id="homeOverlay" onclick="closeHomeSidebar()"></div>
+    <div class="home-layout">
+    <aside class="home-sidebar" id="homeSidebar">
+        <div class="home-sidebar-header">
+            <div class="home-sidebar-brand"><img src="/assets/logo.jpg" alt="LeakOSINT"></div>
+            <div>
+                <div class="home-sidebar-title">LeakOSINT</div>
+                <div class="home-sidebar-sub">Investigation Platform</div>
+            </div>
+        </div>
+        <div style="flex:1;overflow-y:auto;padding-bottom:16px">
+            <div class="cat-label"><i class="fa-solid fa-database" style="margin-right:6px"></i> OSINT Search</div>
+            <div class="tool-item active" data-mode="leak" onclick="selectTool('leak')"><i class="fa-solid fa-magnifying-glass"></i> Leak Search</div>
+            <div class="cat-label"><i class="fa-solid fa-car" style="margin-right:6px"></i> Vehicle Suite</div>
+            <div class="tool-item" data-mode="vehicle" onclick="selectTool('vehicle')"><i class="fa-solid fa-car-side"></i> Vehicle Info</div>
+            <div class="tool-item" data-mode="challan" onclick="selectTool('challan')"><i class="fa-solid fa-receipt"></i> Challan Info <span class="badge new">NEW</span></div>
+            <div class="tool-item" data-mode="fastag" onclick="selectTool('fastag')"><i class="fa-solid fa-building-columns"></i> Fastag Info <span class="badge new">NEW</span></div>
+            <div class="tool-item" data-mode="rchtml" onclick="selectTool('rchtml')"><i class="fa-solid fa-file-code"></i> RC HTML <span class="badge new">NEW</span></div>
+            <div class="tool-item" data-mode="rc" onclick="selectTool('rc')"><i class="fa-solid fa-file-pdf"></i> RC PDF <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="num2veh" onclick="selectTool('num2veh')"><i class="fa-solid fa-phone"></i> Num to Vehicle <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="apexmob" onclick="selectTool('apexmob')"><i class="fa-solid fa-mobile-screen"></i> Apex Mobile <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="apexrc" onclick="selectTool('apexrc')"><i class="fa-solid fa-file-contract"></i> Apex RC <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="chassis" onclick="selectTool('chassis')"><i class="fa-solid fa-barcode"></i> Chassis Info <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="engine" onclick="selectTool('engine')"><i class="fa-solid fa-gears"></i> Engine Info <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="veh3" onclick="selectTool('veh3')"><i class="fa-solid fa-shield-halved"></i> Veh3 <span class="badge new">NEW</span></div>
+<div class="cat-label"><i class="fa-brands fa-telegram" style="margin-right:6px"></i> Telegram</div>
+<div class="tool-item" data-mode="tg" onclick="selectTool('tg')"><i class="fa-brands fa-telegram"></i> TG to Num</div>
+<div class="tool-item" data-mode="numtoupi" onclick="selectTool('numtoupi')"><i class="fa-solid fa-money-bill-transfer"></i> Num to UPI <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="numtoname" onclick="selectTool('numtoname')"><i class="fa-solid fa-signature"></i> Num to Name <span class="badge new">NEW</span></div>
+<div class="cat-label"><i class="fa-solid fa-id-card" style="margin-right:6px"></i> Identity Suite</div>
+<div class="tool-item" data-mode="voter" onclick="selectTool('voter')"><i class="fa-solid fa-id-card"></i> Voter ID Info</div>
+<div class="tool-item" data-mode="voter2" onclick="selectTool('voter2')"><i class="fa-solid fa-id-badge"></i> Voter ID V2 <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="pan" onclick="selectTool('pan')"><i class="fa-solid fa-credit-card"></i> PAN Info <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="dl" onclick="selectTool('dl')"><i class="fa-solid fa-id-card"></i> DL Info <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="family" onclick="selectTool('family')"><i class="fa-solid fa-people-roof"></i> Family Info <span class="badge new">NEW</span></div>
+<div class="tool-item" data-mode="panadv" onclick="selectTool('panadv')"><i class="fa-solid fa-credit-card"></i> PAN Adv Info <span class="badge new">NEW</span></div>
+</div>
+<div style="padding:12px 14px;border-top:1px solid rgba(99,102,241,.08);font-size:11px;color:#475569;text-align:center">21 tools · Sidebar navigation</div>
+    </aside>
+    <div class="home-main">
+    <!-- Announcement Bar -->
+    <div class="announcement" id="announcement">
+        <div class="announcement-inner">
+            <span class="ann-label">New</span>
+            <span class="ann-text">Try out new API — <strong>Vehicle Info</strong></span>
+            <button type="button" class="ann-cta" onclick="selectTool('vehicle')"><i class="fa-solid fa-car"></i> Try it now</button>
+            <button type="button" class="ann-close" onclick="dismissAnnouncement()" aria-label="Dismiss announcement"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+    </div>
+    <!-- Header -->
+    <header class="border-b border-[rgba(99,102,241,0.06)] bg-[rgba(7,11,20,0.8)] backdrop-blur-xl sticky top-0 z-30">
+        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+            <div class="head-left" style="display:flex;align-items:center;gap:12px">
+                <button class="mobile-menu-btn" onclick="toggleHomeSidebar()"><i class="fa-solid fa-bars"></i></button>
+                <a href="/" class="head-brand flex items-center gap-2.5" style="text-decoration:none">
+                    <div class="w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center">
+                        <img src="/assets/logo.jpg" alt="LeakOSINT" style="width:100%;height:100%;object-fit:cover;">
+                    </div>
+                    <span class="font-extrabold text-lg tracking-tight text-white">LeakOSINT</span>
+                </a>
+            </div>
+            <div class="head-right flex items-center gap-3">
+                <a href="/docs" style="font-size:12px;color:#94a3b8;text-decoration:none">API Docs</a>
+            </div>
+        </div>
+    </header>
+    <!-- Main Content -->
+    <main class="max-w-3xl mx-auto px-4 py-8" style="flex:1;width:100%">
+        <!-- Hero -->
+        <div class="text-center mb-8 fade-in reveal visible">
+            <h1 class="text-3xl md:text-4xl font-black text-white mb-3 tracking-tight">
+                Data <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-500">Investigation</span> Platform
+            </h1>
+            <p class="text-slate-400 text-sm md:text-base font-medium">Search across 33k+ breach databases. Email, phone, username & more. Select a tool from the sidebar.</p>
+        </div>
+        <!-- Tools Hub — 9 separate tools, category wise -->
+        <div id="toolsHub" class="reveal" style="margin-bottom:24px">
+            <div style="text-align:center;margin-bottom:16px">
+                <h2 style="font-size:18px;font-weight:800;color:#fff">Explore Tools</h2>
+                <p style="font-size:12px;color:#64748b;margin-top:4px">10 specialized APIs — each tool opens its own dedicated workspace</p>
+            </div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#64748b;padding:8px 2px">OSINT Search</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px">
+                <div onclick="selectTool('leak')" style="background:rgba(15,23,42,.7);border:1px solid rgba(99,102,241,.15);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s" onmouseover="this.style.borderColor='rgba(99,102,241,.3)'" onmouseout="this.style.borderColor='rgba(99,102,241,.15)'"><div style="width:36px;height:36px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-magnifying-glass"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Leak Osint</div><div style="font-size:11px;color:#64748b;margin-top:2px">Email, phone, breach search</div></div>
+            </div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#64748b;padding:8px 2px">Vehicle Suite</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:14px">
+                <div onclick="selectTool('vehicle')" style="background:rgba(15,23,42,.7);border:1px solid rgba(245,158,11,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#f59e0b,#f97316);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-car"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Vehicle Info</div><div style="font-size:11px;color:#64748b">Unified RC lookup</div></div>
+                <div onclick="selectTool('challan')" style="background:rgba(15,23,42,.7);border:1px solid rgba(239,68,68,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#ef4444,#f97316);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-receipt"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Challan Info</div><div style="font-size:11px;color:#64748b">Pending challans</div></div>
+                <div onclick="selectTool('fastag')" style="background:rgba(15,23,42,.7);border:1px solid rgba(34,197,94,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#22c55e,#16a34a);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-building-columns"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Fastag Info</div><div style="font-size:11px;color:#64748b">Tag + balance</div></div>
+                <div onclick="selectTool('rchtml')" style="background:rgba(15,23,42,.7);border:1px solid rgba(6,182,214,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#06b6d4,#6366f1);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-file-code"></i></div><div style="font-weight:800;font-size:13px;color:#fff">RC HTML</div><div style="font-size:11px;color:#64748b">Rendered RC</div></div>
+                <div onclick="selectTool('rc')" style="background:rgba(15,23,42,.7);border:1px solid rgba(245,158,11,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#f59e0b,#eab308);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-file-pdf"></i></div><div style="font-weight:800;font-size:13px;color:#fff">RC PDF</div><div style="font-size:11px;color:#64748b">PDF download</div></div>
+                <div onclick="selectTool('num2veh')" style="background:rgba(15,23,42,.7);border:1px solid rgba(129,140,248,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#818cf8,#6366f1);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-phone"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Num to Vehicle <span style="background:#6366f1;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Phone → RC lookup</div></div>
+<div onclick="selectTool('apexmob')" style="background:rgba(15,23,42,.7);border:1px solid rgba(236,72,153,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#ec4899,#f43f5e);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-mobile-screen"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Apex Mobile <span style="background:#ec4899;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Vehicle → Mobile lookup</div></div>
+<div onclick="selectTool('apexrc')" style="background:rgba(15,23,42,.7);border:1px solid rgba(14,165,233,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#0ea5e9,#0284c7);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-file-contract"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Apex RC <span style="background:#0ea5e9;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Apex RC lookup</div></div>
+<div onclick="selectTool('chassis')" style="background:rgba(15,23,42,.7);border:1px solid rgba(167,139,250,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#a78bfa,#8b5cf6);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-barcode"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Chassis Info <span style="background:#8b5cf6;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Chassis → Vehicle</div></div>
+<div onclick="selectTool('engine')" style="background:rgba(15,23,42,.7);border:1px solid rgba(253,224,71,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#fde047,#eab308);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-gears"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Engine Info <span style="background:#eab308;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Engine → Vehicle</div></div>
+<div onclick="selectTool('veh3')" style="background:rgba(15,23,42,.7);border:1px solid rgba(34,211,238,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#22d3ee,#0ea5e9);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-shield-halved"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Veh3 <span style="background:#0ea5e9;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Policy + full RC data</div></div>
+<div onclick="selectTool('dl')" style="background:rgba(15,23,42,.7);border:1px solid rgba(250,204,21,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#facc15,#eab308);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-id-card"></i></div><div style="font-weight:800;font-size:13px;color:#fff">DL Info <span style="background:#eab308;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Driving licence lookup</div></div>
+<div onclick="selectTool('family')" style="background:rgba(15,23,42,.7);border:1px solid rgba(52,211,153,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#34d399,#10b981);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-people-roof"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Family Info <span style="background:#10b981;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Aadhaar → Ration family</div></div>
+            </div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#64748b;padding:8px 2px">Telegram</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">
+                <div onclick="selectTool('tg')" style="background:rgba(15,23,42,.7);border:1px solid rgba(34,211,238,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#22d3ee,#06b6d4);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-brands fa-telegram"></i></div><div style="font-weight:800;font-size:13px;color:#fff">TG to Num</div><div style="font-size:11px;color:#64748b">ID → Phone</div></div>
+                <div onclick="selectTool('numtoupi')" style="background:rgba(15,23,42,.7);border:1px solid rgba(45,212,191,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#2dd4bf,#0d9488);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-money-bill-transfer"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Num to UPI <span style="background:#0d9488;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Phone → UPI ID</div></div>
+                <div onclick="selectTool('numtoname')" style="background:rgba(15,23,42,.7);border:1px solid rgba(240,171,252,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#f0abfc,#d946ef);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-signature"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Num to Name <span style="background:#d946ef;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Phone → Caller name</div></div>
+            </div>
+            <div style="font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#64748b;padding:8px 2px">Identity Suite</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">
+                <div onclick="selectTool('voter')" style="background:rgba(15,23,42,.7);border:1px solid rgba(14,165,233,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#0ea5e9,#2563eb);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-id-card"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Voter ID Info</div><div style="font-size:11px;color:#64748b">EPIC → Details</div></div>
+                <div onclick="selectTool('voter2')" style="background:rgba(15,23,42,.7);border:1px solid rgba(99,102,241,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#6366f1,#8b5cf6);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-id-badge"></i></div><div style="font-weight:800;font-size:13px;color:#fff">Voter ID V2 <span style="background:#8b5cf6;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">ECI electoral roll</div></div>
+                <div onclick="selectTool('pan')" style="background:rgba(15,23,42,.7);border:1px solid rgba(245,158,11,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#f59e0b,#ef4444);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-credit-card"></i></div><div style="font-weight:800;font-size:13px;color:#fff">PAN Info</div><div style="font-size:11px;color:#64748b">PAN → Taxpayer details</div></div>
+                <div onclick="selectTool('panadv')" style="background:rgba(15,23,42,.7);border:1px solid rgba(251,146,60,.15);border-radius:14px;padding:16px;cursor:pointer"><div style="width:36px;height:36px;background:linear-gradient(135deg,#fb923c,#f97316);border-radius:10px;display:flex;align-items:center;justify-content:center;color:#fff;margin-bottom:10px"><i class="fa-solid fa-credit-card"></i></div><div style="font-weight:800;font-size:13px;color:#fff">PAN Adv Info <span style="background:#f97316;color:#fff;font-size:9px;padding:1px 5px;border-radius:20px;margin-left:4px">NEW</span></div><div style="font-size:11px;color:#64748b">Advanced PAN lookup</div></div>
+            </div>
+        </div>
+        <!-- Search Box -->
+        <div id="searchBox" class="search-box rounded-2xl p-4 md:p-6 mb-6 fade-in reveal visible">
+            <form id="searchForm" autocomplete="off">
+                <div class="flex flex-col gap-3">
+                    <div class="tab-switch" id="tabSwitch">
+                        <div class="tab-indicator mode-leak" id="tabIndicator"></div>
+                        <button type="button" id="modeLeak" onclick="setMode('leak')" class="tab-btn active">Leak Search</button>
+                        <button type="button" id="modeVehicle" onclick="setMode('vehicle')" class="tab-btn">Vehicle Info</button>
+                        <button type="button" id="modeChallan" onclick="setMode('challan')" class="tab-btn">Challan</button>
+                        <button type="button" id="modeFastag" onclick="setMode('fastag')" class="tab-btn">Fastag</button>
+                        <button type="button" id="modeRchtml" onclick="setMode('rchtml')" class="tab-btn">RC HTML</button>
+                        <button type="button" id="modeRc" onclick="setMode('rc')" class="tab-btn">RC PDF</button>
+                        <button type="button" id="modeTg" onclick="setMode('tg')" class="tab-btn">TG</button>
+                        <button type="button" id="modeVoter" onclick="setMode('voter')" class="tab-btn">Voter</button>
+                        <button type="button" id="modePan" onclick="setMode('pan')" class="tab-btn">PAN</button>
+                        <button type="button" id="modeVoter2" onclick="setMode('voter2')" class="tab-btn">Voter V2</button>
+<button type="button" id="modeNum2veh" onclick="setMode('num2veh')" class="tab-btn">Num2Veh</button>
+<button type="button" id="modeApexmob" onclick="setMode('apexmob')" class="tab-btn">ApexMob</button>
+<button type="button" id="modeApexrc" onclick="setMode('apexrc')" class="tab-btn">ApexRC</button>
+<button type="button" id="modeChassis" onclick="setMode('chassis')" class="tab-btn">Chassis</button>
+<button type="button" id="modeEngine" onclick="setMode('engine')" class="tab-btn">Engine</button>
+<button type="button" id="modeDl" onclick="setMode('dl')" class="tab-btn">DL</button>
+<button type="button" id="modeFamily" onclick="setMode('family')" class="tab-btn">Family</button>
+<button type="button" id="modePanadv" onclick="setMode('panadv')" class="tab-btn">PAN Adv</button>
+<button type="button" id="modeNumtoupi" onclick="setMode('numtoupi')" class="tab-btn">NumUPI</button>
+<button type="button" id="modeNumtoname" onclick="setMode('numtoname')" class="tab-btn">NumName</button>
+<button type="button" id="modeVeh3" onclick="setMode('veh3')" class="tab-btn">Veh3</button>
+                    </div>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-key text-slate-500 text-sm"></i>
+                        </div>
+                        <input
+                            id="keyInput"
+                            type="text"
+                            class="w-full h-12 pl-11 pr-4 bg-[rgba(7,11,20,0.6)] border border-[rgba(99,102,241,0.12)] rounded-xl text-white text-sm font-medium outline-none transition-all focus:border-indigo-500/30 focus:shadow-[0_0_0_3px_rgba(99,102,241,0.06)] placeholder:text-slate-600"
+                            placeholder="Enter your API key"
+                            required
+                        >
+                    </div>
+                    <div class="relative">
+                        <div class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                            <i class="fa-solid fa-search text-slate-500 text-sm"></i>
+                        </div>
+                        <input
+                            id="searchInput"
+                            type="text"
+                            class="w-full h-12 pl-11 pr-4 bg-[rgba(7,11,20,0.6)] border border-[rgba(99,102,241,0.12)] rounded-xl text-white text-sm font-medium outline-none transition-all focus:border-indigo-500/30 focus:shadow-[0_0_0_3px_rgba(99,102,241,0.06)] placeholder:text-slate-600"
+                            placeholder="Email, phone, username, name..."
+                            required
+                        >
+                    </div>
+                    <button type="submit" id="searchBtn" class="h-12 px-6 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/20 active:scale-[0.98]">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <span>Search</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+        <!-- Loading (skeleton) -->
+        <div id="loading" class="hidden space-y-4 py-4 fade-in" aria-live="polite">
+            <div class="skeleton-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl skeleton-line"></div>
+                    <div class="space-y-2">
+                        <div class="h-3 w-44 skeleton-line"></div>
+                        <div class="h-2.5 w-28 skeleton-line"></div>
+                    </div>
+                </div>
+                <div class="h-8 w-20 rounded-lg skeleton-line"></div>
+            </div>
+            <div class="skeleton-card p-5 space-y-3">
+                <div class="h-3 w-11/12 skeleton-line"></div>
+                <div class="h-3 w-4/5 skeleton-line"></div>
+                <div class="h-3 w-2/3 skeleton-line"></div>
+                <div class="h-3 w-3/4 skeleton-line"></div>
+                <div class="h-3 w-1/2 skeleton-line"></div>
+                <div class="h-3 w-7/12 skeleton-line"></div>
+                <div class="h-3 w-5/6 skeleton-line"></div>
+                <div class="h-3 w-3/5 skeleton-line"></div>
+            </div>
+            <p class="text-center text-slate-400 font-medium text-sm">Searching databases...</p>
+            <p class="text-center text-slate-600 text-xs">Scanning 33k+ breach sources</p>
+        </div>
+        <!-- Error -->
+        <div id="error" class="hidden text-center py-8 fade-in">
+            <div class="w-14 h-14 bg-red-500/10 rounded-2xl flex items-center justify-center mx-auto mb-3 border border-red-500/10">
+                <i class="fa-solid fa-circle-exclamation text-red-400 text-xl"></i>
+            </div>
+            <p id="errorMsg" class="text-slate-300 font-bold text-sm">Search failed</p>
+            <p class="text-slate-600 text-xs mt-1">Please try again with a different term</p>
+        </div>
+        <!-- Results -->
+        <div id="results" class="hidden space-y-4 fade-in">
+            <div class="result-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center">
+                        <i class="fa-solid fa-database text-indigo-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-bold text-sm" id="resultSummary">Found data for <span id="queryTerm" class="text-indigo-400"></span></p>
+                        <p class="text-slate-500 text-xs font-medium" id="sourceCount"></p>
+                    </div>
+                </div>
+                <button onclick="copyAllResults()" class="text-xs font-bold text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy Raw
+                </button>
+            </div>
+            <div id="leakFormatted" class="space-y-3"></div>
+            <div class="raw-label" onclick="toggleRaw(this)"><i class="fa-solid fa-braces"></i> Raw API Response <i class="fa-solid fa-chevron-down raw-chev"></i></div>
+            <div class="raw-body"><pre id="leakRaw" class="result-card p-4 text-xs text-emerald-300 font-mono overflow-x-auto whitespace-pre-wrap break-words"></pre></div>
+        </div>
+        <!-- Vehicle Results -->
+        <div id="vehicleResults" class="hidden space-y-4 fade-in">
+            <div class="result-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-amber-500/10 rounded-xl flex items-center justify-center">
+                        <i class="fa-solid fa-car text-amber-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-bold text-sm" id="vehicleSummary">Vehicle Info for <span id="vehicleRc" class="text-amber-400"></span></p>
+                        <p class="text-slate-500 text-xs font-medium" id="vehicleOwner"></p>
+                    </div>
+                </div>
+                <button onclick="copyVehicleResults()" class="text-xs font-bold text-amber-400 hover:text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy Raw
+                </button>
+            </div>
+            <div id="vehicleFormatted" class="space-y-3"></div>
+            <div class="raw-label" onclick="toggleRaw(this)"><i class="fa-solid fa-braces"></i> Raw API Response <i class="fa-solid fa-chevron-down raw-chev"></i></div>
+            <div class="raw-body"><pre id="vehicleRaw" class="result-card p-4 text-xs text-emerald-300 font-mono overflow-x-auto whitespace-pre-wrap break-words"></pre></div>
+        </div>
+        <!-- TG to Number Results -->
+        <div id="tgResults" class="hidden space-y-4 fade-in">
+            <div class="result-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-cyan-500/10 rounded-xl flex items-center justify-center">
+                        <i class="fa-brands fa-telegram text-cyan-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-bold text-sm">TG ID to Number — <span id="tgRc" class="text-cyan-400"></span></p>
+                        <p class="text-slate-500 text-xs font-medium" id="tgPhone"></p>
+                    </div>
+                </div>
+                <button onclick="copyTgResults()" class="text-xs font-bold text-cyan-400 hover:text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy Raw
+                </button>
+            </div>
+            <div id="tgFormatted" class="space-y-3"></div>
+            <div class="raw-label" onclick="toggleRaw(this)"><i class="fa-solid fa-braces"></i> Raw API Response <i class="fa-solid fa-chevron-down raw-chev"></i></div>
+            <div class="raw-body"><pre id="tgRaw" class="result-card p-4 text-xs text-emerald-300 font-mono overflow-x-auto whitespace-pre-wrap break-words"></pre></div>
+        </div>
+        <!-- Generic Results for Challan/Fastag/RC -->
+        <div id="genericResults" class="hidden space-y-4 fade-in">
+            <div class="result-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-slate-500/10 rounded-xl flex items-center justify-center" id="genericIconWrap">
+                        <i id="genericIcon" class="fa-solid fa-receipt text-slate-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-bold text-sm" id="genericTitle"></p>
+                        <p class="text-slate-500 text-xs font-medium" id="genericSub"></p>
+                    </div>
+                </div>
+                <button onclick="copyGenericResults()" class="text-xs font-bold text-slate-400 hover:text-slate-300 bg-slate-500/10 hover:bg-slate-500/20 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy Raw
+                </button>
+            </div>
+            <div id="genericFormatted" class="space-y-3"></div>
+            <div class="raw-label" onclick="toggleRaw(this)"><i class="fa-solid fa-braces"></i> Raw API Response <i class="fa-solid fa-chevron-down raw-chev"></i></div>
+            <div class="raw-body"><pre id="genericRaw" class="result-card p-4 text-xs text-emerald-300 font-mono overflow-x-auto whitespace-pre-wrap break-words"></pre></div>
+        </div>
+        <!-- RC HTML Viewer -->
+        <div id="rcHtmlResults" class="hidden space-y-4 fade-in">
+            <div class="result-card p-4 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-500/10 rounded-xl flex items-center justify-center">
+                        <i class="fa-solid fa-file-code text-blue-400 text-sm"></i>
+                    </div>
+                    <div>
+                        <p class="text-white font-bold text-sm">RC HTML — <span id="rcHtmlRc" class="text-blue-400"></span></p>
+                        <p class="text-slate-500 text-xs font-medium">Rendered RC document</p>
+                    </div>
+                </div>
+                <button onclick="copyRcHtml()" class="text-xs font-bold text-blue-400 hover:text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-copy"></i> Copy HTML
+                </button>
+            </div>
+            <div id="rcHtmlFrame" style="background:#fff;border-radius:12px;overflow:hidden;border:1px solid rgba(99,102,241,.12);min-height:400px"></div>
+            <div class="raw-label" onclick="toggleRaw(this)"><i class="fa-solid fa-braces"></i> Raw HTML <i class="fa-solid fa-chevron-down raw-chev"></i></div>
+            <div class="raw-body"><pre id="rcHtmlRaw" class="result-card p-4 text-xs text-emerald-300 font-mono overflow-x-auto whitespace-pre-wrap break-words" style="max-height:300px"></pre></div>
+        </div>
+    <!-- Footer -->
+    <footer class="border-t border-[rgba(99,102,241,0.04)] py-6 mt-8">
+        <div class="max-w-3xl mx-auto px-4 text-center">
+            <p class="text-xs font-medium text-slate-700 mb-3">LeakOSINT — Premium Data Investigation Platform</p>
+            <div class="flex items-center justify-center gap-4">
+                <a href="/docs" class="text-xs font-medium text-slate-500 hover:text-indigo-400 transition">API Docs</a>
+                <span class="text-slate-700 text-xs">|</span>
+                <a href="/terms" class="text-xs font-medium text-slate-500 hover:text-indigo-400 transition">Terms of Service</a>
+                <span class="text-slate-700 text-xs">|</span>
+                <a href="/privacy" class="text-xs font-medium text-slate-500 hover:text-indigo-400 transition">Privacy Policy</a>
+            </div>
+        </div>
+    </footer>
+    </div>
+    </div>
+    <script>
+        const searchForm = document.getElementById('searchForm');
+        const keyInput = document.getElementById('keyInput');
+        const searchInput = document.getElementById('searchInput');
+        const searchBtn = document.getElementById('searchBtn');
+        const loading = document.getElementById('loading');
+        const error = document.getElementById('error');
+        const errorMsg = document.getElementById('errorMsg');
+        const results = document.getElementById('results');
+        const queryTerm = document.getElementById('queryTerm');
+        const sourceCount = document.getElementById('sourceCount');
+        const vehicleResults = document.getElementById('vehicleResults');
+        const vehicleRc = document.getElementById('vehicleRc');
+        const vehicleOwner = document.getElementById('vehicleOwner');
+        const vehicleRaw = document.getElementById('vehicleRaw');
+        const tgResults = document.getElementById('tgResults');
+        const tgRc = document.getElementById('tgRc');
+        const tgPhone = document.getElementById('tgPhone');
+        const tgRaw = document.getElementById('tgRaw');
+        const leakFormatted = document.getElementById('leakFormatted');
+        const vehicleFormatted = document.getElementById('vehicleFormatted');
+        const tgFormatted = document.getElementById('tgFormatted');
+        const genericResults = document.getElementById('genericResults');
+        const genericFormatted = document.getElementById('genericFormatted');
+        const genericRaw = document.getElementById('genericRaw');
+        const genericTitle = document.getElementById('genericTitle');
+        const genericSub = document.getElementById('genericSub');
+        const genericIcon = document.getElementById('genericIcon');
+        const genericIconWrap = document.getElementById('genericIconWrap');
+        const rcHtmlResults = document.getElementById('rcHtmlResults');
+        const rcHtmlFrame = document.getElementById('rcHtmlFrame');
+        const rcHtmlRaw = document.getElementById('rcHtmlRaw');
+        const rcHtmlRc = document.getElementById('rcHtmlRc');
+        let currentMode = 'leak';
+        function toggleHomeSidebar(){document.getElementById('homeSidebar').classList.toggle('open');document.getElementById('homeOverlay').classList.toggle('show')}
+        function closeHomeSidebar(){document.getElementById('homeSidebar').classList.remove('open');document.getElementById('homeOverlay').classList.remove('show')}
+        function selectTool(mode){setMode(mode);closeHomeSidebar();var sb=document.getElementById('searchInput');if(sb){sb.focus();}var tgt=document.getElementById('searchBox');if(tgt&&tgt.getBoundingClientRect().top>80){tgt.scrollIntoView({behavior:'smooth',block:'start'});}}
+        function setMode(mode, opts){
+            const noHash = opts && opts.noHash;
+            currentMode = mode;
+            const map={leak:'modeLeak',vehicle:'modeVehicle',challan:'modeChallan',fastag:'modeFastag',rchtml:'modeRchtml',rc:'modeRc',tg:'modeTg',voter:'modeVoter',pan:'modePan',voter2:'modeVoter2',num2veh:'modeNum2veh',apexmob:'modeApexmob',apexrc:'modeApexrc',chassis:'modeChassis',engine:'modeEngine',dl:'modeDl',family:'modeFamily',veh3:'modeVeh3',panadv:'modePanadv',numtoupi:'modeNumtoupi',numtoname:'modeNumtoname'};
+            Object.values(map).forEach(id=>{const el=document.getElementById(id);if(el)el.classList.remove('active')});
+            const activeId=map[mode]||'modeLeak';
+            const activeBtn=document.getElementById(activeId);
+            if(activeBtn){activeBtn.classList.add('active');activeBtn.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});}
+            const indicator=document.getElementById('tabIndicator');
+            if(indicator&&activeBtn){indicator.className='tab-indicator mode-'+mode;indicator.style.width=activeBtn.offsetWidth+'px';indicator.style.left=activeBtn.offsetLeft+'px';}
+            if(!noHash){try{history.replaceState(null,'','#'+mode)}catch(e){location.hash='#'+mode}}
+            document.querySelectorAll('.tool-item').forEach(el=>el.classList.toggle('active',el.dataset.mode===mode));
+            if(mode==='tg'){
+                searchInput.placeholder = 'Telegram user ID or @username (e.g. 6435989814)';
+            } else if(mode==='voter'){
+                searchInput.placeholder = 'EPIC / Voter ID number (e.g. ZJJ2263770)';
+            } else if(mode==='voter2'){
+                searchInput.placeholder = 'EPIC / Voter ID number (e.g. ZNO1150077)';
+            } else if(mode==='pan'){
+                searchInput.placeholder = 'PAN number (e.g. AXDPR2606K)';
+            } else if(mode==='num2veh'){
+                searchInput.placeholder = 'Mobile number (e.g. 7065202121)';
+            } else if(mode==='apexmob'){
+                searchInput.placeholder = 'Vehicle registration number (e.g. KA03HL6603)';
+            } else if(mode==='apexrc'){
+                searchInput.placeholder = 'RC number (e.g. DL2CAF4984)';
+            } else if(mode==='chassis'){
+                searchInput.placeholder = 'Chassis number (e.g. MA3NYFB1SKD530868)';
+            } else if(mode==='engine'){
+                searchInput.placeholder = 'Engine number (e.g. D13A5812874)';
+            } else if(mode==='dl'){
+                searchInput.placeholder = 'DL number, optional DOB as DLNO|YYYY-MM-DD';
+            } else if(mode==='family'){
+                searchInput.placeholder = 'Aadhaar number (e.g. 701984830542)';
+            } else if(mode==='veh3'){
+                searchInput.placeholder = 'Vehicle registration number (e.g. MH16BZ7090)';
+            } else if(mode==='panadv'){
+                searchInput.placeholder = 'PAN number (e.g. BNZPM2501F)';
+            } else if(mode==='numtoupi'){
+                searchInput.placeholder = 'Mobile number (e.g. 7065202121)';
+            } else if(mode==='numtoname'){
+                searchInput.placeholder = 'Mobile number (e.g. 9876643210)';
+            } else if(['vehicle','challan','fastag','rchtml','rc'].includes(mode)){
+                searchInput.placeholder = 'Vehicle registration number (e.g. KA01AB1234)';
+            } else {
+                searchInput.placeholder = 'Email, phone, username, name...';
+            }
+            results.classList.add('hidden');
+            vehicleResults.classList.add('hidden');
+            tgResults.classList.add('hidden');
+            genericResults.classList.add('hidden');
+            rcHtmlResults.classList.add('hidden');
+            error.classList.add('hidden');
+            leakFormatted.innerHTML = '';
+            vehicleFormatted.innerHTML = '';
+            tgFormatted.innerHTML = '';
+            genericFormatted.innerHTML = '';
+            rcHtmlFrame.innerHTML = '';
+            leakRaw.textContent = '';
+            vehicleRaw.textContent = '';
+            tgRaw.textContent = '';
+            genericRaw.textContent = '';
+            rcHtmlRaw.textContent = '';
+            document.querySelectorAll('.raw-label.open').forEach(l => {
+                l.classList.remove('open');
+                const b = l.nextElementSibling;
+                if (b) b.classList.remove('open');
+            });
+        }
+        function esc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function renderKvGrid(container, obj, opts) {
+            const skip = (opts && opts.skip) || ['status', 'success', 'message', 'error', 'developer'];
+            const hl = (opts && opts.highlight) || [];
+            const keys = Object.keys(obj || {});
+            const rows = keys.filter(k => {
+                const v = obj[k];
+                return skip.indexOf(k) === -1 && v !== null && v !== undefined && String(v).trim() !== '';
+            });
+            if (!rows.length) return false;
+            let html = '<div class="kv-grid">';
+            rows.forEach(k => {
+                const v = String(obj[k]);
+                const isHl = hl.indexOf(k) !== -1;
+                html += '<div class="kv-card"><div class="kv-key">' + esc(k.replace(/_/g, ' ')) + '</div><div class="kv-value' + (isHl ? ' hl' : '') + '">' + esc(v) + '</div></div>';
+            });
+            html += '</div>';
+            container.innerHTML += html;
+            return true;
+        }
+        function renderGenericChallan(data){
+            genericFormatted.innerHTML='';
+            const results=data.results||[];
+            if(!results.length){genericFormatted.innerHTML='<p style="color:#94a3b8;text-align:center;padding:20px">No challans found for this vehicle</p>';return}
+            results.forEach(c=>{
+                const card=document.createElement('div');card.className='result-card';card.style.padding='16px';
+                const off=c.offence||{};
+                card.innerHTML='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><div><div style="font-weight:800;color:#fff">'+esc(c.challan_number||'')+'</div><div style="font-size:11px;color:#64748b">'+esc(c.challan_date||'')+' · '+esc(c.challan_status||'')+'</div></div><div style="font-weight:800;color:#f87171">₹'+esc(String(c.amount||''))+'</div></div>'
+                    +'<div class="kv-grid" style="margin-top:12px"><div class="kv-card"><div class="kv-key">State</div><div class="kv-value">'+esc(c.state_name||'')+'</div></div><div class="kv-card"><div class="kv-key">Offence</div><div class="kv-value">'+esc(off.name||'')+'</div></div><div class="kv-card"><div class="kv-key">Location</div><div class="kv-value">'+esc(c.offence_location||'')+'</div></div><div class="kv-card"><div class="kv-key">Accused</div><div class="kv-value">'+esc(c.accused_name||'')+'</div></div></div>'
+                    +(c.challan_receipt_url?'<div style="margin-top:10px"><a href="'+esc(c.challan_receipt_url)+'" target="_blank" style="font-size:12px;color:#818cf8;text-decoration:underline">View Receipt PDF</a></div>':'');
+                genericFormatted.appendChild(card);
+            })
+        }
+        function renderGenericFastag(data){
+            genericFormatted.innerHTML='';
+            const d=data.data||data;
+            renderKvGrid(genericFormatted,d,{skip:['developer','popup','balance','bank','vehicle'],highlight:['owner_name','fastag_status','tag_id']});
+            if(d.balance){
+                const sec=document.createElement('div');sec.style.cssText='margin-top:12px';
+                sec.innerHTML='<div style="font-size:11px;font-weight:700;color:#4ade80;letter-spacing:.5px;margin-bottom:8px">BALANCE</div>';
+                genericFormatted.appendChild(sec);
+                renderKvGrid(sec,d.balance,{skip:[],highlight:['usable_balance','balance_amount']});
+            }
+            if(d.bank){
+                const sec=document.createElement('div');sec.style.cssText='margin-top:12px';
+                sec.innerHTML='<div style="font-size:11px;font-weight:700;color:#4ade80;letter-spacing:.5px;margin-bottom:8px">BANK</div>';
+                genericFormatted.appendChild(sec);
+                renderKvGrid(sec,d.bank,{skip:['bank_icon_url','upi_name'],highlight:['bank_name']});
+            }
+            if(d.vehicle){
+                const sec=document.createElement('div');sec.style.cssText='margin-top:12px';
+                sec.innerHTML='<div style="font-size:11px;font-weight:700;color:#4ade80;letter-spacing:.5px;margin-bottom:8px">VEHICLE</div>';
+                genericFormatted.appendChild(sec);
+                renderKvGrid(sec,d.vehicle,{skip:[],highlight:['brand_name','model_name']});
+            }
+        }
+        function renderLeakFormatted(data) {
+            const wrap = leakFormatted;
+            wrap.innerHTML = '';
+            let srcs = (data && data.data) || {};
+            if (Array.isArray(srcs)) {
+                const obj = {};
+                srcs.forEach(function(g, i) { if (g) obj[g.source || ('source' + (i + 1))] = g; });
+                srcs = obj;
+            }
+            const ids = Object.keys(srcs);
+            if (!ids.length) return;
+            ids.forEach(function(id, idx) {
+                const src = srcs[id] || {};
+                const title = src.title || src.source || id;
+                const desc = src.description || '';
+                const records = src.records || [];
+                const card = document.createElement('div');
+                card.className = 'result-card';
+                card.style.animation = 'cardIn 0.4s cubic-bezier(.16,1,.3,1) both';
+                card.style.animationDelay = (idx * 0.07) + 's';
+                const hdr = document.createElement('div');
+                hdr.className = 'source-header' + (idx === 0 ? ' active' : '');
+                hdr.innerHTML = '<span style="display:flex;align-items:center;gap:10px;min-width:0">' +
+                    '<span class="arrow"><i class="fa-solid fa-chevron-down" style="font-size:10px"></i></span>' +
+                    '<span class="count-badge">' + records.length + '</span>' +
+                    '<span class="text-white font-bold text-sm truncate">' + esc(title) + '</span></span>' +
+                    '<button class="src-copy" data-src="' + id + '"><i class="fa-solid fa-copy"></i> Copy</button>';
+                const body = document.createElement('div');
+                body.className = 'source-content' + (idx === 0 ? ' open' : '');
+                if (desc) {
+                    const d = document.createElement('p');
+                    d.className = 'record-desc';
+                    d.textContent = desc;
+                    body.appendChild(d);
+                }
+                records.forEach(function(rec) {
+                    if (rec && typeof rec === 'object') {
+                        Object.keys(rec).forEach(function(k) {
+                            const row = document.createElement('div');
+                            row.className = 'record-item';
+                            const keyEl = document.createElement('span');
+                            keyEl.className = 'record-key';
+                            keyEl.textContent = k;
+                            const valEl = document.createElement('span');
+                            valEl.className = 'record-value' + (/pass/i.test(k) ? ' redacted' : '');
+                            valEl.textContent = rec[k];
+                            row.appendChild(keyEl);
+                            row.appendChild(valEl);
+                            body.appendChild(row);
+                        });
+                    } else {
+                        const row = document.createElement('div');
+                        row.className = 'record-item';
+                        const valEl = document.createElement('span');
+                        valEl.className = 'record-value';
+                        valEl.textContent = rec;
+                        row.appendChild(valEl);
+                        body.appendChild(row);
+                    }
+                });
+                hdr.addEventListener('click', function(e) {
+                    if (e.target.closest('.src-copy')) return;
+                    hdr.classList.toggle('active');
+                    body.classList.toggle('open');
+                });
+                card.appendChild(hdr);
+                card.appendChild(body);
+                wrap.appendChild(card);
+            });
+            wrap.querySelectorAll('.src-copy').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    const src = srcs[btn.dataset.src] || {};
+                    copyToClipboard(JSON.stringify(src, null, 2));
+                });
+            });
+        }
+        window.addEventListener('resize', () => setMode(currentMode, {noHash:true}));
+        window.addEventListener('hashchange', () => {
+            const h = (location.hash||'').replace('#','').toLowerCase();
+            const valid=['leak','vehicle','challan','fastag','rchtml','rc','tg','voter','pan','voter2','num2veh','apexmob','apexrc','chassis','engine','dl','family','veh3','panadv','numtoupi','numtoname'];
+            if(valid.includes(h) && h!==currentMode) setMode(h, {noHash:true});
+        });
+        searchForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const key = keyInput.value.trim();
+            const term = searchInput.value.trim();
+            if (!key || !term) return;
+            results.classList.add('hidden');
+            vehicleResults.classList.add('hidden');
+            tgResults.classList.add('hidden');
+            genericResults.classList.add('hidden');
+            rcHtmlResults.classList.add('hidden');
+            error.classList.add('hidden');
+            loading.classList.remove('hidden');
+            searchBtn.disabled = true;
+            searchBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+            try {
+                if (currentMode === 'tg') {
+                    const q = term.trim().replace(/^@/, '');
+                    const qp = /^\d+$/.test(q) ? '&userid=' + encodeURIComponent(q) : '&username=' + encodeURIComponent(q);
+                    const res = await fetch('/tg-to-num?key=' + encodeURIComponent(key) + qp);
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) {
+                        error.classList.remove('hidden');
+                        errorMsg.textContent = data.error;
+                        return;
+                    }
+                    tgRc.textContent = data.tg_id || term;
+                    const ph0 = Array.isArray(data.phone) ? data.phone[0] : null;
+                    const phNum = ph0 ? ((ph0.country_code || '') + ' ' + (ph0.number || '')).trim() : (data.phone || 'N/A');
+                    const phCt = ph0 ? (ph0.country ? ' · ' + ph0.country : '') : (' · ' + (data.country_code || '') + (data.country ? ' · ' + data.country : ''));
+                    tgPhone.textContent = 'Phone: ' + phNum + phCt;
+                    tgRaw.textContent = JSON.stringify(data, null, 2);
+                    renderKvGrid(tgFormatted, data, { skip: ['status', 'developer'], highlight: ['phone', 'tg_id'] });
+                    tgResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'challan') {
+                    const res = await fetch('/challan-info?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    genericTitle.textContent = 'Challan Info — ' + term.toUpperCase();
+                    genericSub.textContent = (data.count||0) + ' challan(s) · ' + (data.source||'');
+                    genericIcon.className='fa-solid fa-receipt'; genericIconWrap.className='w-10 h-10 bg-red-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    renderGenericChallan(data);
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'fastag') {
+                    const res = await fetch('/fastag-info?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const d=data.data||data;
+                    genericTitle.textContent = 'Fastag Info — ' + term.toUpperCase();
+                    genericSub.textContent = d.owner_name ? 'Owner: '+d.owner_name+' · '+ (d.fastag_status||'') : (d.fastag_status||'');
+                    genericIcon.className='fa-solid fa-building-columns'; genericIconWrap.className='w-10 h-10 bg-green-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    renderGenericFastag(data);
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'rchtml' || currentMode === 'rc') {
+                    const endpoint = currentMode === 'rchtml' ? '/rchtml' : '/rc';
+                    const res = await fetch(endpoint + '?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term));
+                    const ct = res.headers.get('content-type')||'';
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (ct.includes('application/pdf')) {
+                        const pdfUrl = endpoint + '?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term);
+                        genericTitle.textContent = 'RC PDF — '+term.toUpperCase();
+                        genericSub.textContent = 'PDF ready';
+                        genericIcon.className='fa-solid fa-file-pdf'; genericRaw.textContent = pdfUrl;
+                        genericFormatted.innerHTML='<div style="padding:10px;text-align:center"><a href="'+esc(pdfUrl)+'" target="_blank" style="font-size:12px;color:#818cf8;text-decoration:underline">Open / Download PDF</a></div><iframe src="'+esc(pdfUrl)+'" style="width:100%;height:600px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:#fff"></iframe>';
+                        genericResults.classList.remove('hidden');
+                        return;
+                    }
+                    if (ct.includes('application/json')) {
+                        const data = await res.json();
+                        if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                        genericTitle.textContent = (currentMode==='rchtml'?'RC HTML':'RC PDF')+' — '+term.toUpperCase();
+                        genericSub.textContent = 'JSON response';
+                        genericIcon.className='fa-solid fa-file-code'; genericRaw.textContent = JSON.stringify(data,null,2);
+                        genericFormatted.innerHTML=''; renderKvGrid(genericFormatted,data,{skip:['developer'],highlight:[]});
+                        genericResults.classList.remove('hidden');
+                        return;
+                    }
+                    const html = await res.text();
+                    if (!html || html.length<100) { error.classList.remove('hidden'); errorMsg.textContent = 'No RC data found'; return; }
+                    rcHtmlRc.textContent = term.toUpperCase();
+                    rcHtmlRaw.textContent = html.slice(0,5000) + (html.length>5000?'... (truncated)':'');
+                    rcHtmlFrame.innerHTML = '<iframe srcdoc="'+esc(html)+'" style="width:100%;height:600px;border:none;background:#fff"></iframe>';
+                    if (currentMode==='rc') {
+                        const dlUrl = endpoint + '?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term);
+                        const dlBtn = document.createElement('div'); dlBtn.style.cssText='padding:10px;text-align:center'; dlBtn.innerHTML='<a href="'+esc(dlUrl)+'" target="_blank" style="font-size:12px;color:#818cf8;text-decoration:underline">Open / Download PDF</a>';
+                        rcHtmlFrame.appendChild(dlBtn);
+                    }
+                    rcHtmlResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'vehicle') {
+                    const res = await fetch('/vehicle?key=' + encodeURIComponent(key) + '&rc=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) {
+                        error.classList.remove('hidden');
+                        errorMsg.textContent = data.error;
+                        return;
+                    }
+                    vehicleRc.textContent = (data.registration_number || term).toUpperCase();
+                    vehicleOwner.textContent = 'Owner: ' + (data.owner_name || 'N/A') + (data.mobile_number ? ' · ' + data.mobile_number : '');
+                    vehicleFormatted.innerHTML = '';
+                    renderKvGrid(vehicleFormatted, data, { skip: ['status', 'success', 'message', 'error', 'developer', 'source_data'], highlight: ['owner_name', 'mobile_number', 'registration_number', 'source'] });
+                    vehicleRaw.textContent = JSON.stringify(data, null, 2);
+                    vehicleResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'voter') {
+                    const res = await fetch('/voter-id?key=' + encodeURIComponent(key) + '&epic=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    if (!data.found || !data.record || !Object.keys(data.record).length) {
+                        error.classList.remove('hidden'); errorMsg.textContent = 'No voter found for EPIC ' + term.toUpperCase(); return;
+                    }
+                    const rec = data.record;
+                    genericTitle.textContent = 'Voter ID Info — ' + (rec.epicNumber || term).toUpperCase();
+                    genericSub.textContent = 'EPIC verified · ' + (rec.stateName || rec.districtValue || '');
+                    genericIcon.className = 'fa-solid fa-id-card'; genericIconWrap.className = 'w-10 h-10 bg-sky-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    const clean = {
+                        'Full Name': rec.fullName || '', 'EPIC Number': rec.epicNumber || '', 'Gender': rec.gender || '',
+                        'Age': rec.age || '', 'Birth Year': rec.birthYear || '', 'Father/Husband': rec.relativeFullName || rec.relationName || '',
+                        'Relation Type': rec.relationType || '', 'Address': rec.buildingAddress || '', 'Assembly': rec.asmblyName || '',
+                        'District': rec.districtValue || '', 'State': rec.stateName || '', 'Parliamentary': rec.prlmntName || '',
+                        'Part': rec.partName || '', 'Part No': rec.partNumber || '', 'Serial No': rec.partSerialNumber || '',
+                        'Section': rec.sectionNo || '', 'Polling Date': rec.pollingDate || ''
+                    };
+                    renderKvGrid(genericFormatted, clean, { skip: [], highlight: ['Full Name', 'EPIC Number'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'voter2') {
+                    const res = await fetch('/voter-id-v2?key=' + encodeURIComponent(key) + '&epic=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    if (!data.found || !data.record || !Object.keys(data.record).length) {
+                        error.classList.remove('hidden'); errorMsg.textContent = 'No voter found for EPIC ' + term.toUpperCase(); return;
+                    }
+                    const rec = data.record;
+                    genericTitle.textContent = 'Voter ID V2 — ' + (rec.epicNumber || term).toUpperCase();
+                    genericSub.textContent = 'ECI verified · ' + (rec.stateName || rec.districtValue || '');
+                    genericIcon.className = 'fa-solid fa-id-badge'; genericIconWrap.className = 'w-10 h-10 bg-violet-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    const clean2 = {
+                        'Full Name': rec.fullName || '', 'First Name': rec.applicantFirstName || '', 'Last Name': rec.applicantLastName || '',
+                        'EPIC Number': rec.epicNumber || '', 'Gender': rec.gender || '', 'Age': rec.age || '',
+                        'Birth Year': rec.birthYear || '', 'Father/Husband': rec.relativeFullName || rec.relationName || '',
+                        'Relation Type': rec.relationType || '', 'Address': rec.buildingAddress || '', 'Assembly': rec.asmblyName || '',
+                        'District': rec.districtValue || '', 'State': rec.stateName || '', 'Parliamentary': rec.prlmntName || '',
+                        'Part': rec.partName || '', 'Part No': rec.partNumber || '', 'Serial No': rec.partSerialNumber || '',
+                        'Section': rec.sectionNo || '', 'Polling Station': rec.psbuildingName || '', 'Polling Date': rec.pollingDate || ''
+                    };
+                    renderKvGrid(genericFormatted, clean2, { skip: [], highlight: ['Full Name', 'EPIC Number'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'pan') {
+                    const res = await fetch('/pan-info?key=' + encodeURIComponent(key) + '&pan=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const d = data.data || {};
+                    if (!d || !d.pan_number) { error.classList.remove('hidden'); errorMsg.textContent = 'No PAN details found for ' + term.toUpperCase(); return; }
+                    const addr = d.address || {};
+                    genericTitle.textContent = 'PAN Info — ' + d.pan_number;
+                    genericSub.textContent = (d.pan_status || '') + (d.is_valid ? ' · Valid PAN' : '');
+                    genericIcon.className = 'fa-solid fa-credit-card'; genericIconWrap.className = 'w-10 h-10 bg-amber-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    const cleanp = {
+                        'PAN Number': d.pan_number || '', 'Name': d.name || '', 'First Name': d.first_name || '',
+                        'Middle Name': d.middle_name || '', 'Last Name': d.last_name || '', 'Date of Birth': d.dob || '',
+                        'Gender': d.gender || '', 'Category': d.category || '', 'Type of Holder': d.type_of_holder || '',
+                        'PAN Status': d.pan_status || '', 'Aadhaar Linked': d.is_aadhaar_linked ? 'Yes' : 'No',
+                        'Masked Aadhaar': d.masked_aadhar_number || '', 'Email': d.email_id || '', 'Mobile': d.mobile_number || '',
+                        'Address Line 1': addr.address_line_one || '', 'Address Line 2': addr.address_line_two || '',
+                        'City': addr.city || '', 'State': addr.state || '', 'Pincode': addr.pincode || '',
+                        'Country': addr.country || '', 'Full Address': addr.full_address || ''
+                    };
+                    renderKvGrid(genericFormatted, cleanp, { skip: [], highlight: ['PAN Number', 'Name'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'apexmob') {
+                    const res = await fetch('/apex-mobile?key=' + encodeURIComponent(key) + '&vehicle=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    genericTitle.textContent = 'Apex Mobile — ' + (data.vehicle || term).toUpperCase();
+                    genericSub.textContent = data.mobile_number ? 'Mobile: ' + data.mobile_number : '';
+                    genericIcon.className = 'fa-solid fa-mobile-screen'; genericIconWrap.className = 'w-10 h-10 bg-pink-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'Vehicle': data.vehicle || term, 'Mobile Number': data.mobile_number || '', 'Chassis Number': data.chassis_number || '', 'Engine Number': data.engine_number || '', 'Source': data.apex_source || ''}, { skip: [], highlight: ['Mobile Number'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'apexrc') {
+                    const res = await fetch('/apex-rc?key=' + encodeURIComponent(key) + '&rc=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const ard = data.data || {};
+                    genericTitle.textContent = 'Apex RC — ' + (data.rc || term).toUpperCase();
+                    genericSub.textContent = (data.matched_source ? 'Source: ' + data.matched_source + ' · ' : '') + (ard.registration_year ? 'Reg: ' + ard.registration_year : '');
+                    genericIcon.className = 'fa-solid fa-file-contract'; genericIconWrap.className = 'w-10 h-10 bg-sky-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'RC': data.rc || term, 'Chassis Number': ard.chassis_number || '', 'Engine Number': ard.engine_number || '', 'RTO Code': ard.rb_rto_code || '', 'Reg Date': (ard.registration_day || '') + '/' + (ard.registration_month || '') + '/' + (ard.registration_year || ''), 'Fuel': '', 'Owner Type': ard.customer_type || '', 'Prev Insurer': ard.previous_insurer_code || '', 'Prev Policy Exp': ard.previous_policy_exp_date || '', 'Source': data.matched_source || ''}, { skip: [], highlight: ['RC', 'Chassis Number'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'dl') {
+                    let dlno = term, dob = '';
+                    const pipeIdx = term.indexOf('|');
+                    if (pipeIdx > -1) { dlno = term.slice(0, pipeIdx).trim(); dob = term.slice(pipeIdx + 1).trim(); }
+                    let dlUrl = '/dl-info?key=' + encodeURIComponent(key) + '&dlno=' + encodeURIComponent(dlno);
+                    if (dob) dlUrl += '&dob=' + encodeURIComponent(dob);
+                    const res = await fetch(dlUrl);
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    genericTitle.textContent = 'DL Info — ' + (data.dlNo || dlno).toUpperCase();
+                    genericSub.textContent = data.dob ? 'DOB: ' + data.dob : '';
+                    genericIcon.className = 'fa-solid fa-id-card'; genericIconWrap.className = 'w-10 h-10 bg-yellow-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, data, { skip: ['developer'], highlight: [] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'family') {
+                    const res = await fetch('/family?key=' + encodeURIComponent(key) + '&id=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const fpd = (data.details && data.details.pd) || {};
+                    const members = Array.isArray(fpd.memberDetailsList) ? fpd.memberDetailsList : [];
+                    genericTitle.textContent = 'Family Info — ' + (data.aadhaar_masked || term);
+                    genericSub.textContent = (data.rationCardNumber ? 'Ration Card: ' + data.rationCardNumber + ' · ' : '') + (fpd.homeStateName || '') + (fpd.homeDistName ? ' · ' + fpd.homeDistName : '') + ' · ' + members.length + ' member' + (members.length > 1 ? 's' : '');
+                    genericIcon.className = 'fa-solid fa-people-roof'; genericIconWrap.className = 'w-10 h-10 bg-emerald-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    const cleanf = {'Aadhaar (masked)': data.aadhaar_masked || '', 'Ration Card': data.rationCardNumber || '', 'State': fpd.homeStateName || '', 'District': fpd.homeDistName || '', 'Scheme': (fpd.schemeName || '') + (fpd.schemeId ? ' (' + fpd.schemeId + ')' : ''), 'Members': members.map(m => (m.memberName || '') + ' (' + (m.releationship_name || m.relationship_code || '') + ')').join(', ')};
+                    renderKvGrid(genericFormatted, cleanf, { skip: [], highlight: ['Aadhaar (masked)', 'Ration Card'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'chassis' || currentMode === 'engine') {
+                    const isCh = currentMode === 'chassis';
+                    const endpoint = isCh ? '/chassis-info' : '/engine-info';
+                    const qp = isCh ? '&chasi=' : '&engine=';
+                    const res = await fetch(endpoint + '?key=' + encodeURIComponent(key) + qp + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const hv = (data.vehicles && data.vehicles[0]) || {};
+                    const hvc = hv.customer_details || {};
+                    genericTitle.textContent = (isCh ? 'Chassis Info — ' : 'Engine Info — ') + (data.reg || term).toUpperCase();
+                    genericSub.textContent = (data.matched_by ? 'Matched by: ' + data.matched_by + ' · ' : '') + (hv.customer_type || '');
+                    genericIcon.className = isCh ? 'fa-solid fa-barcode' : 'fa-solid fa-gears'; genericIconWrap.className = 'w-10 h-10 bg-violet-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'Registration No': data.reg || '', 'Owner': hvc.full_name || '', 'Chassis Number': hv.chassis_number || '', 'Engine Number': hv.engine_number || '', 'Type': hv.customer_type || '', 'Mfg': ((hv.manufactured_month || '') + '/' + (hv.manufactured_year || '')), 'Source': data.source || ''}, { skip: [], highlight: ['Registration No', 'Owner'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'veh3') {
+                    const res = await fetch('/veh3?key=' + encodeURIComponent(key) + '&number=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const pd = data.data || {};
+                    genericTitle.textContent = 'Veh3 — ' + (pd.Registration_Number || data.number || term).toUpperCase();
+                    genericSub.textContent = (pd.Owner_Name ? pd.Owner_Name + ' · ' : '') + (pd.Make_Name || '') + (pd.Model_Name ? ' ' + pd.Model_Name : '');
+                    genericIcon.className = 'fa-solid fa-shield-halved'; genericIconWrap.className = 'w-10 h-10 bg-cyan-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'Registration No': pd.Registration_Number || '', 'Owner': pd.Owner_Name || '', 'Father Name': pd.Father_Name || '', 'Make': pd.Make_Name || '', 'Model': pd.Model_Name || '', 'Variant': pd.Variant_Name || '', 'Fuel': pd.Fuel_Type || pd.FuelName || '', 'Chassis Number': pd.Chassis_Number || '', 'Engine Number': pd.Engin_Number || '', 'Reg Date': pd.Registration_Date || '', 'RTO': pd.RTO_Name || '', 'Color': pd.Color || '', 'Insurance': pd.Pyp_Insurer_Name || '', 'Policy No': pd.Pyp_Policy_Number || '', 'Policy Expiry': pd.Pyp_Policy_Expiry_Date || '', 'PUC No': pd.Puc_Number || '', 'PUC Expiry': pd.Puc_Expiry_Date || ''}, { skip: [], highlight: ['Registration No', 'Owner', 'Chassis Number'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'panadv') {
+                    const res = await fetch('/pan-adv?key=' + encodeURIComponent(key) + '&pan=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const pad = data.data || {};
+                    genericTitle.textContent = 'PAN Adv Info — ' + (pad.pan_number || term).toUpperCase();
+                    genericSub.textContent = (pad.name ? pad.name + ' · ' : '') + (pad.pan_status || '');
+                    genericIcon.className = 'fa-solid fa-credit-card'; genericIconWrap.className = 'w-10 h-10 bg-orange-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'PAN Number': pad.pan_number || '', 'Name': pad.name || '', 'Gender': pad.gender || '', 'DOB': pad.dob || '', 'Masked Aadhaar': pad.masked_aadhar_number || '', 'Aadhaar Linked': pad.is_aadhaar_linked ? 'Yes' : 'No', 'PAN Status': pad.pan_status || ''}, { skip: [], highlight: ['PAN Number', 'Name'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'numtoupi') {
+                    const res = await fetch('/num-to-upi?key=' + encodeURIComponent(key) + '&phone=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    genericTitle.textContent = 'Num to UPI — ' + (data.phone || term);
+                    genericSub.textContent = (data.holder_name || '') + (data.valid ? ' · Verified' : '');
+                    genericIcon.className = 'fa-solid fa-money-bill-transfer'; genericIconWrap.className = 'w-10 h-10 bg-teal-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'Phone': data.phone || '', 'UPI ID': data.vpa || '', 'Holder Name': data.holder_name || '', 'Valid': data.valid ? 'Yes' : 'No', 'Account Type': data.account_type || ''}, { skip: [], highlight: ['UPI ID', 'Holder Name'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'numtoname') {
+                    const res = await fetch('/num-to-name?key=' + encodeURIComponent(key) + '&number=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    genericTitle.textContent = 'Num to Name — ' + (data.number || term);
+                    genericSub.textContent = data.name || '';
+                    genericIcon.className = 'fa-solid fa-signature'; genericIconWrap.className = 'w-10 h-10 bg-fuchsia-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    renderKvGrid(genericFormatted, {'Number': data.number || '', 'Name': data.name || '', 'All Names': (data.names || []).join(', ')}, { skip: [], highlight: ['Name'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                if (currentMode === 'num2veh') {
+                    const res = await fetch('/num2veh?key=' + encodeURIComponent(key) + '&number=' + encodeURIComponent(term));
+                    const data = await res.json();
+                    loading.classList.add('hidden');
+                    searchBtn.disabled = false;
+                    searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                    if (data.error) { error.classList.remove('hidden'); errorMsg.textContent = data.error; return; }
+                    const arr = data.vehicles || [];
+                    if (!arr.length) { error.classList.remove('hidden'); errorMsg.textContent = 'No vehicle found for number ' + term; return; }
+                    const v = arr[0];
+                    genericTitle.textContent = 'Number to Vehicle — ' + (data.mobile_number || data.mobile || term);
+                    genericSub.textContent = (v.regNo ? v.regNo + ' · ' : '') + (v.stateName || '');
+                    genericIcon.className = 'fa-solid fa-phone'; genericIconWrap.className = 'w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center';
+                    genericRaw.textContent = JSON.stringify(data, null, 2);
+                    genericFormatted.innerHTML = '';
+                    const cleanv = {
+                        'Registration No': v.regNo || '', 'State': v.stateName || '', 'RTO Office': v.officeName || '',
+                        'Office Code': v.offCd || '', 'Registration Upto': v.regnUpto || '', 'Fitness Upto': v.fitUpto || '',
+                        'Insurance Upto': v.insUpto || '', 'Tax Upto': v.taxUpto || '', 'Permit Upto': v.permitUpto || '',
+                        'PUC Upto': v.puccUpto || '', 'CNG Kit Upto': v.cngkitUpto || '', 'AITP Upto': v.aitpUpto || '',
+                        'NPT Upto': v.nptUpto || '', 'Validity': v.vltdUpto || '', 'Hypothetical': v.ishypothetical ? 'Yes' : 'No'
+                    };
+                    renderKvGrid(genericFormatted, cleanv, { skip: [], highlight: ['Registration No', 'State'] });
+                    genericResults.classList.remove('hidden');
+                    return;
+                }
+                const leakUrl = '/leakosint?key=' + encodeURIComponent(key) + '&quiry=' + encodeURIComponent(term);
+                let res = await fetch(leakUrl);
+                let data = await res.json();
+                if (data && (data.code === 504 || data.error === 'did_not_response')) {
+                    await new Promise(r => setTimeout(r, 8000));
+                    res = await fetch(leakUrl);
+                    data = await res.json();
+                }
+                loading.classList.add('hidden');
+                searchBtn.disabled = false;
+                searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                if (!data.status || !data.data) {
+                    error.classList.remove('hidden');
+                    errorMsg.textContent = data.message || data.error || 'No results found';
+                    return;
+                }
+                queryTerm.textContent = term;
+                const sources = Object.keys(data.data);
+                sourceCount.textContent = sources.length + ' source' + (sources.length > 1 ? 's' : '') + ' found';
+                leakRaw.textContent = JSON.stringify(data, null, 2);
+                renderLeakFormatted(data);
+                results.classList.remove('hidden');
+            } catch (err) {
+                loading.classList.add('hidden');
+                searchBtn.disabled = false;
+                searchBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i><span class="hidden sm:inline"> Search</span>';
+                error.classList.remove('hidden');
+                errorMsg.textContent = 'Network error. Please try again.';
+            }
+        });
+        (function() {
+            const agreed = localStorage.getItem('leakosint_terms_accepted');
+            if (!agreed) {
+                document.getElementById('termsOverlay').classList.add('show');
+            }
+        })();
+        document.getElementById('termsCheck').addEventListener('change', function() {
+            document.getElementById('termsAcceptBtn').classList.toggle('enabled', this.checked);
+        });
+        function acceptTerms() {
+            localStorage.setItem('leakosint_terms_accepted', 'true');
+            document.getElementById('termsOverlay').classList.remove('show');
+        }
+        function toggleRaw(label) {
+            label.classList.toggle('open');
+            const body = label.nextElementSibling;
+            if (body) body.classList.toggle('open');
+        }
+        function copyVehicleResults() {
+            copyToClipboard(vehicleRaw.textContent || '');
+        }
+        function copyTgResults() {
+            copyToClipboard(tgRaw.textContent || '');
+        }
+        function copyAllResults() {
+            copyToClipboard(leakRaw.textContent || '');
+        }
+        function copyGenericResults(){copyToClipboard(genericRaw.textContent||'')}
+        function copyRcHtml(){copyToClipboard(rcHtmlRaw.textContent||'')}
+        function copyToClipboard(text) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            showToast('Copied to clipboard!');
+        }
+        function showToast(msg) {
+            const existing = document.querySelector('.toast-msg');
+            if (existing) existing.remove();
+            const el = document.createElement('div');
+            el.className = 'toast-msg fixed bottom-6 left-1/2 -translate-x-1/2 bg-indigo-600 text-white text-sm font-bold px-5 py-3 rounded-xl shadow-2xl z-50 fade-in';
+            el.textContent = msg;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 2000);
+        }
+        function tryTgToNum() {
+            setMode('tg');
+            const input = document.getElementById('searchInput');
+            input.placeholder = 'Telegram user ID (e.g. 6435989814)';
+            input.focus();
+            var tgt=document.getElementById('searchBox');if(tgt){tgt.scrollIntoView({behavior:'smooth',block:'start'});}
+        }
+        function dismissAnnouncement() {
+            const ann = document.getElementById('announcement');
+            ann.style.transition = 'opacity .3s ease, transform .3s ease';
+            ann.style.opacity = '0';
+            ann.style.transform = 'translateY(-100%)';
+            setTimeout(() => ann.remove(), 320);
+        }
+        (function() {
+            const els = document.querySelectorAll('.reveal');
+            if (!('IntersectionObserver' in window)) {
+                els.forEach(el => el.classList.add('visible'));
+                return;
+            }
+            const io = new IntersectionObserver((entries) => {
+                entries.forEach(en => {
+                    if (en.isIntersecting) {
+                        en.target.classList.add('visible');
+                        io.unobserve(en.target);
+                    }
+                });
+            }, { threshold: 0.12 });
+            els.forEach(el => io.observe(el));
+        })();
+        (function(){
+            const h=(location.hash||'').replace('#','').toLowerCase();
+            const valid=['leak','vehicle','challan','fastag','rchtml','rc','tg','voter','pan','voter2','num2veh','apexmob','apexrc','chassis','engine','dl','family','veh3','panadv','numtoupi','numtoname'];
+            if(valid.includes(h)) currentMode=h;
+            setMode(currentMode, {noHash:true});
+        })();
+        (function () {
+            const pre = document.getElementById('preloader');
+            function hide() { if (pre) pre.classList.add('done'); }
+            if (document.readyState === 'complete') { setTimeout(hide, 400); }
+            else { window.addEventListener('load', function () { setTimeout(hide, 400); }); }
+            setTimeout(hide, 3000);
+        })();
+        (function () {
+            const fade = document.getElementById('navFade');
+            document.addEventListener('click', function (e) {
+                const a = e.target.closest ? e.target.closest('a[href]') : null;
+                if (!a || a.target === '_blank') return;
+                const href = a.getAttribute('href');
+                if (!href || href.charAt(0) !== '/' || href.charAt(0) === '#') return;
+                e.preventDefault();
+                if (fade) fade.classList.add('show');
+                setTimeout(function () { window.location.href = a.href; }, 240);
+            });
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,1159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Docs - LeakOSINT</title>
+<link rel="icon" href="/assets/favicon.jpg">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:#070b14;color:#e2e8f0;min-height:100vh}
+.bg-grid{position:fixed;inset:0;background-image:radial-gradient(rgba(99,102,241,0.06) 1px,transparent 1px);background-size:24px 24px;z-index:-1}
+header{border-bottom:1px solid rgba(99,102,241,0.06);background:rgba(7,11,20,0.8);backdrop-filter:blur(20px);position:sticky;top:0;z-index:50}
+.header-inner{max-width:960px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;justify-content:space-between}
+.container{max-width:960px;margin:0 auto;padding:32px 24px}
+h1{font-size:28px;font-weight:800;margin-bottom:4px}
+.sub{color:#64748b;font-size:14px;margin-bottom:36px;border-bottom:1px solid rgba(99,102,241,0.08);padding-bottom:20px}
+h2{font-size:20px;font-weight:700;margin:36px 0 16px;color:#a5b4fc;display:flex;align-items:center;gap:10px}
+h2 .badge{font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;letter-spacing:.3px}
+h3{font-size:15px;font-weight:700;margin:24px 0 10px;color:#e2e8f0}
+.endpoint{background:rgba(15,23,42,0.8);border:1px solid rgba(99,102,241,0.1);border-radius:14px;padding:20px 24px;margin-bottom:16px;transition:border-color .2s}
+.endpoint:hover{border-color:rgba(99,102,241,0.25)}
+.endpoint-header{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.method{font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;padding:4px 12px;border-radius:6px;letter-spacing:.5px}
+.method.get{background:rgba(34,197,94,0.12);color:#4ade80;border:1px solid rgba(34,197,94,0.2)}
+.method.post{background:rgba(99,102,241,0.12);color:#a5b4fc;border:1px solid rgba(99,102,241,0.2)}
+.method.delete{background:rgba(239,68,68,0.12);color:#f87171;border:1px solid rgba(239,68,68,0.2)}
+.path{font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;color:#e2e8f0;word-break:break-all}
+.path-desc{font-size:13px;color:#94a3b8;margin-left:auto}
+.desc-text{font-size:13px;color:#94a3b8;line-height:1.7;margin-bottom:10px}
+.params-table{width:100%;border-collapse:collapse;margin:10px 0;font-size:13px;display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.params-table th{text-align:left;padding:8px 12px;background:rgba(99,102,241,0.06);color:#94a3b8;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid rgba(99,102,241,0.1)}
+.params-table td{padding:8px 12px;border-bottom:1px solid rgba(99,102,241,0.05);color:#cbd5e1;font-family:'JetBrains Mono',monospace;font-size:12px}
+.params-table td:first-child{color:#e2e8f0;font-weight:500}
+.params-table .required{color:#f87171;font-size:10px;font-weight:700;margin-left:4px}
+code{font-family:'JetBrains Mono',monospace;background:rgba(99,102,241,0.08);padding:2px 6px;border-radius:4px;font-size:12px;color:#a5b4fc}
+pre{background:rgba(0,0,0,0.4);border:1px solid rgba(99,102,241,0.08);border-radius:10px;padding:16px 20px;overflow-x:auto;margin:10px 0;font-size:12px;line-height:1.7;color:#94a3b8}
+pre .comment{color:#64748b}
+pre .keyword{color:#818cf8}
+pre .string{color:#34d399}
+pre .number{color:#fbbf24}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;background:rgba(99,102,241,0.08);color:#818cf8;margin-right:6px;margin-bottom:4px}
+.tag.lock{background:rgba(239,68,68,0.08);color:#f87171}
+.tag.public{background:rgba(34,197,94,0.08);color:#4ade80}
+.section-divider{border:none;border-top:1px solid rgba(99,102,241,0.06);margin:20px 0}
+footer{border-top:1px solid rgba(99,102,241,0.04);padding:24px;text-align:center}
+footer a{color:#6366f1;text-decoration:none;font-size:13px;margin:0 12px}
+footer p{color:#475569;font-size:12px;margin-top:8px}
+@media(max-width:640px){.container{padding:24px 16px}h1{font-size:22px}.endpoint{padding:16px}.endpoint-header{gap:8px}}
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<header>
+<div class="header-inner">
+<a href="/" style="display:flex;align-items:center;gap:10px;text-decoration:none">
+<div style="width:28px;height:28px;border-radius:6px;overflow:hidden">
+<img src="/assets/logo.jpg" style="width:100%;height:100%;object-fit:cover">
+</div>
+<span style="font-weight:700;color:#fff;font-size:15px">LeakOSINT</span>
+</a>
+<a href="/" style="font-size:13px;color:#6366f1">&larr; Back to Home</a>
+</div>
+</header>
+<div class="container">
+
+<h1>API Documentation</h1>
+<p class="sub">Complete reference for the LeakOSINT data investigation API &mdash; base URL: <code id="baseUrl">https://raxxosint.onrender.com</code></p>
+
+<!-- ============ AUTH ============ -->
+<h2><span class="badge" style="background:rgba(99,102,241,0.12);color:#a5b4fc">Authentication</span></h2>
+<p class="desc-text">All API requests require a valid API key passed as a query parameter. Keys are issued by the administrator and follow the format <code>LOS-XXXXXXXXXXXXXXXX</code>. Each key has configurable usage limits and expiration.</p>
+
+<!-- ============ SEARCH API ============ -->
+<h2>Search API</h2>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/leakosint?key={api_key}&quiry={search_term}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Perform a data investigation search across 33k+ breach databases. This is the primary API endpoint.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (format: <code>LOS-XXXXXXXXXXXXXXXX</code>)</td></tr>
+<tr><td>quiry</td><td>string</td><td><span class="required">Yes</span></td><td>Email, username, phone, or any search term to investigate</td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&quiry=test@example.com</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&quiry=test@example.com</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>,
+  <span class="string">"total_results"</span>: <span class="number">42</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"source_name"</span>: {
+      <span class="string">"title"</span>: <span class="string">"Source Title"</span>,
+      <span class="string">"fields"</span>: { <span class="string">"email"</span>: <span class="string">"test@example.com"</span>, <span class="string">"password"</span>: <span class="string">"hash"</span> }
+    }
+  }
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Invalid or expired API key"</span>
+}</pre>
+
+<h3>No Results Response</h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="keyword">false</span>,
+  <span class="string">"error"</span>: <span class="string">"🤷No results found"</span>,
+  <span class="string">"message"</span>: <span class="string">"At your request, no results were found. Either they are not, or all the words in your request are found too often so that they can be checked. Try to change the request."</span>,
+  <span class="string">"code"</span>: <span class="number">404</span>,
+  <span class="string">"action"</span>: <span class="string">"modify_query"</span>,
+  <span class="string">"query"</span>: <span class="string">"test@example.com"</span>,
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>System Rebooting Response</h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="keyword">false</span>,
+  <span class="string">"error"</span>: <span class="string">"system_rebooting"</span>,
+  <span class="string">"message"</span>: <span class="string">"System is rebooting. Try again in a few minutes."</span>,
+  <span class="string">"code"</span>: <span class="number">503</span>,
+  <span class="string">"action"</span>: <span class="string">"retry_later"</span>,
+  <span class="string">"query"</span>: <span class="string">"919876543332"</span>,
+  <span class="string">"reboot_info"</span>: {
+    <span class="string">"status"</span>: <span class="string">"unable_to_contact_external_server"</span>,
+    <span class="string">"reason"</span>: <span class="string">"rebooting"</span>,
+    <span class="string">"action_required"</span>: <span class="string">"wait_a_few_minutes"</span>,
+    <span class="string">"statistics"</span>: {
+      <span class="string">"average_unavailability_per_day"</span>: <span class="number">119.5</span>,
+      <span class="string">"percentage_unavailable"</span>: <span class="number">8.3</span>,
+      <span class="string">"average_reboot_duration"</span>: <span class="number">4.4</span>
+    },
+    <span class="string">"current_reboot"</span>: {
+      <span class="string">"duration_so_far"</span>: <span class="number">0.8</span>,
+      <span class="string">"estimated_remaining"</span>: <span class="number">3.6</span>,
+      <span class="string">"progress_percent"</span>: <span class="number">18</span>,
+      <span class="string">"progress_bar"</span>: <span class="string">"███░░░░░░░░░░░░░░░"</span>,
+      <span class="string">"almost_started"</span>: <span class="keyword">false</span>,
+      <span class="string">"message"</span>: <span class="string">""</span>
+    }
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Codes</h3>
+<table class="params-table">
+<tr><th>Error</th><th>Meaning</th></tr>
+<tr><td>Missing key or quiry parameter</td><td>One or both required parameters are missing</td></tr>
+<tr><td>Invalid or expired API key</td><td>Key is invalid, expired, or quota exhausted</td></tr>
+<tr><td>Key is not authorized for this API</td><td>Key is restricted to a different API</td></tr>
+<tr><td>Missing key or rc parameter</td><td>Vehicle Info request missing key or rc parameter</td></tr>
+<tr><td>API request failed</td><td>Upstream database query failed, try again later</td></tr>
+</table>
+</div>
+
+<!-- ============ VEHICLE API (UNIFIED) ============ -->
+<h2>Vehicle API</h2>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/vehicle?key={api_key}&rc={registration_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Single unified vehicle lookup — tries multiple sources in order (with mobile merge) and returns one common format. Falls back automatically: source 1 → 2 → 3 → 4 → 5. Response also includes <code>source</code> (winning source name) and <code>source_data</code> (full raw record from that source). Accepts <code>rc</code>, <code>vehicle</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>rc</td><td>string</td><td><span class="required">Yes</span></td><td>Vehicle registration number, e.g. <code>KA01AB1234</code> — also accepts <code>vehicle</code> or <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C3D4E5F6G7H8&rc=KA01AB1234</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C3D4E5F6G7H8&rc=KA01AB1234</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"registration_number"</span>: <span class="string">"KA01AB1234"</span>,
+  <span class="string">"registration_date"</span>: <span class="string">"27/7/2004"</span>,
+  <span class="string">"chassis_number"</span>: <span class="string">"601144GVZP78899"</span>,
+  <span class="string">"engine_number"</span>: <span class="string">"75861"</span>,
+  <span class="string">"class_category"</span>: <span class="string">"Motor Cab(LPV)"</span>,
+  <span class="string">"make"</span>: <span class="string">"TATA"</span>,
+  <span class="string">"model"</span>: <span class="string">"INDIGO CS"</span>,
+  <span class="string">"owner_name"</span>: <span class="string">"RANGAPPA S"</span>,
+  <span class="string">"mobile_number"</span>: <span class="string">"9886033671"</span>,
+  <span class="string">"rc_status"</span>: <span class="string">"ACTIVE"</span>,
+  <span class="string">"rto_code"</span>: <span class="string">"KA-01"</span>,
+  <span class="string">"source"</span>: <span class="string">"duckdns"</span>,
+  <span class="string">"source_data"</span>: { <span class="comment">...full raw record from winning source...</span> },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Vehicle details not found"</span>
+}</pre>
+</div>
+
+<h2>Challan Info API <span style="font-size:12px;color:#10b981;font-weight:700;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);padding:2px 8px;border-radius:20px;letter-spacing:.3px">NEW</span></h2>
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/challan-info?key={api_key}&vehicle={registration_number}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Fetch pending traffic challans by vehicle registration number — includes offence details, penalty, state, payment links. Supports <code>vehicle</code>, <code>rc</code> or <code>number</code> param. Vehicle family keys allowed.</p>
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number, e.g. <code>KA01AB1234</code> — also accepts <code>rc</code> / <code>number</code></td></tr>
+</table>
+<h3>Example Request</h3>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/challan-info?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA01AB1234</span>"</pre>
+<h3>Success Response</h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"count"</span>: <span class="number">1</span>,
+  <span class="string">"source"</span>: <span class="string">"PARIVAHAN"</span>,
+  <span class="string">"results"</span>: [{
+    <span class="string">"challan_number"</span>: <span class="string">"RJ7294015250911042616"</span>,
+    <span class="string">"challan_date"</span>: <span class="string">"2025-09-05 14:43:00"</span>,
+    <span class="string">"challan_status"</span>: <span class="string">"PENDING"</span>,
+    <span class="string">"amount"</span>: <span class="number">5000</span>,
+    <span class="string">"accused_name"</span>: <span class="string">"R******A S"</span>,
+    <span class="string">"vehicle_number"</span>: <span class="string">"KA01AB1234"</span>,
+    <span class="string">"state_name"</span>: <span class="string">"Rajasthan"</span>,
+    <span class="string">"offence"</span>: { <span class="string">"name"</span>: <span class="string">"Using vehicle without valid fitness..."</span>, <span class="string">"penalty"</span>: <span class="number">5000</span> },
+    <span class="string">"offence_location"</span>: <span class="string">"Malera TollGate"</span>,
+    <span class="string">"challan_receipt_url"</span>: <span class="string">"https://lambda-bucket.parkplus.io/..."</span>,
+    <span class="string">"court_data"</span>: { <span class="string">"court_name"</span>: <span class="keyword">null</span>, <span class="string">"virtual_court_eligible"</span>: <span class="keyword">false</span> }
+  }],
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+</div>
+
+<h2>Fastag Info API <span style="font-size:12px;color:#10b981;font-weight:700;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);padding:2px 8px;border-radius:20px;letter-spacing:.3px">NEW</span></h2>
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/fastag-info?key={api_key}&vehicle={registration_number}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Fetch Fastag details by vehicle number — tag ID, bank, balance, status, vendor. Supports <code>vehicle</code>, <code>rc</code> or <code>number</code> param.</p>
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key</td></tr>
+<tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number, e.g. <code>KA01AB1234</code></td></tr>
+</table>
+<h3>Example Request</h3>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/fastag-info?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA01AB1234</span>"</pre>
+<h3>Success Response</h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"owner_name"</span>: <span class="string">"Rangappa S"</span>,
+    <span class="string">"vehicle_number"</span>: <span class="string">"KA01AB1234"</span>,
+    <span class="string">"fastag_status"</span>: <span class="string">"Active"</span>,
+    <span class="string">"tag_id"</span>: <span class="string">"34161FA82032865002765FA0"</span>,
+    <span class="string">"vendor_id"</span>: <span class="string">"8"</span>,
+    <span class="string">"balance"</span>: {
+      <span class="string">"usable_balance"</span>: <span class="string">"1250.50"</span>,
+      <span class="string">"balance_amount"</span>: <span class="string">"1250.50"</span>,
+      <span class="string">"last_updated_at"</span>: <span class="string">"2026-09-09 10:30:00"</span>
+    },
+    <span class="string">"bank"</span>: {
+      <span class="string">"bank_name"</span>: <span class="string">"Indian Bank"</span>,
+      <span class="string">"biller_id"</span>: <span class="string">"8"</span>
+    },
+    <span class="string">"vehicle"</span>: {
+      <span class="string">"brand_name"</span>: <span class="string">"TATA"</span>,
+      <span class="string">"model_name"</span>: <span class="string">"INDIGO eCS"</span>
+    }
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+</div>
+
+<h2>RC HTML API <span style="font-size:12px;color:#10b981;font-weight:700;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);padding:2px 8px;border-radius:20px;letter-spacing:.3px">NEW</span></h2>
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/rchtml?key={api_key}&vehicle={registration_number}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Returns RC document as rendered HTML (pdf2html) — embed directly or display in iframe. Content-Type <code>text/html</code> for success, JSON on error.</p>
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key</td></tr>
+<tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number</td></tr>
+</table>
+<h3>Example Request</h3>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/rchtml?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KL41V3504</span>"</pre>
+</div>
+
+<h2>RC PDF API <span style="font-size:12px;color:#10b981;font-weight:700;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);padding:2px 8px;border-radius:20px;letter-spacing:.3px">NEW</span></h2>
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/rc?key={api_key}&vehicle={registration_number}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Returns RC document (PDF/HTML/JSON depending on upstream) — use for download. Same params as RC HTML, but <code>/rc</code> may return binary PDF.</p>
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key</td></tr>
+<tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number</td></tr>
+</table>
+<h3>Example Request</h3>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/rc?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KL41V3504</span>" --output rc.pdf</pre>
+</div>
+
+<h2>TG ID to Number API</h2>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/tg-to-num?key={api_key}&userid={telegram_id}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Convert a Telegram user ID or username into a registered phone number with country details. Requires a key that is authorized for this API (or an "All APIs" key).</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (authorized for this API)</td></tr>
+<tr><td>userid</td><td>string</td><td>No*</td><td>Telegram user ID, e.g. <code>6435989814</code> (*userid or username required)</td></tr>
+<tr><td>username</td><td>string</td><td>No*</td><td>Telegram username with or without @, e.g. <code>redoxlala</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/tg-to-num?key=LOS-A1B2C3D4E5F6G7H8&userid=6435989814</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/tg-to-num?key=LOS-A1B2C3D4E5F6G7H8&userid=6435989814</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="keyword">true</span>,
+  <span class="string">"tg_id"</span>: <span class="string">"6435989814"</span>,
+  <span class="string">"phone"</span>: [
+    {
+      <span class="string">"number"</span>: <span class="string">"9369088486"</span>,
+      <span class="string">"country_code"</span>: <span class="string">"+91"</span>,
+      <span class="string">"country"</span>: <span class="string">"India"</span>
+    }
+  ],
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Telegram user not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/voter-id?key={api_key}&epic={epic_number}</span>
+<span class="tag public">Public</span>
+</div>
+<p class="desc-text">Fetch voter registration details by EPIC number — includes full name, father/husband name, age, gender, address, assembly/constituency, district, polling station and state. Response includes the complete electoral roll record.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (authorized for this API)</td></tr>
+<tr><td>epic</td><td>string</td><td><span class="required">Yes</span></td><td>EPIC (voter ID) number, e.g. <code>ZJJ2263770</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/voter-id?key=LOS-A1B2C3D4E5F6G7H8&epic=ZJJ2263770</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/voter-id?key=LOS-A1B2C3D4E5F6G7H8&epic=ZJJ2263770</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"epic"</span>: <span class="string">"ZJJ2263770"</span>,
+  <span class="string">"found"</span>: <span class="keyword">true</span>,
+  <span class="string">"ok"</span>: <span class="keyword">true</span>,
+  <span class="string">"record"</span>: {
+    <span class="string">"epicNumber"</span>: <span class="string">"ZJJ2263770"</span>,
+    <span class="string">"fullName"</span>: <span class="string">"SOMA SEN"</span>,
+    <span class="string">"relativeFullName"</span>: <span class="string">"..."</span>,
+    <span class="string">"age"</span>: <span class="string">"45"</span>,
+    <span class="string">"gender"</span>: <span class="string">"F"</span>,
+    <span class="string">"buildingAddress"</span>: <span class="string">"6,MAHENDRA CHATTERJEE LANE,KOL-700046"</span>,
+    <span class="string">"asmblyName"</span>: <span class="string">"Entally"</span>,
+    <span class="string">"districtValue"</span>: <span class="string">"KOLKATA NORTH"</span>,
+    <span class="string">"stateName"</span>: <span class="string">"WEST BENGAL"</span>,
+    <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+  }
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"epic"</span>: <span class="string">"INVALID123"</span>,
+  <span class="string">"found"</span>: <span class="keyword">false</span>,
+  <span class="string">"ok"</span>: <span class="keyword">true</span>,
+  <span class="string">"record"</span>: []
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/voter-id-v2?key={api_key}&epic={epic_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">New-gen voter lookup backed by the ECI electoral roll index — richer record with assembly, constituency, parliamentary, part &amp; polling-station details, names in both English and native scripts. Accepts <code>epic</code>, <code>voter</code> or <code>number</code> param. Works with <code>voter-id</code> authorized keys.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (authorized for voter-id)</td></tr>
+<tr><td>epic</td><td>string</td><td><span class="required">Yes</span></td><td>EPIC (voter ID) number, e.g. <code>ZNO1150077</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=LOS-A1B2C3D4E5F6G7H8&epic=ZNO1150077</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=LOS-A1B2C3D4E5F6G7H8&epic=ZNO1150077</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"found"</span>: <span class="keyword">true</span>,
+  <span class="string">"record"</span>: {
+    <span class="string">"epicNumber"</span>: <span class="string">"ZNO1150077"</span>,
+    <span class="string">"fullName"</span>: <span class="string">"rajendrakumar patel"</span>,
+    <span class="string">"applicantFirstName"</span>: <span class="string">"RAJENDRAKUMAR"</span>,
+    <span class="string">"applicantLastName"</span>: <span class="string">"PATEL"</span>,
+    <span class="string">"relationName"</span>: <span class="string">"Dineshkumar"</span>,
+    <span class="string">"relativeFullName"</span>: <span class="string">"dineshkumar patel"</span>,
+    <span class="string">"relationType"</span>: <span class="string">"FTHR"</span>,
+    <span class="string">"age"</span>: <span class="number">34</span>,
+    <span class="string">"gender"</span>: <span class="string">"M"</span>,
+    <span class="string">"stateName"</span>: <span class="string">"Gujarat"</span>,
+    <span class="string">"districtValue"</span>: <span class="string">"Mahesana"</span>,
+    <span class="string">"asmblyName"</span>: <span class="string">"Visnagar"</span>,
+    <span class="string">"prlmntName"</span>: <span class="string">"Mahesana"</span>,
+    <span class="string">"partName"</span>: <span class="string">"Kansa-9"</span>,
+    <span class="string">"partNumber"</span>: <span class="string">"76"</span>,
+    <span class="string">"partSerialNumber"</span>: <span class="number">1028</span>,
+    <span class="string">"sectionNo"</span>: <span class="number">2</span>,
+    <span class="string">"psbuildingName"</span>: <span class="string">"Kansa Nutan High School"</span>,
+    <span class="string">"buildingAddress"</span>: <span class="string">"Kansa"</span>,
+    <span class="string">"relationLName"</span>: <span class="string">"Patel"</span>,
+    <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+  },
+  <span class="string">"source"</span>: <span class="string">"ECI"</span>,
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Voter not found for EPIC ZNO0000000"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/pan-info?key={api_key}&pan={pan_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Validate a Permanent Account Number and fetch taxpayer details — full name, date of birth, gender, PAN status, Aadhaar linking, masked Aadhaar number and registered address. Accepts <code>pan</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>pan</td><td>string</td><td><span class="required">Yes</span></td><td>PAN number, e.g. <code>AXDPR2606K</code> — also accepts <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/pan-info?key=LOS-A1B2C3D4E5F6G7H8&pan=AXDPR2606K</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/pan-info?key=LOS-A1B2C3D4E5F6G7H8&pan=AXDPR2606K</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"pan_number"</span>: <span class="string">"AXDPR2606K"</span>,
+    <span class="string">"name"</span>: <span class="string">"PRATISHTHA RINWA"</span>,
+    <span class="string">"first_name"</span>: <span class="string">"PRATISHTHA"</span>,
+    <span class="string">"middle_name"</span>: <span class="string">""</span>,
+    <span class="string">"last_name"</span>: <span class="string">"RINWA"</span>,
+    <span class="string">"dob"</span>: <span class="string">"1984-10-21"</span>,
+    <span class="string">"gender"</span>: <span class="string">"Female"</span>,
+    <span class="string">"category"</span>: <span class="string">"person"</span>,
+    <span class="string">"type_of_holder"</span>: <span class="string">"Individual or Person"</span>,
+    <span class="string">"pan_status"</span>: <span class="string">"VALID"</span>,
+    <span class="string">"is_valid"</span>: <span class="keyword">true</span>,
+    <span class="string">"is_aadhaar_linked"</span>: <span class="keyword">true</span>,
+    <span class="string">"masked_aadhar_number"</span>: <span class="string">"46XXXXXXXX34"</span>,
+    <span class="string">"email_id"</span>: <span class="keyword">null</span>,
+    <span class="string">"mobile_number"</span>: <span class="keyword">null</span>,
+    <span class="string">"address"</span>: {
+      <span class="string">"address_line_one"</span>: <span class="string">""</span>,
+      <span class="string">"address_line_two"</span>: <span class="string">""</span>,
+      <span class="string">"city"</span>: <span class="string">""</span>,
+      <span class="string">"state"</span>: <span class="string">""</span>,
+      <span class="string">"pincode"</span>: <span class="string">""</span>,
+      <span class="string">"country"</span>: <span class="string">"India"</span>,
+      <span class="string">"street"</span>: <span class="string">""</span>,
+      <span class="string">"full_address"</span>: <span class="string">""</span>
+    }
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"PAN details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/num2veh?key={api_key}&number={mobile_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Look up vehicle registration details from a mobile number — state, RTO office, registration / fitness / insurance / tax / PUC validity dates. Accepts <code>number</code>, <code>mobile</code> or <code>phone</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>number</td><td>string</td><td><span class="required">Yes</span></td><td>Mobile number, e.g. <code>7065202121</code> — also accepts <code>mobile</code> or <code>phone</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/num2veh?key=LOS-A1B2C3D4E5F6G7H8&number=7065202121</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/num2veh?key=LOS-A1B2C3D4E5F6G7H8&number=7065202121</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"ok"</span>: <span class="keyword">true</span>,
+  <span class="string">"mobile"</span>: <span class="string">"7065202121"</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"data"</span>: [
+      {
+        <span class="string">"stateCd"</span>: <span class="string">"HR"</span>,
+        <span class="string">"regNo"</span>: <span class="string">"HR26EV0001"</span>,
+        <span class="string">"stateName"</span>: <span class="string">"Haryana"</span>,
+        <span class="string">"officeName"</span>: <span class="string">"HARYANA HEAD OFFICE CHD(HR70)"</span>,
+        <span class="string">"offCd"</span>: <span class="number">70</span>,
+        <span class="string">"regnUpto"</span>: <span class="string">"2041-05-26"</span>,
+        <span class="string">"fitUpto"</span>: <span class="string">"2041-05-26"</span>,
+        <span class="string">"insUpto"</span>: <span class="string">"2029-05-01"</span>,
+        <span class="string">"puccUpto"</span>: <span class="string">"2027-06-07"</span>
+      }
+    ]
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Vehicle details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/apex-mobile?key={api_key}&vehicle={rc_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Look up the registered mobile number from a vehicle registration number (Apex source). Accepts <code>vehicle</code>, <code>rc</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Vehicle registration number, e.g. <code>KA03HL6603</code> — also accepts <code>rc</code> or <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/apex-mobile?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA03HL6603</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/apex-mobile?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA03HL6603</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"vehicle"</span>: <span class="string">"KA03HL6603"</span>,
+  <span class="string">"chassis_number"</span>: <span class="string">"ME4JC448KB7091528"</span>,
+  <span class="string">"engine_number"</span>: <span class="string">"JC44E5091662"</span>,
+  <span class="string">"mobile_number"</span>: <span class="string">"9880580844"</span>,
+  <span class="string">"apex_source"</span>: <span class="string">"bike"</span>,
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Mobile number not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/apex-rc?key={api_key}&rc={rc_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Apex RC lookup — tries RC-lookup source first, falls back to vehicle-RC source. Returns insurance, chassis/engine, registration and manufacturing details. Accepts <code>rc</code>, <code>vehicle</code>, <code>number</code> or <code>reg_no</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>rc</td><td>string</td><td><span class="required">Yes</span></td><td>RC number, e.g. <code>KA03HL6603</code> — also accepts <code>vehicle</code>, <code>number</code> or <code>reg_no</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/apex-rc?key=LOS-A1B2C3D4E5F6G7H8&rc=KA03HL6603</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/apex-rc?key=LOS-A1B2C3D4E5F6G7H8&rc=KA03HL6603</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="string">"success"</span>,
+  <span class="string">"rc"</span>: <span class="string">"KA03HL6603"</span>,
+  <span class="string">"matched_source"</span>: <span class="string">"bike"</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"chassis_number"</span>: <span class="string">"ME4JC448KB7091528"</span>,
+    <span class="string">"engine_number"</span>: <span class="string">"JC44E5091662"</span>,
+    <span class="string">"rb_rto_code"</span>: <span class="string">"KA03"</span>,
+    <span class="string">"registration_year"</span>: <span class="number">2011</span>,
+    <span class="string">"customer_type"</span>: <span class="string">"individual"</span>
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"RC details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/dl-info?key={api_key}&dlno={dl_number}&dob={dob}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Driving licence lookup by DL number. <code>dob</code> is optional (format <code>YYYY-MM-DD</code>).</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>dlno</td><td>string</td><td><span class="required">Yes</span></td><td>DL number — also accepts <code>dl</code> or <code>number</code></td></tr>
+<tr><td>dob</td><td>string</td><td>No</td><td>Date of birth as <code>YYYY-MM-DD</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/dl-info?key=LOS-A1B2C3D4E5F6G7H8&dlno=DL1234567890&dob=1990-01-01</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/dl-info?key=LOS-A1B2C3D4E5F6G7H8&dlno=DL1234567890&dob=1990-01-01</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="string">"success"</span>,
+  <span class="string">"dlNo"</span>: <span class="string">"DL1234567890"</span>,
+  <span class="string">"dob"</span>: <span class="string">"1990-01-01"</span>,
+  <span class="string">"endpoints"</span>: { <span class="comment">...</span> },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"DL details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/family?key={api_key}&id={aadhaar_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Aadhaar to family lookup — ration card details with full member list (name + relationship). Accepts <code>id</code>, <code>aadhar</code>, <code>aadhaar</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>id</td><td>string</td><td><span class="required">Yes</span></td><td>Aadhaar number, e.g. <code>701984830542</code> — also accepts <code>aadhar</code>, <code>aadhaar</code> or <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/family?key=LOS-A1B2C3D4E5F6G7H8&id=701984830542</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/family?key=LOS-A1B2C3D4E5F6G7H8&id=701984830542</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"aadhaar"</span>: <span class="string">"701984830542"</span>,
+  <span class="string">"aadhaar_masked"</span>: <span class="string">"7019XXXXXXXX0542"</span>,
+  <span class="string">"rationCardNumber"</span>: <span class="string">"102060107021928200004374"</span>,
+  <span class="string">"details"</span>: {
+    <span class="string">"rd"</span>: <span class="string">"Success"</span>,
+    <span class="string">"pd"</span>: {
+      <span class="string">"homeStateName"</span>: <span class="string">"BIHAR"</span>,
+      <span class="string">"homeDistName"</span>: <span class="string">"SITAMARHI"</span>,
+      <span class="string">"schemeName"</span>: <span class="string">"PHH"</span>,
+      <span class="string">"memberDetailsList"</span>: [
+        { <span class="string">"memberName"</span>: <span class="string">"Sadhna Kumari"</span>, <span class="string">"releationship_name"</span>: <span class="string">"SELF"</span> },
+        { <span class="string">"memberName"</span>: <span class="string">"Ankit Kumar"</span>, <span class="string">"releationship_name"</span>: <span class="string">"SON"</span> }
+      ]
+    }
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Family details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/chassis-info?key={api_key}&chasi={chassis_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Chassis number to vehicle lookup — registration, owner, chassis/engine details. Accepts <code>chasi</code>, <code>chassis</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>chasi</td><td>string</td><td><span class="required">Yes</span></td><td>Chassis number, e.g. <code>MA3NYFB1SKD530868</code> — also accepts <code>chassis</code> or <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/chassis-info?key=LOS-A1B2C3D4E5F6G7H8&chasi=MA3NYFB1SKD530868</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/chassis-info?key=LOS-A1B2C3D4E5F6G7H8&chasi=MA3NYFB1SKD530868</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"matched_by"</span>: <span class="string">"chassis"</span>,
+  <span class="string">"reg"</span>: <span class="string">"MH16BZ7090"</span>,
+  <span class="string">"vehicles"</span>: [
+    {
+      <span class="string">"chassis_number"</span>: <span class="string">"MA3NYFB1SKD530868"</span>,
+      <span class="string">"engine_number"</span>: <span class="string">"D13A-5812874"</span>
+    }
+  ],
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Vehicle details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/engine-info?key={api_key}&engine={engine_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Engine number to vehicle lookup — registration, owner, chassis/engine details. Accepts <code>engine</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>engine</td><td>string</td><td><span class="required">Yes</span></td><td>Engine number, e.g. <code>D13A5812874</code> — also accepts <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/engine-info?key=LOS-A1B2C3D4E5F6G7H8&engine=D13A5812874</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/engine-info?key=LOS-A1B2C3D4E5F6G7H8&engine=D13A5812874</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"matched_by"</span>: <span class="string">"engine"</span>,
+  <span class="string">"reg"</span>: <span class="string">"MH16BZ7090"</span>,
+  <span class="string">"vehicles"</span>: [
+    {
+      <span class="string">"chassis_number"</span>: <span class="string">"MA3NYFB1SKD530868"</span>,
+      <span class="string">"engine_number"</span>: <span class="string">"D13A-5812874"</span>
+    }
+  ],
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Vehicle details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/veh3?key={api_key}&number={registration_number}&mode=full</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Vehicle lookup (Veh3) — owner, chassis/engine, insurance policy, PUC and full RC details. Accepts <code>number</code>, <code>rc</code> or <code>vehicle</code> param. By default returns only key fields; add <code>&amp;mode=full</code> for every field the source returns.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>number</td><td>string</td><td><span class="required">Yes</span></td><td>Vehicle registration number, e.g. <code>MH16BZ7090</code> — also accepts <code>rc</code> or <code>vehicle</code></td></tr>
+<tr><td>mode</td><td>string</td><td>No</td><td>Set to <code>full</code> to return all available fields (default returns key fields only)</td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090</span>"
+
+<span class="comment"># Full output</span>
+curl "<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090&mode=full</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"status"</span>: <span class="string">"success"</span>,
+  <span class="string">"number"</span>: <span class="string">"MH16BZ7090"</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"Registration_Number"</span>: <span class="string">"MH16BZ7090"</span>,
+    <span class="string">"Vehicle_Class"</span>: <span class="string">"LMV"</span>,
+    <span class="string">"Make_Name"</span>: <span class="string">"MARUTI"</span>,
+    <span class="string">"Model_Name"</span>: <span class="string">"VITARA BREZZA"</span>,
+    <span class="string">"Fuel_Type"</span>: <span class="string">"DIESEL"</span>,
+    <span class="string">"Chassis_Number"</span>: <span class="string">"MA3NYFB1SKD530868"</span>,
+    <span class="string">"Engin_Number"</span>: <span class="string">"D13A-5812874"</span>,
+    <span class="string">"Owner_Name"</span>: <span class="string">"SANDEEP GANGADHAR BHALSING"</span>
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Vehicle details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/pan-adv?key={api_key}&pan={pan_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Advanced PAN lookup — name, DOB, gender, masked Aadhaar and linkage status. Accepts <code>pan</code> or <code>number</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>pan</td><td>string</td><td><span class="required">Yes</span></td><td>PAN number, e.g. <code>BNZPM2501F</code> — also accepts <code>number</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/pan-adv?key=LOS-A1B2C3D4E5F6G7H8&pan=BNZPM2501F</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/pan-adv?key=LOS-A1B2C3D4E5F6G7H8&pan=BNZPM2501F</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"data"</span>: {
+    <span class="string">"pan_number"</span>: <span class="string">"BNZPM2501F"</span>,
+    <span class="string">"name"</span>: <span class="string">"DURAISAMY MANIKANDAN"</span>,
+    <span class="string">"gender"</span>: <span class="string">"Male"</span>,
+    <span class="string">"dob"</span>: <span class="string">"1986-07-16"</span>,
+    <span class="string">"masked_aadhar_number"</span>: <span class="string">"80XXXXXXXX61"</span>,
+    <span class="string">"pan_status"</span>: <span class="string">"VALID"</span>
+  },
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"PAN details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/num-to-upi?key={api_key}&phone={mobile_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Mobile number to UPI ID lookup — VPA, holder name and account type. Flat response, no nested objects. Accepts <code>phone</code>, <code>number</code> or <code>mobile</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>phone</td><td>string</td><td><span class="required">Yes</span></td><td>Mobile number, e.g. <code>7065202121</code> — also accepts <code>number</code> or <code>mobile</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/num-to-upi?key=LOS-A1B2C3D4E5F6G7H8&phone=7065202121</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/num-to-upi?key=LOS-A1B2C3D4E5F6G7H8&phone=7065202121</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"phone"</span>: <span class="string">"7065202121"</span>,
+  <span class="string">"vpa"</span>: <span class="string">"elvishrao@okicici"</span>,
+  <span class="string">"holder_name"</span>: <span class="string">"ELVISH YADAV"</span>,
+  <span class="string">"valid"</span>: <span class="keyword">true</span>,
+  <span class="string">"account_type"</span>: <span class="string">"SAVINGS"</span>,
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"UPI details not found"</span>
+}</pre>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/num-to-name?key={api_key}&number={mobile_number}</span>
+<span class="tag public">Public</span>
+<span class="tag new">NEW</span>
+</div>
+<p class="desc-text">Mobile number to caller name lookup. Accepts <code>number</code>, <code>phone</code> or <code>mobile</code> param.</p>
+
+<h3>Parameters</h3>
+<table class="params-table">
+<tr><th>Parameter</th><th>Type</th><th>Required</th><th>Description</th></tr>
+<tr><td>key</td><td>string</td><td><span class="required">Yes</span></td><td>Your API key (supports <code>X-API-Key</code> header)</td></tr>
+<tr><td>number</td><td>string</td><td><span class="required">Yes</span></td><td>Mobile number, e.g. <code>9876643210</code> — also accepts <code>phone</code> or <code>mobile</code></td></tr>
+</table>
+
+<h3>Example Request</h3>
+<pre><span class="comment"># Using curl</span>
+curl "<span class="string">https://raxxosint.onrender.com/num-to-name?key=LOS-A1B2C3D4E5F6G7H8&number=9876643210</span>"
+
+<span class="comment"># Using fetch (JavaScript)</span>
+fetch('<span class="string">https://raxxosint.onrender.com/num-to-name?key=LOS-A1B2C3D4E5F6G7H8&number=9876643210</span>')
+  .then(r => r.json())
+  .then(d => console.log(d));</pre>
+
+<h3>Success Response <span style="font-size:12px;color:#64748b;font-weight:400">(200 OK)</span></h3>
+<pre>{
+  <span class="string">"success"</span>: <span class="keyword">true</span>,
+  <span class="string">"number"</span>: <span class="string">"919876643210"</span>,
+  <span class="string">"name"</span>: <span class="string">"Kriti"</span>,
+  <span class="string">"names"</span>: [<span class="string">"Kriti"</span>],
+  <span class="string">"developer"</span>: <span class="string">"@raxusss"</span>
+}</pre>
+
+<h3>Error Response</h3>
+<pre>{
+  <span class="string">"error"</span>: <span class="string">"Name details not found"</span>
+}</pre>
+</div>
+
+<!-- ============ PUBLIC PAGES ============ -->
+<h2>Public Pages</h2>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/</span>
+<span class="tag public">Public</span>
+<span class="path-desc">Homepage / Search Interface</span>
+</div>
+<p class="desc-text">Main web interface with search form, key input, and result display. No authentication required.</p>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/docs</span>
+<span class="tag public">Public</span>
+<span class="path-desc">API Documentation</span>
+</div>
+<p class="desc-text">This page &mdash; complete API reference and integration guide.</p>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/terms</span>
+<span class="tag public">Public</span>
+<span class="path-desc">Terms of Service</span>
+</div>
+<p class="desc-text">Legal terms governing the use of the LeakOSINT platform.</p>
+</div>
+
+<div class="endpoint">
+<div class="endpoint-header">
+<span class="method get">GET</span>
+<span class="path">/privacy</span>
+<span class="tag public">Public</span>
+<span class="path-desc">Privacy Policy</span>
+</div>
+<p class="desc-text">Privacy policy outlining data handling practices.</p>
+</div>
+
+<hr class="section-divider">
+
+<!-- ============ INTEGRATION ============ -->
+<h2>Integration Examples</h2>
+
+<h3>Python</h3>
+<pre><span class="keyword">import</span> requests
+
+API_KEY = <span class="string">"YOUR_API_KEY_HERE"</span>
+BASE_URL = <span class="string">"https://raxxosint.onrender.com"</span>
+
+resp = requests.get(<span class="string">f"{BASE_URL}/leakosint"</span>, params={
+    <span class="string">"key"</span>: API_KEY,
+    <span class="string">"quiry"</span>: <span class="string">"test@example.com"</span>
+})
+data = resp.json()
+<span class="keyword">print</span>(data)</pre>
+
+<h3>Node.js</h3>
+<pre><span class="keyword">const</span> axios = <span class="keyword">require</span>(<span class="string">'axios'</span>);
+
+<span class="keyword">const</span> API_KEY = <span class="string">'YOUR_API_KEY_HERE'</span>;
+<span class="keyword">const</span> { data } = <span class="keyword">await</span> axios.get(<span class="string">'https://raxxosint.onrender.com/leakosint'</span>, {
+  params: { key: API_KEY, quiry: <span class="string">'test@example.com'</span> }
+});
+console.log(data);</pre>
+
+<h3>cURL</h3>
+<pre>curl -s "<span class="string">https://raxxosint.onrender.com/leakosint?key=YOUR_API_KEY_HERE&quiry=test@example.com</span>" | jq .</pre>
+
+<hr class="section-divider">
+
+<!-- ============ RATE LIMITS ============ -->
+<h2>Rate Limits &amp; Restrictions</h2>
+<p class="desc-text">Each API key has configurable limits set by the administrator. When a key's query quota is exhausted or its expiration date passes, the key is automatically deactivated. Contact the administrator for limit adjustments.</p>
+
+</div>
+
+<footer>
+<a href="/">Home</a>
+<a href="/docs">API Docs</a>
+<a href="/terms">Terms</a>
+<a href="/privacy">Privacy</a>
+<p>LeakOSINT &mdash; Data Investigation Platform</p>
+</footer>
+
+<script>
+document.getElementById('baseUrl').textContent = location.origin;
+</script>
+</body>
+</html>

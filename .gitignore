@@ -1,0 +1,18 @@
+node_modules/
+data/logs.json
+data/stats.json
+data/maintenance.json
+data/users.json
+data/settings.json
+*.log
+.DS_Store
+backup/
+.env
+backup_safety.json
+__pycache__/
+*.pyc
+hide_instagram_followers.py
+"insta web report.py"
+telegram_bot.js
+server.js
+AGENTS.md
