@@ -1,6 +1,5 @@
 package com.music.bitchord.playback
 
-import androidx.media3.common.Player
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.MusicSource
 import com.music.bitchord.data.sources.SourceRegistry
@@ -16,6 +15,18 @@ import kotlinx.coroutines.launch
  * Plug this into your playback queue: when a track is queued, ask every enabled source
  * ranked above YouTube for its own copy before anything plays. Best source wins, not fastest.
  * Falls back to YouTube after 15 s.
+ *
+ * Usage:
+ *   val dss = DirectSourceStream(scope, sources) { track ->
+ *       // your existing YouTube stream resolver
+ *       youTubeStreamFor(track)
+ *   } { song, stream ->
+ *       // swap the player's stream source to the lossless one
+ *       player.setStream(song, stream.url, stream.format, stream.headers)
+ *   }
+ *
+ *   // hook into your queue coordinator:
+ *   onTrackQueued = { track -> dss.queue(track) }
  */
 class DirectSourceStream(
     private val scope: CoroutineScope,
@@ -69,20 +80,5 @@ class DirectSourceStream(
             }
         }
         return null
-    }
-}
-
-/**
- * Example call site — drop this into your QueueCoordinator / PlaybackService:
- */
-fun QueueCoordinator.wireDirectSourceStream(
-    player: androidx.media3.common.Player,
-    scope: CoroutineScope,
-    sources: Map<String, MusicSource>,
-    youTubeStreamFor: (Song) -> SourceStream?,
-    onResolved: (Song, SourceStream) -> Unit,
-): DirectSourceStream {
-    return DirectSourceStream(scope, sources, youTubeStreamFor) { song, stream ->
-        player.setStream(song, stream.url, stream.format, stream.headers)
     }
 }
