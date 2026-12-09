@@ -6,7 +6,6 @@ import io.ktor.client.engine.okio.*
 import io.ktor.client.request.*
 import io.ktor.client.statement.*
 import io.ktor.http.*
-import okio.ByteString
 
 actual fun NetHttp.execute(request: HttpRequest): HttpResponse {
     val client = HttpClient(CIO) {

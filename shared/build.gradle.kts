@@ -49,6 +49,9 @@ kotlin {
             }
         }
         androidMain.get().dependsOn(jvmSharedMain)
+        androidMain.get().dependencies {
+            implementation("androidx.security:security-crypto:1.1.0-alpha06")
+        }
         jvmMain.get().dependsOn(jvmSharedMain)
 
         commonMain.dependencies {
