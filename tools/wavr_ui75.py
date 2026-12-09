@@ -141,7 +141,7 @@ if os.path.exists(U):
     if c:
         open(U, "w").write(u2); n += c
 print("ui75 edits", n)
-for nxt in ("wavr_ui76.py", "wavr_ui77.py", "wavr_ui78.py", "wavr_ui79.py", "wavr_ui80.py", "wavr_ui81.py", "wavr_ui82.py", "wavr_ui83.py", "wavr_ui84.py", "1-wavr_ui85.py", "2-wavr_ui86.py", "1-wavr_ui87.py", "2-wavr_ui88.py", "wavr_ui89.py"):
+for nxt in ("wavr_ui76.py", "wavr_ui77.py", "wavr_ui78.py", "wavr_ui79.py", "wavr_ui80.py", "wavr_ui81.py", "wavr_ui82.py", "wavr_ui83.py", "wavr_ui84.py", "1-wavr_ui85.py", "2-wavr_ui86.py", "1-wavr_ui87.py", "2-wavr_ui88.py", "wavr_ui89.py", "wavr_ui90.py"):
     pth = os.path.join(here, nxt)
     if os.path.exists(pth):
         import subprocess
