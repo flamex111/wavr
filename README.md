@@ -23,12 +23,31 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [wavr-1.0.23.apk](https://github.com/flamex111/wavr/releases/download/1.0.23/wavr-1.0.23.apk) | [1.0.23](https://github.com/flamex111/wavr/releases/tag/1.0.23). Android 8.0 or newer. |
+| **Android** | [wavr-1.0.23.apk](https://github.com/flamex111/wavr/releases/download/1.0.23/wavr-1.0.23.apk) | [1.0.23](https://github.com/flamex111/wavr/releases/tag/1.0.23). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
 | **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.exe) | [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). Tested on Windows: only 1.0.6, by the owner. 1.0.10 has not been run on a Windows PC yet. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
 **Install on Windows.** The installers are unsigned, so SmartScreen may warn you: choose *More info*, then *Run anyway*. wavr plays audio through [mpv](https://mpv.io), which must be installed and on your PATH. The window fits your screen's usable area and keeps the player bar above the taskbar. Mac is coming.
+
+<a id="whats-new"></a>
+
+## What's new (1.0.15 to 1.0.23)
+
+Builds are compiled by CI. **Nothing below has been tested on a phone or a PC yet** unless it says so. Items marked *unverified* are attempts that may not work on your device.
+
+**Android**
+- **1.0.15**: fixes the in-app updater (unverified).
+- **1.0.16**: leftover "BitChord" names renamed to wavr. Speaker loudness matching is now off by default. The notification art is loaded ahead of time (unverified).
+- **1.0.17 and 1.0.18**: the music video picture for the next Song to Video switch is prepared early, and the switch is logged (unverified).
+- **1.0.19**: if a video picture is unavailable, the player drops back to the artwork instead of a black box with a spinner (unverified).
+- **1.0.20**: logging only. Writes the loudness figure for each stream to the log.
+- **1.0.21 to 1.0.23**: the video box starts at 16:9 on every load, so a square art clip no longer leaves it square. The video twin lookup is looser and logged. If YouTube refuses every InnerTubeX client for a picture, NewPipe is asked for an MP4 picture. This is an attempt, **unverified**, and YouTube may refuse it too. Real music videos may still fail on some songs.
+- **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
+
+**Windows**
+- [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is a prerelease, labelled untested. It carries Krishna's fixes 11, 12, 12b and 12c. It has not been run on a Windows PC by anyone yet. The file names still say 1.0.10.
+
 
 <a id="screenshots"></a>
 
