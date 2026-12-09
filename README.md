@@ -23,7 +23,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [wavr-1.0.7.apk](https://github.com/flamex111/wavr/releases/download/1.0.7/wavr-1.0.7.apk) | [1.0.7](https://github.com/flamex111/wavr/releases/tag/1.0.7). Android 8.0 or newer. |
+| **Android** | [wavr-1.0.23.apk](https://github.com/flamex111/wavr/releases/download/1.0.23/wavr-1.0.23.apk) | [1.0.23](https://github.com/flamex111/wavr/releases/tag/1.0.23). Android 8.0 or newer. |
 | **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.exe) | [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). Tested on Windows: only 1.0.6, by the owner. 1.0.10 has not been run on a Windows PC yet. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
@@ -33,7 +33,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 <a id="screenshots"></a>
 
 ## Screenshots
-Real captures straight off the phone, from a phone running 1.0.7. A fresh Windows screenshot will be added once the current desktop build has been run.
+Real captures straight off the phone, from a phone running 1.0.23. A fresh Windows screenshot will be added once the current desktop build has been run.
 <div align="center">
 <table>
 <tr>
