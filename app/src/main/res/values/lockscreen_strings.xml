@@ -2,7 +2,7 @@
 <resources>
     <string name="lock_screen_player" translatable="false">Lock screen player</string>
     <string name="lock_screen_player_subtitle" translatable="false">Artwork, synced lyrics and controls over the lock screen while music plays</string>
-    <string name="lock_screen_player_needs_setup" translatable="false">Grant the setup permissions to turn it on. Tap to set up</string>
+    <string name="lock_screen_player_needs_setup" translatable="false">On, but not working: permissions are missing. Tap to set up</string>
     <string name="lock_screen_setup" translatable="false">Lock screen setup</string>
     <string name="lock_screen_setup_subtitle" translatable="false">Grant all of these to turn on the lock screen player</string>
     <string name="lock_screen_setup_overlay" translatable="false">Display over other apps</string>
