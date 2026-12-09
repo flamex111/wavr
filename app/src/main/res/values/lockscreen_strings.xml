@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_screen_player" translatable="false">Lock screen player</string>
+    <string name="lock_screen_player_subtitle" translatable="false">Artwork, synced lyrics and controls over the lock screen while music plays</string>
+    <string name="lock_screen_player_needs_setup" translatable="false">Grant the setup permissions to turn it on. Tap to set up</string>
+    <string name="lock_screen_setup" translatable="false">Lock screen setup</string>
+    <string name="lock_screen_setup_subtitle" translatable="false">Grant all of these to turn on the lock screen player</string>
+    <string name="lock_screen_setup_overlay" translatable="false">Display over other apps</string>
+    <string name="lock_screen_setup_overlay_subtitle" translatable="false">Lets the player open over the lock screen</string>
+    <string name="lock_screen_setup_full_screen" translatable="false">Full-screen notifications</string>
+    <string name="lock_screen_setup_full_screen_subtitle" translatable="false">Lets the player open from a notification over the lock screen</string>
+    <string name="lock_screen_setup_battery" translatable="false">Battery: no restrictions</string>
+    <string name="lock_screen_setup_battery_subtitle" translatable="false">Stops the system closing the player during playback</string>
+    <string name="lock_screen_setup_manufacturer" translatable="false">Manufacturer permissions</string>
+    <string name="lock_screen_setup_manufacturer_subtitle" translatable="false">On Xiaomi, vivo and similar phones, also allow Show on lock screen, pop-up windows while in background, and Autostart</string>
+    <string name="lock_screen_setup_grant" translatable="false">Grant</string>
+    <string name="lock_screen_setup_open" translatable="false">Open settings</string>
+    <string name="lock_screen_previous" translatable="false">Previous</string>
+    <string name="lock_screen_play_pause" translatable="false">Play or pause</string>
+    <string name="lock_screen_next" translatable="false">Next</string>
+    <string name="lock_screen_like" translatable="false">Like</string>
+    <string name="lock_screen_unlock" translatable="false">Unlock</string>
+    <string name="lock_screen_options" translatable="false">Options</string>
+    <string name="lock_screen_lyrics_interactive" translatable="false">Interactive lyrics</string>
+    <string name="lock_screen_lyrics_interactive_subtitle" translatable="false">Scroll the lyrics and tap a line to jump to it</string>
+    <string name="lock_screen_progress" translatable="false">Progress bar</string>
+    <string name="lock_screen_progress_subtitle" translatable="false">Show a seek bar with elapsed and total time</string>
+</resources>
