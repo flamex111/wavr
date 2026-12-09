@@ -267,7 +267,7 @@
                     <button class="terminal-copy" onclick="copyTerminal()" type="button"><i class="fa-regular fa-copy"></i> Copy</button>
                 </div>
 <pre class="terminal-body"><span class="t-comment"># Search 33k+ breach databases</span>
-<span class="t-prompt">$</span> curl "<span class="t-url">https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&amp;quiry=test@example.com</span>"
+<span class="t-prompt">$</span> curl "<span class="t-url">https://raxxosint.onrender.com/leakosint?key=YOUR_API_KEY_HERE&amp;quiry=test@example.com</span>"
 <span class="t-out">{ "status": "success", "leaks_found": 3, "records": [ ... ] }</span></pre>
             </div>
             <div style="margin-top:36px;display:flex;align-items:center;justify-content:center;gap:8px;color:#475569;font-size:11px;letter-spacing:.08em;text-transform:uppercase">
@@ -417,7 +417,7 @@
         }
         // ===== Terminal quickstart copy =====
         function copyTerminal() {
-            var cmd = 'curl "https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&quiry=test@example.com"';
+            var cmd = 'curl "https://raxxosint.onrender.com/leakosint?key=YOUR_API_KEY_HERE&quiry=test@example.com"';
             function done() {
                 var b = document.querySelector('.terminal-copy');
                 if (b) { b.innerHTML = '<i class="fa-solid fa-check"></i> Copied!'; setTimeout(function () { b.innerHTML = '<i class="fa-regular fa-copy"></i> Copy'; }, 2000); }

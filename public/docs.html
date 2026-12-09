@@ -92,10 +92,10 @@ footer p{color:#475569;font-size:12px;margin-top:8px}
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&quiry=test@example.com</span>"
+curl "<span class="string">https://raxxosint.onrender.com/leakosint?key=YOUR_API_KEY_HERE&quiry=test@example.com</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/leakosint?key=LOS-A1B2C3D4E5F6G7H8&quiry=test@example.com</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/leakosint?key=YOUR_API_KEY_HERE&quiry=test@example.com</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -188,10 +188,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/leakosint?key=LOS-A1B
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C3D4E5F6G7H8&rc=KA01AB1234</span>"
+curl "<span class="string">https://raxxosint.onrender.com/vehicle?key=YOUR_API_KEY_HERE&rc=KA01AB1234</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C3D4E5F6G7H8&rc=KA01AB1234</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=YOUR_API_KEY_HERE&rc=KA01AB1234</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -234,7 +234,7 @@ fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C
 <tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number, e.g. <code>KA01AB1234</code> — also accepts <code>rc</code> / <code>number</code></td></tr>
 </table>
 <h3>Example Request</h3>
-<pre>curl "<span class="string">https://raxxosint.onrender.com/challan-info?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA01AB1234</span>"</pre>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/challan-info?key=YOUR_API_KEY_HERE&vehicle=KA01AB1234</span>"</pre>
 <h3>Success Response</h3>
 <pre>{
   <span class="string">"success"</span>: <span class="keyword">true</span>,
@@ -272,7 +272,7 @@ fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C
 <tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number, e.g. <code>KA01AB1234</code></td></tr>
 </table>
 <h3>Example Request</h3>
-<pre>curl "<span class="string">https://raxxosint.onrender.com/fastag-info?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA01AB1234</span>"</pre>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/fastag-info?key=YOUR_API_KEY_HERE&vehicle=KA01AB1234</span>"</pre>
 <h3>Success Response</h3>
 <pre>{
   <span class="string">"success"</span>: <span class="keyword">true</span>,
@@ -315,7 +315,7 @@ fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C
 <tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number</td></tr>
 </table>
 <h3>Example Request</h3>
-<pre>curl "<span class="string">https://raxxosint.onrender.com/rchtml?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KL41V3504</span>"</pre>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/rchtml?key=YOUR_API_KEY_HERE&vehicle=KL41V3504</span>"</pre>
 </div>
 
 <h2>RC PDF API <span style="font-size:12px;color:#10b981;font-weight:700;border:1px solid rgba(16,185,129,.2);background:rgba(16,185,129,.08);padding:2px 8px;border-radius:20px;letter-spacing:.3px">NEW</span></h2>
@@ -333,7 +333,7 @@ fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C
 <tr><td>vehicle</td><td>string</td><td><span class="required">Yes</span></td><td>Registration number</td></tr>
 </table>
 <h3>Example Request</h3>
-<pre>curl "<span class="string">https://raxxosint.onrender.com/rc?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KL41V3504</span>" --output rc.pdf</pre>
+<pre>curl "<span class="string">https://raxxosint.onrender.com/rc?key=YOUR_API_KEY_HERE&vehicle=KL41V3504</span>" --output rc.pdf</pre>
 </div>
 
 <h2>TG ID to Number API</h2>
@@ -356,10 +356,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/vehicle?key=LOS-A1B2C
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/tg-to-num?key=LOS-A1B2C3D4E5F6G7H8&userid=6435989814</span>"
+curl "<span class="string">https://raxxosint.onrender.com/tg-to-num?key=YOUR_API_KEY_HERE&userid=6435989814</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/tg-to-num?key=LOS-A1B2C3D4E5F6G7H8&userid=6435989814</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/tg-to-num?key=YOUR_API_KEY_HERE&userid=6435989814</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -400,10 +400,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/tg-to-num?key=LOS-A1B
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/voter-id?key=LOS-A1B2C3D4E5F6G7H8&epic=ZJJ2263770</span>"
+curl "<span class="string">https://raxxosint.onrender.com/voter-id?key=YOUR_API_KEY_HERE&epic=ZJJ2263770</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/voter-id?key=LOS-A1B2C3D4E5F6G7H8&epic=ZJJ2263770</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/voter-id?key=YOUR_API_KEY_HERE&epic=ZJJ2263770</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -453,10 +453,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/voter-id?key=LOS-A1B2
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=LOS-A1B2C3D4E5F6G7H8&epic=ZNO1150077</span>"
+curl "<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=YOUR_API_KEY_HERE&epic=ZNO1150077</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=LOS-A1B2C3D4E5F6G7H8&epic=ZNO1150077</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=YOUR_API_KEY_HERE&epic=ZNO1150077</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -515,10 +515,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/voter-id-v2?key=LOS-A
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/pan-info?key=LOS-A1B2C3D4E5F6G7H8&pan=AXDPR2606K</span>"
+curl "<span class="string">https://raxxosint.onrender.com/pan-info?key=YOUR_API_KEY_HERE&pan=AXDPR2606K</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/pan-info?key=LOS-A1B2C3D4E5F6G7H8&pan=AXDPR2606K</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/pan-info?key=YOUR_API_KEY_HERE&pan=AXDPR2606K</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -579,10 +579,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/pan-info?key=LOS-A1B2
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/num2veh?key=LOS-A1B2C3D4E5F6G7H8&number=7065202121</span>"
+curl "<span class="string">https://raxxosint.onrender.com/num2veh?key=YOUR_API_KEY_HERE&number=7065202121</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/num2veh?key=LOS-A1B2C3D4E5F6G7H8&number=7065202121</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/num2veh?key=YOUR_API_KEY_HERE&number=7065202121</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -632,10 +632,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/num2veh?key=LOS-A1B2C
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/apex-mobile?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA03HL6603</span>"
+curl "<span class="string">https://raxxosint.onrender.com/apex-mobile?key=YOUR_API_KEY_HERE&vehicle=KA03HL6603</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/apex-mobile?key=LOS-A1B2C3D4E5F6G7H8&vehicle=KA03HL6603</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/apex-mobile?key=YOUR_API_KEY_HERE&vehicle=KA03HL6603</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -674,10 +674,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/apex-mobile?key=LOS-A
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/apex-rc?key=LOS-A1B2C3D4E5F6G7H8&rc=KA03HL6603</span>"
+curl "<span class="string">https://raxxosint.onrender.com/apex-rc?key=YOUR_API_KEY_HERE&rc=KA03HL6603</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/apex-rc?key=LOS-A1B2C3D4E5F6G7H8&rc=KA03HL6603</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/apex-rc?key=YOUR_API_KEY_HERE&rc=KA03HL6603</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -721,10 +721,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/apex-rc?key=LOS-A1B2C
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/dl-info?key=LOS-A1B2C3D4E5F6G7H8&dlno=DL1234567890&dob=1990-01-01</span>"
+curl "<span class="string">https://raxxosint.onrender.com/dl-info?key=YOUR_API_KEY_HERE&dlno=DL1234567890&dob=1990-01-01</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/dl-info?key=LOS-A1B2C3D4E5F6G7H8&dlno=DL1234567890&dob=1990-01-01</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/dl-info?key=YOUR_API_KEY_HERE&dlno=DL1234567890&dob=1990-01-01</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -761,10 +761,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/dl-info?key=LOS-A1B2C
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/family?key=LOS-A1B2C3D4E5F6G7H8&id=701984830542</span>"
+curl "<span class="string">https://raxxosint.onrender.com/family?key=YOUR_API_KEY_HERE&id=701984830542</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/family?key=LOS-A1B2C3D4E5F6G7H8&id=701984830542</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/family?key=YOUR_API_KEY_HERE&id=701984830542</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -812,10 +812,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/family?key=LOS-A1B2C3
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/chassis-info?key=LOS-A1B2C3D4E5F6G7H8&chasi=MA3NYFB1SKD530868</span>"
+curl "<span class="string">https://raxxosint.onrender.com/chassis-info?key=YOUR_API_KEY_HERE&chasi=MA3NYFB1SKD530868</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/chassis-info?key=LOS-A1B2C3D4E5F6G7H8&chasi=MA3NYFB1SKD530868</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/chassis-info?key=YOUR_API_KEY_HERE&chasi=MA3NYFB1SKD530868</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -857,10 +857,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/chassis-info?key=LOS-
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/engine-info?key=LOS-A1B2C3D4E5F6G7H8&engine=D13A5812874</span>"
+curl "<span class="string">https://raxxosint.onrender.com/engine-info?key=YOUR_API_KEY_HERE&engine=D13A5812874</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/engine-info?key=LOS-A1B2C3D4E5F6G7H8&engine=D13A5812874</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/engine-info?key=YOUR_API_KEY_HERE&engine=D13A5812874</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -903,13 +903,13 @@ fetch('<span class="string">https://raxxosint.onrender.com/engine-info?key=LOS-A
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090</span>"
+curl "<span class="string">https://raxxosint.onrender.com/veh3?key=YOUR_API_KEY_HERE&number=MH16BZ7090</span>"
 
 <span class="comment"># Full output</span>
-curl "<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090&mode=full</span>"
+curl "<span class="string">https://raxxosint.onrender.com/veh3?key=YOUR_API_KEY_HERE&number=MH16BZ7090&mode=full</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4E5F6G7H8&number=MH16BZ7090</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/veh3?key=YOUR_API_KEY_HERE&number=MH16BZ7090</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -954,10 +954,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/veh3?key=LOS-A1B2C3D4
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/pan-adv?key=LOS-A1B2C3D4E5F6G7H8&pan=BNZPM2501F</span>"
+curl "<span class="string">https://raxxosint.onrender.com/pan-adv?key=YOUR_API_KEY_HERE&pan=BNZPM2501F</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/pan-adv?key=LOS-A1B2C3D4E5F6G7H8&pan=BNZPM2501F</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/pan-adv?key=YOUR_API_KEY_HERE&pan=BNZPM2501F</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -999,10 +999,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/pan-adv?key=LOS-A1B2C
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/num-to-upi?key=LOS-A1B2C3D4E5F6G7H8&phone=7065202121</span>"
+curl "<span class="string">https://raxxosint.onrender.com/num-to-upi?key=YOUR_API_KEY_HERE&phone=7065202121</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/num-to-upi?key=LOS-A1B2C3D4E5F6G7H8&phone=7065202121</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/num-to-upi?key=YOUR_API_KEY_HERE&phone=7065202121</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
@@ -1041,10 +1041,10 @@ fetch('<span class="string">https://raxxosint.onrender.com/num-to-upi?key=LOS-A1
 
 <h3>Example Request</h3>
 <pre><span class="comment"># Using curl</span>
-curl "<span class="string">https://raxxosint.onrender.com/num-to-name?key=LOS-A1B2C3D4E5F6G7H8&number=9876643210</span>"
+curl "<span class="string">https://raxxosint.onrender.com/num-to-name?key=YOUR_API_KEY_HERE&number=9876643210</span>"
 
 <span class="comment"># Using fetch (JavaScript)</span>
-fetch('<span class="string">https://raxxosint.onrender.com/num-to-name?key=LOS-A1B2C3D4E5F6G7H8&number=9876643210</span>')
+fetch('<span class="string">https://raxxosint.onrender.com/num-to-name?key=YOUR_API_KEY_HERE&number=9876643210</span>')
   .then(r => r.json())
   .then(d => console.log(d));</pre>
 
