@@ -76,22 +76,18 @@ internal fun LockScreenPlayerRow() {
     // On only with every permission granted: turning it on without them opens
     // the setup dialog instead, and one taken back later in system Settings
     // turns it off again.
-    LaunchedEffect(enabled, grants) {
-        if (enabled && !grants.all) AppSettings.setLockScreenPlayer(false)
-    }
     SettingsRow(
         icon = Icons.Rounded.Lock,
         title = stringResource(R.string.lock_screen_player),
         subtitle = stringResource(
-            if (grants.all) R.string.lock_screen_player_subtitle else R.string.lock_screen_player_needs_setup,
+            if (!enabled || grants.all) R.string.lock_screen_player_subtitle else R.string.lock_screen_player_needs_setup,
         ),
         trailing = {
             IosSwitch(
-                checked = enabled && grants.all,
+                checked = enabled,
                 onCheckedChange = { on ->
-                    if (!on) AppSettings.setLockScreenPlayer(false)
-                    else if (grants.all) AppSettings.setLockScreenPlayer(true)
-                    else setupOpen = true
+                    AppSettings.setLockScreenPlayer(on)
+                    if (on && !grants.all) setupOpen = true
                 },
             )
         },
