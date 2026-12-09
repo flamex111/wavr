@@ -6,6 +6,7 @@ wavr is free software, released under the GNU General Public License v3.0 (see t
 
 - Copyright (C) 2026 Kushagra Singh (kushagrasinghx) and BitChord contributors. wavr is a modified version of [BitChord](https://github.com/kushagrasinghx/BitChord). The shared player code (`shared`, `sharedUi`) and the Android app are BitChord code, used under GPL-3.0.
 - Modifications Copyright (C) 2026 flamex111 and the wavr contributors: the wavr interface and brand, Spotify login and playlist import, the Classipod interface, and the changes applied by the `Build wavr APK` workflow.
+- The lock-screen player (`LockScreenActivity`, its settings row and screen-on trigger) is ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0) and adapted to wavr; its lyrics come from wavr's own lyrics code.
 - The Windows desktop module (branch `desktop-krishna`, `desktop/`) is the work of Krishna Vijay. It is not merged into this branch and is published separately under the same GPL-3.0 licence.
 
 ## Fonts and bundled components
