@@ -600,6 +600,7 @@ fun SettingsScreen(
                     }
                     val lockScreenTitle = stringResource(R.string.lock_screen_player)
                     row(lockScreenTitle, "lock screen", "lyrics", "player") { LockScreenPlayerRow() }
+                    row("Hide AI songs", "ai", "slop", "filter", "generated") { HideAiSongsRow() }
                 }
             }
 
