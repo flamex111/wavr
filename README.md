@@ -23,7 +23,8 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android** | [wavr-1.0.23.apk](https://github.com/flamex111/wavr/releases/download/1.0.23/wavr-1.0.23.apk) | [1.0.23](https://github.com/flamex111/wavr/releases/tag/1.0.23). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
+| **Android phone** | [wavr-mobile-1.0.24.apk](https://github.com/flamex111/wavr/releases/download/1.0.24/wavr-mobile-1.0.24.apk) | [1.0.24](https://github.com/flamex111/wavr/releases/tag/1.0.24). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
+| **Android TV** | [wavr-tv-1.0.24.apk](https://github.com/flamex111/wavr/releases/download/1.0.24/wavr-tv-1.0.24.apk) | [1.0.24](https://github.com/flamex111/wavr/releases/tag/1.0.24). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
 | **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.exe) | [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33). Build 33 (fixes 11, 12, 12b, 12c) was tested by Kris on Windows and works for him. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. The earlier build is [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
