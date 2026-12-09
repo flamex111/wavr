@@ -3633,9 +3633,9 @@ jobs:
 
           | Platform | Get it |
           | --- | --- |
-          | **Android phone** | `wavr-mobile-` APK below. Android 8.0 or newer. |
-          | **Android TV** | `wavr-tv-` APK below. CI build, not tested on a real TV yet. Sideload it. |
-          | **Windows** | [wavr-1.0.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.msi) or [wavr-1.0.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.exe), from the [Windows release](https://github.com/flamex111/wavr/releases/tag/windows-1.0.0). |
+          | **Android phone** | `wavr-mobile-@TAG@.apk` below. Android 8.0 or newer. |
+          | **Android TV** | `wavr-tv-@TAG@.apk` below. CI build, not tested on a real TV yet. Sideload it. |
+          | **Windows** | [wavr-1.0.26.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.msi) or [wavr-1.0.26.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.exe), from the [desktop-build-44 release](https://github.com/flamex111/wavr/releases/tag/desktop-build-44). Unsigned, so SmartScreen may warn, and it has not been run on a real Windows PC yet. |
 
           ### Screenshots
 
@@ -3644,6 +3644,7 @@ jobs:
           <img src="https://raw.githubusercontent.com/flamex111/wavr/desktop-krishna/captures/1-01-b2btn_default-db6c995d.png" width="95%" alt="wavr on Windows" />
 
           NOTES
+          sed -i "s/@TAG@/${TAG}/g" notes.md
           if [ -n "$WAVR_NOTES" ]; then
             { echo "### What's new in $TAG"; echo; printf '%s\n' "$WAVR_NOTES" | sed -e 's/^[[:space:]]*//' -e '/^$/d' -e 's/^/- /'; echo; } >> notes.md
           else
