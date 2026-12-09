@@ -1,0 +1,14 @@
+[
+  {
+    "timestamp": "2026-11-14 16:23:46",
+    "term": "test@example.com",
+    "ip": "127.0.0.1",
+    "key": "TEST-KEY-123-%"
+  },
+  {
+    "timestamp": "2026-11-14 16:23:03",
+    "term": "test@example.com",
+    "ip": "127.0.0.1",
+    "key": "TEST-KEY-123-%"
+  }
+]

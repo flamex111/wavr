@@ -1,0 +1,54 @@
+name: windows-release
+on:
+  workflow_dispatch:
+    inputs:
+      src:
+        description: "Existing release tag that holds the msi/exe"
+        default: "desktop-build-8"
+      tag:
+        description: "New release tag"
+        default: "windows-1.0.0"
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dl && cd dl
+          gh release download "${{ inputs.src }}" --repo "$GITHUB_REPOSITORY" --pattern "*.msi" --pattern "*.exe" --pattern "*.sha256"
+          ls -la
+          cat > ../notes.md <<'NOTES'
+          <img src="https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/4-wavr-social.jpg" width="100%" alt="wavr" />
+
+          ## wavr for Windows
+
+          wavr is a free, open-source music player. Search YouTube Music, import your Spotify playlists, see synced lyrics and play from a clean dark window. This is the Windows version of the Android app.
+
+          ### Download
+
+          - `wavr-1.0.0.msi` is the standard installer (recommended).
+          - `wavr-1.0.0.exe` is the same app as a single setup file.
+          - `.sha256` files are checksums if you want to verify the download.
+
+          ### Install
+
+          1. Install [mpv](https://mpv.io/installation/) and make sure it is on your PATH (wavr uses it to play audio).
+          2. Run the msi (or exe) and follow the steps.
+          3. Open wavr from the Start menu.
+
+          If Windows SmartScreen shows a prompt, choose "More info" then "Run anyway".
+
+          ### Links
+
+          Android app: https://github.com/flamex111/wavr/releases/latest
+          Site: https://flamex111.github.io/wavr/
+
+          Licence: GPL-3.0. Based on BitChord by kushagrasinghx. See [NOTICE.md](https://github.com/flamex111/wavr/blob/main/NOTICE.md). Not affiliated with YouTube, Google or Spotify.
+          NOTES
+          sed -i 's/^          //' ../notes.md 2>/dev/null || true
+          gh release delete "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "${{ inputs.tag }}" ./* --repo "$GITHUB_REPOSITORY" --target main --title "wavr for Windows" --notes-file ../notes.md --latest=false

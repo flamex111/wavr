@@ -1,0 +1,22 @@
+name: Unpack shots
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack screenshots
+        run: |
+          mkdir -p docs/assets/shots
+          cat site-pack/shots-part*.txt | base64 -d | tar x -C docs/assets/shots
+          ls -la docs/assets/shots
+      - name: Commit
+        run: |
+          git config user.name "wavr-bot"
+          git config user.email "wavr-bot@users.noreply.github.com"
+          git add docs/assets/shots
+          git commit -m "Add real screenshots (Android 1.4j, Windows build 9)" || echo nothing
+          git push

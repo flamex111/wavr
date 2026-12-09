@@ -1,0 +1,19 @@
+{
+  "total_queries": 2,
+  "today_queries": 2,
+  "last_date": "2026-11-14",
+  "queries": [
+    {
+      "term": "test@example.com",
+      "time": "2026-11-14 16:23:03",
+      "ip": "127.0.0.1",
+      "key": "TEST-KEY-123-%"
+    },
+    {
+      "term": "test@example.com",
+      "time": "2026-11-14 16:23:46",
+      "ip": "127.0.0.1",
+      "key": "TEST-KEY-123-%"
+    }
+  ]
+}

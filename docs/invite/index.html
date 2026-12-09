@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Join the party - wavr</title>
+<style>
+  :root { --champagne: #D6C39A; --bg: #14110c; --card: #1e1a13; --text: #efe9dc; --muted: #a89e88; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .card { background: var(--card); border: 1px solid #2e2820; border-radius: 20px; padding: 36px 28px;
+          max-width: 420px; width: 100%; text-align: center; }
+  h1 { font-size: 22px; font-weight: 650; letter-spacing: .2px; margin-bottom: 6px; }
+  h1 .w { color: var(--champagne); }
+  .code { font-size: 34px; letter-spacing: 6px; font-weight: 700; color: var(--champagne); margin: 18px 0 4px; }
+  p.sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 12px 0 22px; }
+  a.btn { display: block; padding: 14px; border-radius: 12px; text-decoration: none; font-weight: 600;
+          font-size: 15px; margin-top: 10px; }
+  a.primary { background: var(--champagne); color: #14110c; }
+  a.ghost { border: 1px solid #3a332a; color: var(--text); }
+  #status { margin-top: 16px; font-size: 13px; color: var(--muted); min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Listen together on <span class="w">wavr</span></h1>
+  <div class="code" id="code">······</div>
+  <p class="sub" id="msg">Opening the party in wavr...</p>
+  <a class="btn primary" id="open" href="#">Open in wavr</a>
+  <a class="btn ghost" href="https://github.com/flamex111/wavr/releases/latest">Don't have wavr? Download it</a>
+  <div id="status"></div>
+</div>
+<script>
+(function () {
+  var params = new URLSearchParams(location.search);
+  var code = (params.get("code") || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  var server = params.get("server");
+  var msg = document.getElementById("msg");
+  var codeEl = document.getElementById("code");
+  var openBtn = document.getElementById("open");
+  if (!code) {
+    msg.textContent = "This invite link is missing its party code. Ask your friend to send it again.";
+    codeEl.style.display = "none";
+    openBtn.style.display = "none";
+    return;
+  }
+  codeEl.textContent = code;
+  var deep = "bitchord://party/" + code + (server ? "?server=" + encodeURIComponent(server) : "");
+  openBtn.href = deep;
+  window.location.href = deep;
+  setTimeout(function () {
+    document.getElementById("status").textContent =
+      "Nothing opened? Install wavr from the link above, then tap this invite again.";
+  }, 2500);
+})();
+</script>
+</body>
+</html>
