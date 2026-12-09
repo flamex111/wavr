@@ -470,6 +470,11 @@ fun SettingsScreen(
             )
 
             SearchableSettingsGroup(search) {
+                val lockScreenTitle = stringResource(R.string.lock_screen_player)
+                row(lockScreenTitle, "lock screen", "lyrics", "player") { LockScreenPlayerRow() }
+            }
+
+            SearchableSettingsGroup(search) {
                 val accountTitle = stringResource(R.string.account_integrations)
                 // What the row opens is the scrobbling screen, so the services it
                 // signs into are worth typing at this field even though none of
@@ -598,8 +603,6 @@ fun SettingsScreen(
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
                         )
                     }
-                    val lockScreenTitle = stringResource(R.string.lock_screen_player)
-                    row(lockScreenTitle, "lock screen", "lyrics", "player") { LockScreenPlayerRow() }
                     row("Hide AI songs", "ai", "slop", "filter", "generated") { HideAiSongsRow() }
                 }
             }
