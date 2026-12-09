@@ -24,7 +24,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 | Platform | Get it | Version |
 | --- | --- | --- |
 | **Android** | [wavr-1.0.23.apk](https://github.com/flamex111/wavr/releases/download/1.0.23/wavr-1.0.23.apk) | [1.0.23](https://github.com/flamex111/wavr/releases/tag/1.0.23). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
-| **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-28/wavr-1.0.10.exe) | [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). Tested on Windows: only 1.0.6, by the owner. 1.0.10 has not been run on a Windows PC yet. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. |
+| **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.exe) | [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33). Build 33 (fixes 11, 12, 12b, 12c) was tested by Kris on Windows and works for him. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. The earlier build is [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
@@ -46,7 +46,7 @@ Builds are compiled by CI. **Nothing below has been tested on a phone or a PC ye
 - **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
 
 **Windows**
-- [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is a prerelease, labelled untested. It carries Krishna's fixes 11, 12, 12b and 12c. It has not been run on a Windows PC by anyone yet. The file names still say 1.0.10.
+- [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the current Windows build. It carries Krishna's fixes 11, 12, 12b and 12c, and Kris tested it on Windows. The file names still say 1.0.10.
 
 
 <a id="screenshots"></a>
