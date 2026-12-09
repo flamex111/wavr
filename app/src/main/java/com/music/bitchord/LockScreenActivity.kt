@@ -82,6 +82,11 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ServiceLyrics
+import com.music.bitchord.data.lyrics.EmbeddedLyrics
+import com.music.bitchord.data.lyrics.LyricsRepository
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import com.music.bitchord.ui.player.SyncedLyricsPanel
@@ -137,7 +142,7 @@ class LockScreenActivity : ComponentActivity() {
 
     private fun close() {
         closedAt = SystemClock.elapsedRealtime()
-        finishAndRemoveTask()
+        finish()
     }
 
     companion object {
@@ -224,6 +229,27 @@ private fun LockScreen(onClose: () -> Unit) {
     val state = rememberPlayerState(controller)
     val song = state.song
     val lyrics by ServiceLyrics.lines.collectAsState()
+    // Lyrics come from wavr's own lookup (the same providers and order as the Lyrics screen, lrc.red included).
+    LaunchedEffect(song?.videoId) {
+        val s = song ?: return@LaunchedEffect
+        ServiceLyrics.lines.value = null
+        if (!AppSettings.syncedLyrics.value) return@LaunchedEffect
+        val found = withContext(Dispatchers.IO) {
+            runCatching {
+                LyricsRepository.lyrics(
+                    videoId = s.videoId,
+                    title = s.title,
+                    artist = s.artist,
+                    durationMs = (controller?.duration ?: 0L).coerceAtLeast(0L),
+                    album = s.albumName,
+                    sources = AppSettings.lyricsSources.value,
+                    order = AppSettings.lyricsSourceOrder.value,
+                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+                )
+            }.getOrNull()
+        }
+        ServiceLyrics.lines.value = found?.lines?.takeIf(EmbeddedLyrics::isSynced) ?: found?.lines
+    }
     val likes by LikeState.overrides.collectAsState()
     val context = LocalContext.current
     val signedIn by SignedIn.state(context).collectAsState()
