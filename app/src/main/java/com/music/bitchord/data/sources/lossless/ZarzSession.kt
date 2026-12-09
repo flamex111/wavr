@@ -31,13 +31,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
-object LosslessStore {
-    var read: (key: String) -> String? = { null }
-    var write: (key: String, value: String?) -> Unit = { _, _ -> }
-
-    var manifestFile: (name: String, mpd: String) -> String? = { _, _ -> null }
-}
-
 class VerificationRequired(val url: String = "") : Exception("Verification required")
 
 class ZarzException(message: String) : Exception(message)

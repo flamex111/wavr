@@ -19,9 +19,6 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-
       - name: Validate Gradle wrapper
         run: |
           if [ ! -f gradlew ]; then echo "::error::gradlew not found — add the Gradle wrapper to the repo."; exit 1; fi

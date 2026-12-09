@@ -1,5 +1,6 @@
 package com.music.bitchord.playback
 
+import androidx.media3.common.Player
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.MusicSource
 import com.music.bitchord.data.sources.SourceRegistry
@@ -75,16 +76,13 @@ class DirectSourceStream(
  * Example call site — drop this into your QueueCoordinator / PlaybackService:
  */
 fun QueueCoordinator.wireDirectSourceStream(
+    player: androidx.media3.common.Player,
     scope: CoroutineScope,
     sources: Map<String, MusicSource>,
     youTubeStreamFor: (Song) -> SourceStream?,
     onResolved: (Song, SourceStream) -> Unit,
-) {
-    val dss = DirectSourceStream(scope, sources, youTubeStreamFor) { song, stream ->
+): DirectSourceStream {
+    return DirectSourceStream(scope, sources, youTubeStreamFor) { song, stream ->
         player.setStream(song, stream.url, stream.format, stream.headers)
-    }
-
-    onTrackQueued = { track ->
-        dss.queue(track)
     }
 }
