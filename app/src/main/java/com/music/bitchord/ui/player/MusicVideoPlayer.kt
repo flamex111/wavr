@@ -329,7 +329,62 @@ object MusicVideoEngine {
         }
     }
 
+    private val prefetching = HashSet<String>()
+
+    /**
+     * Resolves the next queue item's video ahead of its turn, so the picture
+     * opens from a ready stream. Called from [refresh]; only while a surface shows.
+     */
+    private fun prefetchNext() {
+        val c = controller ?: return
+        if (surfaces.isEmpty() || !c.hasNextMediaItem()) return
+        val next = runCatching { c.getMediaItemAt(c.nextMediaItemIndex).toSong() }.getOrNull() ?: return
+        prefetch(next.videoId, next.isVideo)
+    }
+
+    private fun prefetch(videoId: String, isVideo: Boolean) {
+        if (!isVideo || videoId in noPicture || videoId == loadedId || videoId in prefetching) return
+        val cap = capFor(videoId)
+        if (cachedStream(videoId, cap) != null) return
+        prefetching += videoId
+        scope.launch {
+            try {
+                resolve(videoId, cap)?.let { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best effort: the load asks again when its turn comes.
+            } finally {
+                prefetching -= videoId
+            }
+        }
+    }
+
+    /**
+     * Whether [videoId] has a real picture (not a cover held still), so a video
+     * switch isn't offered for nothing. A failed lookup counts as yes: the
+     * load itself is the judge then.
+     */
+    suspend fun hasPicture(videoId: String): Boolean {
+        if (videoId in noPicture) return false
+        val cap = capFor(videoId)
+        val stream = try {
+            cachedStream(videoId, cap)
+                ?: resolve(videoId, cap)?.also { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return true
+        }
+        if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
+            noPicture += videoId
+            return false
+        }
+        return true
+    }
+
     private fun refresh() {
+        prefetchNext()
         val song = if (surfaces.isEmpty()) null else wanted()
         if (song == null) {
             // The picture is kept through the grace period after its last
@@ -398,7 +453,8 @@ object MusicVideoEngine {
     }
 
     private fun load(videoId: String) {
-        unload()
+        // Reloading the picture already on screen (quality change, client retry): keep its last frame up meanwhile.
+        unload(keepPicture = videoId == loadedId && _shownVideoId.value == videoId)
         loadedId = videoId
         val cap = capFor(videoId)
         loadedCap = cap
@@ -458,15 +514,17 @@ object MusicVideoEngine {
         return stream
     }
 
-    private fun unload() {
+    private fun unload(keepPicture: Boolean = false) {
         loadJob?.cancel()
         loadJob = null
         syncJob?.cancel()
         syncJob = null
         loadedId = null
         loadedProfile = null
-        _shownVideoId.value = null
-        _frameOn.value = null
+        if (!keepPicture) {
+            _shownVideoId.value = null
+            _frameOn.value = null
+        }
         _quality.value = _quality.value.copy(heights = emptyList(), activeHeight = null)
         player?.let {
             it.stop()
