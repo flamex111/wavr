@@ -30,7 +30,7 @@ object LockScreenHost {
             app,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (!AppSettings.lockScreenPlayer.value || isTv(context)) return
+                    if (!AppSettings.lockScreenPlayer.value || isTv(context) || !android.provider.Settings.canDrawOverlays(context)) return
                     val audio = context.getSystemService(AudioManager::class.java)
                     if (audio?.isMusicActive != true) return
                     val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
