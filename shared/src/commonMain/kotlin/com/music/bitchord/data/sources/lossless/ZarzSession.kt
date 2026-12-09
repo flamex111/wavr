@@ -35,6 +35,15 @@ class VerificationRequired(val url: String = "") : Exception("Verification requi
 
 class ZarzException(message: String) : Exception(message)
 
+/**
+ * A signed session with the `api.zarz.moe` broker the SpotiFLAC / Mornye Tidal and Qobuz
+ * extensions stream through (LGPL-3.0, github.com/mornyeapp/Mornye — `signed_session/`).
+ *
+ * The handshake: `/bootstrap` either hands back a session or a challenge URL; the challenge is a
+ * captcha page that redirects to [CALLBACK] carrying a `grant`, which `/session/exchange` trades
+ * for a session id and secret. Every call after that is HMAC-signed with a key that rolls every
+ * [WINDOW_SECONDS]. The broker scopes a session to [appVersion], so each provider holds its own.
+ */
 class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     @Serializable
@@ -56,32 +65,40 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         ?: Record()
     private val _verified = MutableStateFlow(record.usable(Clock.System.now()))
 
+    /** Whether a usable session is held, for the sources screens. */
     val verified: StateFlow<Boolean> get() = _verified
 
     private val _expiresAt = MutableStateFlow(record.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds())
+    /** When the session held ends, as the broker stated it (epoch ms), or null when none is held or it states no end. */
     val expiresAtMs: StateFlow<Long?> get() = _expiresAt
 
     private val _expired = MutableStateFlow(false)
+    /** The last session ran out or was revoked (not [forget]); cleared once verified again or switched by hand. */
     val expired: StateFlow<Boolean> get() = _expired
 
     private val _lost = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Fires when a session the listener held is lost: past its end, or refused by the broker. */
     val lost: SharedFlow<Unit> get() = _lost
 
+    /** Reports a session that has passed its end as lost without waiting for the next request. */
     fun check() {
         if (!record.usable(Clock.System.now())) lose(record)
     }
 
+    /** Renews a session in its last hour (no captcha), then [check]s it. */
     suspend fun renewOrCheck() {
         refresh(onlyIfDue = true)
         check()
     }
 
+    /** Renews now, whatever time is left: the new end (epoch ms), or null when there was no session to renew. */
     suspend fun renewNow(): Long? {
         val renewed = refresh(onlyIfDue = false)
         check()
         return if (renewed) _expiresAt.value else null
     }
 
+    /** Drops [stale] (if still the one held) and reports it lost. */
     private fun lose(stale: Record) {
         if (record != stale || stale.sessionId.isBlank()) return
         save(stale.cleared())
@@ -89,6 +106,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         _lost.tryEmit(Unit)
     }
 
+    /** Re-reads the store; platforms call this once [LosslessStore] is wired. */
     fun reload() {
         record = LosslessStore.read(key)
             ?.let { runCatching { json.decodeFromString(Record.serializer(), it) }.getOrNull() }
@@ -106,11 +124,13 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         if (_verified.value) _expired.value = false
     }
 
+    /** Drops the session by hand (the switch): no [lost] report, and no longer [expired]. */
     fun forget() {
         _expired.value = false
         save(record.cleared())
     }
 
+    /** The captcha page to show, or "" when the broker granted a session outright. */
     suspend fun verificationUrl(callback: String = CALLBACK): String = mutex.withLock {
         val response = send(
             "GET",
@@ -136,6 +156,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         builder.buildString()
     }
 
+    /** Trades the grant from the captcha callback for a session. */
     suspend fun completeGrant(grant: String) = mutex.withLock {
         val body = buildJsonObject {
             put("grant", grant)
@@ -153,9 +174,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         TrackLog.d(TAG, "$appVersion: verified")
     }
 
+    /** A signed POST to [path] under [BASE]. Throws [VerificationRequired] when the broker wants the captcha again. */
     suspend fun post(path: String, body: JsonObject, headers: Map<String, String> = emptyMap()): JsonObject =
         call("POST", path, body.toString(), headers)
 
+    /** A signed GET; [path] may carry a query, which (as in Mornye) is not part of the signature. */
     suspend fun get(path: String): JsonObject = call("GET", path, null, emptyMap())
 
     private suspend fun call(method: String, path: String, text: String?, headers: Map<String, String>): JsonObject {
@@ -193,6 +216,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         }
     }
 
+    /** Mornye refreshes within the last hour of a session's life; a failure leaves the old one in use. */
     private suspend fun refresh(onlyIfDue: Boolean): Boolean = mutex.withLock {
         val now = Clock.System.now()
         val expiry = record.expiry() ?: return@withLock false
@@ -242,6 +266,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     companion object {
         const val BASE = "https://api.zarz.moe/v2"
+        /** Where the captcha page sends its grant. Never opened by the OS: the WebView catches it. */
         const val CALLBACK = "wavr://session-grant"
         private const val SCHEME = "ZARZ-HMAC-V1"
         private const val PREFIX = "X-Zarz-"
@@ -252,6 +277,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val TAG = "Laya"
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
+        /** The `grant` on a captcha callback, or null when [url] is not one. */
         fun grantFrom(url: String, callback: String = CALLBACK): String? {
             if (!url.startsWith(callback)) return null
             return url.substringAfter('?', "").split('&')
@@ -261,8 +287,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                 ?.takeIf { it.isNotBlank }
         }
 
+        /** Hex SHA-256, as the broker hashes ticket resources and bodies. */
         fun sha256Hex(text: String): String = text.encodeUtf8().sha256().hex()
 
+        /** Ported from Mornye's `protocol::signed_headers`; pure so it can be checked against fixed inputs. */
         fun signedHeaders(
             sessionId: String,
             sessionSecret: String,

@@ -1,6 +1,5 @@
 package com.music.bitchord.data.sources.lossless
 
-import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.MusicSource
 import com.music.bitchord.data.sources.SourceConfig
@@ -10,8 +9,8 @@ import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.StreamRequest
-import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
+import com.music.bitchord.data.settings.AudioQualityPermits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -60,11 +59,9 @@ class LosslessSource(
         val stream = try {
             provider.stream(trackId)
         } catch (e: VerificationRequired) {
-            TrackLog.w(TAG, "${provider.label}: verification expired; verify again on the Sources screen")
             return null
         } ?: return null
         if (stream.transport != null && !SourceRegistry.host.acceptTransport(stream.url, stream.transport)) return null
-        TrackLog.d(TAG, "  ✓ ${provider.label} ${stream.format.summary} ${stream.url.take(96)}")
         return SourceStream(url = stream.url, format = stream.format)
     }
 
@@ -88,9 +85,9 @@ class LosslessSource(
             if (provider == LosslessProvider.Qobuz) SourceKind.QOBUZ else SourceKind.TIDAL
 
         val losslessInUse: Flow<Boolean> = combine(
-            AppSettings.audioQualityWifi, AppSettings.audioQualityCellular,
-            AppSettings.meteredConnection, AppSettings.streamCeilingOverride,
-        ) { _, _, _, _ -> AppSettings.effectiveAudioQuality == AudioQuality.LOSSLESS }
+            AudioQualityPermits.wifi, AudioQualityPermits.cellular,
+            AudioQualityPermits.meteredConnection, AudioQualityPermits.streamCeilingOverride,
+        ) { _, _, _, _ -> AudioQualityPermits.effectiveAudioQuality == AudioQuality.LOSSLESS }
 
         private fun switchOffInRegistry(provider: LosslessProvider): Boolean {
             val on = SourceRegistry.configs.value.filter { it.kind == kindOf(provider) && it.enabled }

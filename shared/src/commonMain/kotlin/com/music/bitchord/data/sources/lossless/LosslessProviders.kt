@@ -24,6 +24,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+/** One catalogue row from a lossless provider, before a platform turns it into its own Song. */
 data class LosslessTrack(
     val id: String,
     val title: String,
@@ -34,15 +35,23 @@ data class LosslessTrack(
     val explicit: Boolean,
 )
 
+/** [transport] is `dash` when [url] is a manifest rather than the file itself. */
 data class LosslessStream(val url: String, val format: StreamFormat, val transport: String? = null)
 
+/**
+ * The built-in Tidal and Qobuz sources: catalogue search against each service's own public web
+ * API, streams through the broker the SpotiFLAC extensions use — see [ZarzSession]. Logic ported
+ * from SpotiFLAC-Extension `tidal-web` and `qobuz-web` (LGPL-3.0).
+ */
 sealed class LosslessProvider(val id: String, val label: String, appVersion: String) {
     val session = ZarzSession(appVersion) { userAgent }
 
     abstract suspend fun search(query: String, limit: Int): List<LosslessTrack>
 
+    /** Null when the provider has no lossless copy; throws [VerificationRequired] when unverified. */
     abstract suspend fun stream(trackId: String): LosslessStream?
 
+    /** One-use ticket the broker wants before a stream call, bound to the track being asked for. */
     protected suspend fun ticket(provider: String, resource: String): String {
         val payload = session.post(
             "/tickets",
@@ -65,6 +74,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         private var token = ""
         private var tokenExpires = Instant.DISTANT_PAST
 
+        /** Tidal's signed-out web session: search answers nothing else since 2026-11-20. */
         private suspend fun accessToken(): String = tokenLock.withLock {
             if (token.isNotBlank() && Clock.System.now() < tokenExpires) return token
             val response = http(
@@ -104,6 +114,8 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
             }
         }
 
+        // LOSSLESS (16/44.1). The broker answers with a plain FLAC URL or, more often now, a DASH
+        // manifest of FLAC segments, which is saved where the player can open it.
         override suspend fun stream(trackId: String): LosslessStream? {
             val startedAt = Clock.System.now()
             val ticket = ticket("tid", trackId)
@@ -147,6 +159,10 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         private const val WIDGET_APP_ID = "735532640"
         private const val APP_ID = "798273057"
 
+        /**
+         * The broker's signed Qobuz catalogue first, as qobuz-web does; Qobuz's own public API, which
+         * answers this app id with nothing for most queries, only when that fails.
+         */
         override suspend fun search(query: String, limit: Int): List<LosslessTrack> {
             val params = "query=${query.encodeURLParameter()}&limit=$limit&offset=0"
             val body = runCatching { session.get("/qbz/track/search?$params&app_id=$APP_ID") }
@@ -210,6 +226,11 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         private const val TAG = "Laya"
         private val json = Json { ignoreUnknownKeys = true }
 
+        /**
+         * Sent on every broker and catalogue call. Matches what Mornye sends to api.zarz.moe
+         * (`Mornye/{AppInfo.version}`, no `v`, no platform); bump with Mornye's releases.
+         * Set at build time from LOSSLESS_USER_AGENT (local.properties or the environment).
+         */
         const val userAgent: String = LOSSLESS_USER_AGENT
 
         val all: List<LosslessProvider> get() = listOf(Tidal, Qobuz)
@@ -219,6 +240,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         fun JsonObject.str(name: String): String =
             (this[name] as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull.orEmpty()
 
+        /** Names a broker stream that took over [SLOW_BROKER_MS], split into its ticket and download calls. */
         private fun slowBroker(label: String, trackId: String, startedAt: Instant, ticketAt: Instant) {
             val now = Clock.System.now()
             val total = (now - startedAt).inWholeMilliseconds

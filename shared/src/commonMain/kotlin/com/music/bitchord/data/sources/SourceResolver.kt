@@ -1,6 +1,5 @@
 package com.music.bitchord.data.sources
 
-import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -9,7 +8,7 @@ import kotlinx.coroutines.launch
  * Direct Source Stream: when a track is queued from YouTube, asks every enabled source
  * ranked above YouTube for its own copy before anything plays. The best source wins,
  * not the fastest — a quick 320 kbps answer never beats a slower lossless one.
- * Falls back to YouTube after 15 seconds.
+ * Falls back to YouTube after 15 s.
  */
 class SourceResolver(
     private val sources: Map<String, MusicSource>,
@@ -32,16 +31,13 @@ class SourceResolver(
             val stream = try {
                 source.stream(SourceRegistry.trackKey(config.id, track.videoId), request)
             } catch (e: Exception) {
-                TrackLog.d(TAG, "${config.label} missed $track: ${e.message}")
                 null
             }
             if (stream != null) {
-                TrackLog.d(TAG, "  ✓ $track via ${config.label} ${stream.format.summary}")
                 onUpgrade(track)
                 return stream
             }
         }
-        TrackLog.d(TAG, "  ↷ $track no source answered within $timeoutMs ms, YouTube fallback")
         return youTubeFallback()
     }
 

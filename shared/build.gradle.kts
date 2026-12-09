@@ -53,6 +53,9 @@ kotlin {
         commonMain.dependencies {
             // Models in this module intentionally have no Android or Compose dependency.
             implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+            // Ktor HTTP utilities (encodeURLParameter, URLBuilder, decodeURLQueryComponent)
+            // needed by the lossless providers in commonMain.
+            implementation("io.ktor:ktor-client-core:3.5.2")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
