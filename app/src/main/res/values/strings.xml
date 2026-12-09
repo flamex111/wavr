@@ -412,6 +412,8 @@
     <string name="synced_lyrics">Synced lyrics</string>
     <string name="synced_lyrics_subtitle">Lights up the words on the player as they’re sung</string>
     <string name="hide_lyrics_preview">Hide Lyrics Preview</string>
+    <string name="synced_lyrics">Synced lyrics</string>
+    <string name="synced_lyrics_subtitle">Fetch timed lyrics from the sources below and follow them in the player and on the lock screen</string>
     <string name="hide_lyrics_preview_subtitle">Hides the lyrics line on the main player screen</string>
     <string name="lyrics_sources">Lyrics sources</string>
     <string name="song_cache_limit">Song cache limit</string>
