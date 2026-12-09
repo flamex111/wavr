@@ -11,4 +11,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 object ServiceLyrics {
     val lines = MutableStateFlow<List<LyricLine>?>(null)
+
+    /**
+     * Lyrics already found, by video id, so a lock screen that is re-created
+     * (it is noHistory, and every screen-off/on cycle builds it again) shows the
+     * lines at once instead of clearing them and racing the providers again.
+     * Only non-empty results are kept: a miss is retried on the next open.
+     */
+    val cache = java.util.concurrent.ConcurrentHashMap<String, List<LyricLine>>()
 }
