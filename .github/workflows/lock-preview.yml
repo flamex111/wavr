@@ -24,6 +24,7 @@ jobs:
           APK=$(ls -S app/build/outputs/apk/prod/debug/*.apk | head -1)
           ls -la "$APK"
           adb install -r "$APK"
+          adb shell wm size
           adb shell "cmd uimode night no" || true
           adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true
           sleep 15
@@ -42,6 +43,8 @@ jobs:
           api-level: 33
           arch: x86_64
           target: google_apis
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1080x2400
           script: bash preview.sh
       - name: Host screenshots
         if: always()
