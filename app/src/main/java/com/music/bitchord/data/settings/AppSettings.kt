@@ -251,6 +251,7 @@ object AppSettings {
     val lockScreenPlayer = MutableStateFlow(false)
     val lockScreenLyricsInteractive = MutableStateFlow(false)
     val lockScreenProgress = MutableStateFlow(false)
+    val hideAiSongs = MutableStateFlow(true)
 
     /**
      * Keep ordinary downloads in Music/BitChord where other music apps can see
@@ -1059,6 +1060,8 @@ object AppSettings {
         lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, false)
         lockScreenLyricsInteractive.value = prefs.getBoolean(KEY_LOCK_SCREEN_LYRICS_INTERACTIVE, false)
         lockScreenProgress.value = prefs.getBoolean(KEY_LOCK_SCREEN_PROGRESS, false)
+        hideAiSongs.value = prefs.getBoolean(KEY_HIDE_AI_SONGS, true)
+        com.music.bitchord.data.aifilter.AiSongs.hide.value = hideAiSongs.value
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
@@ -1379,6 +1382,12 @@ object AppSettings {
     fun setDownloadQuality(value: DownloadQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
+    }
+
+    fun setHideAiSongs(value: Boolean) {
+        hideAiSongs.value = value
+        com.music.bitchord.data.aifilter.AiSongs.hide.value = value
+        prefs.edit().putBoolean(KEY_HIDE_AI_SONGS, value).apply()
     }
 
     fun setLockScreenPlayer(value: Boolean) {
@@ -2437,6 +2446,7 @@ object AppSettings {
     private const val KEY_LOCK_SCREEN_PLAYER = "lock_screen_player"
     private const val KEY_LOCK_SCREEN_LYRICS_INTERACTIVE = "lock_screen_lyrics_interactive"
     private const val KEY_LOCK_SCREEN_PROGRESS = "lock_screen_progress"
+    private const val KEY_HIDE_AI_SONGS = "hide_ai_songs"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
