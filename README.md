@@ -23,8 +23,8 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android phone** | [wavr-mobile-1.0.25.apk](https://github.com/flamex111/wavr/releases/download/1.0.25/wavr-mobile-1.0.25.apk) | [1.0.25](https://github.com/flamex111/wavr/releases/tag/1.0.25). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
-| **Android TV** | [wavr-tv-1.0.25.apk](https://github.com/flamex111/wavr/releases/download/1.0.25/wavr-tv-1.0.25.apk) | [1.0.25](https://github.com/flamex111/wavr/releases/tag/1.0.25). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
+| **Android phone** | [wavr-mobile-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-mobile-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
+| **Android TV** | [wavr-tv-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-tv-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
 | **Windows** | [wavr-1.0.10.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.msi) or [wavr-1.0.10.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-33/wavr-1.0.10.exe) | [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33). Build 33 (fixes 11, 12, 12b, 12c) was tested by Kris on Windows and works for him. Still unsigned, so SmartScreen may warn. Uninstall an older Windows version first. The earlier build is [desktop-build-28](https://github.com/flamex111/wavr/releases/tag/desktop-build-28). |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
@@ -33,7 +33,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 <a id="whats-new"></a>
 
-## What's new (1.0.15 to 1.0.25)
+## What's new (1.0.15 to 1.0.26)
 
 Builds are compiled by CI. **Nothing below has been tested on a phone or a PC yet** unless it says so. Items marked *unverified* are attempts that may not work on your device.
 
@@ -46,6 +46,7 @@ Builds are compiled by CI. **Nothing below has been tested on a phone or a PC ye
 - **1.0.21 to 1.0.23**: the video box starts at 16:9 on every load, so a square art clip no longer leaves it square. The video twin lookup is looser and logged. If YouTube refuses every InnerTubeX client for a picture, NewPipe is asked for an MP4 picture. This is an attempt, **unverified**, and YouTube may refuse it too. Real music videos may still fail on some songs.
 - **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
 - **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. The lock screen player is ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0). CI build, **unverified** on a phone.
+- **1.0.26**: the lock screen player is now on by default for a fresh install, and the app asks for the overlay, full-screen and battery permissions it needs when it first runs; if they are refused the Settings row says the player is on but not working instead of pretending. Settings has a new "Hide AI songs" switch, on by default: songs from AI uploaders on the [AiSList](https://github.com/Override92/AiSList) community list are kept out of search, quick picks and the radio tracks added at the end of the queue, and ones that still appear carry an AI badge. The list is fetched at runtime, never bundled (CC BY-NC 4.0, credited in NOTICE). On a direct song change the artwork now dissolves into the next song's art. CI build, **unverified** on a phone.
 
 **Windows**
 - [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the current Windows build. It carries Krishna's fixes 11, 12, 12b and 12c, and Kris tested it on Windows. The file names still say 1.0.10.
@@ -113,7 +114,7 @@ Real captures straight off the phone, from a phone running 1.0.23. A fresh Windo
 - Keyboard shortcuts for play/pause, mute, volume, queue, Now Playing and Search.
 - Obsidian look with a champagne accent and a sidebar. In-app "Download and install update".
 
-These come from what the code does. Only 1.0.6 has been run on Windows (by the owner); 1.0.10 is compile-checked only. The Android list above is from the app's code and the owner's phone and is not fully re-tested for every release.
+These come from what the code does. Only 1.0.6 and desktop-build-33 have been run on Windows (by the owner); the newer Windows builds are compile-checked only. The Android list above is from the app's code and the owner's phone and is not fully re-tested for every release.
 
 ## Build from source
 
