@@ -1397,6 +1397,24 @@ fun SettingsScreen(
             // that off before the change would be left without lyrics and no
             // row to bring them back, so the line counts as hidden while
             // either is set, and showing it turns lyrics back on too.
+            // The switch that turns the lyrics lookup itself off. It used to be
+            // this row; the preview row below replaced it, and a setting with no
+            // row is one nobody can find, so it is back beside it.
+            val syncedLyricsTitle = stringResource(R.string.synced_lyrics)
+            row(syncedLyricsTitle, "lyrics", "synced", "translation") {
+                SettingsRow(
+                    icon = SfIcons.MusicNote,
+                    title = syncedLyricsTitle,
+                    subtitle = stringResource(R.string.synced_lyrics_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = syncedLyrics,
+                            onCheckedChange = AppSettings::setSyncedLyrics,
+                        )
+                    },
+                    onClick = { AppSettings.setSyncedLyrics(!syncedLyrics) },
+                )
+            }
             val lyricsHidden = hideLyricsPreview || !syncedLyrics
             val setLyricsHidden: (Boolean) -> Unit = { hide ->
                 AppSettings.setHideLyricsPreview(hide)
