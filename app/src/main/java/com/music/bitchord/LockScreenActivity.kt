@@ -88,7 +88,9 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ServiceLyrics
 import com.music.bitchord.data.lyrics.EmbeddedLyrics
+import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
+import com.music.bitchord.data.model.Song
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -133,8 +135,11 @@ class LockScreenActivity : ComponentActivity() {
         )
         setContent {
             val appFont by AppSettings.appFont.collectAsState()
-            BitChordTheme(darkTheme = true, font = appFont) {
-                LockScreen(onClose = ::close)
+            BitChordTheme(darkTheme = isSystemInDarkTheme(), font = appFont) {
+                LockScreen(
+                    preview = intent.getBooleanExtra("wavr_lock_preview", false),
+                    onClose = ::close,
+                )
             }
         }
     }
@@ -229,10 +234,15 @@ private const val COVER_PX = 1080
 private const val BACKDROP_PX = 240
 
 @Composable
-private fun LockScreen(onClose: () -> Unit) {
+private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     val controller = rememberMediaController()
     val state = rememberPlayerState(controller)
-    val song = state.song
+    // A preview run (adb: --ez wavr_lock_preview true) draws this same screen
+    // with fixed data, so the design can be rendered without a track playing.
+    val song = if (preview) PREVIEW_SONG else state.song
+    val positionMs = if (preview) PREVIEW_POSITION_MS else state.position.positionMs
+    val durationMs = if (preview) PREVIEW_DURATION_MS else state.durationMs
+    val playing = if (preview) true else state.isPlaying
     val lyrics by ServiceLyrics.lines.collectAsState()
     // Lyrics come from wavr's own lookup (the same providers and order as the Lyrics screen, lrc.red included).
     // Re-runs when the track changes and once the real duration arrives: the
@@ -241,6 +251,7 @@ private fun LockScreen(onClose: () -> Unit) {
     val durationKnown = state.durationMs > 0L
     LaunchedEffect(song?.videoId, durationKnown) {
         val s = song ?: return@LaunchedEffect
+        if (preview) return@LaunchedEffect
         ServiceLyrics.lines.value = ServiceLyrics.cache[s.videoId]
         if (!AppSettings.syncedLyrics.value) return@LaunchedEffect
         if (ServiceLyrics.cache.containsKey(s.videoId)) return@LaunchedEffect
@@ -324,7 +335,7 @@ private fun LockScreen(onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(0.8f).aspectRatio(1f),
             )
             Spacer(Modifier.height(24.dp))
-            val lines = lyrics
+            val lines = if (preview) PREVIEW_LYRICS else lyrics
             if (song != null && lines != null && lines.any { it.timeMs > 0 }) {
                 Box(Modifier.fillMaxWidth().height(116.dp)) {
                     SyncedLyricsPanel(
@@ -369,8 +380,8 @@ private fun LockScreen(onClose: () -> Unit) {
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (showProgress && state.durationMs > 0L) {
-                Progress(state.position.positionMs, state.durationMs, ink) { controller?.seekTo(it) }
+            if (showProgress && durationMs > 0L) {
+                Progress(positionMs, durationMs, ink) { controller?.seekTo(it) }
                 Spacer(Modifier.height(14.dp))
             }
             Row(
@@ -391,7 +402,7 @@ private fun LockScreen(onClose: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(R.string.lock_screen_play_pause),
                         tint = ink,
                         modifier = Modifier.size(30.dp),
@@ -527,3 +538,23 @@ private fun TransportButton(
 private fun MediaController.toggleFavorite() {
     sendCustomCommand(SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)
 }
+
+// Fixed data for the preview run: this track's real cover and its first lyric lines,
+// so a screenshot shows the screen the way a playing track draws it.
+private val PREVIEW_SONG = Song(
+    videoId = "INUM72303096",
+    title = "GOOD LIFE GOOD THOUGHTS",
+    artist = "Baggh-E SMG, Farmaan SMG, Big Kay SMG",
+    thumbnailUrl = "https://lrc.red/s/INUM72303096.webp",
+    albumName = "WHEN WE RIDE - EP",
+)
+private const val PREVIEW_POSITION_MS = 74_000L
+private const val PREVIEW_DURATION_MS = 210_581L
+private val PREVIEW_LYRICS = listOf(
+    LyricLine(12_100, "Hanessy shbaab challe"),
+    LyricLine(13_930, "Teri meri baat challe"),
+    LyricLine(16_000, "Arsha te fogg udde"),
+    LyricLine(17_330, "Dukkha di braat challe"),
+    LyricLine(19_130, "Good life, good thoughts"),
+    LyricLine(21_500, "Ni main chaldi ravaan"),
+)
