@@ -2720,9 +2720,14 @@ jobs:
           open(U,"w").write(s)
           G=root+"/app/build.gradle.kts"
           g=open(G).read()
-          g,n2=re.subn(r'(buildConfigField\("String", "UPDATE_APK_PREFIX", )"[^\n]*"\)',r'\1"\\"wavr-\\"")',g)
+          g,n2=re.subn(r'(buildConfigField\("String", "UPDATE_APK_PREFIX", )"[^\n]*"\)',r'\1"\\"wavr-mobile-\\"")',g)
           print("prefix",n2)
           open(G,"w").write(g)
+          T=root+"/tv/build.gradle.kts"
+          tg=open(T).read()
+          tg,n3=re.subn(r'(buildConfigField\("String", "UPDATE_APK_PREFIX", )"[^\n]*"\)',r'\1"\\"wavr-tv-\\"")',tg)
+          print("tv prefix",n3)
+          open(T,"w").write(tg)
           PYEOF
 
       - name: wavr soft shadows
@@ -3480,6 +3485,9 @@ jobs:
           TAGV="${TAGV#v}"
           if [ -n "$TAGV" ]; then sed -i "s|extra\[\"bitchordVersionName\"\] = \"1.10.1\"|extra[\"bitchordVersionName\"] = \"$TAGV\"|" build.gradle.kts; fi
           grep -n bitchordVersionName build.gradle.kts
+          sed -i "s|versionCode = 43|versionCode = $((1000 + ${{ github.run_number }}))|" tv/build.gradle.kts
+          if [ -n "$TAGV" ]; then sed -i "s|versionName = \"1.10.1\"|versionName = \"$TAGV\"|" tv/build.gradle.kts; fi
+          grep -n 'versionCode =\|versionName =' tv/build.gradle.kts
           : > local.properties
       - run: chmod +x gradlew
       - run: ./gradlew assembleProdRelease --no-daemon --stacktrace
@@ -3488,6 +3496,11 @@ jobs:
         with:
           name: wavr-apk
           path: app/build/outputs/apk/prod/release/*.apk
+      - run: ls -la tv/build/outputs/apk/prod/release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wavr-tv-apk
+          path: tv/build/outputs/apk/prod/release/*.apk
   screenshots:
     needs: build
     if: ${{ always() && inputs.screenshots }}
@@ -3594,6 +3607,13 @@ jobs:
           path: apk
           run-id: ${{ inputs.run_id || github.run_id }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wavr-tv-apk
+          path: tvapk
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -3601,8 +3621,10 @@ jobs:
           WAVR_NOTES: ${{ inputs.notes }}
         run: |
           F=$(ls -S apk/*.apk | head -1)
-          cp "$F" "wavr-${TAG}.apk"
-          sha256sum "wavr-${TAG}.apk" | tee SHA256.txt
+          cp "$F" "wavr-mobile-${TAG}.apk"
+          TVF=$(ls -S tvapk/*.apk 2>/dev/null | head -1 || true)
+          if [ -n "$TVF" ]; then cp "$TVF" "wavr-tv-${TAG}.apk"; fi
+          sha256sum wavr-*-"${TAG}.apk" | tee SHA256.txt
           cat > notes.md <<'NOTES'
 
           A free, open-source music app. Spotify login and playlist import, YouTube playback, a dark glass interface.
@@ -3611,7 +3633,8 @@ jobs:
 
           | Platform | Get it |
           | --- | --- |
-          | **Android** | the `.apk` file below. Android 8.0 or newer. |
+          | **Android phone** | `wavr-mobile-` APK below. Android 8.0 or newer. |
+          | **Android TV** | `wavr-tv-` APK below. CI build, not tested on a real TV yet. Sideload it. |
           | **Windows** | [wavr-1.0.0.msi](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.msi) or [wavr-1.0.0.exe](https://github.com/flamex111/wavr/releases/download/windows-1.0.0/wavr-1.0.0.exe), from the [Windows release](https://github.com/flamex111/wavr/releases/tag/windows-1.0.0). |
 
           ### Screenshots
@@ -3641,4 +3664,5 @@ jobs:
           NOTES3
           BN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/${{ inputs.run_id || github.run_id }}" --jq .run_number)
           printf '\n<!-- wavr-build: %s -->\n' "$((1000 + BN))" >> notes.md
-          gh release create "$TAG" "wavr-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target main --title "wavr $TAG" --notes-file notes.md
+          gh release create "$TAG" "wavr-mobile-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target main --title "wavr $TAG" --notes-file notes.md
+          if [ -f "wavr-tv-${TAG}.apk" ]; then gh release upload "$TAG" "wavr-tv-${TAG}.apk" --repo "$GITHUB_REPOSITORY"; fi
