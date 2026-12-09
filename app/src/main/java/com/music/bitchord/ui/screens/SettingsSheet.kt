@@ -598,6 +598,8 @@ fun SettingsScreen(
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
                         )
                     }
+                    val lockScreenTitle = stringResource(R.string.lock_screen_player)
+                    row(lockScreenTitle, "lock screen", "lyrics", "player") { LockScreenPlayerRow() }
                 }
             }
 
