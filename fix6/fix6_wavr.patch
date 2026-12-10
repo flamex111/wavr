@@ -1574,7 +1574,7 @@ index 00000000..493f0032
 +            modifier = Modifier
 +                .widthIn(min = 340.dp, max = 430.dp)
 +                .clip(shape)
-+                .background(colors.glassBackground)
++                .wavrGlassPanel(shape)
 +                .border(0.5.dp, colors.glassBorder, shape)
 +                .padding(horizontal = 24.dp, vertical = 22.dp),
 +        ) {

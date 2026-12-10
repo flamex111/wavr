@@ -76,9 +76,7 @@ fun HomeScreen(
                 // Connect / Import Spotify pill directly above coverflow
                 Row(
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.pillBackground)
-                        .border(1.dp, colors.divider, CircleShape)
+                        .wavrGlassControl(CircleShape)
                         .clickable(onClick = onOpenSpotifyImport)
                         .padding(horizontal = 16.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -221,9 +219,7 @@ private fun RankedPortraitCard(
         modifier = Modifier
             .width(178.dp)
             .height(216.dp)
-            .shadow(12.dp, shape, ambientColor = colors.shadowColor, spotColor = colors.shadowColor)
-            .clip(shape)
-            .border(1.dp, colors.divider, shape)
+            .wavrGlassFrame(shape, shadowElevation = 14.dp)
             .clickable(onClick = onClick),
     ) {
         WavrArtwork(
@@ -298,9 +294,7 @@ private fun EditorialBannerCard(
         modifier = Modifier
             .width(340.dp)
             .height(172.dp)
-            .shadow(14.dp, shape, ambientColor = colors.shadowColor, spotColor = colors.shadowColor)
-            .clip(shape)
-            .border(1.dp, colors.glassBorder, shape)
+            .wavrGlassFrame(shape, shadowElevation = 16.dp)
             .clickable(onClick = onClick),
     ) {
         WavrArtwork(
@@ -417,7 +411,7 @@ private fun HomeShelfRow(
                         url = item.thumbnailUrl,
                         title = item.title,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(156.dp),
+                        modifier = Modifier.size(156.dp).wavrGlassFrame(RoundedCornerShape(14.dp), shadowElevation = 10.dp),
                         sizePx = 360,
                     )
                     Spacer(Modifier.height(8.dp))

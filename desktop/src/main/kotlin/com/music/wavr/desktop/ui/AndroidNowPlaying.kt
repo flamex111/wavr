@@ -137,8 +137,7 @@ fun AndroidNowPlayingOverlay(
                 if (song.isVideo) {
                     Row(
                         Modifier.height(36.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (playback.videoMode) Color(0x33D8C3A5) else Color(0x66000000))
+                            .wavrGlassControl(RoundedCornerShape(50), active = playback.videoMode, darkOverlay = true)
                             .clickable(onClick = onToggleVideoMode)
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -160,8 +159,7 @@ fun AndroidNowPlayingOverlay(
                 }
                 Row(
                     Modifier.height(36.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0x66000000))
+                        .wavrGlassControl(RoundedCornerShape(50), active = convertInProgress, darkOverlay = true)
                         .clickable(enabled = !convertInProgress) {
                             if (song.isVideo) onConvertToAudio() else onConvertToVideo()
                         }
@@ -189,8 +187,8 @@ fun AndroidNowPlayingOverlay(
             }
         }
         Box(
-            Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp).clip(CircleShape)
-                .background(Color(0x66000000)).clickable(onClick = onClose),
+            Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp)
+                .wavrGlassControl(CircleShape, darkOverlay = true).clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = Color.White) }
     }

@@ -354,7 +354,7 @@ private fun TightAlbumGridTile(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(shape)
+            .wavrGlassFrame(shape, shadowElevation = 10.dp)
             .hoverable(interactionSource)
             .clickable(onClick = onClick),
     ) {
@@ -437,13 +437,12 @@ private fun LikedSongsPlaylistTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(shape)
+                .wavrGlassFrame(shape, shadowElevation = 10.dp)
                 .background(
                     Brush.linearGradient(
                         listOf(Color(0xFF1F1B16), Color(0xFF5C4B36), Color(0xFFD8C3A5)),
                     ),
-                )
-                .border(1.dp, colors.glassBorder, shape),
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -473,7 +472,8 @@ private fun PlaylistGridTile(
             shape = shape,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f),
+                .aspectRatio(1f)
+                .wavrGlassFrame(shape, shadowElevation = 10.dp),
             sizePx = 400,
         )
         Spacer(Modifier.height(8.dp))

@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -281,9 +282,7 @@ fun WavrContentTopBar(
         ) {
             Row(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(colors.pillBackground)
-                    .border(1.dp, colors.divider, CircleShape)
+                    .wavrGlassControl(CircleShape)
                     .clickable(onClick = onToggleTheme)
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -368,9 +367,10 @@ fun WavrPlayerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                .shadow(18.dp, pill, ambientColor = colors.shadowColor, spotColor = colors.shadowColor)
                 .clip(pill)
                 .then(barSurface)
-                .border(0.5.dp, colors.glassBorder, pill)
+                .border(1.dp, wavrGlassEdge(), pill)
                 .height(74.dp)
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,

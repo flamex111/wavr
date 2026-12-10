@@ -210,9 +210,7 @@ fun TopBarCircleButton(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(CircleShape)
-            .background(if (active) colors.accentMuted else colors.pillBackground)
-            .border(1.dp, if (active) colors.accent.copy(alpha = 0.55f) else colors.divider, CircleShape)
+            .wavrGlassControl(CircleShape, active = active)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

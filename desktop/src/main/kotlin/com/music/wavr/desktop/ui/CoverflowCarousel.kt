@@ -219,15 +219,7 @@ fun CoverflowAlbumCarousel(
         // Compact frosted pill with Prev / Play-Pause / Next controls right underneath
         Row(
             modifier = Modifier
-                .shadow(
-                    elevation = 10.dp,
-                    shape = CircleShape,
-                    ambientColor = colors.shadowColor,
-                    spotColor = colors.shadowColor,
-                )
-                .clip(CircleShape)
-                .background(colors.pillBackground)
-                .border(1.dp, colors.glassBorder, CircleShape)
+                .wavrGlassControl(CircleShape, shadowElevation = 12.dp)
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),

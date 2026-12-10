@@ -417,9 +417,7 @@ fun WavrDesktopRoot(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 70.dp)
-                        .clip(CircleShape)
-                        .background(colors.surfaceElevated)
-                        .border(1.dp, colors.glassBorder, CircleShape)
+                        .wavrGlassPanel(CircleShape, shadowElevation = 14.dp)
                         .padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
                     Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)

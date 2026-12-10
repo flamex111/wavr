@@ -197,9 +197,7 @@ fun DetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) colors.accentMuted else colors.surface)
-                            .border(1.dp, if (active) colors.accent.copy(alpha = 0.35f) else Color.Transparent, RoundedCornerShape(12.dp))
+                            .wavrGlassCard(RoundedCornerShape(12.dp), active = active, shadowElevation = 5.dp)
                             .clickable { onPlayTracks(s.data, idx) }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,

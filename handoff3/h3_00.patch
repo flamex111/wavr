@@ -1542,7 +1542,7 @@ index 4e2d605..477b10f 100644
              .width(340.dp)
              .fillMaxHeight()
 -            .background(colors.surface)
-+            .background(colors.surfaceElevated)
++            .wavrGlassPanel()
              .border(1.dp, colors.divider)
              .padding(20.dp),
      ) {
@@ -1569,16 +1569,16 @@ index 4e2d605..477b10f 100644
 +
 +
 +/**
-+ * Glass surface (Android-app style): a translucent panel with a soft top
-+ * highlight so the app's colour wash shows through, instead of a flat fill.
++ * Glass surface (Android-app style): a mostly-opaque layered panel with a soft top
++ * highlight; the colour wash only hints through, so text stays readable.
 + * Pair with a hairline [glassEdge] border. Layout is unchanged.
 + */
 +@androidx.compose.runtime.Composable
 +fun Modifier.glassFill(): Modifier {
 +    val c = WavrThemeTokens.colors
-+    val top = if (c.isDark) Color.White.copy(alpha = 0.085f) else Color.White.copy(alpha = 0.88f)
-+    val bottom = if (c.isDark) Color.White.copy(alpha = 0.035f) else Color.White.copy(alpha = 0.50f)
-+    return this.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom)))
++    val top = c.surfaceElevated.copy(alpha = if (c.isDark) 0.90f else 0.94f)
++    val bottom = c.surface.copy(alpha = if (c.isDark) 0.84f else 0.88f)
++    return this.background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(top, bottom))).background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.White.copy(alpha = if (c.isDark) 0.10f else 0.55f), 0.38f to Color.Transparent, 1f to c.accent.copy(alpha = if (c.isDark) 0.045f else 0.035f)))
 +}
 +
 +/** Hairline brush for glass edges: bright on top, fading down. */
@@ -1619,7 +1619,7 @@ index dc8c6ea..b4ba94d 100644
              .width(232.dp)
              .fillMaxHeight()
 -            .background(colors.backgroundElevated)
-+            .background(colors.backgroundElevated.copy(alpha = 0.55f))
++            .wavrGlassSidebar()
              .padding(top = 24.dp, bottom = 14.dp),
      ) {
          WavrWordmark(
