@@ -213,7 +213,7 @@ internal val SCRUBBER_LABEL_LIFT = 9.dp
  * [centerLabel] — the quality badge — between them.
  */
 @Composable
-internal fun PlayerScrubber(
+fun PlayerScrubber(
     /**
      * Where the handle is, read in here so the playhead's tick recomposes the
      * bar and its two times rather than the player the bar sits in.
@@ -631,7 +631,7 @@ private const val GLASS_FLAT_ALPHA = 0.72f
  * 100dp play target is a third of the window's height on its own.
  */
 @Composable
-internal fun TransportRow(
+fun TransportRow(
     isPlaying: Boolean,
     /** While the stream resolves and buffers, the play glyph would be a lie. */
     isLoading: Boolean,
@@ -1003,7 +1003,7 @@ private fun sliderInk(): SliderInk? =
  * see [BitChordIcons.StarFilled].
  */
 @Composable
-internal fun CircleGlyph(
+fun CircleGlyph(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
