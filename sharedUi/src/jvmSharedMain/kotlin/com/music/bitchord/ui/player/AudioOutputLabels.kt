@@ -33,7 +33,7 @@ internal fun outputLabel(device: AudioOutputDevice, accountName: String?): Strin
  * selected route and the picker read the audio devices.
  */
 @Composable
-internal fun rememberAudioOutputName(accountName: String?): String {
+fun rememberAudioOutputName(accountName: String?): String {
     val outputs = rememberAudioOutputs()
     val active = outputs.firstOrNull { it.isActive }
         ?: return if (accountName.isNullOrBlank()) {
