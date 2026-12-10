@@ -20,8 +20,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.requiredSize
@@ -299,7 +297,7 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     val ink = Color.White
     var scrub by remember { mutableStateOf<Float?>(null) }
 
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
@@ -337,21 +335,41 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                     ),
                 ),
         )
+        // The sleeve runs edge to edge and under the status bar, the way the
+        // player draws it on a phone, and dissolves into the blurred cover at
+        // its foot instead of ending on a hard line across the screen.
+        AsyncImage(
+            model = song?.thumbnailUrl.artworkAt(COVER_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .align(Alignment.TopCenter)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .sleeveBottomFade(),
+        )
+        // The clock sits over the sleeve, as it sits over a wallpaper.
         Column(
             Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
                 .safeDrawingPadding()
                 .padding(horizontal = gutter, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Clock(ink)
-            Spacer(Modifier.height(18.dp))
-            ArtworkCard(
-                model = song?.thumbnailUrl.artworkAt(COVER_PX),
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-            )
-            // The player's gap between the sleeve and the credits row.
-            Spacer(Modifier.height(20.dp))
+        }
+        // Everything under the sleeve keeps the player's gutter and its rhythm:
+        // credits, lyric, scrubber, transport.
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .safeDrawingPadding()
+                .padding(horizontal = gutter, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             if (song != null) {
                 Row(
                     Modifier.fillMaxWidth().height(60.dp),
@@ -445,7 +463,7 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(18.dp))
             if (showProgress && durationMs > 0L) {
                 // The player's own scrubber, so the bar, the hairline track and
                 // the two times under it are the same ones the app draws.
@@ -487,30 +505,31 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     }
 }
 
-/** The cover as a card: rounded, lifted off the blurred backdrop by a soft shadow. */
-@Composable
-private fun ArtworkCard(model: Any?, modifier: Modifier) {
-    // The player's sleeve: an 8dp corner and a 10dp shadow.
-    val shape = RoundedCornerShape(8.dp)
-    Box(
-        modifier
-            .shadow(
-                elevation = 10.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.55f),
-                spotColor = Color.Black.copy(alpha = 0.55f),
-            )
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.06f)),
-    ) {
-        AsyncImage(
-            model = model,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+/** How much of the sleeve's foot dissolves into the backdrop, as in the player. */
+private const val SLEEVE_FADE_FRACTION = 0.42f
+
+/**
+ * The player's own fade at the foot of a full-bleed sleeve: the cover dissolves
+ * into the blurred backdrop rather than ending on a hard line across the screen.
+ * The stops follow the player's smootherstep curve.
+ */
+private fun Modifier.sleeveBottomFade(): Modifier = drawWithContent {
+    drawContent()
+    drawRect(
+        brush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.00f to Color.Black,
+                0.20f to Color.Black.copy(alpha = 0.94f),
+                0.40f to Color.Black.copy(alpha = 0.68f),
+                0.60f to Color.Black.copy(alpha = 0.32f),
+                0.80f to Color.Black.copy(alpha = 0.06f),
+                1.00f to Color.Transparent,
+            ),
+            startY = size.height * (1f - SLEEVE_FADE_FRACTION),
+            endY = size.height,
+        ),
+        blendMode = BlendMode.DstIn,
+    )
 }
 
 @Composable
