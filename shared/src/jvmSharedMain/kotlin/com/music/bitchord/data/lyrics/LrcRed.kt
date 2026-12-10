@@ -37,7 +37,11 @@ object LrcRed {
      * at 356.5 s against 352.0 s for the live cut — close enough that the
      * version words in [best] have to do most of the work, not this.
      */
-    private const val DURATION_TOLERANCE_SECONDS = 3.0
+    // Six, not three: YouTube lengths include intros/outros the release
+    // audio doesn't, and a 4-5s gap on an exact title+artist match is
+    // the same recording far more often than a different edit — the
+    // version words below still refuse live/remix/acoustic swaps.
+    private const val DURATION_TOLERANCE_SECONDS = 6.0
 
     /** `CC-XXX-YY-NNNNN` without the dashes — and nothing else goes into a path. */
     private val ISRC = Regex("""[A-Z]{2}[A-Z0-9]{3}\d{7}""")
@@ -71,13 +75,24 @@ object LrcRed {
         get(url)?.let(TtmlLyrics::parse)?.takeIf { it.isNotEmpty() }
 
     private fun search(title: String, artist: String, durationMs: Long): Hit? {
-        val url = "${BASE}search.json".toHttpUrl().newBuilder()
-            .addQueryParameter("q", "$title $artist".trim())
-            .build()
-        val body = lyricsGet(url.toString()) ?: return null
-        val hits = runCatching { lyricsJson.decodeFromString<Response>(body) }.getOrNull()?.hits
-            ?: return null
-        return best(hits, title, artist, durationMs)
+        // Title+artist first; title alone second. The free-text search
+        // sometimes ranks the right recording off the first page when
+        // the artist string carries features/romanisation lrc.red
+        // spells differently — [best] still demands exact title, a
+        // shared artist and a close length, so the wider net cannot
+        // land a wrong song, only find the right one.
+        for (query in listOf("$title $artist".trim(), title.trim()).distinct()) {
+            if (query.isEmpty()) continue
+            val url = "${BASE}search.json".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .build()
+            val body = lyricsGet(url.toString()) ?: continue
+            val hits = runCatching {
+                lyricsJson.decodeFromString<Response>(body)
+            }.getOrNull()?.hits ?: continue
+            best(hits, title, artist, durationMs)?.let { return it }
+        }
+        return null
     }
 
     /**
@@ -112,7 +127,11 @@ object LrcRed {
                 hit.isrc?.let(::documentUrl) != null &&
                     coreOf(name) == wantedTitle &&
                     versionOf(name) == wantedVersion &&
-                    (wantedArtists.isEmpty() || artistsOf(hit.artist.orEmpty()).any { it in wantedArtists }) &&
+                    (wantedArtists.isEmpty() || artistsOf(hit.artist.orEmpty()).any { credited ->
+                        credited in wantedArtists || wantedArtists.any { wanted ->
+                            credited.contains(wanted) || wanted.contains(credited)
+                        }
+                    }) &&
                     distance(hit) <= DURATION_TOLERANCE_SECONDS
             }
             .minByOrNull(::distance)
