@@ -54,6 +54,8 @@ kotlin {
 
     compilerOptions {
         freeCompilerArgs.add("-Xexpect-actual-classes")
+        // innertubex/ktor metadata newer than Kotlin 2.3.20 (runs #115/#121).
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 
     sourceSets {

@@ -558,7 +558,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // A selection whose provider missed must not block the answer
             // another provider already gave.
             if (selectedLyricsSource != null &&
-                selectedLyricsSource !in lyricsProviderResults
+                !lyricsProviderResults.containsKey(selectedLyricsSource)
             ) {
                 selectedLyricsSource = null
             }
@@ -687,7 +687,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (generation != lyricsGeneration) return
         if (result == null || result.lines.isEmpty()) {
             // A miss never overwrites an earlier hit for this song.
-            if (source !in lyricsProviderResults) {
+            if (!lyricsProviderResults.containsKey(source)) {
                 _lyricsProviderStates.update { it + (source to LyricsProviderState.NOT_FOUND) }
             }
             if (selectedLyricsSource == source) {
@@ -763,7 +763,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (generation != lyricsGeneration) return
         _lyricsProviderStates.update { states ->
             if (states[source] == LyricsProviderState.FETCHING &&
-                source !in lyricsProviderResults
+                !lyricsProviderResults.containsKey(source)
             ) {
                 states + (source to LyricsProviderState.NOT_FETCHED)
             } else {

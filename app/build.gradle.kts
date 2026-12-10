@@ -255,6 +255,10 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Same dependency-metadata drift :tv already skips (runs #115/#121):
+        // innertubex/ktor transitives carry Kotlin metadata newer than the
+        // 2.3.20 compiler accepts; runtime stdlib is that newer one.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 

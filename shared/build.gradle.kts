@@ -23,6 +23,11 @@ kotlin {
     // common.
     applyDefaultHierarchyTemplate()
 
+    compilerOptions {
+        // innertubex/ktor metadata newer than Kotlin 2.3.20 (runs #115/#121).
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
+
     sourceSets {
         val jvmSharedMain by creating {
             dependsOn(commonMain.get())
