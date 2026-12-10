@@ -1757,23 +1757,25 @@ index 493f30b8..744a17f7 100644
                      }
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt
 new file mode 100644
-index 00000000..7471c9cb
+index 00000000..5d561864
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/update/UpdateManager.kt
-@@ -0,0 +1,321 @@
+@@ -0,0 +1,450 @@
 +package com.music.wavr.desktop.update
 +
++import com.music.wavr.desktop.CrashLog
 +import com.music.wavr.desktop.WAVR_VERSION
 +import com.music.wavr.desktop.storage.DesktopOs
 +import com.music.wavr.desktop.storage.DesktopPaths
 +import java.io.Closeable
 +import java.io.File
-+import java.net.URI
-+import java.net.http.HttpClient
-+import java.net.http.HttpRequest
-+import java.net.http.HttpResponse.BodyHandlers
++import java.io.FileOutputStream
++import java.io.IOException
++import java.net.SocketTimeoutException
++import java.net.UnknownHostException
 +import java.security.MessageDigest
-+import java.time.Duration
++import java.util.concurrent.TimeUnit
++import javax.net.ssl.SSLException
 +import kotlinx.coroutines.CancellationException
 +import kotlinx.coroutines.CoroutineScope
 +import kotlinx.coroutines.Dispatchers
@@ -1786,6 +1788,8 @@ index 00000000..7471c9cb
 +import kotlinx.serialization.SerialName
 +import kotlinx.serialization.Serializable
 +import kotlinx.serialization.json.Json
++import okhttp3.OkHttpClient
++import okhttp3.Request
 +
 +/** One installer asset attached to a GitHub release. */
 +data class UpdateAsset(
@@ -1836,9 +1840,23 @@ index 00000000..7471c9cb
 +    val state: StateFlow<UpdateState> = _state.asStateFlow()
 +
 +    private val json = Json { ignoreUnknownKeys = true }
-+    private val client: HttpClient = HttpClient.newBuilder()
-+        .connectTimeout(Duration.ofSeconds(15))
-+        .followRedirects(HttpClient.Redirect.NORMAL)
++
++    // The same transport the rest of desktop streams/searches through (and
++    // the Automix model download since build 49), not java.net.http: OkHttp
++    // tries every resolved route (a black-holed IPv6 route no longer eats
++    // the whole connect timeout - the "Update failed / HTTP connect timed
++    // out" seen updating from older builds), follows the github.com ->
++    // release-assets redirect keeping the Range header, and honours the
++    // default proxy selector. Read timeout is a stall bound, not a total:
++    // a ~309 MB installer on a slow link may take many minutes, so there is
++    // deliberately no call timeout.
++    private val client: OkHttpClient = OkHttpClient.Builder()
++        .connectTimeout(30, TimeUnit.SECONDS)
++        .readTimeout(60, TimeUnit.SECONDS)
++        .writeTimeout(30, TimeUnit.SECONDS)
++        .followRedirects(true)
++        .followSslRedirects(true)
++        .retryOnConnectionFailure(true)
 +        .build()
 +
 +    private val feedUrl: String =
@@ -1871,7 +1889,7 @@ index 00000000..7471c9cb
 +                // The silent launch check never nags on network/server trouble;
 +                // only a manual "Check for updates" surfaces the failure.
 +                _state.value = if (manual) {
-+                    UpdateState.Failed("Update check failed: ${e.message ?: e.javaClass.simpleName}")
++                    UpdateState.Failed("Update check failed: ${describe(e, "checking for updates")}")
 +                } else {
 +                    UpdateState.Idle
 +                }
@@ -1885,36 +1903,17 @@ index 00000000..7471c9cb
 +            try {
 +                val dir = File(DesktopPaths.cacheDir, "updates").apply { mkdirs() }
 +                val out = File(dir, update.asset.name)
-+                _state.value = UpdateState.Downloading(update, 0L, update.asset.sizeBytes)
-+
-+                val request = HttpRequest.newBuilder(URI.create(update.asset.url))
-+                    .header("User-Agent", "wavr-desktop")
-+                    .GET()
-+                    .build()
-+                val response = client.send(request, BodyHandlers.ofInputStream())
-+                if (response.statusCode() !in 200..299) {
-+                    error("Download failed (HTTP ${response.statusCode()}).")
-+                }
-+                val total = update.asset.sizeBytes.takeIf { it > 0 }
-+                    ?: response.headers().firstValueAsLong("Content-Length").orElse(-1L)
-+                response.body().use { input ->
-+                    out.outputStream().use { fos ->
-+                        val buf = ByteArray(256 * 1024)
-+                        var received = 0L
-+                        var lastUi = 0L
-+                        while (true) {
-+                            val read = input.read(buf)
-+                            if (read < 0) break
-+                            fos.write(buf, 0, read)
-+                            received += read
-+                            val now = System.currentTimeMillis()
-+                            if (now - lastUi > 200) {
-+                                _state.value = UpdateState.Downloading(update, received, total)
-+                                lastUi = now
-+                            }
-+                        }
-+                        _state.value = UpdateState.Downloading(update, received, total)
-+                    }
++                val part = File(dir, update.asset.name + ".part")
++                // A .part from an earlier interrupted attempt is kept and
++                // resumed with a Range request, so retrying a 309 MB
++                // installer never starts from zero.
++                val resumed = if (part.isFile) part.length() else 0L
++                _state.value = UpdateState.Downloading(update, resumed, update.asset.sizeBytes)
++                fetchInstaller(update, part)
++                if (out.exists()) out.delete()
++                if (!part.renameTo(out)) {
++                    part.copyTo(out, overwrite = true)
++                    part.delete()
 +                }
 +
 +                // Verify against the <asset>.sha256 sidecar before touching the OS installer.
@@ -1925,15 +1924,133 @@ index 00000000..7471c9cb
 +                val actual = sha256Of(out)
 +                if (actual != expected) {
 +                    out.delete()
-+                    error("Checksum mismatch; the downloaded file was discarded.")
++                    error("Checksum mismatch; the downloaded file was discarded. Try the update again.")
 +                }
 +                _state.value = UpdateState.ReadyToInstall(update, out.absolutePath)
 +            } catch (e: CancellationException) {
 +                throw e
 +            } catch (e: Exception) {
-+                _state.value = UpdateState.Failed(e.message ?: "Download failed.")
++                _state.value = UpdateState.Failed(describe(e, "downloading ${update.asset.name}"))
 +            }
 +        }
++    }
++
++    /** The installer, retried with backoff; every attempt resumes from the .part file. */
++    private fun fetchInstaller(update: DesktopUpdate, part: File) {
++        var lastFailure: IOException? = null
++        for (attempt in 1..MAX_ATTEMPTS) {
++            try {
++                fetchInstallerOnce(update, part)
++                return
++            } catch (failure: IOException) {
++                // Keep the .part: the next attempt (or pressing update
++                // again later) resumes from it with a Range request.
++                lastFailure = failure
++            }
++            CrashLog.log(
++                "update download ${update.asset.name} attempt $attempt/$MAX_ATTEMPTS failed: ${lastFailure.message}",
++            )
++            if (attempt < MAX_ATTEMPTS) sleepBackoff(attempt)
++        }
++        throw lastFailure ?: IOException("Download of ${update.asset.name} failed")
++    }
++
++    private fun fetchInstallerOnce(update: DesktopUpdate, part: File) {
++        val expectedSize = update.asset.sizeBytes
++        var offset = if (part.isFile) part.length() else 0L
++        if (expectedSize > 0 && offset == expectedSize) return // already complete; SHA check decides
++        if (expectedSize > 0 && offset > expectedSize) {
++            part.delete()
++            offset = 0
++        }
++        val request = Request.Builder()
++            .url(update.asset.url)
++            .header("User-Agent", "wavr-desktop (updater)")
++            .header("Accept-Encoding", "identity")
++            .apply { if (offset > 0) header("Range", "bytes=$offset-") }
++            .build()
++        client.newCall(request).execute().use { response ->
++            var total = expectedSize
++            when (response.code) {
++                200 -> { // server ignored Range: start over
++                    offset = 0
++                    if (total <= 0) total = response.body.contentLength()
++                }
++                206 -> {
++                    val range = response.header("Content-Range")
++                    val parsed = CONTENT_RANGE.matchEntire(range.orEmpty())
++                    val start = parsed?.groupValues?.get(1)?.toLongOrNull()
++                    val rangeTotal = parsed?.groupValues?.get(3)?.toLongOrNull()
++                    if (start != offset || (expectedSize > 0 && rangeTotal != expectedSize)) {
++                        part.delete()
++                        throw IOException("Invalid download range for ${update.asset.name}")
++                    }
++                    if (total <= 0) total = rangeTotal ?: -1L
++                }
++                416 -> {
++                    // The saved .part no longer fits the asset; restart clean.
++                    part.delete()
++                    throw IOException("Saved partial download of ${update.asset.name} was stale")
++                }
++                else -> throw IOException("HTTP ${response.code} downloading ${update.asset.name}")
++            }
++            val body = response.body
++            var received = offset
++            var lastUi = 0L
++            _state.value = UpdateState.Downloading(update, received, total)
++            body.byteStream().use { input ->
++                FileOutputStream(part, offset > 0).use { fos ->
++                    val buf = ByteArray(256 * 1024)
++                    while (true) {
++                        val read = input.read(buf)
++                        if (read < 0) break
++                        if (expectedSize > 0 && received + read > expectedSize) {
++                            part.delete()
++                            throw IOException("${update.asset.name} exceeds its expected size")
++                        }
++                        fos.write(buf, 0, read)
++                        received += read
++                        val now = System.currentTimeMillis()
++                        if (now - lastUi > 200) {
++                            _state.value = UpdateState.Downloading(update, received, total)
++                            lastUi = now
++                        }
++                    }
++                }
++            }
++            _state.value = UpdateState.Downloading(update, received, total)
++            if (expectedSize > 0 && received != expectedSize) {
++                throw IOException(
++                    "Incomplete download of ${update.asset.name} ($received of $expectedSize bytes)",
++                )
++            }
++        }
++    }
++
++    private fun sleepBackoff(attempt: Int) {
++        try {
++            Thread.sleep(BACKOFF_MS[attempt - 1])
++        } catch (interrupted: InterruptedException) {
++            Thread.currentThread().interrupt()
++            throw IOException("Update download was interrupted", interrupted)
++        }
++    }
++
++    /** The dialog shows this verbatim after "Update failed", so say what to do. */
++    private fun describe(failure: Exception, what: String): String = when (failure) {
++        is SocketTimeoutException ->
++            "Connection to GitHub timed out while $what after $MAX_ATTEMPTS tries. " +
++                "Check internet, firewall or VPN, then try again (the download resumes where it stopped)."
++        is UnknownHostException ->
++            "Could not reach GitHub (DNS lookup failed) while $what. " +
++                "Check the internet connection, then try again (the download resumes where it stopped)."
++        is SSLException ->
++            "Secure connection to GitHub failed while $what. " +
++                "Check the system clock and any antivirus TLS scanning, then try again."
++        is IOException ->
++            "${failure.message ?: "Download failed."} (after $MAX_ATTEMPTS tries) - " +
++                "try again, the download resumes where it stopped."
++        else -> failure.message ?: "Download failed."
 +    }
 +
 +    /**
@@ -1973,12 +2090,7 @@ index 00000000..7471c9cb
 +    }
 +
 +    private fun fetchLatestDesktopRelease(): DesktopUpdate? {
-+        val request = HttpRequest.newBuilder(URI.create(feedUrl))
-+            .header("Accept", "application/vnd.github+json")
-+            .header("User-Agent", "wavr-desktop")
-+            .GET()
-+            .build()
-+        val body = getString(request)
++        val body = getString(feedUrl, accept = "application/vnd.github+json")
 +        val releases = json.decodeFromString<List<ReleaseDto>>(body)
 +        for (release in releases) {
 +            if (release.draft) continue
@@ -2013,15 +2125,29 @@ index 00000000..7471c9cb
 +        return TAG_VERSION.find(tag)?.groupValues?.get(1)
 +    }
 +
-+    private fun getString(url: String): String =
-+        getString(HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "wavr-desktop").GET().build())
-+
-+    private fun getString(request: HttpRequest): String {
-+        val response = client.send(request, BodyHandlers.ofString())
-+        if (response.statusCode() !in 200..299) {
-+            error("Request failed (HTTP ${response.statusCode()}).")
++    /** Small text GET (release feed / .sha256 sidecar), retried like the installer. */
++    private fun getString(url: String, accept: String? = null): String {
++        var lastFailure: IOException? = null
++        for (attempt in 1..MAX_ATTEMPTS) {
++            try {
++                val request = Request.Builder()
++                    .url(url)
++                    .header("User-Agent", "wavr-desktop (updater)")
++                    .apply { if (accept != null) header("Accept", accept) }
++                    .build()
++                client.newCall(request).execute().use { response ->
++                    if (!response.isSuccessful) {
++                        throw IOException("Request failed (HTTP ${response.code}).")
++                    }
++                    return response.body.string()
++                }
++            } catch (failure: IOException) {
++                lastFailure = failure
++                CrashLog.log("update request attempt $attempt/$MAX_ATTEMPTS failed: ${failure.message}")
++                if (attempt < MAX_ATTEMPTS) sleepBackoff(attempt)
++            }
 +        }
-+        return response.body()
++        throw lastFailure ?: IOException("Request to GitHub failed")
 +    }
 +
 +    private fun sha256Of(file: File): String {
@@ -2064,6 +2190,9 @@ index 00000000..7471c9cb
 +    )
 +
 +    companion object {
++        private const val MAX_ATTEMPTS = 4
++        private val BACKOFF_MS = longArrayOf(2_000, 5_000, 12_000)
++        private val CONTENT_RANGE = Regex("""bytes (\d+)-(\d+)/(\d+)""")
 +        private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
 +        private val ASSET_VERSION = Regex("""wavr-([0-9]+(?:\.[0-9A-Za-z]+)*)\.(?:msi|exe|dmg|deb)$""", RegexOption.IGNORE_CASE)
 +        private val TAG_VERSION = Regex("""([0-9]+(?:\.[0-9A-Za-z]+)*)$""")
