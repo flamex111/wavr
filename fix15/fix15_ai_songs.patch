@@ -2387,3 +2387,98 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/sr
 -                        if (tab == WavrTab.HOME || appState.ui.value.showNowPlaying) {
 +                        if (tab !in setOf(WavrTab.SEARCH, WavrTab.SETTINGS, WavrTab.SPOTIFY) ||
 +                            appState.ui.value.showNowPlaying) {
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -383,3 +383,5 @@
+         item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { ByTuneSettingsCards() } }
+ 
++        item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { LooperSongstaSettingsCards() } }
++
+         // Keyboard shortcuts
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -550,4 +550,11 @@
+                 ByTuneVisualizer()
+             }
+ 
++            // Per-song EQ (Looper/Songsta extras): applies a song's own
++            // preset on track change and restores the listener's EQ after.
++            // No assignments = no-op, behaviour exactly as before.
++            LaunchedEffect(playback.currentTrack?.videoId) {
++                ExtrasHost.app?.let { LooperSongstaHooks.onTrackChanged(it) }
++            }
++
+             // Toast notification pill
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -803,3 +803,19 @@
+     fun loadLyricsFor(song: Song) {
+         lyricsJob?.cancel()
++        // Privacy (Settings): online lyrics off means no lyrics request at
++        // all. Default is ON, so behaviour is unchanged until turned off.
++        if (!com.music.wavr.desktop.services.LsStore.privacyOnlineLyrics) {
++            _ui.update {
++                it.copy(
++                    lyrics = LyricsUiState(
++                        trackId = song.videoId,
++                        loading = false,
++                        lines = emptyList(),
++                        source = null,
++                        error = "Online lyrics are off in Settings (Privacy). A loaded .lrc file still works.",
++                    ),
++                )
++            }
++            return
++        }
+         _ui.update {
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -986,3 +986,5 @@
+         convertPrefetchJob = scope.launch {
+-            kotlinx.coroutines.delay(4_000L)
++            // Warm sooner so Convert-to-video is instant even when tapped
++            // early in the song; the delay still skips fast track-hopping.
++            kotlinx.coroutines.delay(1_200L)
+             if (player.state.value.currentTrack?.videoId != song.videoId) return@launch
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
+@@ -5,13 +5,15 @@
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxWithConstraints
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.aspectRatio
+ import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
+ import androidx.compose.foundation.shape.CircleShape
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
+@@ -86,9 +86,11 @@
+-    Box(modifier.fillMaxSize().background(Color.Black)) {
+-        // 16:9 landscape picture, as wide as the window allows and centred
+-        // in the black stage (letterboxed top/bottom on taller windows).
++    BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
++        // 16:9 landscape picture, fitted inside BOTH window dimensions and
++        // centred in the black stage. fillMaxWidth + aspectRatio alone
++        // overflowed (cropped top/bottom) on short, wide windows.
++        val pictureWidth = minOf(maxWidth, maxHeight * (16f / 9f))
+         Box(
+             Modifier
+                 .align(Alignment.Center)
+-                .fillMaxWidth()
++                .width(pictureWidth)
+                 .aspectRatio(16f / 9f),
+         ) {
