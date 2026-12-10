@@ -2036,7 +2036,7 @@ new file mode 100644
 index 00000000..b89c3b74
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,547 @@
 +package com.music.wavr.desktop.player
 +
 +import com.music.bitchord.data.model.Song
@@ -2161,6 +2161,7 @@ index 00000000..b89c3b74
 +        @Volatile var stopRequested = false
 +        @Volatile var fadeGain = 1f
 +        @Volatile var baseUs = 0L
++        @Volatile var renderedBaseFrames = 0L
 +        @Volatile var ended = false
 +        @Volatile var failed: String? = null
 +
@@ -2181,8 +2182,8 @@ index 00000000..b89c3b74
 +        /** Rendered playhead: base plus what the device has actually played, tempo-adjusted. */
 +        fun positionMs(): Long {
 +            val rate = sampleRate.takeIf { it > 0 } ?: return baseUs / 1_000L
-+            val renderedUs = sink.framesPlayed() * 1_000_000L / rate
-+            return baseUs / 1_000L + (renderedUs * tempo).toLong()
++            val renderedUs = (sink.framesPlayed() - renderedBaseFrames).coerceAtLeast(0L) * 1_000_000L / rate
++            return baseUs / 1_000L + (renderedUs * tempo / 1_000.0).toLong()
 +        }
 +
 +        fun discard() {
@@ -2351,6 +2352,7 @@ index 00000000..b89c3b74
 +        val deck = deckA ?: return
 +        deck.requestSeek(positionMs * 1_000L)
 +        deck.baseUs = positionMs * 1_000L
++        deck.renderedBaseFrames = deck.sink.framesPlayed()
 +        deck.ended = false
 +        onState { it.copy(positionMs = positionMs) }
 +        position?.report(positionMs, System.nanoTime(), playingNow)
@@ -2403,6 +2405,7 @@ index 00000000..b89c3b74
 +                if (seek != null) {
 +                    deck.ahead?.seek(seek)
 +                    deck.sink.flush()
++                    deck.renderedBaseFrames = deck.sink.framesPlayed()
 +                    deck.eq.reset()
 +                    deck.speedFx.reset()
 +                    continue
