@@ -28,10 +28,14 @@ import com.music.bitchord.data.model.VersionTimeMap
 import com.music.bitchord.data.model.WatchTarget
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
@@ -44,6 +48,12 @@ import java.util.concurrent.ConcurrentHashMap
 object YtMusicRepository {
 
     private const val TAG = "BitChord"
+
+    /** How long the official pairing may hold a version switch before search answers. */
+    private const val OFFICIAL_PAIR_TIMEOUT_MS = 4_000L
+
+    /** Grace for a higher-priority version search to beat one that already matched. */
+    private const val VERSION_SEARCH_GRACE_MS = 300L
     private val moodGenreShelfCache = ConcurrentHashMap<String, List<HomeShelf>>()
     // Includes unchanged video fallbacks as well as successful matches. The
     // queue prefetcher asks before a track becomes current; remembering its
@@ -55,6 +65,18 @@ object YtMusicRepository {
     // cache used to store, and putting one threw instead of remembering.
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
     private val videoVersionMisses = ConcurrentHashMap.newKeySet<String>()
+
+    // Version lookups already running, by source id. The convert prefetch
+    // starts one a second into the track and the tap that asks for the video
+    // used to start a second, identical one beside it — official pairing,
+    // searches and all — and wait on its own copy. Joining the running
+    // lookup instead is most of what makes the tap feel instant when the
+    // prefetch is still in flight. The work lives in its own scope so one
+    // caller giving up (a track change cancelling the prefetch, a timeout
+    // around the tap) does not kill it for the other.
+    private val versionScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val videoVersionInFlight = ConcurrentHashMap<String, Deferred<Song?>>()
+    private val audioVersionInFlight = ConcurrentHashMap<String, Deferred<Song>>()
 
     // (from, to) -> YouTube's own alignment between two versions, kept for
     // both directions so switching back lines up without asking again.
@@ -450,32 +472,36 @@ object YtMusicRepository {
     suspend fun resolveAudio(song: Song): Song {
         if (!song.isVideo) return song
         audioVersionCache[song.videoId]?.let { return it }
+        val running = audioVersionInFlight.computeIfAbsent(song.videoId) {
+            versionScope.async { resolveAudioUncached(song) }
+        }
+        // Removed on completion, not when a caller stops waiting: a
+        // cancelled prefetch must not evict the lookup a tap is about to join.
+        running.invokeOnCompletion { audioVersionInFlight.remove(song.videoId, running) }
+        return running.await()
+    }
+
+    private suspend fun resolveAudioUncached(song: Song): Song {
+        audioVersionCache[song.videoId]?.let { return it }
         officialVersion(song, wantAudio = true)?.let { audio ->
             audioVersionCache[song.videoId] = audio
             return audio
         }
         val target = TrackMatcher.targetOf(song)
-        var searchFailed = false
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = search(query, SearchFilter.SONGS)
-                .onFailure { searchFailed = true }
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            TrackMatcher.best(candidates, target)?.let { match ->
-                Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")
-                audioVersionCache[song.videoId] = match
-                return match
-            }
-            // Music-video timing is visual timing, not the audio release's
-            // timing. The manual switch may therefore use the exact official
-            // song/artist match even when the video has a long intro or outro.
-            TrackMatcher.bestOfficialAudioForVideo(candidates, target)?.let { match ->
-                Log.d(TAG, "audio switch: accepted video/runtime drift '${song.title}' -> '${match.title}' ($query)")
-                audioVersionCache[song.videoId] = match
-                return match
-            }
+        // Music-video timing is visual timing, not the audio release's
+        // timing. The manual switch may therefore use the exact official
+        // song/artist match even when the video has a long intro or outro.
+        val (match, searchFailed) = searchVersionMatch(
+            TrackMatcher.queries(target),
+            SearchFilter.SONGS,
+        ) { candidates ->
+            TrackMatcher.best(candidates, target)
+                ?: TrackMatcher.bestOfficialAudioForVideo(candidates, target)
+        }
+        if (match != null) {
+            Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}'")
+            audioVersionCache[song.videoId] = match
+            return match
         }
         Log.w(TAG, "audio switch: no official song match for '${song.title}' by '${song.artist}'")
         if (!searchFailed) audioVersionCache[song.videoId] = song
@@ -494,42 +520,37 @@ object YtMusicRepository {
         if (song.isVideo) return null
         videoVersionCache[song.videoId]?.let { return it }
         if (song.videoId in videoVersionMisses) return null
+        val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
+            versionScope.async { resolveVideoUncached(song) }
+        }
+        running.invokeOnCompletion { videoVersionInFlight.remove(song.videoId, running) }
+        return running.await()
+    }
+
+    private suspend fun resolveVideoUncached(song: Song): Song? {
+        videoVersionCache[song.videoId]?.let { return it }
+        if (song.videoId in videoVersionMisses) return null
         officialVersion(song, wantAudio = false)?.let { video ->
             videoVersionCache[song.videoId] = video
             return video
         }
         val target = TrackMatcher.targetOf(song)
-        // All queries at once rather than one after another, each bounded:
-        // the tap that asked for the video is waiting on this, and the
-        // audio switch already learned not to pay for searches in series.
-        val queries = TrackMatcher.queries(target)
-        val answers = coroutineScope {
-            queries.map { query ->
-                async { withTimeoutOrNull(5_000L) { search(query, SearchFilter.VIDEOS) } }
-            }.awaitAll()
+        // A video can run far past the ordinary drift window on its
+        // visual intro alone; the official-video match (exact title and
+        // version, shared artist, duration only ranking) is the same
+        // contract the audio switch already uses in reverse.
+        val (match, searchFailed) = searchVersionMatch(
+            TrackMatcher.queries(target),
+            SearchFilter.VIDEOS,
+        ) { candidates ->
+            (TrackMatcher.best(candidates, target)
+                ?: TrackMatcher.bestOfficialVideoForAudio(candidates, target))
+                ?.copy(isVideo = true)
         }
-        var searchFailed = false
-        for ((index, query) in queries.withIndex()) {
-            val answer = answers[index]
-            if (answer == null) searchFailed = true
-            val candidates = answer
-                ?.onFailure { searchFailed = true }
-                ?.getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            // A video can run far past the ordinary drift window on its
-            // visual intro alone; the official-video match (exact title and
-            // version, shared artist, duration only ranking) is the same
-            // contract the audio switch already uses in reverse.
-            val match = TrackMatcher.best(candidates, target)
-                ?: TrackMatcher.bestOfficialVideoForAudio(candidates, target)
-            if (match != null) {
-                val video = match.copy(isVideo = true)
-                Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
-                videoVersionCache[song.videoId] = video
-                return video
-            }
+        if (match != null) {
+            Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
+            videoVersionCache[song.videoId] = match
+            return match
         }
         Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
         // "Nothing turned up" is only remembered when the searches actually
@@ -537,6 +558,80 @@ object YtMusicRepository {
         // about the song and must not grey the switch out for the session.
         if (!searchFailed) videoVersionMisses += song.videoId
         return null
+    }
+
+
+    /**
+     * The version searches, raced rather than awaited in full.
+     *
+     * All queries go out at once, each bounded, but the answer is taken on
+     * arrival: the old shape awaited every query before looking at any of
+     * them, so a match the first query found in half a second still waited
+     * out the slowest query's full five seconds — with the tap that asked
+     * for the video waiting on all of it. A match now wins as soon as it
+     * lands, after a short grace for a higher-priority query still in
+     * flight to land a better one. Returns the match (or null) and whether
+     * any search failed or timed out, which is what decides whether a miss
+     * may be remembered.
+     */
+    private suspend fun searchVersionMatch(
+        queries: List<String>,
+        filter: SearchFilter,
+        match: (List<Song>) -> Song?,
+    ): Pair<Song?, Boolean> = coroutineScope {
+        class Answer(val result: Result<List<SearchResult>>?)
+        val answers = ConcurrentHashMap<Int, Answer>()
+        val jobs = queries.mapIndexed { index, query ->
+            async {
+                answers[index] = Answer(withTimeoutOrNull(5_000L) { search(query, filter) })
+            }
+        }
+        try {
+            var firstMatchAt = 0L
+            while (true) {
+                var searchFailed = false
+                var bestMatch: Song? = null
+                var bestIndex = Int.MAX_VALUE
+                var higherPending = false
+                for (index in queries.indices) {
+                    val answer = answers[index]
+                    if (answer == null) {
+                        if (index < bestIndex) higherPending = true
+                        continue
+                    }
+                    val result = answer.result
+                    if (result == null || result.isFailure) {
+                        searchFailed = true
+                        continue
+                    }
+                    if (bestMatch != null) continue
+                    val candidates = result.getOrNull()
+                        ?.filterIsInstance<SearchResult.Track>()
+                        ?.map { it.song }
+                        .orEmpty()
+                    match(candidates)?.let {
+                        bestMatch = it
+                        bestIndex = index
+                    }
+                }
+                val allAnswered = answers.size >= queries.size
+                if (bestMatch != null) {
+                    if (firstMatchAt == 0L) firstMatchAt = System.currentTimeMillis()
+                    val graceOver =
+                        System.currentTimeMillis() - firstMatchAt >= VERSION_SEARCH_GRACE_MS
+                    if (allAnswered || !higherPending || graceOver) {
+                        return@coroutineScope bestMatch to searchFailed
+                    }
+                } else if (allAnswered) {
+                    return@coroutineScope null to searchFailed
+                }
+                delay(40L)
+            }
+            @Suppress("UNREACHABLE_CODE")
+            null to true
+        } finally {
+            jobs.forEach { it.cancel() }
+        }
     }
 
     /**
@@ -552,7 +647,15 @@ object YtMusicRepository {
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {
         if (Innertube.cookie == null) return null
         val pair = try {
-            InnertubeParser.parseVersionPair(Innertube.next(song.videoId), song.videoId, wantAudio)
+            // Bounded: this used to be the one unbounded wait on the switch
+            // path, ahead of every search, so a slow pairing response held
+            // the whole convert hostage. Past the bound the search below
+            // answers instead — a worse answer than the pairing, but a
+            // timely one, and the pairing is re-asked next time because
+            // nothing about the miss is remembered.
+            withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
+                InnertubeParser.parseVersionPair(Innertube.next(song.videoId), song.videoId, wantAudio)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

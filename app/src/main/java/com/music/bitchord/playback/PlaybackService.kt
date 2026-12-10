@@ -221,6 +221,10 @@ const val EXTRA_BOUNDED_CONTEXT_CONTINUATION = "bitchord.boundedContext.continua
 const val ACTION_SWAP_VERSION = "com.music.bitchord.action.SWAP_VERSION"
 const val EXTRA_SWAP_MEDIA_ITEM = "bitchord.swap.media_item"
 
+/** Session command warming a version alignment measurement ahead of the swap tap. */
+const val ACTION_PREFETCH_VERSION_ALIGNMENT =
+    "com.music.bitchord.action.PREFETCH_VERSION_ALIGNMENT"
+
 /** Session command used by the media notification's and the 4×1 widget's Favorite button. */
 /** How long the service may stay in the foreground, paused, while the watch plays. */
 private const val WATCH_SESSION_FOREGROUND_MS = 6 * 60 * 60 * 1000L
@@ -313,8 +317,20 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
  */
 private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
 
-/** How long a version switch waits on the alignment measurement before swapping anyway. */
-private const val ALIGNMENT_WAIT_TIMEOUT_MS = 6_000L
+/**
+ * How long a version switch waits on the alignment measurement before
+ * swapping anyway — a grace measured from the tap, spent overlapping the
+ * standby player's buffering, not in series before it. It used to be six
+ * seconds awaited before the standby was even prepared, which with the
+ * standby's own buffering stacked into the 10–15s convert-to-video wait.
+ * The measurement keeps running past the grace and still lands: in the
+ * offset cache for the next switch, and in [ServiceLyrics.timing] so the
+ * lyrics correct themselves the moment it does.
+ */
+private const val ALIGNMENT_WAIT_TIMEOUT_MS = 1_500L
+
+/** How long the standby player may take to buffer before the swap goes direct. */
+private const val STANDBY_READY_TIMEOUT_MS = 4_000L
 
 private fun Song.canStartStation(): Boolean =
     videoId.isNotBlank() &&
@@ -868,6 +884,8 @@ class PlaybackService : MediaLibraryService() {
     private val commitRadioQueueCommand = SessionCommand(ACTION_COMMIT_RADIO_QUEUE, Bundle.EMPTY)
     private val upgradeQualityCommand = SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY)
     private val swapVersionCommand = SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY)
+    private val prefetchVersionAlignmentCommand =
+        SessionCommand(ACTION_PREFETCH_VERSION_ALIGNMENT, Bundle.EMPTY)
     private val queueDragCommand = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
     private val queueMoveToUserCommand = SessionCommand(ACTION_QUEUE_MOVE_TO_USER, Bundle.EMPTY)
     private val queueReplayHistoryCommand = SessionCommand(ACTION_QUEUE_REPLAY_HISTORY, Bundle.EMPTY)
@@ -2508,19 +2526,122 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.versionAlignmentInProgress.value = true
             }
             try {
+                val swapStartedAt = SystemClock.elapsedRealtime()
                 val startPosition = activePlayer.currentPosition
-                val alignmentOffsetMs = if (measureAlignment) {
-                    prepareVersionAlignment(sourceSong, targetSong, startPosition)
+                // The measurement starts now and runs beside everything
+                // below — standby buffering included — instead of being
+                // awaited in series before any of it. It is also started
+                // when smart alignment is off but synced lyrics are on and
+                // the target is a video: the swap then lands unshifted, as
+                // the setting asks, but the lyric clock still gets its
+                // correction when the measurement lands.
+                var measuredOffsetMs: Long? = if (officialMap == null) {
+                    VersionAudioAligner.getCachedOffsetMs(sourceSong.videoId, targetSong.videoId)
                 } else {
-                    0L
+                    null
+                }
+                val measureForLyrics = officialMap == null && targetSong.isVideo &&
+                    AppSettings.syncedLyrics.value
+                val alignmentDeferred = if (
+                    (measureAlignment || measureForLyrics) && measuredOffsetMs == null
+                ) {
+                    measureVersionAlignmentAsync(sourceSong, targetSong)
+                } else {
+                    null
+                }
+                if (measureAlignment && measuredOffsetMs != null) {
+                    VersionAudioAligner.publishPhase(
+                        VersionAudioAligner.beginAttempt(sourceSong.videoId, targetSong.videoId),
+                        VersionAudioAligner.CutPhase.ALIGNED,
+                        measuredOffsetMs,
+                        fromCache = true,
+                    )
+                }
+                if (alignmentDeferred != null && measureAlignment) {
+                    val token = VersionAudioAligner.beginAttempt(
+                        sourceSong.videoId,
+                        targetSong.videoId,
+                    )
+                    VersionAudioAligner.publishPhase(
+                        token,
+                        VersionAudioAligner.CutPhase.MEASURING,
+                    )
+                    // Lands whenever it lands — before the fade, after it,
+                    // or after the listener backed out. The status and the
+                    // lyric timing are corrected then; the offset cache is
+                    // written by the aligner itself either way.
+                    scope.launch {
+                        val measured = runCatching { alignmentDeferred.await() }.getOrNull()
+                        if (measured != null) {
+                            measuredOffsetMs = measured
+                            VersionAudioAligner.publishPhase(
+                                token,
+                                VersionAudioAligner.CutPhase.ALIGNED,
+                                measured,
+                            )
+                            val timing = ServiceLyrics.timing.value
+                            if (timing != null &&
+                                timing.videoId == targetSong.videoId &&
+                                timing.sourceId == sourceSong.videoId &&
+                                timing.offsetMs == null
+                            ) {
+                                ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
+                            }
+                        } else {
+                            VersionAudioAligner.publishPhase(
+                                token,
+                                VersionAudioAligner.CutPhase.FAILED,
+                            )
+                        }
+                    }
+                } else if (alignmentDeferred != null) {
+                    scope.launch {
+                        val measured = runCatching { alignmentDeferred.await() }.getOrNull()
+                            ?: return@launch
+                        measuredOffsetMs = measured
+                        val timing = ServiceLyrics.timing.value
+                        if (timing != null &&
+                            timing.videoId == targetSong.videoId &&
+                            timing.sourceId == sourceSong.videoId &&
+                            timing.offsetMs == null
+                        ) {
+                            ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
+                        }
+                    }
                 }
                 // Where a moment of the playing cut lands in the other one. A
                 // measured offset is one shift for the whole track; YouTube's
                 // map is per stretch, so a skit mid-video maps correctly too.
+                // Reads the measurement live, so one that lands while the
+                // standby buffers is the one the fade seeks on.
                 val alignedPosition: (Long) -> Long = if (officialMap != null) {
                     { pos -> officialMap.map(pos).coerceAtLeast(0L) }
+                } else if (measureAlignment) {
+                    { pos -> (pos + (measuredOffsetMs ?: 0L)).coerceAtLeast(0L) }
                 } else {
-                    { pos -> (pos + alignmentOffsetMs).coerceAtLeast(0L) }
+                    { pos -> pos.coerceAtLeast(0L) }
+                }
+                // The grace the swap itself spends waiting on the
+                // measurement, from the tap. Past it the swap lands at the
+                // same timestamp and the observer above corrects the lyric
+                // clock when the figure arrives.
+                suspend fun awaitAlignmentGrace() {
+                    val deferred = alignmentDeferred ?: return
+                    if (!measureAlignment || measuredOffsetMs != null) return
+                    val remaining = ALIGNMENT_WAIT_TIMEOUT_MS -
+                        (SystemClock.elapsedRealtime() - swapStartedAt)
+                    if (remaining <= 0L) return
+                    withTimeoutOrNull(remaining) { deferred.await() }?.let {
+                        measuredOffsetMs = it
+                    }
+                }
+                fun publishLyricTiming() {
+                    publishVersionLyricTiming(
+                        sourceSong,
+                        targetSong,
+                        officialMap,
+                        measuredOffsetMs,
+                    )
                 }
                 if (officialMap != null) {
                     val mapped = alignedPosition(startPosition)
@@ -2552,11 +2673,13 @@ class PlaybackService : MediaLibraryService() {
                     (activePlayer.isPlaying || activePlayer.playbackState == Player.STATE_READY)
 
                 if (!canCrossfade || standbyPlayer == null) {
+                    awaitAlignmentGrace()
                     val pos = alignedPosition(activePlayer.currentPosition)
                     val wasPlaying = activePlayer.playWhenReady
                     activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
                     activePlayer.seekTo(currentIndex, pos)
                     if (wasPlaying) activePlayer.play()
+                    publishLyricTiming()
                     onSwapCommitted?.invoke()
                     refreshCustomLayouts()
                     swappingMediaId = null
@@ -2586,9 +2709,12 @@ class PlaybackService : MediaLibraryService() {
             standbyPlayer.playWhenReady = false
             standbyPlayer.prepare()
 
-            // Wait for standby to buffer and reach STATE_READY in the background
-            val timeoutAt = SystemClock.elapsedRealtime() + 7_000L
+            // Wait for standby to buffer and reach STATE_READY in the
+            // background, with the alignment measurement running beside it.
+            val timeoutAt = SystemClock.elapsedRealtime() + STANDBY_READY_TIMEOUT_MS
             var isReady = false
+            var standbySeekedAligned = officialMap != null || measuredOffsetMs != null ||
+                !measureAlignment
             while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
                 if (player !== activePlayer ||
                     activePlayer.currentMediaItemIndex != currentIndex
@@ -2601,6 +2727,16 @@ class PlaybackService : MediaLibraryService() {
                     return@launch
                 }
 
+                // The measurement landed while the standby was buffering
+                // at the unshifted position: move it to the aligned moment
+                // now, so the range it buffers is the one the fade needs.
+                if (!standbySeekedAligned && measuredOffsetMs != null) {
+                    standbySeekedAligned = true
+                    standbyPlayer.seekTo(
+                        currentIndex,
+                        alignedPosition(activePlayer.currentPosition),
+                    )
+                }
                 if (standbyPlayer.playbackState == Player.STATE_READY) {
                     isReady = true
                     break
@@ -2610,6 +2746,10 @@ class PlaybackService : MediaLibraryService() {
                 }
                 delay(20)
             }
+
+            // Standby ready (or timed out) with the measurement still out:
+            // spend whatever is left of the grace on it, no more.
+            if (isReady) awaitAlignmentGrace()
 
             if (!isReady) {
                 TrackLog.w("BitChord", "version swap standby player failed to prepare, applying directly", about = mediaId)
@@ -2621,6 +2761,7 @@ class PlaybackService : MediaLibraryService() {
                 activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
                 activePlayer.seekTo(currentIndex, pos)
                 if (wasPlaying) activePlayer.play()
+                publishLyricTiming()
                 onSwapCommitted?.invoke()
                 onTrackBecameCurrent(
                     targetMediaItem,
@@ -2712,6 +2853,7 @@ class PlaybackService : MediaLibraryService() {
 
                 // Adopt incoming player cleanly
                 adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
+                publishLyricTiming()
                 onSwapCommitted?.invoke()
             } finally {
                 loudnessA.setBlendTrim(1f)
@@ -2729,16 +2871,54 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * Fetches the other cut's opening and measures its offset against the
-     * playing one. Playback stays on the current version until this returns.
-     *
-     * Returns `0` — no shift — rather than refusing the switch: a swap landing
-     * on the wrong second beats staying put. What it never does is return `0`
-     * silently. [VersionAudioAligner.status] walks fetch → measure → result
-     * the whole way through and stays at the result once the swap lands, so
-     * stats for nerds can say which of the three happened and what the shift
-     * came out as.
+     * Publishes how the swapped-in item's clock relates to the catalogue
+     * recording its lyrics are timed against — see [LyricTiming]. Only a
+     * convert to video needs one: the lines stay the catalogue ones while
+     * the clock becomes the video's. Converting back, or any swap that is
+     * not audio→video, clears it. A same-id swap (quality, lossless) is
+     * the same cut and leaves whatever timing stands.
      */
+    private fun publishVersionLyricTiming(
+        sourceSong: Song,
+        targetSong: Song,
+        officialMap: com.music.bitchord.data.model.VersionTimeMap?,
+        measuredOffsetMs: Long?,
+    ) {
+        if (sourceSong.videoId == targetSong.videoId) return
+        ServiceLyrics.timing.value = if (targetSong.isVideo && !sourceSong.isVideo) {
+            LyricTiming(
+                videoId = targetSong.videoId,
+                sourceId = sourceSong.videoId,
+                offsetMs = measuredOffsetMs,
+                forwardMap = officialMap,
+            )
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Warms the alignment measurement for a convert the listener has not
+     * tapped yet — the player is open on this track and its video version
+     * is known, so the tap is likely. The measurement fetches both cuts'
+     * openings, which is real data, so this only runs on that signal, never
+     * for every track that plays. A pair YouTube already mapped, or one
+     * already measured, costs nothing.
+     */
+    private fun prefetchVersionAlignment(targetSong: Song) {
+        val activePlayer = player ?: return
+        val currentItem = activePlayer.currentMediaItem ?: return
+        if (currentItem.mediaId == targetSong.videoId) return
+        if (YtMusicRepository.versionTimeMap(currentItem.mediaId, targetSong.videoId) != null) {
+            return
+        }
+        if (VersionAudioAligner.getCachedOffsetMs(currentItem.mediaId, targetSong.videoId) != null) {
+            return
+        }
+        if (!AppSettings.smartVersionAlignment.value && !AppSettings.syncedLyrics.value) return
+        measureVersionAlignmentAsync(currentItem.toSong(), targetSong)
+    }
+
     /**
      * One measurement per pair, shared by every caller that asks for it, and
      * launched on [scope] rather than on whichever caller asked first.
@@ -2806,58 +2986,6 @@ class PlaybackService : MediaLibraryService() {
         }
         versionAlignmentMeasurements[key] = deferred
         return deferred
-    }
-
-    private suspend fun prepareVersionAlignment(
-        sourceSong: Song,
-        targetSong: Song,
-        currentPosMs: Long,
-    ): Long {
-        val sourceId = sourceSong.videoId
-        val targetId = targetSong.videoId
-
-        VersionAudioAligner.getCachedOffsetMs(sourceId, targetId)?.let { cached ->
-            val cachedToken = VersionAudioAligner.beginAttempt(sourceId, targetId)
-            VersionAudioAligner.publishPhase(
-                cachedToken,
-                VersionAudioAligner.CutPhase.ALIGNED,
-                cached,
-                fromCache = true,
-            )
-            return cached
-        }
-
-        val token = VersionAudioAligner.beginAttempt(sourceId, targetId)
-        try {
-            VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.FETCHING)
-            val deferred = measureVersionAlignmentAsync(sourceSong, targetSong)
-            VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.MEASURING)
-            // Bounded wait: the measurement itself keeps running on [scope]
-            // and caches its offset for the next switch, but the listener
-            // who just tapped Convert should not sit through two head
-            // fetches and a correlation (tens of seconds worst case)
-            // before anything visibly happens. Past the cap the swap goes
-            // out with no shift, as a failed measurement already did.
-            val measured = withTimeoutOrNull(ALIGNMENT_WAIT_TIMEOUT_MS) { deferred.await() }
-            if (measured == null) {
-                TrackLog.w(
-                    "BitChord",
-                    "version alignment found nothing to measure for '${sourceSong.title}'; switching with no shift",
-                    sourceId,
-                )
-                VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.FAILED)
-                return 0L
-            }
-            VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.ALIGNED, measured)
-            return measured
-        } catch (e: CancellationException) {
-            // Outranked by a second switch, or the service went away mid-measure.
-            // Left as it stands, the status line would keep reporting a swap
-            // that is never going to land. The measurement itself is
-            // unaffected — see [measureVersionAlignmentAsync].
-            VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.FAILED)
-            throw e
-        }
     }
 
     /**
@@ -4397,6 +4525,12 @@ class PlaybackService : MediaLibraryService() {
             saveBoundedContextSnapshot(exoPlayer)
         }
         currentAudioInputFormat = null
+        // The lyric-clock transform belongs to the converted item it was
+        // published for; a different track becoming current retires it, or
+        // its intro offset would shift the next song's lyrics too.
+        if (ServiceLyrics.timing.value?.videoId != mediaItem?.mediaId) {
+            ServiceLyrics.timing.value = null
+        }
         NerdStats.onTrackTransition(mediaItem?.mediaId)
         // A rendition discarded and fetched again comes back under the same
         // URI, so a size measured for the last track isn't kept past it.
@@ -9550,6 +9684,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(commitRadioQueueCommand)
                 .add(upgradeQualityCommand)
                 .add(swapVersionCommand)
+                .add(prefetchVersionAlignmentCommand)
                 .add(queueDragCommand)
                 .add(queueMoveToUserCommand)
                 .add(queueReplayHistoryCommand)
@@ -9643,6 +9778,11 @@ class PlaybackService : MediaLibraryService() {
                             session.player.currentMediaItem?.mediaId?.let(MusicOnlyPlayback::letGo)
                         }
                         smoothSwapCurrentTrackVersion(targetSong.toMediaItem())
+                    }
+                }
+                ACTION_PREFETCH_VERSION_ALIGNMENT -> {
+                    args.getBundle(EXTRA_SWAP_MEDIA_ITEM)?.let { bundle ->
+                        prefetchVersionAlignment(songFromBundle(bundle))
                     }
                 }
                 ACTION_QUEUE_DRAG -> {

@@ -43,6 +43,7 @@ import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.playback.toSong
 import com.music.bitchord.ui.rememberIsForeground
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -52,8 +53,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -88,6 +91,12 @@ object MusicVideoEngine {
     /** How long the picture outlives its last surface: a rotation, a sheet reopened. */
     private const val RELEASE_GRACE_MS = 4_000L
 
+    /** How long the convert tap waits on the picture check before letting the load judge. */
+    private const val HAS_PICTURE_TIMEOUT_MS = 2_500L
+
+    /** How long a preload waits for its audio swap before giving the decoder back. */
+    private const val PRELOAD_EXPIRY_MS = 15_000L
+
     /** Bounded ranges, for the same reason as the audio — see [ChunkedDataSource]. */
     private const val CHUNK_BYTES = 1L * 1024 * 1024
 
@@ -107,6 +116,19 @@ object MusicVideoEngine {
 
     /** The video loaded (or loading) into [player]. */
     private var loadedId: String? = null
+
+    /**
+     * A picture loaded ahead of its audio swap (convert-to-video): buffered
+     * and playing at the aligned moment while the catalogue audio is still
+     * the current item, so the swap commits onto frames that are already
+     * moving instead of starting the decoder then. [refresh] keeps it
+     * through the wait; it expires if the swap never lands.
+     */
+    private var preloadedId: String? = null
+    private var preloadExpiryJob: Job? = null
+
+    /** Picture-stream resolves already running, joined rather than repeated. */
+    private val resolving = HashMap<String, Deferred<InnerTubeXResolver.VideoStream?>>()
     private var loadJob: Job? = null
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
@@ -349,7 +371,7 @@ object MusicVideoEngine {
         prefetching += videoId
         scope.launch {
             try {
-                resolve(videoId, cap)?.let { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
+                resolveStream(videoId, cap)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -361,6 +383,30 @@ object MusicVideoEngine {
     }
 
     /**
+     * [videoId]'s picture stream, from cache or one shared resolve: the
+     * prefetch, the convert tap's [hasPicture] and the load itself used to
+     * each start their own extraction of the same stream and wait on their
+     * own copy. Main thread (the map is only touched there); the extraction
+     * itself runs on IO inside [resolve].
+     */
+    private suspend fun resolveStream(
+        videoId: String,
+        cap: Int,
+    ): InnerTubeXResolver.VideoStream? {
+        cachedStream(videoId, cap)?.let { return it }
+        val key = "$videoId@$cap"
+        val running = resolving.getOrPut(key) {
+            scope.async {
+                resolve(videoId, cap)?.also {
+                    streams[videoId] = Triple(it, cap, System.currentTimeMillis())
+                }
+            }
+        }
+        running.invokeOnCompletion { resolving.remove(key, running) }
+        return running.await()
+    }
+
+    /**
      * Whether [videoId] has a real picture (not a cover held still), so a video
      * switch isn't offered for nothing. A failed lookup counts as yes: the
      * load itself is the judge then.
@@ -368,12 +414,16 @@ object MusicVideoEngine {
     suspend fun hasPicture(videoId: String): Boolean {
         if (videoId in noPicture) return false
         val cap = capFor(videoId)
-        val stream = try {
-            cachedStream(videoId, cap)
-                ?: resolve(videoId, cap)?.also { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        // Bounded, and joined to any resolve already running: this check
+        // sits on the convert tap, ahead of the swap, and an unbounded
+        // extraction here was seconds of the tap-to-picture wait. Past the
+        // bound the answer is the same as a failed lookup's — yes, and the
+        // load (which joins the same resolve) is the judge.
+        val outcome = withTimeoutOrNull(HAS_PICTURE_TIMEOUT_MS) {
+            runCatching { resolveStream(videoId, cap) }
+        } ?: return true
+        val stream = outcome.getOrElse { e ->
+            if (e is CancellationException) throw e
             return true
         }
         if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
@@ -386,17 +436,46 @@ object MusicVideoEngine {
     /** Warms [videoId]'s picture stream ahead of a convert-to-video tap. */
     fun prefetchPicture(videoId: String) = prefetch(videoId, isVideo = true)
 
+    /**
+     * Loads [videoId]'s picture into the decoder at [positionMs] — the
+     * aligned moment in the video — while the audio swap is still being
+     * prepared, so buffering overlaps the swap instead of starting after
+     * it. Main thread. Without a surface or a player there is nothing to
+     * preload into, and the stream warm is all that happens.
+     */
+    fun preloadPicture(videoId: String, positionMs: Long) {
+        if (videoId in noPicture) return
+        if (loadedId == videoId) return
+        if (surfaces.isEmpty() || player == null) {
+            prefetchPicture(videoId)
+            return
+        }
+        load(videoId, startPositionMs = positionMs, preload = true)
+        preloadExpiryJob?.cancel()
+        preloadExpiryJob = scope.launch {
+            delay(PRELOAD_EXPIRY_MS)
+            if (preloadedId == videoId && wanted()?.videoId != videoId) unload()
+        }
+    }
+
     private fun refresh() {
         prefetchNext()
         val song = if (surfaces.isEmpty()) null else wanted()
         if (song == null) {
+            // A preload waiting on its audio swap is kept, not dropped for
+            // not being wanted yet; its expiry job bounds the wait.
+            if (loadedId != null && loadedId == preloadedId && surfaces.isNotEmpty()) return
             // The picture is kept through the grace period after its last
             // surface goes; a track change to one with none drops it now.
             if (surfaces.isNotEmpty() || wanted()?.videoId != loadedId) unload()
             return
         }
         if (song.videoId == loadedId) {
+            // The swap landed on the preload: it is the picture now.
+            preloadedId = null
+            preloadExpiryJob?.cancel()
             startSync()
+            sync()
             return
         }
         load(song.videoId)
@@ -455,16 +534,20 @@ object MusicVideoEngine {
         }?.also { ageGated += videoId }
     }
 
-    private fun load(videoId: String) {
+    private fun load(
+        videoId: String,
+        startPositionMs: Long? = null,
+        preload: Boolean = false,
+    ) {
         // Reloading the picture already on screen (quality change, client retry): keep its last frame up meanwhile.
         unload(keepPicture = videoId == loadedId && _shownVideoId.value == videoId)
         loadedId = videoId
+        if (preload) preloadedId = videoId
         val cap = capFor(videoId)
         loadedCap = cap
         loadJob = scope.launch {
             val stream = try {
-                cachedStream(videoId, cap)
-                    ?: resolve(videoId, cap)?.also { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
+                resolveStream(videoId, cap)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamResolveException) {
@@ -498,13 +581,21 @@ object MusicVideoEngine {
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedProfile = stream.profileId
-            val start = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            val start = startPositionMs?.coerceAtLeast(0L)
+                ?: controller?.currentPosition?.coerceAtLeast(0L)
+                ?: 0L
             exo.setMediaSource(source, start + seekLeadMs)
+            // A preload plays from the aligned moment at the audio's rate,
+            // so its frames are already moving in step when the swap lands;
+            // sync() only takes over once the video is the current item,
+            // because until then the controller's clock is the catalogue
+            // cut's, not this one's.
+            controller?.playbackParameters?.speed?.let { setSpeed(exo, it) }
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
             lastSeekAt = System.currentTimeMillis()
             seekStartedAt = lastSeekAt
-            startSync()
+            if (!preload) startSync()
         }
     }
 
@@ -522,6 +613,9 @@ object MusicVideoEngine {
         loadJob = null
         syncJob?.cancel()
         syncJob = null
+        preloadExpiryJob?.cancel()
+        preloadExpiryJob = null
+        preloadedId = null
         loadedId = null
         loadedProfile = null
         if (!keepPicture) {
@@ -551,6 +645,10 @@ object MusicVideoEngine {
         val audio = controller ?: return
         val exo = player ?: return
         if (loadedId == null || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) return
+        // A preload's clock is the video's while the controller still runs
+        // the catalogue cut; holding it to that clock would seek it back by
+        // the intro. It free-runs at the audio's rate until the swap lands.
+        if (loadedId == preloadedId && wanted()?.videoId != loadedId) return
         val speed = audio.playbackParameters.speed
         val audioPos = audio.currentPosition
         val now = System.currentTimeMillis()

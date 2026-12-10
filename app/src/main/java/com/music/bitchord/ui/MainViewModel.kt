@@ -494,6 +494,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _lyrics.value?.takeIf { it.isNotEmpty() }?.let { lines ->
                 ServiceLyrics.cache[videoId] = lines
                 if (ServiceLyrics.lines.value == null) ServiceLyrics.lines.value = lines
+                // Converted to video: these catalogue lines are what the
+                // video's lyric clock reads, so the lock screen finds them
+                // under the video's id too, whenever they arrived.
+                ServiceLyrics.timing.value
+                    ?.takeIf { it.sourceId == videoId }
+                    ?.let { timing ->
+                        ServiceLyrics.cache[timing.videoId] = lines
+                        ServiceLyrics.lines.value = lines
+                    }
             }
             _lyricsChecked.value = true
         }

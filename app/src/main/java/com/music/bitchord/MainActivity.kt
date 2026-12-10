@@ -240,6 +240,7 @@ import com.music.bitchord.playback.toggleAutoplay
 import com.music.bitchord.playback.toggleShuffle
 import com.music.bitchord.playback.upgradeQuality
 import com.music.bitchord.playback.revertToOriginal
+import com.music.bitchord.playback.prefetchVersionAlignment
 import com.music.bitchord.playback.swapToVersion
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.download.DownloadSession
@@ -1241,7 +1242,17 @@ private fun BitChordApp(
         player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources,
         lyricsSourceOrder, prioritizeSyllableSync,
     ) {
-        player.song?.let {
+        player.song?.let { playing ->
+            // After a convert-to-video the lines stay the catalogue
+            // recording's — they are the synced ones, and the lyric clock
+            // transform (ServiceLyrics.timing) maps the video's position
+            // back onto them. Looking the video up afresh here would race
+            // providers against a title and runtime they never catalogued
+            // and could overwrite the seeded lines with ones timed to
+            // some other cut.
+            val it = convertedFromAudio?.takeIf { original ->
+                convertedVideoId == playing.videoId && original.videoId != playing.videoId
+            } ?: playing
             viewModel.loadLyrics(
                 it.videoId,
                 it.title,
@@ -1251,7 +1262,11 @@ private fun BitChordApp(
                 // track it was skipped to, so it reports no duration at all —
                 // and a lookup that waits for one waits for ever, which left
                 // the lyrics of a paused track loading until it was played.
-                player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis(),
+                if (it === playing) {
+                    player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis()
+                } else {
+                    it.durationMillis()
+                },
                 it.albumName,
                 it.localUri,
             )
@@ -1579,6 +1594,14 @@ private fun BitChordApp(
             ) {
                 optimisticVersionSong = target
             }
+            // The picture starts buffering at the aligned moment now,
+            // beside the audio swap, instead of after it commits — the
+            // decoder's wait used to be paid in full after the fade.
+            val alignedStart = YtMusicRepository.versionTimeMap(song.videoId, target.videoId)
+                ?.map(c.currentPosition)
+                ?: (c.currentPosition +
+                    (VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) ?: 0L))
+            MusicVideoEngine.preloadPicture(target.videoId, alignedStart)
             // Released before the handover for the same reason as the
             // music-only path above: the service owns the flag from here, and
             // the finally only exists for the paths that never send.
@@ -1690,21 +1713,28 @@ private fun BitChordApp(
         }
     }
 
-    // Convert to video, warmed: a few seconds into an audio track, resolve
-    // its video version and picture stream in the background, so the menu
-    // tap swaps from cache instead of paying search + stream resolution
-    // while the listener waits. Best effort only — a miss is remembered by
-    // resolveVideo itself, and the tap then answers at once.
-    LaunchedEffect(player.song?.videoId) {
+    // Convert to video, warmed: a second into an audio track, resolve its
+    // video version and picture stream in the background, so the menu tap
+    // swaps from cache instead of paying search + stream resolution while
+    // the listener waits. Best effort only — a miss is remembered by
+    // resolveVideo itself, and the tap then answers at once. The tap joins
+    // this lookup if it is still running rather than starting its own.
+    //
+    // With the player open — the convert tap lives in its menu, so intent
+    // is likely — the alignment measurement is warmed too. That one fetches
+    // both cuts' openings, real data, so it is not spent on every track
+    // that merely plays past the mini player.
+    LaunchedEffect(player.song?.videoId, showNowPlaying) {
         val song = player.song ?: return@LaunchedEffect
         if (song.isVideo || song.localUri != null || song.videoId.isBlank()) {
             return@LaunchedEffect
         }
-        delay(4_000)
+        delay(1_000)
         val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
             ?: return@LaunchedEffect
         if (video.videoId != song.videoId) {
             MusicVideoEngine.prefetchPicture(video.videoId)
+            if (showNowPlaying) controller?.prefetchVersionAlignment(video)
         }
     }
 
@@ -2699,8 +2729,22 @@ private fun BitChordApp(
                         it.memberId == playback.startedBy
                     }?.displayName?.takeIf(String::isNotBlank)
             }
+        val lyricTiming by ServiceLyrics.timing.collectAsStateWithLifecycle()
+        // Only once the video is actually the playing item: during the
+        // optimistic window the clock is still the catalogue cut's, and
+        // transforming it would shift the lyrics by the intro early.
+        val activeLyricTiming = lyricTiming?.takeIf {
+            it.videoId == song.videoId && player.song?.videoId == it.videoId
+        }
         NowPlayingScreen(
             song = displayedSong,
+            lyricPositionTransform = { pos ->
+                activeLyricTiming?.lyricPositionMs(pos) ?: pos
+            },
+            lyricSeekTransform = { pos ->
+                activeLyricTiming?.seekPositionMs(pos) ?: pos
+            },
+            lyricTransformKey = activeLyricTiming,
             playedBy = playedBy,
             accountName = account?.name,
             windowWidth = windowWidth,

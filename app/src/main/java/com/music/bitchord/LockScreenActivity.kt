@@ -411,6 +411,12 @@ private fun LockScreen(
     val durationMs = if (preview) PREVIEW_DURATION_MS else state.durationMs
     val playing = if (preview) true else state.isPlaying
     val lyrics by ServiceLyrics.lines.collectAsState()
+    // After a convert-to-video the lines are the catalogue recording's and
+    // this maps the video's clock back onto them; null for a track started
+    // directly. Corrected in place when a late alignment measurement lands.
+    val lyricTiming by ServiceLyrics.timing.collectAsState()
+    val activeLyricTiming = lyricTiming?.takeIf { it.videoId == song?.videoId }
+    val lyricsOffsetMs by AppSettings.lyricsOffsetMs.collectAsState()
     // Lyrics come from wavr's own lookup (the same providers and order as the Lyrics screen, lrc.red included).
     // Re-runs when the track changes and once the real duration arrives: the
     // duration is not known the instant a track starts, and the sources that
@@ -419,9 +425,20 @@ private fun LockScreen(
     LaunchedEffect(song?.videoId, durationKnown) {
         val s = song ?: return@LaunchedEffect
         if (preview) return@LaunchedEffect
-        ServiceLyrics.lines.value = ServiceLyrics.cache[s.videoId]
+        // Converted to video: the catalogue recording is the lyric identity,
+        // however the lines arrived. Its cache entry is the synced one;
+        // the video's own lookup would race providers against a runtime
+        // (intro included) they never catalogued.
+        val timing = ServiceLyrics.timing.value?.takeIf { it.videoId == s.videoId }
+        val lyricId = timing?.sourceId ?: s.videoId
+        ServiceLyrics.lines.value =
+            ServiceLyrics.cache[s.videoId] ?: ServiceLyrics.cache[lyricId]
         if (!AppSettings.syncedLyrics.value) return@LaunchedEffect
-        if (ServiceLyrics.cache.containsKey(s.videoId)) return@LaunchedEffect
+        if (ServiceLyrics.cache.containsKey(s.videoId) ||
+            ServiceLyrics.cache.containsKey(lyricId)
+        ) {
+            return@LaunchedEffect
+        }
         if (!durationKnown) return@LaunchedEffect
         // One retry: a transient provider failure used to leave the lyric
         // line absent for the whole track, because nothing re-asked until
@@ -432,7 +449,7 @@ private fun LockScreen(
             found = withContext(Dispatchers.IO) {
                 runCatching {
                     LyricsRepository.lyrics(
-                        videoId = s.videoId,
+                        videoId = lyricId,
                         title = s.title,
                         artist = s.artist,
                         // A video's runtime includes its visual intro/outro,
@@ -452,7 +469,10 @@ private fun LockScreen(
             if (!found?.lines.isNullOrEmpty()) break
         }
         val got = found?.lines?.takeIf(EmbeddedLyrics::isSynced) ?: found?.lines
-        if (!got.isNullOrEmpty()) ServiceLyrics.cache[s.videoId] = got
+        if (!got.isNullOrEmpty()) {
+            ServiceLyrics.cache[lyricId] = got
+            ServiceLyrics.cache[s.videoId] = got
+        }
         ServiceLyrics.lines.value = got
     }
     val likes by LikeState.overrides.collectAsState()
@@ -509,7 +529,15 @@ private fun LockScreen(
     BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
 
     val lines = if (preview) PREVIEW_LYRICS else lyrics
-    val playheadMs = if (preview) PREVIEW_POSITION_MS else positionMs
+    // The catalogue-clock moment being sung, not the raw position: in
+    // convert-to-video mode the raw clock runs ahead of the singing by
+    // the video's intro. The reader's own offset applies on top, as in
+    // the player.
+    val playheadMs = if (preview) {
+        PREVIEW_POSITION_MS
+    } else {
+        (activeLyricTiming?.lyricPositionMs(positionMs) ?: positionMs) - lyricsOffsetMs
+    }
     val currentLyric = lines
         ?.takeIf { it.isNotEmpty() }
         ?.let { all -> all.lastOrNull { it.timeMs <= playheadMs } ?: all.first() }
@@ -574,6 +602,10 @@ private fun LockScreen(
                 looking = false,
                 isPlaying = playing,
                 onSeekToLine = { },
+                lyricPositionTransform = { pos ->
+                    activeLyricTiming?.lyricPositionMs(pos) ?: pos
+                },
+                lyricTransformKey = activeLyricTiming,
                 centerFocus = true,
                 ink = ink,
                 modifier = Modifier

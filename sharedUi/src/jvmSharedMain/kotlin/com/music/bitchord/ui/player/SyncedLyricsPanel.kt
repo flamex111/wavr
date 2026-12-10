@@ -24,13 +24,21 @@ fun SyncedLyricsPanel(
     centerFocus: Boolean = false,
     /** What the words are set in; unsung lines are this ink at reduced alpha. */
     ink: Color = Color.White,
+    /**
+     * Playing item's clock -> the catalogue clock the lines are timed
+     * against, after a convert-to-video. Identity for a directly-started
+     * track. [lyricTransformKey] changes when the transform does (a late
+     * alignment measurement landing), so the lyric clock jumps with it.
+     */
+    lyricPositionTransform: (Long) -> Long = { it },
+    lyricTransformKey: Any? = null,
     modifier: Modifier = Modifier,
 ) {
     CompositionLocalProvider(LocalLyricInk provides ink) {
     LyricsPanel(
         lines = lines,
         trackKey = trackKey,
-        playhead = rememberLyricPlayhead(position),
+        playhead = rememberLyricPlayhead(position, lyricPositionTransform, lyricTransformKey),
         looking = looking,
         isPlaying = isPlaying,
         onSeekToLine = onSeekToLine,

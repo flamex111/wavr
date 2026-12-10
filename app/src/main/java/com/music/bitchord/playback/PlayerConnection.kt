@@ -227,6 +227,19 @@ fun MediaController.swapToVersion(targetSong: Song) {
 }
 
 /**
+ * Asks the service to measure the playing track's alignment against
+ * [targetSong] ahead of a convert tap, so the tap swaps on a known offset
+ * instead of waiting on the measurement. Best effort: the service skips
+ * pairs already mapped or measured.
+ */
+fun MediaController.prefetchVersionAlignment(targetSong: Song) {
+    sendCustomCommand(
+        SessionCommand(ACTION_PREFETCH_VERSION_ALIGNMENT, Bundle.EMPTY),
+        bundleOf(EXTRA_SWAP_MEDIA_ITEM to targetSong.toSongBundle()),
+    )
+}
+
+/**
  * The credited artists, read back out of the two parallel lists they travel in.
  *
  * A `Song` is a data class and a `MediaItem`'s extras are a `Bundle`, which

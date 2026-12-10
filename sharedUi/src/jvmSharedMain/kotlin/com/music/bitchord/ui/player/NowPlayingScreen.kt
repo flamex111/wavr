@@ -976,6 +976,18 @@ fun NowPlayingScreen(
      * rather than a still of it.
      */
     onLiveCanvasChanged: (Boolean) -> Unit = {},
+    /**
+     * Playing item's clock -> the catalogue clock the lyric lines are timed
+     * against, and the reverse for seek-to-line. After a convert-to-video
+     * the lines stay the catalogue ones while the clock becomes the
+     * video's (intro and all), so both directions carry the version
+     * alignment; identity for a directly-started track.
+     * [lyricTransformKey] changes when the transform does — a late
+     * alignment measurement landing — so the lyric clock jumps with it.
+     */
+    lyricPositionTransform: (Long) -> Long = { it },
+    lyricSeekTransform: (Long) -> Long = { it },
+    lyricTransformKey: Any? = null,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -1028,9 +1040,9 @@ fun NowPlayingScreen(
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
-    val lyricsPlayhead = rememberLyricPlayhead(position)
+    val lyricsPlayhead = rememberLyricPlayhead(position, lyricPositionTransform, lyricTransformKey)
     val seekToLyric: (Long) -> Unit = { lineTimeMs ->
-        onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs))
+        onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs, lyricSeekTransform))
     }
     val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
