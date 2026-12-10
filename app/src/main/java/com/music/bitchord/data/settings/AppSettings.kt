@@ -250,7 +250,7 @@ object AppSettings {
     /** Lock-screen player (ported from Laya): off until set up in Settings. */
     val lockScreenPlayer = MutableStateFlow(true)
     val lockScreenLyricsInteractive = MutableStateFlow(false)
-    val lockScreenProgress = MutableStateFlow(false)
+    val lockScreenProgress = MutableStateFlow(true)
     val hideAiSongs = MutableStateFlow(true)
 
     /**
@@ -1059,7 +1059,7 @@ object AppSettings {
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, true)
         lockScreenLyricsInteractive.value = prefs.getBoolean(KEY_LOCK_SCREEN_LYRICS_INTERACTIVE, false)
-        lockScreenProgress.value = prefs.getBoolean(KEY_LOCK_SCREEN_PROGRESS, false)
+        lockScreenProgress.value = prefs.getBoolean(KEY_LOCK_SCREEN_PROGRESS, true)
         hideAiSongs.value = prefs.getBoolean(KEY_HIDE_AI_SONGS, true)
         com.music.bitchord.data.aifilter.AiSongs.hide.value = hideAiSongs.value
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
