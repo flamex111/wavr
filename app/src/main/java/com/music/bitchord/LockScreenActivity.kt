@@ -28,6 +28,7 @@ import android.media.AudioManager
 import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.ui.player.ThinSlider
 import com.music.bitchord.ui.player.rememberAudioOutputName
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -91,6 +92,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -143,6 +145,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.BitChordTheme
 import com.music.bitchord.ui.theme.SFProDisplay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import java.util.Date
 import java.util.Locale
 
@@ -472,6 +475,32 @@ private fun LockScreen(
     // inventing one.
     val ink = Color.White
     var scrub by remember { mutableStateOf<Float?>(null) }
+    // Where the handle was dropped, held until the player's position catches
+    // up with it — the in-app scrubber's own rule (PlayerScrub.pendingSeek).
+    // Without the hold, releasing a scrub snapped the bar and its times back
+    // to the pre-seek position until buffering reported the new one, which
+    // read as the seek not taking at all.
+    var pendingSeek by remember { mutableStateOf<Float?>(null) }
+    // Released as soon as the reported position agrees with the drop point,
+    // and unconditionally a few seconds later whether it agrees or not, so a
+    // clamped or rejected seek can never freeze the bar at the drop point.
+    LaunchedEffect(pendingSeek, durationMs) {
+        val target = pendingSeek ?: return@LaunchedEffect
+        if (durationMs <= 0L) return@LaunchedEffect
+        snapshotFlow { state.position.positionMs }.first { position ->
+            abs(position - (target * durationMs).toLong()) < SEEK_SETTLE_TOLERANCE_MS
+        }
+        pendingSeek = null
+    }
+    LaunchedEffect(pendingSeek) {
+        if (pendingSeek == null) return@LaunchedEffect
+        delay(SEEK_SETTLE_TIMEOUT_MS)
+        pendingSeek = null
+    }
+    LaunchedEffect(song?.videoId) { pendingSeek = null }
+    // A finger on either bar owns the gesture: the swipe-up-to-close below
+    // must not also claim a scrub that drifted upward.
+    var volumeDragging by remember { mutableStateOf(false) }
 
     // The lyric is a mode of its own: the resting line sits centred under
     // the clock, a tap takes it full screen, and back collapses it before it
@@ -505,7 +534,11 @@ private fun LockScreen(
                 detectVerticalDragGestures(
                     onDragStart = { dragged = 0f },
                     onVerticalDrag = { _, dy -> dragged += dy },
-                    onDragEnd = { if (dragged < -size.height / 5f) onClose() },
+                    // Never while a finger is scrubbing or riding the volume
+                    // bar: that gesture is the bar's, however far up it drifted.
+                    onDragEnd = {
+                        if (dragged < -size.height / 5f && scrub == null && !volumeDragging) onClose()
+                    },
                 )
             },
     ) {
@@ -651,14 +684,28 @@ private fun LockScreen(
                     Spacer(Modifier.height(12.dp))
                     if (showProgress && durationMs > 0L) {
                         PlayerScrubber(
-                            shown = { scrub ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+                            shown = {
+                                scrub ?: pendingSeek
+                                    ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f)
+                            },
                             durationMs = durationMs,
                             loading = false,
                             mixing = false,
                             transitionWindow = null,
                             onScrub = { scrub = it },
                             onScrubFinished = {
-                                scrub?.let { controller?.seekTo((it * durationMs).toLong()) }
+                                scrub?.let { fraction ->
+                                    pendingSeek = fraction
+                                    // The controller's own duration is the
+                                    // freshest scale there is; the composed
+                                    // durationMs lags a track change by however
+                                    // long the session takes to report the new
+                                    // one, and scaling by it seeks to the wrong
+                                    // place in the current song.
+                                    val scale = controller?.duration?.takeIf { it > 0L }
+                                        ?: durationMs
+                                    controller?.seekTo((fraction * scale).toLong())
+                                }
                                 scrub = null
                             },
                             // A medium-weight capsule, as on the reference —
@@ -678,7 +725,7 @@ private fun LockScreen(
                         onNext = { controller?.seekToNext() },
                     )
                     Spacer(Modifier.height(10.dp))
-                    LockVolumeRow()
+                    LockVolumeRow(onDraggingChange = { volumeDragging = it })
                     Spacer(Modifier.height(12.dp))
                     // The reference centres the output pill at the card's foot.
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -831,16 +878,26 @@ private fun WaveformGlyph() {
 
 /** The volume bar, with a speaker at each end, as the reference draws it. */
 @Composable
-private fun LockVolumeRow() {
+private fun LockVolumeRow(onDraggingChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val audio = remember { context.getSystemService(AudioManager::class.java) }
-    var level by remember {
-        mutableStateOf(
-            runCatching {
-                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                if (max > 0) audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max else 0.7f
-            }.getOrDefault(0.7f),
-        )
+    fun systemLevel(): Float? = runCatching {
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        if (max > 0) audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max else null
+    }.getOrNull()
+    var level by remember { mutableStateOf(systemLevel() ?: 0.7f) }
+    var dragging by remember { mutableStateOf(false) }
+    // The hardware keys and the buds change the level behind this bar's back.
+    // Follow the system while no finger is on it, or the bar sits stale and
+    // the next drag jumps the volume to wherever the stale reading was.
+    LaunchedEffect(dragging) {
+        if (dragging) return@LaunchedEffect
+        while (true) {
+            systemLevel()?.let { system ->
+                if (abs(system - level) > 0.001f) level = system
+            }
+            delay(500)
+        }
     }
     Row(
         Modifier.fillMaxWidth(),
@@ -856,13 +913,18 @@ private fun LockVolumeRow() {
         ThinSlider(
             value = level,
             onValueChange = { next ->
+                dragging = true
+                onDraggingChange(true)
                 level = next
                 runCatching {
                     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                     audio.setStreamVolume(AudioManager.STREAM_MUSIC, (next * max).roundToInt(), 0)
                 }
             },
-            onValueChangeFinished = { },
+            onValueChangeFinished = {
+                dragging = false
+                onDraggingChange(false)
+            },
             idleHeight = 8.dp,
             activeHeight = 13.dp,
             modifier = Modifier.weight(1f),
@@ -911,6 +973,16 @@ private fun OutputPill() {
         Text(name, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 1)
     }
 }
+
+/**
+ * How close the reported position has to get to a released scrub before the
+ * handle stops being drawn where it was dropped, and how long it is held
+ * there regardless — the in-app scrubber's own numbers
+ * (SEEK_SETTLE_TOLERANCE_MS / SEEK_SETTLE_TIMEOUT_MS there), kept in step so
+ * the two bars settle the same way.
+ */
+private const val SEEK_SETTLE_TOLERANCE_MS = 1_500L
+private const val SEEK_SETTLE_TIMEOUT_MS = 4_000L
 
 /** The height the card's chrome and the header take, so the cover can be sized to fit. */
 private val CARD_CHROME = 246.dp
