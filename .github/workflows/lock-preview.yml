@@ -25,16 +25,38 @@ jobs:
           ls -la "$APK"
           adb install -r "$APK"
           adb shell wm size
+          # Software rendering at 1080x2400 keeps System UI busy enough to throw
+          # "isn't responding" over the screen; no animations and no background
+          # ANR dialogs keep it off the shot.
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
+          adb shell settings put global anr_show_background 0 || true
+          adb shell settings put secure immersive_mode_confirmations confirmed || true
+          shoot() {
+            OUT="$1"
+            for i in $(seq 1 15); do
+              F=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+              echo "focus: $F"
+              case "$F" in
+                *LockScreenActivity*) break ;;
+                *"Not Responding"*|*"Application Error"*) adb shell input keyevent 4 >/dev/null 2>&1 || true ;;
+              esac
+              sleep 3
+            done
+            sleep 8
+            adb exec-out screencap -p > "$OUT"
+          }
           adb shell "cmd uimode night no" || true
-          adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true
-          sleep 15
-          adb exec-out screencap -p > shots/lock-light.png
-          adb shell "cmd uimode night yes" || true
-          sleep 2
+          sleep 3
           adb shell am force-stop com.music.bitchord
           adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true
-          sleep 12
-          adb exec-out screencap -p > shots/lock-dark.png
+          shoot shots/lock-light.png
+          adb shell "cmd uimode night yes" || true
+          sleep 4
+          adb shell am force-stop com.music.bitchord
+          adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true
+          shoot shots/lock-dark.png
           adb logcat -d -t 300 > shots/logcat.txt
           S
       - name: Emulator preview
@@ -44,7 +66,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_5
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1080x2400
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -skin 1080x2400 -memory 4096 -cores 4 -dns-server 8.8.8.8,1.1.1.1
           script: bash preview.sh
       - name: Host screenshots
         if: always()
