@@ -23,6 +23,11 @@ import com.music.bitchord.ui.player.ThinSlider
 import com.music.bitchord.ui.player.rememberAudioOutputName
 import kotlin.math.roundToInt
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.aspectRatio
