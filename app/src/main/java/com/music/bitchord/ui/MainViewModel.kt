@@ -567,7 +567,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // or a provider the listener picked by hand, displaces them.
             val selected = picked
                 ?: found?.takeIf { embeddedPlain == null || EmbeddedLyrics.isSynced(it.lines) }
-            if (selected == null && _lyrics.value?.any { it.timeMs > 0 } == true) {
+            if (selected != null && picked == null &&
+                _lyricsSource.value == LyricsSource.LRC_RED &&
+                _lyrics.value?.any { it.timeMs > 0 } == true &&
+                selected.source != LyricsSource.LRC_RED &&
+                selected.lines.none { it.isWordSynced }
+            ) {
+                // lrc.red landed (and auto-applied) while the race was
+                // settling on a faster fallback: the pinned first
+                // source already showing must not be overwritten by
+                // the race's lesser pick.
+            } else if (selected == null && _lyrics.value?.any { it.timeMs > 0 } == true) {
                 // An auto-applied synced answer is already showing; a
                 // race that settled on nothing must not blank it.
             } else if (selected == null && embeddedPlain != null) {

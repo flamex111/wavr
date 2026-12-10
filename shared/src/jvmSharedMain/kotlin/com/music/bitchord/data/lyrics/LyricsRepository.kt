@@ -8,6 +8,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -154,9 +155,24 @@ object LyricsRepository {
         customLyricsProvider?.invoke(title, artist)
             ?.takeIf { it.isNotEmpty() }
             ?.let { return Result(LyricsSource.CUSTOM_FILE, it) }
+        // lrc.red first, YouTube last: YT answers fastest (it needs no
+        // search, just the playing video id), so in plain priority order
+        // its line timings kept winning the race and cancelling lrc.red
+        // before lrc.red had even finished searching — the player went
+        // straight to YouTube Music lyrics on song after song. YT sources
+        // are fallback only, ahead of nothing but the Genius scrape.
+        val youtubeFallback = listOf(
+            LyricsSource.YOUTUBE_TRANSCRIPT,
+            LyricsSource.YOUTUBE_MUSIC,
+        )
         val sequence = (listOf(LyricsSource.LRC_RED) + order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
+            .let { ordered ->
+                if (ordered.size <= 1) ordered
+                else ordered.filterNot { it in youtubeFallback } +
+                    youtubeFallback.filter { it in ordered }
+            }
         if (sequence.isEmpty()) return null
 
         // One cache for every surface: the sheet, the panel and the lock
@@ -230,7 +246,7 @@ object LyricsRepository {
                     // for identify; the rest were already racing.
                     val hit = if (source in ISRC_SOURCES) identifyJob?.await() else null
                     val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
-                    val found = fetch(
+                    var found = fetch(
                         source,
                         videoId,
                         searchTitle,
@@ -241,6 +257,23 @@ object LyricsRepository {
                         hit,
                         documents::get,
                     )?.let { result(source, it) }
+                    // lrc.red searched by name and missed: the recording
+                    // identify found meanwhile names it exactly, and
+                    // lrc.red files by ISRC — ask once more by code
+                    // before giving the pinned first source up as a miss.
+                    if (found == null && source == LyricsSource.LRC_RED &&
+                        recording == null && identifyJob != null
+                    ) {
+                        val identified = withTimeoutOrNull(IDENTIFY_TIMEOUT_MS + 2_000L) {
+                            identifyJob.await()
+                        }?.isrc?.takeIf { it.isNotBlank() }
+                        if (identified != null) {
+                            found = fetch(
+                                source, videoId, searchTitle, searchArtist,
+                                durationMs, album, identified, null, documents::get,
+                            )?.let { result(source, it) }
+                        }
+                    }
                     if (found != null && found.lines.isNotEmpty()) {
                         rememberProvider(songKey, durationMs, found)
                     }
@@ -273,11 +306,19 @@ object LyricsRepository {
             )
             merged
         } finally {
-            // Whoever lost the race is no longer worth waiting on, and
-            // coroutineScope will not return while they are still running.
-            racing.forEach { it.second.cancel() }
-            identifyJob?.cancel()
-            documents.cancel()
+            // Losers are NOT cancelled: every provider gets to finish
+            // searching, so its hit lands in the cache and its row in
+            // the picker tells the truth instead of "not fetched".
+            // Cancelling on the first answer is what left most sources
+            // never searched at all. They run detached in raceScope;
+            // a hard stop well past the pick deadline keeps a hung
+            // host from lingering.
+            raceScope.launch {
+                delay(PICK_DEADLINE_MS + GENIUS_CAP_MS + 5_000L)
+                racing.forEach { it.second.cancel() }
+                identifyJob?.cancel()
+                documents.cancel()
+            }
         }
     }
 
@@ -317,6 +358,16 @@ object LyricsRepository {
 
         var lineSynced: Result? = null
         var plain: Result? = null
+        var wordSynced: Result? = null
+        // lrc.red is pinned first and gets its chance to answer before
+        // the race settles on anyone else: settling early cancelled it
+        // mid-search (the caller's finally), so faster line-only sources
+        // — YouTube above all — won by speed, not by priority. Answers
+        // in hand are still reported to the caller the moment they land
+        // (onSourceResult), so the panel shows synced words at once;
+        // only the final pick waits, and only until lrc.red resolves
+        // or [LRC_RED_GRACE_MS] passes.
+        var lrcRedPending = pending.any { it.first == LyricsSource.LRC_RED }
         // Once something usable is in hand, only this long is spent hoping
         // for a better class of answer before showing what we have.
         var graceEndsAtMs: Long? = null
@@ -329,7 +380,13 @@ object LyricsRepository {
 
         try {
             while (pending.isNotEmpty()) {
-                val waitMs = minOf(PICK_DEADLINE_MS, graceEndsAtMs ?: PICK_DEADLINE_MS) - elapsedMs()
+                // While lrc.red is still out, the lesser-answer grace
+                // must not cut its wait short.
+                val waitMs = (if (lrcRedPending) {
+                    minOf(PICK_DEADLINE_MS, LRC_RED_GRACE_MS)
+                } else {
+                    minOf(PICK_DEADLINE_MS, graceEndsAtMs ?: PICK_DEADLINE_MS)
+                }) - elapsedMs()
                 if (waitMs <= 0) break
                 val (source, found) = withTimeoutOrNull(waitMs) {
                     // Explicit type: with clauses registered in a loop the
@@ -342,17 +399,25 @@ object LyricsRepository {
                     }
                 } ?: break
                 pending.removeAll { it.first == source }
-                if (found == null || found.lines.isEmpty()) continue
-                when {
-                    found.lines.any { it.isWordSynced } -> return@coroutineScope found
-                    found.lines.any { it.timeMs > 0 } -> {
-                        if (!prioritizeSyllableSync) return@coroutineScope found
-                        lineSynced = better(found, lineSynced)
-                        if (graceEndsAtMs == null) graceEndsAtMs = elapsedMs() + GRACE_MS
+                if (source == LyricsSource.LRC_RED) lrcRedPending = false
+                if (found != null && found.lines.isNotEmpty()) {
+                    when {
+                        found.lines.any { it.isWordSynced } ->
+                            wordSynced = better(found, wordSynced)
+                        found.lines.any { it.timeMs > 0 } ->
+                            lineSynced = better(found, lineSynced)
+                        else -> plain = better(found, plain)
                     }
-                    else -> {
-                        plain = better(found, plain)
-                        if (graceEndsAtMs == null) graceEndsAtMs = elapsedMs() + GRACE_MS
+                    if (graceEndsAtMs == null) graceEndsAtMs = elapsedMs() + GRACE_MS
+                }
+                // Settle once lrc.red has had its say (hit or miss), or
+                // its grace has run out. A word-synced answer settles at
+                // once after that; a line-synced one too, unless syllable
+                // sync is prioritised and no word answer is in yet.
+                if (!lrcRedPending || elapsedMs() >= LRC_RED_GRACE_MS) {
+                    wordSynced?.let { return@coroutineScope it }
+                    if (!prioritizeSyllableSync) {
+                        lineSynced?.let { return@coroutineScope it }
                     }
                 }
             }
@@ -364,7 +429,7 @@ object LyricsRepository {
             pending.forEach { it.second.cancel() }
         }
 
-        lineSynced ?: plain ?: genius?.let { (_, await) ->
+        wordSynced ?: lineSynced ?: plain ?: genius?.let { (_, await) ->
             val waitMs = minOf(GENIUS_CAP_MS, PICK_DEADLINE_MS + GENIUS_CAP_MS - elapsedMs())
             if (waitMs <= 0) null
             else withTimeoutOrNull(waitMs) {
@@ -452,6 +517,14 @@ object LyricsRepository {
      * (word-synced over line-synced, synced over plain) before it is shown.
      */
     private const val GRACE_MS = 1_200L
+
+    /**
+     * Longest the pick waits for pinned-first lrc.red before settling on
+     * a faster source's answer already in hand. Its search + document is
+     * two requests; four seconds covers a slow morning without leaving
+     * the panel on a lesser answer for the whole race.
+     */
+    private const val LRC_RED_GRACE_MS = 4_000L
 
     /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
     private const val GENIUS_CAP_MS = 3_000L
