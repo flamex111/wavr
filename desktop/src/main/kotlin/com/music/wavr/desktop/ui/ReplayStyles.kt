@@ -1,8 +1,27 @@
 package com.music.wavr.desktop.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,6 +62,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -59,6 +81,7 @@ import com.music.wavr.desktop.storage.DesktopPaths
 import com.music.wavr.desktop.theme.WavrFonts
 import com.music.wavr.desktop.theme.WavrThemeTokens
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -98,11 +121,14 @@ internal fun ReplayStoryOverlay(
         }
     }
     var index by remember(style) { mutableStateOf(0) }
+    var direction by remember(style) { mutableStateOf(1) }
     val last = screens.lastIndex.coerceAtLeast(0)
     fun next() {
+        direction = 1
         if (index < last) index++ else onClose()
     }
     fun prev() {
+        direction = -1
         if (index > 0) index--
     }
     val focus = remember { FocusRequester() }
@@ -135,10 +161,28 @@ internal fun ReplayStoryOverlay(
                 }
             },
     ) {
-        key(index) {
+        // Spotify story: slide + fade + scale page transitions in the
+        // direction of travel. Apple / wavr keep their instant swap.
+        AnimatedContent(
+            targetState = index.coerceIn(0, last),
+            transitionSpec = {
+                if (style == DesktopReplayStyle.SPOTIFY) {
+                    val dir = direction
+                    (slideInHorizontally(tween(480, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) {
+                        (it * 0.38f * dir).toInt()
+                    } + fadeIn(tween(420)) + scaleIn(tween(480), initialScale = 0.94f)) togetherWith
+                        (slideOutHorizontally(tween(420, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))) {
+                            (-it * 0.26f * dir).toInt()
+                        } + fadeOut(tween(340)) + scaleOut(tween(420), targetScale = 0.97f))
+                } else {
+                    EnterTransition.None togetherWith ExitTransition.None
+                }
+            },
+            label = "storyPage",
+        ) { page ->
             Box(Modifier.fillMaxSize()) {
-                screens[index.coerceIn(0, last)].background()
-                screens[index.coerceIn(0, last)].content()
+                screens[page].background()
+                screens[page].content()
             }
         }
         // Click zones: left third goes back, the rest goes forward. Buttons
@@ -154,13 +198,28 @@ internal fun ReplayStoryOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 screens.forEachIndexed { i, _ ->
+                    val fill by animateFloatAsState(
+                        targetValue = if (i <= index) 1f else 0f,
+                        animationSpec = if (style == DesktopReplayStyle.SPOTIFY) {
+                            tween(520, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+                        } else {
+                            snap()
+                        },
+                        label = "storyProgress",
+                    )
                     Box(
                         Modifier.weight(1f).height(4.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (i <= index) chrome else chrome.copy(alpha = 0.30f),
-                            ),
-                    )
+                            .background(chrome.copy(alpha = 0.30f)),
+                    ) {
+                        if (fill > 0f) {
+                            Box(
+                                Modifier.fillMaxWidth(fill).fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(chrome),
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Box(
@@ -329,75 +388,409 @@ private fun soundStatus(share: Float): Pair<String, String> = when {
         "No single artist topped ${(share * 100).roundToInt()}% of your plays. You wander, happily."
 }
 
+
+// ── Spotify Wrapped animation pieces (Spotify style only) ──────────────────
+
+/** Staggered entrance: fade + rise + slight scale, delayed per element. */
+@Composable
+private fun Reveal(delayMs: Int = 0, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        shown = true
+    }
+    val p by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(680, easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)),
+        label = "reveal",
+    )
+    Box(
+        modifier.graphicsLayer {
+            alpha = p
+            translationY = (1f - p) * 46f
+            scaleX = 0.965f + 0.035f * p
+            scaleY = 0.965f + 0.035f * p
+        },
+    ) { content() }
+}
+
+private fun easeOutBack(t: Float): Float {
+    val c1 = 1.70158f
+    val c3 = c1 + 1f
+    val u = t - 1f
+    return 1f + c3 * u * u * u + c1 * u * u
+}
+
+/** Count-up with cubic ease-out and a scale pop as it lands. */
+@Composable
+private fun WrappedCountUp(target: Long, fontSize: Int, color: Color, delayMs: Int = 120) {
+    val anim = remember(target) { Animatable(0f) }
+    LaunchedEffect(target) {
+        if (delayMs > 0) delay(delayMs.toLong())
+        anim.animateTo(
+            1f,
+            tween(1700, easing = CubicBezierEasing(0.12f, 0.9f, 0.18f, 1f)),
+        )
+    }
+    val progress = anim.value.coerceIn(0f, 1f)
+    val eased = 1f - (1f - progress) * (1f - progress) * (1f - progress)
+    val pop = 0.72f + 0.28f * easeOutBack(progress)
+    Text(
+        grouped((target * eased).toLong()),
+        fontSize = fontSize.sp,
+        lineHeight = (fontSize + 4).sp,
+        fontWeight = FontWeight.Black,
+        letterSpacing = (-1).sp,
+        color = color,
+        modifier = Modifier.graphicsLayer {
+            scaleX = pop
+            scaleY = pop
+            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+        },
+    )
+}
+
+/**
+ * Animated ripple-wave background: morphing filled purple / green / pink
+ * bands around a slowly drifting centre, sine-wave ribbons along the
+ * bottom and drifting confetti dots. Phase comes from an infinite
+ * transition, so the whole field keeps moving like a Wrapped story.
+ */
+@Composable
+private fun AnimatedRippleBackground(
+    top: Color,
+    mid: Color,
+    glow: Color,
+    variant: Int,
+    modifier: Modifier = Modifier.fillMaxSize(),
+) {
+    val transition = rememberInfiniteTransition(label = "ripple")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(11000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "ripplePhase",
+    )
+    val bandColors = listOf(
+        Color(0xFF7B2FF7), // purple
+        Color(0xFF1DB954), // green
+        Color(0xFFFF2E93), // pink
+        Color(0xFF4A0E8F), // deep violet
+        Color(0xFF69F0AE), // mint
+        Color(0xFFD81B60), // magenta
+    )
+    val shift = ((variant % bandColors.size) + bandColors.size) % bandColors.size
+    val bands = bandColors.drop(shift) + bandColors.take(shift)
+    Box(
+        modifier.background(
+            Brush.verticalGradient(
+                listOf(
+                    lerp(top, bands[0], 0.35f + 0.20f * sin(phase * 2f * PI.toFloat())),
+                    lerp(mid, bands[2], 0.30f + 0.20f * cos(phase * 2f * PI.toFloat())),
+                ),
+            ),
+        ),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val tau = phase * 2f * PI.toFloat()
+            // Centre drifts in a slow ellipse — the ripple source moves.
+            val cx = size.width * (0.70f + 0.15f * sin(tau))
+            val cy = size.height * (0.34f + 0.15f * cos(tau * 0.9f))
+            val maxR = size.maxDimension * 0.95f
+            // Filled morphing bands, largest first so each ring shows.
+            for (ring in 9 downTo 0) {
+                val pulse = 1f + 0.035f * sin(tau * 2f - ring * 0.75f)
+                val radius = maxR * (0.13f + ring * 0.105f) * pulse
+                val path = Path()
+                val steps = 80
+                for (s in 0..steps) {
+                    val angle = (s.toFloat() / steps) * 2f * PI.toFloat()
+                    val wobble = 1f +
+                        0.070f * sin(angle * 5f + tau + ring * 0.9f) +
+                        0.045f * sin(angle * 9f - tau * 1.4f - ring * 0.6f) +
+                        0.025f * sin(angle * 3f - tau * 0.6f + ring)
+                    val x = cx + cos(angle) * radius * wobble
+                    val y = cy + sin(angle) * radius * wobble * 0.84f
+                    if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+                val band = bands[ring % bands.size]
+                drawPath(path, color = band.copy(alpha = 0.34f + 0.045f * (9 - ring)))
+                drawPath(
+                    path,
+                    color = Color.White.copy(alpha = 0.13f),
+                    style = Stroke(width = 2.5f),
+                )
+                drawPath(
+                    path,
+                    color = glow.copy(alpha = 0.30f),
+                    style = Stroke(width = 7f),
+                )
+            }
+            // Sine-wave ribbons sweeping the lower third.
+            for (wave in 0..2) {
+                val baseY = size.height * (0.76f + wave * 0.085f)
+                val path = Path()
+                path.moveTo(0f, size.height)
+                var x = 0f
+                while (x <= size.width) {
+                    val y = baseY +
+                        sin(x / size.width * 4.2f * PI.toFloat() + tau * 2f + wave * 1.3f) *
+                        size.height * 0.035f
+                    path.lineTo(x, y)
+                    x += size.width / 48f
+                }
+                path.lineTo(size.width, size.height)
+                path.close()
+                drawPath(
+                    path,
+                    color = bands[(wave + 1) % bands.size].copy(alpha = 0.30f),
+                )
+            }
+            // Drifting confetti dots.
+            for (i in 0..17) {
+                val fx = ((i * 0.618f + phase * (0.03f + (i % 4) * 0.012f)) % 1f)
+                val fy = ((i * 0.381f + 0.06f * sin(tau + i * 1.7f)) % 1f)
+                drawCircle(
+                    color = bands[i % bands.size].copy(alpha = 0.75f),
+                    radius = 4f + (i % 3) * 3f,
+                    center = Offset(size.width * fx, size.height * fy),
+                )
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(glow.copy(alpha = 0.50f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = maxR * 0.42f,
+                ),
+                radius = maxR * 0.42f,
+                center = Offset(cx, cy),
+            )
+        }
+        // Readability scrim where the text sits; colour stays vivid right.
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.horizontalGradient(
+                    listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent),
+                    startX = 0f,
+                    endX = 1100f,
+                ),
+            ),
+        )
+    }
+}
+
+/** Slowly rotating starburst sticker with a steady, readable label. */
+@Composable
+private fun StarburstSticker(
+    label: String,
+    color: Color,
+    sizeDp: Int = 112,
+    ink: Color = Color.Black,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "sticker")
+    val rotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(18000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "stickerSpin",
+    )
+    Box(modifier.size(sizeDp.dp), contentAlignment = Alignment.Center) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer { rotationZ = rotation },
+        ) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outer = size.minDimension / 2f
+            val inner = outer * 0.78f
+            val points = 14
+            val path = Path()
+            for (i in 0 until points * 2) {
+                val angle = (i.toFloat() / (points * 2)) * 2f * PI.toFloat()
+                val r = if (i % 2 == 0) outer else inner
+                val x = cx + cos(angle) * r
+                val y = cy + sin(angle) * r
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path, color = color)
+            drawPath(path, color = Color.White.copy(alpha = 0.85f), style = Stroke(width = 3f))
+            drawCircle(color = Color.White.copy(alpha = 0.22f), radius = inner * 0.62f)
+        }
+        Text(
+            label,
+            fontSize = (sizeDp / 4.6f).sp,
+            lineHeight = (sizeDp / 4.2f).sp,
+            fontWeight = FontWeight.Black,
+            color = ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 14.dp),
+        )
+    }
+}
+
+/**
+ * Countdown / #1 artwork: spring zoom with a tilt settle, a shine sweep
+ * across the art and a rotating starburst rank sticker on the corner.
+ */
+@Composable
+private fun WrappedZoomArtwork(
+    url: String?,
+    title: String,
+    sizeDp: Int,
+    shape: Shape,
+    stickerLabel: String,
+    stickerColor: Color,
+) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val scale by animateFloatAsState(
+        if (shown) 1f else 0.55f,
+        spring(dampingRatio = 0.52f, stiffness = 105f),
+        label = "artZoomSpring",
+    )
+    val tilt by animateFloatAsState(
+        if (shown) 0f else -6f,
+        spring(dampingRatio = 0.58f, stiffness = 95f),
+        label = "artTilt",
+    )
+    val fade by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(520),
+        label = "artFade",
+    )
+    val transition = rememberInfiniteTransition(label = "artShine")
+    val shine by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "artShinePhase",
+    )
+    Box(
+        Modifier.size((sizeDp + 56).dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(sizeDp.dp).graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationZ = tilt
+                alpha = fade
+            },
+        ) {
+            WavrArtwork(url, title, Modifier.fillMaxSize(), shape)
+            val sweep = -sizeDp * 1.4f + shine * sizeDp * 2.8f
+            Box(
+                Modifier.fillMaxSize().clip(shape).background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.20f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(sweep, 0f),
+                        end = Offset(sweep + sizeDp * 0.9f, sizeDp * 1.2f),
+                    ),
+                ),
+            )
+        }
+        Reveal(delayMs = 420, modifier = Modifier.align(Alignment.TopEnd)) {
+            StarburstSticker(stickerLabel, stickerColor, sizeDp = 104)
+        }
+    }
+}
+
 // ── Spotify-style story flow ────────────────────────────────────────────────
 
 private val SpotifyPalettes = listOf(
-    Triple(Color(0xFF2B0A4A), Color(0xFF5B1B9E), Color(0xFF1DB954)),
-    Triple(Color(0xFF062B1B), Color(0xFF0E6B3A), Color(0xFFB388FF)),
-    Triple(Color(0xFF3A0A4A), Color(0xFF8E24AA), Color(0xFF69F0AE)),
-    Triple(Color(0xFF0A1E4A), Color(0xFF2D46B9), Color(0xFF1DB954)),
-    Triple(Color(0xFF4A0A2B), Color(0xFFAD1457), Color(0xFFFFD02F)),
-    Triple(Color(0xFF103A2B), Color(0xFF1DB954), Color(0xFF7B2FF7)),
+    Triple(Color(0xFF2B0A4A), Color(0xFF6A1B9A), Color(0xFF1DB954)),
+    Triple(Color(0xFF062B1B), Color(0xFF0E7A3E), Color(0xFFFF2E93)),
+    Triple(Color(0xFF3A0A4A), Color(0xFF9C27B0), Color(0xFF69F0AE)),
+    Triple(Color(0xFF4A0A2B), Color(0xFFD81B60), Color(0xFFFFD02F)),
+    Triple(Color(0xFF1A0533), Color(0xFF7B2FF7), Color(0xFF1DB954)),
+    Triple(Color(0xFF0B3D2E), Color(0xFF1DB954), Color(0xFFFF2E93)),
 )
 
 private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen> {
     val screens = mutableListOf<StoryScreen>()
     var palette = 0
     fun add(content: @Composable () -> Unit) {
-        val p = SpotifyPalettes[palette % SpotifyPalettes.size]
+        val variant = palette
+        val p = SpotifyPalettes[variant % SpotifyPalettes.size]
         palette++
         screens += StoryScreen(
-            background = { RippleBackground(p.first, p.second, p.third) },
+            background = { AnimatedRippleBackground(p.first, p.second, p.third, variant) },
             content = content,
         )
     }
     val ink = Color.White
 
     add {
-        StoryColumn {
-            Eyebrow("WAVR  ·  YOUR YEAR IN MUSIC", ink)
-            Spacer(Modifier.height(18.dp))
-            BigLine("Buckle up.", 84, ink)
-            Spacer(Modifier.height(14.dp))
-            SubLine(
-                "This is your listening, wrapped up" +
-                    (d.sinceLabel?.let { " since $it" } ?: "") + ".",
-                ink,
-            )
+        Box(Modifier.fillMaxSize()) {
+            StoryColumn {
+                Reveal(0) { Eyebrow("WAVR  ·  YOUR YEAR IN MUSIC", ink) }
+                Spacer(Modifier.height(18.dp))
+                Reveal(140) { BigLine("Buckle up.", 84, ink) }
+                Spacer(Modifier.height(14.dp))
+                Reveal(300) {
+                    SubLine(
+                        "This is your listening, wrapped up" +
+                            (d.sinceLabel?.let { " since $it" } ?: "") + ".",
+                        ink,
+                    )
+                }
+            }
+            Reveal(520, Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 64.dp)) {
+                StarburstSticker("wavr", Color(0xFFFFD02F), sizeDp = 124)
+            }
         }
     }
     add {
         StoryColumn {
-            Eyebrow("YOU LISTENED FOR", ink)
+            Reveal(0) { Eyebrow("YOU LISTENED FOR", ink) }
             Spacer(Modifier.height(10.dp))
-            CountUp(d.approxMinutes, 110, ink)
-            BigLine("approx. minutes", 44, ink)
+            WrappedCountUp(d.approxMinutes, 110, ink)
+            Reveal(260) { BigLine("approx. minutes", 44, ink) }
             Spacer(Modifier.height(14.dp))
-            SubLine(
-                "Across " + grouped(d.plays.toLong()) + " plays on this PC. " +
-                    "That's about " + grouped(d.approxMinutes / 60) + " hours of music.",
-                ink,
-            )
+            Reveal(420) {
+                SubLine(
+                    "Across " + grouped(d.plays.toLong()) + " plays on this PC. " +
+                        "That's about " + grouped(d.approxMinutes / 60) + " hours of music.",
+                    ink,
+                )
+            }
         }
     }
     // No release-year data in the play log, so no invented "listening age":
     // the real exploration numbers take that slot instead.
     add {
         StoryColumn {
-            Eyebrow("YOUR LISTENING UNIVERSE", ink)
+            Reveal(0) { Eyebrow("YOUR LISTENING UNIVERSE", ink) }
             Spacer(Modifier.height(16.dp))
-            CountUp(d.distinctSongs.toLong(), 96, ink)
-            BigLine("different songs", 42, ink)
+            WrappedCountUp(d.distinctSongs.toLong(), 96, ink)
+            Reveal(260) { BigLine("different songs", 42, ink) }
             Spacer(Modifier.height(14.dp))
-            SubLine(
-                "From " + grouped(d.distinctArtists.toLong()) + " artists" +
-                    (if (d.distinctAlbums > 0) {
-                        " and " + grouped(d.distinctAlbums.toLong()) + " albums"
-                    } else {
-                        ""
-                    }) + ". You did not stay in one lane.",
-                ink,
-            )
+            Reveal(420) {
+                SubLine(
+                    "From " + grouped(d.distinctArtists.toLong()) + " artists" +
+                        (if (d.distinctAlbums > 0) {
+                            " and " + grouped(d.distinctAlbums.toLong()) + " albums"
+                        } else {
+                            ""
+                        }) + ". You did not stay in one lane.",
+                    ink,
+                )
+            }
         }
     }
     // No genre data in the play log either: artists are the honest version
@@ -405,12 +798,13 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
     if (d.topArtistEntries.isNotEmpty()) {
         add {
             StoryColumn {
-                Eyebrow("YOU JUMPED BETWEEN", ink)
+                Reveal(0) { Eyebrow("YOU JUMPED BETWEEN", ink) }
                 Spacer(Modifier.height(10.dp))
-                CountUp(d.distinctArtists.toLong(), 96, ink)
-                BigLine("artists", 42, ink)
+                WrappedCountUp(d.distinctArtists.toLong(), 96, ink)
+                Reveal(260) { BigLine("artists", 42, ink) }
                 Spacer(Modifier.height(20.dp))
-                d.topArtistEntries.take(5).forEach { artist ->
+                d.topArtistEntries.take(5).forEachIndexed { rowIndex, artist ->
+                  Reveal(380 + rowIndex * 110) {
                     Row(
                         Modifier.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -431,6 +825,7 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                  }
                 }
             }
         }
@@ -439,13 +834,14 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
         val (status, blurb) = soundStatus(d.topArtistShare)
         add {
             StoryColumn {
-                Eyebrow("YOUR SOUND STATUS", ink)
+                Reveal(0) { Eyebrow("YOUR SOUND STATUS", ink) }
                 Spacer(Modifier.height(16.dp))
-                BigLine(status, 64, ink)
+                Reveal(150) { BigLine(status, 64, ink) }
                 Spacer(Modifier.height(14.dp))
-                SubLine(blurb, ink)
+                Reveal(320) { SubLine(blurb, ink) }
                 d.topArtistEntries.firstOrNull()?.let { top ->
                     Spacer(Modifier.height(22.dp))
+                    Reveal(480) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         WavrArtwork(
                             artworkUrl(top.videoId),
@@ -471,6 +867,7 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -479,11 +876,13 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
     if (countdown.size >= 2) {
         add {
             StoryColumn {
-                Eyebrow("YOUR TOP SONGS", ink)
+                Reveal(0) { Eyebrow("YOUR TOP SONGS", ink) }
                 Spacer(Modifier.height(16.dp))
-                BigLine("The countdown.", 64, ink)
+                Reveal(150) { BigLine("The countdown.", 64, ink) }
                 Spacer(Modifier.height(12.dp))
-                SubLine("From #" + countdown.size + " all the way to your #1.", ink)
+                Reveal(320) {
+                    SubLine("From #" + countdown.size + " all the way to your #1.", ink)
+                }
             }
         }
         countdown.asReversed().forEachIndexed { revIndex, song ->
@@ -496,25 +895,22 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Eyebrow("#" + rank, ink)
+                        Reveal(0) { Eyebrow("#" + rank, ink) }
                         Spacer(Modifier.height(18.dp))
-                        var zoomed by remember { mutableStateOf(false) }
-                        LaunchedEffect(Unit) { zoomed = true }
-                        val scale by animateFloatAsState(
-                            if (zoomed) 1f else 0.72f,
-                            tween(durationMillis = 900),
-                            label = "artZoom",
-                        )
-                        WavrArtwork(
+                        WrappedZoomArtwork(
                             artworkUrl(song.videoId),
                             song.name,
-                            Modifier.size(300.dp).graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
+                            sizeDp = 300,
+                            shape = RoundedCornerShape(24.dp),
+                            stickerLabel = "#" + rank,
+                            stickerColor = if (rank == 1) {
+                                Color(0xFFFFD02F)
+                            } else {
+                                Color(0xFF69F0AE)
                             },
-                            RoundedCornerShape(24.dp),
                         )
                         Spacer(Modifier.height(22.dp))
+                        Reveal(380) {
                         Text(
                             song.name,
                             fontSize = 40.sp,
@@ -525,12 +921,15 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        }
                         Spacer(Modifier.height(8.dp))
-                        SubLine(
-                            listOfNotNull(song.detail, song.plays.toString() + " plays")
-                                .joinToString("  ·  "),
-                            ink,
-                        )
+                        Reveal(540) {
+                            SubLine(
+                                listOfNotNull(song.detail, song.plays.toString() + " plays")
+                                    .joinToString("  ·  "),
+                                ink,
+                            )
+                        }
                     }
                 }
             }
@@ -539,9 +938,10 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
     if (d.topSongEntries.isNotEmpty()) {
         add {
             StoryColumn {
-                Eyebrow("YOUR TOP SONGS", ink)
+                Reveal(0) { Eyebrow("YOUR TOP SONGS", ink) }
                 Spacer(Modifier.height(18.dp))
                 d.topSongEntries.take(5).forEachIndexed { i, song ->
+                  Reveal(140 + i * 120) {
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -587,6 +987,7 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                             color = ink.copy(alpha = 0.85f),
                         )
                     }
+                  }
                 }
             }
         }
@@ -602,25 +1003,18 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Eyebrow("YOUR #1 ARTIST", ink)
+                    Reveal(0) { Eyebrow("YOUR #1 ARTIST", ink) }
                     Spacer(Modifier.height(20.dp))
-                    var zoomed by remember { mutableStateOf(false) }
-                    LaunchedEffect(Unit) { zoomed = true }
-                    val scale by animateFloatAsState(
-                        if (zoomed) 1f else 0.7f,
-                        tween(durationMillis = 1000),
-                        label = "artistZoom",
-                    )
-                    WavrArtwork(
+                    WrappedZoomArtwork(
                         artworkUrl(top.videoId),
                         top.name,
-                        Modifier.size(280.dp).graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        },
-                        CircleShape,
+                        sizeDp = 280,
+                        shape = CircleShape,
+                        stickerLabel = "#1",
+                        stickerColor = Color(0xFFFF2E93),
                     )
                     Spacer(Modifier.height(22.dp))
+                    Reveal(400) {
                     Text(
                         top.name,
                         fontSize = 52.sp,
@@ -631,18 +1025,28 @@ private fun spotifyScreens(d: ReplayData, onSave: () -> Unit): List<StoryScreen>
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    }
                     Spacer(Modifier.height(10.dp))
-                    SubLine(
-                        top.plays.toString() + " plays — " +
-                            (d.topArtistShare * 100).roundToInt() +
-                            "% of everything you heard.",
-                        ink,
-                    )
+                    Reveal(560) {
+                        SubLine(
+                            top.plays.toString() + " plays — " +
+                                (d.topArtistShare * 100).roundToInt() +
+                                "% of everything you heard.",
+                            ink,
+                        )
+                    }
                 }
             }
         }
     }
-    add { SummaryCard(d, onSave, spotify = true) }
+    add {
+        Box(Modifier.fillMaxSize()) {
+            Reveal(60) { SummaryCard(d, onSave, spotify = true) }
+            Reveal(520, Modifier.align(Alignment.TopEnd).padding(top = 84.dp, end = 64.dp)) {
+                StarburstSticker("wavr", Color(0xFF1DB954), sizeDp = 116)
+            }
+        }
+    }
     return screens
 }
 
@@ -654,23 +1058,39 @@ private fun TradingCards(d: ReplayData) {
     val artist = artists[cardIndex.coerceIn(0, artists.lastIndex)]
     val flip by animateFloatAsState(
         if (flipped) 180f else 0f,
-        tween(durationMillis = 550),
+        spring(dampingRatio = 0.55f, stiffness = 120f),
         label = "cardFlip",
     )
+    val shineTransition = rememberInfiniteTransition(label = "cardShine")
+    val shinePhase by shineTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "cardShinePhase",
+    )
     StoryColumn {
-        Eyebrow("YOUR TOP ARTISTS — THE PACK", Color.White)
+        Reveal(0) { Eyebrow("YOUR TOP ARTISTS — THE PACK", Color.White) }
         Spacer(Modifier.height(8.dp))
-        SubLine("Tap the card to flip it.", Color.White)
+        Reveal(140) { SubLine("Tap the card to flip it.", Color.White) }
         Spacer(Modifier.height(20.dp))
         Box(
             Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
+          key(cardIndex) {
+           Reveal(120) {
+            Box(Modifier.width(348.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.width(300.dp).height(420.dp)
                     .graphicsLayer {
                         rotationY = flip
                         cameraDistance = 14f * density
+                        val pop = 1f + 0.07f * sin(flip * PI.toFloat() / 180f)
+                        scaleX = pop
+                        scaleY = pop
                     }
                     .clip(RoundedCornerShape(22.dp))
                     .background(
@@ -753,7 +1173,32 @@ private fun TradingCards(d: ReplayData) {
                         )
                     }
                 }
+                // Holographic shine sweeping the card face.
+                val sweepX = -260f + shinePhase * 820f
+                Box(
+                    Modifier.matchParentSize().clip(RoundedCornerShape(22.dp)).background(
+                        Brush.linearGradient(
+                            listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.28f),
+                                Color(0xFFFF2E93).copy(alpha = 0.14f),
+                                Color.Transparent,
+                            ),
+                            start = Offset(sweepX, 0f),
+                            end = Offset(sweepX + 240f, 420f),
+                        ),
+                    ),
+                )
             }
+            StarburstSticker(
+                "#" + (cardIndex + 1),
+                Color(0xFFFFD02F),
+                sizeDp = 92,
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-22).dp),
+            )
+            }
+           }
+          }
         }
         Spacer(Modifier.height(20.dp))
         Row(
@@ -940,25 +1385,31 @@ private fun SummaryColumn(
 internal fun SpotifyReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.linearGradient(listOf(Color(0xFF2B0A4A), Color(0xFF0E6B3A))),
-                )
-                .padding(30.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)),
         ) {
-            Column {
-                Eyebrow("YOUR MUSIC, WRAPPED", Color.White)
+            AnimatedRippleBackground(
+                Color(0xFF2B0A4A),
+                Color(0xFF6A1B9A),
+                Color(0xFF1DB954),
+                variant = 0,
+                modifier = Modifier.matchParentSize(),
+            )
+            Column(Modifier.padding(30.dp)) {
+                Reveal(0) { Eyebrow("YOUR MUSIC, WRAPPED", Color.White) }
                 Spacer(Modifier.height(14.dp))
-                BigLine("Buckle up.", 56, Color.White)
+                Reveal(130) { BigLine("Buckle up.", 56, Color.White) }
                 Spacer(Modifier.height(10.dp))
-                SubLine(
-                    grouped(d.approxMinutes) + " approx. minutes, " +
-                        grouped(d.plays.toLong()) + " plays" +
-                        (d.topArtistEntries.firstOrNull()?.let { ", and ${it.name} on top" }
-                            ?: "") + ".",
-                    Color.White,
-                )
+                Reveal(260) {
+                    SubLine(
+                        grouped(d.approxMinutes) + " approx. minutes, " +
+                            grouped(d.plays.toLong()) + " plays" +
+                            (d.topArtistEntries.firstOrNull()?.let { ", and ${it.name} on top" }
+                                ?: "") + ".",
+                        Color.White,
+                    )
+                }
                 Spacer(Modifier.height(22.dp))
+                Reveal(400) {
                 Box(
                     Modifier.clip(RoundedCornerShape(999.dp))
                         .background(Color(0xFF1DB954))
@@ -972,13 +1423,19 @@ internal fun SpotifyReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
                         color = Color.Black,
                     )
                 }
+                }
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    "Tap through, or use ← → keys. Esc closes.",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White.copy(alpha = 0.75f),
-                )
+                Reveal(520) {
+                    Text(
+                        "Tap through, or use ← → keys. Esc closes.",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                }
+            }
+            Reveal(620, Modifier.align(Alignment.TopEnd).padding(top = 22.dp, end = 26.dp)) {
+                StarburstSticker("wavr", Color(0xFFFF2E93), sizeDp = 104, ink = Color.White)
             }
         }
         SummaryPreview(d)
