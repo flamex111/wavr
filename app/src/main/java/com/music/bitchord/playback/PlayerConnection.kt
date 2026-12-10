@@ -1049,4 +1049,5 @@ suspend fun MediaController.playSongs(songs: List<Song>, startIndex: Int) {
  * playback must begin there rather than at its index in the unshuffled list.
  */
 internal fun queueStartIndex(requestedIndex: Int, itemCount: Int, shuffled: Boolean): Int =
-    if (shuffled) 0 else requestedIndex.coerceIn(0, itemCount - 1)
+    // An empty queue has no valid index; coerceIn(0, -1) would throw.
+    if (shuffled || itemCount <= 0) 0 else requestedIndex.coerceIn(0, itemCount - 1)

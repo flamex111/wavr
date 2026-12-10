@@ -50,6 +50,7 @@ import com.music.bitchord.sharedui.resources.*
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -74,7 +75,11 @@ private fun selectedQueueEntryIdentities(
         occurrenceByIndex[index] = occurrence
         occurrences[key] = occurrence + 1
     }
-    return selected.map { track ->
+    // A row captured before the queue shrank (radio refill, a swap landing)
+    // can name a slot the timeline no longer has; skip it rather than take
+    // the player down indexing past the end.
+    return selected.mapNotNull { track ->
+        if (track.timelineIndex !in timeline.indices) return@mapNotNull null
         val song = track.song
         QueueEntryIdentity(
             mediaId = song.videoId,
@@ -155,6 +160,11 @@ internal fun QueueSelectionBar(
             scope.launch {
                 try {
                     if (block() && selection.generation == generation) selection.clear()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A failed bulk action leaves the selection up to retry;
+                    // it must never escape and crash the player.
                 } finally {
                     if (selection.generation == generation) selection.busy = false
                 }

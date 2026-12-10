@@ -301,10 +301,14 @@ object QueueTimeline {
      * A permutation that puts restored upcoming rows back in their sections — user queue, then
      * context, then AutoPlay — keeping the order [restored] gave them within each.
      */
-    fun sectionedOrder(restored: List<Int>, upcoming: List<QueueTier>): List<Int> =
-        restored.filter { upcoming[it] == QueueTier.USER_QUEUE } +
-            restored.filter { upcoming[it] == QueueTier.CONTEXT } +
-            restored.filter { upcoming[it] == QueueTier.AUTOPLAY }
+    fun sectionedOrder(restored: List<Int>, upcoming: List<QueueTier>): List<Int> {
+        // Restored indices can outlive the queue they were taken from (rows
+        // removed or swapped since); drop any that no longer name a slot.
+        val valid = restored.filter { it in upcoming.indices }
+        return valid.filter { upcoming[it] == QueueTier.USER_QUEUE } +
+            valid.filter { upcoming[it] == QueueTier.CONTEXT } +
+            valid.filter { upcoming[it] == QueueTier.AUTOPLAY }
+    }
 
     /**
      * Never returns a section's unchanged order when at least two tracks can move: an identity

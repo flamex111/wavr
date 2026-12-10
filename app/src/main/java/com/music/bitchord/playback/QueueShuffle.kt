@@ -198,6 +198,9 @@ object QueueShuffle {
      * arrived in is remembered, so turning shuffle off restores it.
      */
     fun startingOrder(songs: List<Song>, startIndex: Int): List<Song> {
+        if (songs.isEmpty()) return songs
+        // A stale start index (queue edited under the tap) must not crash.
+        val start = startIndex.coerceIn(songs.indices)
         original = songs.map { "${it.queueEntryId ?: it.videoId}_${it.queueTier.name}" }
         val contextSongs = songs.filter { it.queueTier == QueueTier.CONTEXT }
         if (contextSongs.isNotEmpty()) {
@@ -206,7 +209,7 @@ object QueueShuffle {
                 withQueueMetadata(s.toMediaItem(), newEntryId = entryId, newCanonicalIndex = idx)
             })
         }
-        val rest = songs.filterIndexed { i, _ -> i != startIndex }
+        val rest = songs.filterIndexed { i, _ -> i != start }
         val userQueue = rest.filter { it.queueTier == QueueTier.USER_QUEUE }
         val context = rest.filter { it.queueTier == QueueTier.CONTEXT }
         val shuffledContext = if (context.size > 1) {
@@ -214,7 +217,7 @@ object QueueShuffle {
             if (s == context) s.drop(1) + s.first() else s
         } else context
         val autoplay = rest.filter { it.queueTier == QueueTier.AUTOPLAY }.shuffled()
-        return listOf(songs[startIndex]) + userQueue + shuffledContext + autoplay
+        return listOf(songs[start]) + userQueue + shuffledContext + autoplay
     }
 
     /**
@@ -509,10 +512,14 @@ object QueueShuffle {
     }
 
     /** [order] with sections strictly maintained: USER_QUEUE -> CONTEXT -> AUTOPLAY. */
-    private fun sections(order: List<Int>, upcoming: List<MediaItem>): List<Int> =
-        order.filter { upcoming[it].queueTier == QueueTier.USER_QUEUE } +
-            order.filter { upcoming[it].queueTier == QueueTier.CONTEXT } +
-            order.filter { upcoming[it].queueTier == QueueTier.AUTOPLAY }
+    private fun sections(order: List<Int>, upcoming: List<MediaItem>): List<Int> {
+        // Drop indices naming slots the queue no longer has (rows removed or
+        // swapped since the order was taken) instead of indexing past the end.
+        val valid = order.filter { it in upcoming.indices }
+        return valid.filter { upcoming[it].queueTier == QueueTier.USER_QUEUE } +
+            valid.filter { upcoming[it].queueTier == QueueTier.CONTEXT } +
+            valid.filter { upcoming[it].queueTier == QueueTier.AUTOPLAY }
+    }
 
     /**
      * Replaces items in [player] from [from] to [to] with [new], skipping any unchanged
@@ -546,6 +553,9 @@ object QueueShuffle {
      */
     internal fun reorder(player: Player, from: Int, order: IntArray): Boolean {
         if (order.isEmpty() || from < 0 || from + order.size > player.mediaItemCount) return false
+        // Every entry must name a slot inside the rearranged range; a stale
+        // index would read past the queue and crash.
+        if (order.any { it !in order.indices }) return false
         val target = List(order.size) { player.getMediaItemAt(from + order[it]) }
         replaceChanged(player, from, from + order.size, target)
         return true
