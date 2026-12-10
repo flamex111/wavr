@@ -1316,14 +1316,6 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayer
 index 05fd9c78..171b380f 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
-@@ -26,6 +26,7 @@ import com.music.bitchord.data.settings.PlayerTheme
- import com.music.bitchord.data.settings.SmartAnalysis
- import com.music.bitchord.data.settings.TransitionWindow
- import com.music.bitchord.ui.player.AudioOutputDevice
-+import com.music.bitchord.ui.player.AutoMixArtworkPreferences
- import com.music.bitchord.ui.player.CanvasContentMode
- import com.music.bitchord.ui.player.CanvasVideoSpec
- import com.music.bitchord.ui.player.LyricsRomanizationResult
 @@ -55,6 +56,8 @@ object DesktopPlayerHost : PlayerHost {
  
      /** Engine -> sharedUi: drives the "Mixing" label during a crossfade. */
@@ -1350,13 +1342,16 @@ index 05fd9c78..171b380f 100644
      override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
          override val animatedCanvas: StateFlow<Boolean> = animatedCanvasFlow
          override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
-@@ -94,7 +107,8 @@ object DesktopPlayerHost : PlayerHost {
+@@ -110,11 +123,11 @@ object DesktopPlayerHost : PlayerHost {
          override val showListenTogetherButton: StateFlow<Boolean> = MutableStateFlow(false)
          override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
          override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
 -        override val smartFadeEnabled: StateFlow<Boolean> = MutableStateFlow(false)
 +        override val smartFadeEnabled: StateFlow<Boolean> = automixSettingFlow
-+        override val autoMixArtwork: StateFlow<AutoMixArtworkPreferences> = artworkPrefsFlow
+         // Art / mini-player art transitions: listener's persisted choice,
+         // both ON by default (Settings → Crossmix & Art).
+         override val autoMixArtwork: StateFlow<AutoMixArtworkPreferences> =
+             DesktopEchoPreferences.artwork
          override val smartMixInProgress: StateFlow<Boolean> = mixingFlow
          override val smartMixBlend: StateFlow<MixBlend?> = MutableStateFlow(null)
          override val smartMixView: StateFlow<MixTransitionView?> = MutableStateFlow(null)
