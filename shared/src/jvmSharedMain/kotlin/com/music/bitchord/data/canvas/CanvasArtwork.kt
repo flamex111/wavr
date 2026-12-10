@@ -49,17 +49,27 @@ data class CanvasArtwork(
      * for most of a session.
      */
     fun matches(wantTitle: String, wantArtist: String, wantAlbum: String?): Boolean {
+        // Core titles: catalogue services credit the feature in the title
+        // ("Starboy (feat. Daft Punk)") where YouTube Music puts it in the
+        // artist line or nowhere, and editions ride along as suffixes.
+        // Exact equality rejected most real clips — "No animated clip
+        // found" on songs whose clip Apple/Tidal had just returned.
         val titleOk = title == null || wantTitle.isBlank() ||
-            title.normalizeForMatch() == wantTitle.normalizeForMatch()
+            coreTitleForMatch(title) == coreTitleForMatch(wantTitle)
 
         val titleArtists = splitArtists(wantArtist)
         val ourArtists = splitArtists(artist.orEmpty())
+        // Primary-artist overlap, not every credit: services disagree on
+        // featuring credits, and requiring all of them rejected hits where
+        // one side lists a guest the other folds into the title.
         val artistOk = artist == null || wantArtist.isBlank() ||
             (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
-                titleArtists.all { want -> ourArtists.any { it == want } })
+                titleArtists.any { want -> ourArtists.any { it == want } })
 
         val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            album.normalizeForMatch() == wantAlbum.normalizeForMatch()
+            coreTitleForMatch(album) == coreTitleForMatch(wantAlbum) ||
+            coreTitleForMatch(album).contains(coreTitleForMatch(wantAlbum)) ||
+            coreTitleForMatch(wantAlbum).contains(coreTitleForMatch(album))
 
         return titleOk && artistOk && albumOk
     }
@@ -92,3 +102,28 @@ private val ARTIST_SEPARATORS = Regex(
     "(?:\\s*,\\s*|\\s*&\\s*|\\s+×\\s+|\\s+x\\s+|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bfeaturing\\b|\\bwith\\b)",
     RegexOption.IGNORE_CASE,
 )
+
+/**
+ * A title/album reduced to its core for matching: featuring credits and
+ * edition packaging ("(feat. X)", "[Deluxe]", "- Single", "Remastered")
+ * removed, then [normalizeForMatch]. The clip belongs to the song, not to
+ * the packaging one service wrapped it in.
+ */
+fun coreTitleForMatch(raw: String): String = raw
+    .replace(Regex("""\((?:feat\.?|ft\.?|featuring|with)[^)]*\)""", RegexOption.IGNORE_CASE), " ")
+    .replace(Regex("""\[[^]]*]"""), " ")
+    .replace(
+        Regex(
+            """\b(?:feat\.?|ft\.?|featuring)\b.*$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        " ",
+    )
+    .replace(
+        Regex(
+            """\b(?:deluxe|expanded|remastered|remaster|single|ep|version|edit|explicit|clean)\b""",
+            RegexOption.IGNORE_CASE,
+        ),
+        " ",
+    )
+    .normalizeForMatch()
