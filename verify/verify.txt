@@ -1,13 +1,11 @@
---- locked device, realistic exit path ---
+--- secure keyguard, overlay started before the screen locked ---
 pin verify: Lock credential verified successfully
-keyguard before:     mIsImeShowing=false
-overlay over keyguard focus:   mCurrentFocus=Window{51c57e1 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
-overlay alive before: 0
+overlay while unlocked:   mCurrentFocus=null
+after screen on focus:   mCurrentFocus=null
+overlay alive after screen on: 5
 locked unlock-node: 
 locked tap at: 0 0
-after unlock tap focus:   mCurrentFocus=Window{51c57e1 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
-after unlock tap alive: 0
-after unlock tap keyguard:     mIsImeShowing=false
-after pin focus:   mCurrentFocus=Window{51c57e1 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
-after pin keyguard:     mIsImeShowing=false
-app focus after unlock:   mCurrentFocus=Window{51c57e1 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+after unlock tap focus:   mCurrentFocus=null
+after unlock tap alive: 5
+after pin focus:   mCurrentFocus=null
+app focus after unlock:   mCurrentFocus=null
