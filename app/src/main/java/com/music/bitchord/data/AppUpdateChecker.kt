@@ -97,6 +97,11 @@ object AppUpdateChecker {
                     apkSize = asset?.size,
                     notes = notes,
                 )
+            } else {
+                // Nothing newer — including the release this build came
+                // from. Drop any offer an earlier check surfaced so it
+                // cannot outlive the install that satisfied it.
+                _available.value = null
             }
         }
     }

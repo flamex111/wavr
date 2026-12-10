@@ -41,7 +41,20 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["bitchordVersionCode"] = 45
+/*
+ * In CI the code is 1000 + the workflow run number, matching the
+ * "wavr-build: <code>" marker the release job writes into the release
+ * notes — the in-app updater (tools/wavr_ui53.py) offers an update only
+ * when that marker beats the running build's VERSION_CODE, so the two
+ * must be the same number for the build that produced the release, or
+ * the app offers the version it is already running. This used to be a
+ * workflow sed anchored on the literal 43; once this line moved past 43
+ * the sed silently stopped matching, shipped builds kept the small
+ * hand-bumped code, and every release looked newer than itself.
+ * Deriving it here cannot drift. Local builds keep the hand-bumped code.
+ */
+extra["bitchordVersionCode"] =
+    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000) ?: 45
 extra["bitchordVersionName"] = "1.11.1"
 
 /*
