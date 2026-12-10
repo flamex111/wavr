@@ -539,13 +539,14 @@ object YtMusicRepository {
         // visual intro alone; the official-video match (exact title and
         // version, shared artist, duration only ranking) is the same
         // contract the audio switch already uses in reverse.
+        // Strict official-video matching only: the loose matcher let a
+        // third-party cover win on an exact runtime / blank credit while
+        // the official video existed (Starboy). Official query first.
         val (match, searchFailed) = searchVersionMatch(
-            TrackMatcher.queries(target),
+            videoQueries(target),
             SearchFilter.VIDEOS,
         ) { candidates ->
-            (TrackMatcher.best(candidates, target)
-                ?: TrackMatcher.bestOfficialVideoForAudio(candidates, target))
-                ?.copy(isVideo = true)
+            TrackMatcher.bestStrictVideo(candidates, target)?.copy(isVideo = true)
         }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
@@ -644,6 +645,12 @@ object YtMusicRepository {
      *
      * Signed out, YouTube pairs nothing, so the request is not made at all.
      */
+    private fun videoQueries(target: TrackMatcher.Target): List<String> {
+        val base = TrackMatcher.queries(target)
+        val official = base.firstOrNull()?.let { "$it official video" }
+        return (listOfNotNull(official) + base).distinct()
+    }
+
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {
         if (Innertube.cookie == null) return null
         val pair = try {

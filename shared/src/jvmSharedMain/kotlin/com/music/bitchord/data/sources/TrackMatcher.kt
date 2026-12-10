@@ -181,6 +181,69 @@ object TrackMatcher {
         bestOfficialAudioForVideo(candidates, target)
 
     /**
+     * Strict convert-to-video match: the OFFICIAL video or nothing.
+     *
+     * [best] is deliberately looser — a different credit can still win on an
+     * exact runtime (film catalogues credit composer vs singer), and a blank
+     * credit scores zero instead of failing. On the video shelf both holes
+     * admit a third-party cover: it mimics the runtime to the second and
+     * often carries no artist field at all, so "Starboy" converted to a
+     * stranger's upload while the official video existed. Here a shared
+     * artist is mandatory (channel spellings like "TheWeekndVEVO" /
+     * "The Weeknd - Topic" count as the artist), the title core and version
+     * markers must agree exactly, cover/tribute/karaoke wording anywhere in
+     * the listing is a veto, and duration must sit inside the video-drift
+     * window. No match is a normal answer: staying on audio beats playing
+     * somebody else's video.
+     */
+    fun bestStrictVideo(candidates: List<Song>, target: Target): Song? {
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.core.isEmpty() || target.artist.isBlank()) return null
+        return candidates
+            .mapNotNull { candidate ->
+                val got = parseTitle(candidate.title, candidate.artist)
+                if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
+                if (!sharesArtistStrict(target.artist, candidate.artist) &&
+                    !sharesArtistStrict(target.artist, candidate.title)
+                ) return@mapNotNull null
+                val listing = normalize(candidate.title + " " + candidate.artist)
+                    .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
+                if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) {
+                    return@mapNotNull null
+                }
+                val drift = target.durationSec?.let { expected ->
+                    secondsOf(candidate.durationText)?.let { abs(expected - it) }
+                }
+                if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC) return@mapNotNull null
+                val official = if ("official" in listing) 1_000 else 0
+                val exactArtist = if (artistNames(target.artist) == artistNames(candidate.artist)) 100 else 0
+                candidate to (official + exactArtist - (drift ?: 60))
+            }
+            .sortedByDescending { it.second }
+            .firstOrNull()
+            ?.first
+    }
+
+    /** [sharesArtist] plus channel spellings: "TheWeekndVEVO", "X - Topic", "XOfficial". */
+    private fun sharesArtistStrict(wanted: String, got: String): Boolean {
+        if (got.isBlank()) return false
+        if (sharesArtist(wanted, got)) return true
+        val squash = { s: String ->
+            foldLatin(normalize(s)).replace(NON_ALNUM, "")
+                .removeSuffix("vevo").removeSuffix("official").removeSuffix("topic")
+        }
+        val want = artistNames(wanted).map { squash(it.joinToString("")) }.filter { it.length > 2 }
+        val have = squash(got)
+        return want.any { it.isNotEmpty() && have.contains(it) }
+    }
+
+    private val VIDEO_REJECT_WORDS = setOf(
+        "cover", "tribute", "karaoke", "instrumental", "remix", "nightcore",
+        "sped", "slowed", "reverb", "lofi", "acoustic", "live", "mashup",
+        "parody", "reaction", "tutorial", "lesson",
+    )
+
+    /**
      * Every candidate that really is [target], most confident first.
      *
      * The whole list rather than the winner, because identity is not the only
