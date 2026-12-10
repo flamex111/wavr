@@ -57,6 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
@@ -804,6 +805,14 @@ private const val SAME_CLOCK_NANOS = 250_000_000L
  * it belongs to, which is the part that reads as light coming off a carried
  * note rather than a drop shadow sitting under the line.
  */
+/**
+ * What the lyric words are set in. The player's own screens sit on dark artwork
+ * and want white; the lock screen in light mode sets the same words in near
+ * black on its pale backdrop, and the dimming of unsung lines is an alpha on
+ * this ink rather than a second colour.
+ */
+internal val LocalLyricInk = staticCompositionLocalOf { Color.White }
+
 @Composable
 private fun SweptLyricLine(
     line: LyricLine,
@@ -2636,7 +2645,7 @@ private fun PanelVoice(
             alignEnd = alignEnd,
             laneLocked = laneLocked,
             translationProgress = translationProgress,
-            color = Color.White,
+            color = LocalLyricInk.current,
         )
     } else if (line.isWordSynced) {
         // Browsing: keep the sweep so sung lines stay fully lit and unsung
@@ -2660,7 +2669,7 @@ private fun PanelVoice(
             alignEnd = alignEnd,
             laneLocked = laneLocked,
             translationProgress = translationProgress,
-            color = Color.White,
+            color = LocalLyricInk.current,
         )
     } else {
         // No word timings, so there is no sweep to light the words as they are
@@ -2680,7 +2689,7 @@ private fun PanelVoice(
         Text(
             text = line.text,
             style = lyricStyle,
-            color = Color.White.copy(alpha = lit),
+            color = LocalLyricInk.current.copy(alpha = lit),
             onTextLayout = { layout = it },
             modifier = modifier.lyricParticles(layout, translationProgress, room).padding(room),
         )
