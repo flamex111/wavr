@@ -11,7 +11,19 @@ else:
     print("return anchor",r in s)
     s=s.replace(r,'''    val shown = canvas?.takeIf { canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) }
     val hasClipNow = shown != null
-    LaunchedEffect(hasClipNow, song.videoId) { WavrCanvasStatus.hasClip.value = hasClipNow }
+    // Only ever raise the flag here, keyed to this song: the clip on
+    // screen can also arrive through the AutoMix pair (promoted incoming
+    // clip) while this session lookup came back empty, and clearing the
+    // flag from here made the menu say "No animated clip found" over a
+    // clip that was playing. A new song clears it below.
+    LaunchedEffect(hasClipNow, song.videoId) {
+        if (hasClipNow) {
+            WavrCanvasStatus.clipSongId.value = song.videoId
+            WavrCanvasStatus.hasClip.value = true
+        } else if (WavrCanvasStatus.clipSongId.value != song.videoId) {
+            WavrCanvasStatus.hasClip.value = false
+        }
+    }
     return shown
 }
 
@@ -19,12 +31,25 @@ else:
 object WavrCanvasStatus {
     val hasClip = kotlinx.coroutines.flow.MutableStateFlow(false)
     val searching = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val clipSongId = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 ''',1)
     q="        canvas = PlayerPlatform.host.canvasFor(song) ?: canvas\n"
     print("lookup anchor",q in s)
     s=s.replace(q,"        WavrCanvasStatus.searching.value = true\n        try {\n            canvas = PlayerPlatform.host.canvasFor(song) ?: canvas\n        } finally {\n            WavrCanvasStatus.searching.value = false\n        }\n",1)
     open(P,"w").write(s); print("status patched")
+    # The clip actually on screen may come from the AutoMix pair rather
+    # than the session lookup above; publish that too, or the menu denies
+    # a clip the listener can see.
+    NP=root+"/sharedUi/src/jvmSharedMain/kotlin/com/music/bitchord/ui/player/NowPlayingScreen.kt"
+    n=open(NP).read()
+    if "WavrCanvasStatus" in n:
+        print("nowplaying already")
+    else:
+        a="    val staticCanvasMix = pair?.started == true && !pair.liveOutgoing\n"
+        print("nowplaying anchor",a in n)
+        n=n.replace(a,"    LaunchedEffect(canvas?.url, song.videoId) {\n        if (canvas != null) {\n            WavrCanvasStatus.clipSongId.value = song.videoId\n            WavrCanvasStatus.hasClip.value = true\n        }\n    }\n"+a,1)
+        open(NP,"w").write(n); print("nowplaying patched")
 # 2) menu label
 F=A+"ui/components/SongActionsMenu.kt"
 m=open(F).read()

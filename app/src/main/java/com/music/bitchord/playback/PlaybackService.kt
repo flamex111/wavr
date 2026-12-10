@@ -10799,7 +10799,7 @@ class PlaybackService : MediaLibraryService() {
          * download, engine init, search, then the stream URL — and short
          * enough that a dead server costs a pause rather than a stall.
          */
-        const val SUBSTITUTE_TIMEOUT_MS = 20_000L
+        const val SUBSTITUTE_TIMEOUT_MS = 9_000L
 
         /**
          * How much of a track has to be left for a mid-track quality swap to
@@ -10837,7 +10837,7 @@ class PlaybackService : MediaLibraryService() {
          * delayed — and it applies only where a transition actually ran, so the
          * ordinary swap, minutes from any blend, is as immediate as it was.
          */
-        const val UPGRADE_AFTER_CROSSFADE_MS = 5_000L
+        const val UPGRADE_AFTER_CROSSFADE_MS = 2_000L
 
         /**
          * How long a replacement gets to report a length before it is
@@ -10894,7 +10894,7 @@ class PlaybackService : MediaLibraryService() {
          * put the swap point back on the network. Twelve seconds is comfortably
          * more than either.
          */
-        const val UPGRADE_PREBUFFER_MS = 12_000L
+        const val UPGRADE_PREBUFFER_MS = 5_000L
 
         /**
          * How much of the upgraded file's opening is fetched before the
@@ -10949,7 +10949,7 @@ class PlaybackService : MediaLibraryService() {
          * first poll — and it runs with the music still playing, so what it
          * spends is patience rather than silence.
          */
-        const val DURATION_SETTLE_MS = 8_000L
+        const val DURATION_SETTLE_MS = 3_000L
 
         /** How many times one track is picked up off the floor — see [recoverFrom]. */
         const val MAX_RECOVERIES = 2

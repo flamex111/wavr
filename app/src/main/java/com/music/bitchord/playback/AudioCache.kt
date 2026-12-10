@@ -1469,7 +1469,14 @@ object AudioCache {
                 val youTubeFilled = heldByYouTube(cacheKeyOf(Uri.parse("bitchord://watch?v=$next")))
                 val warmed = if (substitutable && target != null && !pinnedToYouTube && !youTubeFilled) {
                     runCatching { SourceResolver.prefetchSubstitute(target) }
-                        .onFailure { TrackLog.d(TAG, "warm-up substitute failed for $next: ${it.message}", about = next) }
+                        .onFailure {
+                            // The queue moved on and this warm-up was
+                            // cancelled with it — not a substitute failure,
+                            // and swallowing it would run the rest of this
+                            // job in a cancelled scope.
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            TrackLog.d(TAG, "warm-up substitute failed for $next: ${it.message}", about = next)
+                        }
                         .getOrNull()
                         ?.also { StreamChoice.remember(next, it, substituted = true) }
                 } else {

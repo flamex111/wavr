@@ -82,6 +82,12 @@ class LosslessSource(
             // no captcha is demanded during playback.
             TrackLog.w(TAG, "${provider.label}: verification refused for now; keeping the session")
             return emptyList()
+        } catch (e: ZarzException) {
+            // A broker/catalogue failure (a refused ticket, a dead host)
+            // is this search falling back, not a crash and not a miss to
+            // cache: the next track asks again straight away.
+            TrackLog.w(TAG, "${provider.label}: search failed: ${e.message}")
+            return emptyList()
         }.map { track ->
             Song(
                 videoId = SourceRegistry.trackKey(config.id, track.id),
@@ -111,6 +117,9 @@ class LosslessSource(
             provider.stream(providerTrackId)
         } catch (e: VerificationRequired) {
             TrackLog.w(TAG, "${provider.label}: verification expired; verify again on the Sources screen")
+            return null
+        } catch (e: ZarzException) {
+            TrackLog.w(TAG, "${provider.label}: stream failed: ${e.message}")
             return null
         } ?: return null
         // This registry has no transport host to veto a DASH manifest (the

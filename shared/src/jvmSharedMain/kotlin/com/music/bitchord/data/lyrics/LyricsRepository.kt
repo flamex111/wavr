@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -67,6 +68,16 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object LyricsRepository {
 
+    /**
+     * Where provider races run. Deliberately not a child of the caller's
+     * scope: providers block on OkHttp calls that cancellation cannot
+     * interrupt, and a structured scope waits for every loser to finish
+     * its blocking call before returning — answers already in hand sat
+     * unshown for tens of seconds behind that wait. Losers are cancelled
+     * in the finally below and simply not awaited.
+     */
+    private val raceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** Lyrics, and which source they turned out to come from. */
     data class Result(val source: LyricsSource, val lines: List<LyricLine>)
 
@@ -104,11 +115,11 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
-    ): Result? = coroutineScope {
+    ): Result? {
         val sequence = (order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
-        if (sequence.isEmpty()) return@coroutineScope null
+        if (sequence.isEmpty()) return null
 
         // One cache for every surface: the sheet, the panel and the lock
         // screen all ask here, so lyrics found in-app are already in hand
@@ -118,7 +129,7 @@ object LyricsRepository {
         val cacheKey = cacheKey(videoId, sequence, prioritizeSyllableSync)
         results[cacheKey]?.let { cached ->
             onSourceResult?.invoke(cached.source, cached)
-            return@coroutineScope cached
+            return cached
         }
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
@@ -131,21 +142,31 @@ object LyricsRepository {
         // name the recording does. What the caller knows beats what we worked
         // out last time, and both beat asking again.
         val known = isrc?.takeIf { it.isNotBlank() } ?: isrcs[videoId]
-        val hit = if (known == null) {
-            identify(videoId, searchTitle, searchArtist, durationMs, album, sequence)
+        // Identifying the recording used to sit in series ahead of the
+        // whole race: every track paid up to the identify cap before any
+        // source was even asked, although only the ISRC-capable sources
+        // can use the answer. It now runs beside the race and only those
+        // sources wait for it; everyone else starts at once.
+        val identifyJob = if (known == null && LyricsSource.BINI_LYRICS in sequence) {
+            raceScope.async {
+                identify(videoId, searchTitle, searchArtist, durationMs, album, sequence)
+            }
         } else {
             null
         }
-        val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
-        val documents = SharedDocuments(this)
+        val documents = SharedDocuments(raceScope)
 
         // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
         // it starts lazily and is only contacted if all higher-priority synced sources miss.
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
             val startMode = if (source == LyricsSource.GENIUS) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
-            source to async(Dispatchers.IO, start = startMode) {
+            source to raceScope.async(start = startMode) {
                 onSourceStarted?.invoke(source)
                 try {
+                    // Only the sources that can name the recording wait
+                    // for identify; the rest were already racing.
+                    val hit = if (source in ISRC_SOURCES) identifyJob?.await() else null
+                    val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
                     val found = fetch(
                         source,
                         videoId,
@@ -169,13 +190,14 @@ object LyricsRepository {
             }
         }
 
-        try {
+        return try {
             pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
                 ?.also { if (it.lines.isNotEmpty()) results[cacheKey] = it }
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
             racing.forEach { it.second.cancel() }
+            identifyJob?.cancel()
             documents.cancel()
         }
     }
@@ -327,19 +349,26 @@ object LyricsRepository {
      * lyrics panel sitting empty because one host is having a slow morning is a
      * worse failure than a fuzzy match.
      */
-    private const val IDENTIFY_TIMEOUT_MS = 1_200L
+    /** Sources that can use an ISRC (or identify's hit) and so wait for it. */
+    private val ISRC_SOURCES = setOf(
+        LyricsSource.LRC_RED,
+        LyricsSource.BINI_LYRICS,
+        LyricsSource.LYRICS_PLUS,
+    )
+
+    private const val IDENTIFY_TIMEOUT_MS = 900L
 
     /** Hard deadline for the synced-source race, from the race start. */
-    private const val PICK_DEADLINE_MS = 6_000L
+    private const val PICK_DEADLINE_MS = 4_500L
 
     /**
      * How long a usable-but-lesser answer waits for a better class of one
      * (word-synced over line-synced, synced over plain) before it is shown.
      */
-    private const val GRACE_MS = 2_500L
+    private const val GRACE_MS = 1_200L
 
     /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
-    private const val GENIUS_CAP_MS = 4_000L
+    private const val GENIUS_CAP_MS = 3_000L
 
     /** How many tracks' lyrics to keep in hand; see [results]. */
     private const val REMEMBERED_RESULTS = 50
@@ -388,7 +417,13 @@ object LyricsRepository {
     ): BiniLyrics.Hit? {
         if (LyricsSource.BINI_LYRICS !in sequence) return null
         val hit = withTimeoutOrNull(IDENTIFY_TIMEOUT_MS) {
-            runCatching { BiniLyrics.identify(title, artist, durationMs, album) }.getOrNull()
+            try {
+                BiniLyrics.identify(title, artist, durationMs, album)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
         }
         if (hit == null) return null
         remember(videoId, hit.isrc)

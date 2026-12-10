@@ -573,7 +573,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         lyricsProviderResults[source] = result
         _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
-        if (selectedLyricsSource == source) showLyricsResult(result)
+        if (selectedLyricsSource == source) {
+            showLyricsResult(result)
+        } else if (_lyrics.value?.none { it.timeMs > 0 } != false && result.lines.any { it.timeMs > 0 }) {
+            // A synced answer is already in hand: show it now rather than
+            // leaving "Finding the right words" up until the whole race
+            // (and every blocking loser behind it) has finished. The pick
+            // still lands afterwards and replaces this if it chose better.
+            showLyricsResult(result)
+        }
     }
 
     private fun providerCancelled(generation: Long, source: LyricsSource) {
