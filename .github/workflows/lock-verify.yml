@@ -43,7 +43,7 @@ jobs:
           unlocknode() {
             adb shell rm -f /sdcard/ui.xml
             adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-            adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -o 'text="Unlock".\{0,140\}' | head -1 | tr -d '\r'
+            adb shell cat /sdcard/ui.xml 2>/dev/null | tr '>' '\n' | grep -m1 'text="Unlock"' | tr -d '\r'
           }
           shoot() { adb exec-out screencap -p > "$1"; }
           check() {
@@ -76,6 +76,16 @@ jobs:
           adb shell settings put system font_scale 1.0
           sleep 4
 
+          say "--- light mode, status bar icons ---"
+          adb shell "cmd uimode night no" || true
+          sleep 4
+          launch; settle; sleep 8
+          shoot shots/v-1080-light.png
+          say "light | $(adb shell wm size | tr -d '\r') | font_scale=$(adb shell settings get system font_scale | tr -d '\r')"
+          say "light | unlock-node: $(unlocknode)"
+          adb shell "cmd uimode night yes" || true
+          sleep 4
+
           say "--- dismissal: back ---"
           launch; settle; sleep 8
           say "back before: $(focus)"
@@ -96,6 +106,7 @@ jobs:
           launch; settle; sleep 8
           N=$(unlocknode)
           say "tap node: $N"
+          say "tap screen: $(adb shell wm size | tr -d '\r') $(adb shell wm density | tr -d '\r')"
           B=$(echo "$N" | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"')
           C=$(echo "$B" | sed 's/[^0-9]/ /g' | awk '{print int(($1+$3)/2), int(($2+$4)/2)}')
           say "tap at: $C"
@@ -126,7 +137,7 @@ jobs:
           sleep 8
           say "after pin focus: $(focus)"
           say "after pin overlay alive: $(adb shell dumpsys activity activities | grep -c 'com.music.bitchord.LockScreenActivity')"
-          adb shell am start -n com.music.bitchord/.MainActivity >/dev/null 2>&1
+          adb shell monkey -p com.music.bitchord -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
           sleep 10
           say "app focus after unlock: $(focus)"
           shoot shots/v-after-unlock.png
