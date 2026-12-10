@@ -1566,3 +1566,28 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore
          )
      }
  }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+@@ -386,13 +386,14 @@
+                         .clip(RoundedCornerShape(10.dp))
+                         .clickable(onClick = onToggleNowPlaying),
+                 ) {
+-                    WavrArtwork(
+-                        url = track?.thumbnailUrl,
+-                        title = track?.title ?: "wavr",
+-                        shape = RoundedCornerShape(10.dp),
+-                        modifier = Modifier.fillMaxSize(),
+-                        sizePx = 128,
+-                    )
++                    WavrArtTransition(
++                        url = track?.thumbnailUrl,
++                        title = track?.title ?: "wavr",
++                        shape = RoundedCornerShape(10.dp),
++                        modifier = Modifier.fillMaxSize(),
++                        sizePx = 128,
++                        enabled = artworkPreferences.miniPlayerTransition || artworkPreferences.artTransition,
++                    )
+                     if (automixEnabled && artworkPreferences.miniPlayerTransition && miniArtworkModel != null) {
+                         miniArtwork(miniArtworkModel, Modifier.fillMaxSize())
+                     }

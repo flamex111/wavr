@@ -87,8 +87,8 @@ fun Modifier.wavrGlassCard(
     val colors = WavrThemeTokens.colors
     return wavrGlassLayers(
         shape = shape,
-        top = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
-        bottom = colors.surface.copy(alpha = if (colors.isDark) 0.84f else 0.88f),
+        top = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.80f else 0.90f),
+        bottom = colors.surface.copy(alpha = if (colors.isDark) 0.72f else 0.82f),
         highlightAlpha = if (colors.isDark) 0.10f else 0.55f,
         shadowElevation = shadowElevation,
         active = active,
@@ -120,8 +120,8 @@ fun Modifier.wavrGlassSidebar(): Modifier {
     val colors = WavrThemeTokens.colors
     return wavrGlassLayers(
         shape = RectangleShape,
-        top = colors.backgroundElevated.copy(alpha = if (colors.isDark) 0.90f else 0.94f),
-        bottom = colors.background.copy(alpha = if (colors.isDark) 0.96f else 0.98f),
+        top = colors.backgroundElevated.copy(alpha = if (colors.isDark) 0.78f else 0.90f),
+        bottom = colors.background.copy(alpha = if (colors.isDark) 0.88f else 0.95f),
         highlightAlpha = if (colors.isDark) 0.075f else 0.48f,
         shadowElevation = 0.dp,
     )
@@ -184,5 +184,46 @@ fun Modifier.wavrGlassFrame(
             spotColor = colors.shadowColor,
         )
         .clip(shape)
+        .border(1.dp, wavrGlassEdge(), shape)
+}
+/**
+ * The reference player's menu material: artwork colours bleed through a
+ * translucent slab under a bright top highlight and a hairline rim. Used
+ * where a live backdrop blur cannot reach (popup dropdowns); the Now
+ * Playing panel layers this over a real Haze blur of the artwork.
+ */
+@Composable
+fun Modifier.wavrFrostedGlass(
+    shape: Shape = RoundedCornerShape(18.dp),
+    darkOverlay: Boolean = false,
+    shadowElevation: Dp = 28.dp,
+): Modifier {
+    val colors = WavrThemeTokens.colors
+    val top = when {
+        darkOverlay -> Color.White.copy(alpha = 0.16f)
+        colors.isDark -> Color.White.copy(alpha = 0.13f)
+        else -> Color.White.copy(alpha = 0.72f)
+    }
+    val slabTop = when {
+        darkOverlay -> Color(0xFF17130E).copy(alpha = 0.52f)
+        colors.isDark -> colors.surfaceElevated.copy(alpha = 0.58f)
+        else -> colors.surfaceElevated.copy(alpha = 0.72f)
+    }
+    val slabBottom = when {
+        darkOverlay -> Color(0xFF0B0906).copy(alpha = 0.66f)
+        colors.isDark -> colors.surface.copy(alpha = 0.70f)
+        else -> colors.surface.copy(alpha = 0.82f)
+    }
+    return this
+        .shadow(shadowElevation, shape, ambientColor = Color.Black.copy(alpha = 0.6f), spotColor = Color.Black.copy(alpha = 0.6f))
+        .clip(shape)
+        .background(Brush.verticalGradient(listOf(slabTop, slabBottom)))
+        .background(
+            Brush.verticalGradient(
+                0f to top,
+                0.22f to Color.Transparent,
+                1f to colors.accent.copy(alpha = 0.07f),
+            ),
+        )
         .border(1.dp, wavrGlassEdge(), shape)
 }

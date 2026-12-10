@@ -31,6 +31,10 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Block
@@ -69,6 +73,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -82,7 +87,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.lossless.LosslessProvider
+import com.music.bitchord.ui.components.liveMenuFrost
+import com.music.wavr.desktop.WavrDesktopLossless
 import com.music.wavr.desktop.services.DesktopMissing
+import dev.chrisbanes.haze.HazeState
 import com.music.wavr.desktop.state.WavrAppState
 import com.music.wavr.desktop.theme.ObsidianColors
 import com.music.wavr.desktop.theme.WavrColors
@@ -133,10 +142,10 @@ fun TrackOptionsButton(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 shape = RoundedCornerShape(18.dp),
-                containerColor = colors.surfaceElevated.copy(alpha = 0.98f),
+                containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.72f else 0.82f),
                 shadowElevation = 24.dp,
                 border = BorderStroke(1.dp, colors.glassBorder),
-                modifier = Modifier.width(280.dp),
+                modifier = Modifier.width(288.dp).wavrFrostedGlass(RoundedCornerShape(18.dp)),
             ) {
                 TrackOptionsContent(song = song, darkOverlay = false, onDismiss = { expanded = false })
             }
@@ -154,14 +163,19 @@ fun NowPlayingTrackOptionsOverlay(
     song: Song,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
 ) {
     val colors = ObsidianColors
     val focusRequester = remember { FocusRequester() }
+    val entry = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entry.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.28f))
+            .background(Color.Black.copy(alpha = 0.18f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -187,10 +201,22 @@ fun NowPlayingTrackOptionsOverlay(
                 .offset(x = 132.dp, y = 24.dp)
                 .width(284.dp)
                 .heightIn(max = 660.dp)
-                .shadow(28.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(shape)
-                .background(colors.surfaceElevated.copy(alpha = 0.94f))
-                .border(1.dp, colors.glassBorder, shape)
+                .graphicsLayer {
+                    val p = entry.value
+                    alpha = p
+                    val s = 0.94f + 0.06f * p
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.85f, 0.12f)
+                }
+                .then(
+                    if (hazeState != null) {
+                        Modifier.liveMenuFrost(hazeState, fill = Color(0xFF14100B), alpha = 0.46f)
+                    } else {
+                        Modifier
+                    },
+                )
+                .wavrFrostedGlass(shape, darkOverlay = true)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -216,6 +242,7 @@ private fun TrackOptionsContent(
     var newPlaylistOpen by remember(song.videoId) { mutableStateOf(false) }
     var newPlaylistName by remember(song.videoId) { mutableStateOf("") }
     var infoOpen by remember(song.videoId) { mutableStateOf(false) }
+    var qualityOpen by remember(song.videoId) { mutableStateOf(false) }
     var sleepOpen by remember(song.videoId) { mutableStateOf(false) }
 
     // Header: the track the menu is about.
@@ -325,6 +352,84 @@ private fun TrackOptionsContent(
             onDismiss()
             if (song.isVideo) app.convertCurrentToAudio() else app.convertCurrentToVideo()
         }
+    }
+
+    // Phone-menu parity: quality upgrade + picker, Best Part, download.
+    if (isCurrent) {
+        val losslessReady = LosslessProvider.all.any { WavrDesktopLossless.verified(it) }
+        MenuItem(
+            icon = Icons.Rounded.Bolt,
+            label = "Upgrade quality",
+            subtitle = if (losslessReady) "Lossless source verified · best stream" else "Best available stream",
+            colors = colors,
+        ) {
+            onDismiss()
+            app.setAudioQuality(Int.MAX_VALUE)
+            app.showToast(
+                if (losslessReady) {
+                    "Quality upgraded — lossless source verified, best stream on"
+                } else {
+                    "Quality upgraded to best available — verify Tidal/Qobuz in Settings for lossless"
+                },
+            )
+        }
+    }
+    MenuItem(
+        icon = Icons.Rounded.GraphicEq,
+        label = "Audio quality",
+        subtitle = when (ui.settings.audioQualityKbps) {
+            128 -> "128 kbps"
+            256 -> "256 kbps"
+            else -> "Best available"
+        },
+        colors = colors,
+        trailing = {
+            Icon(
+                imageVector = if (qualityOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+    ) { qualityOpen = !qualityOpen }
+    if (qualityOpen) {
+        listOf(
+            128 to "128 kbps",
+            256 to "256 kbps",
+            Int.MAX_VALUE to "Best available",
+        ).forEach { (kbps, label) ->
+            val active = ui.settings.audioQualityKbps == kbps
+            MenuItem(
+                icon = if (active) Icons.Rounded.Check else Icons.Rounded.GraphicEq,
+                label = label,
+                colors = colors,
+                active = active,
+                indent = true,
+            ) {
+                app.setAudioQuality(kbps)
+                app.showToast("Audio quality: $label")
+            }
+        }
+    }
+    if (isCurrent && playback.durationMs > 45_000L) {
+        MenuItem(
+            icon = Icons.Rounded.AutoAwesome,
+            label = "Best Part",
+            subtitle = "Jump to the best part",
+            colors = colors,
+        ) {
+            onDismiss()
+            val target = (playback.durationMs * 35L / 100L / 5_000L) * 5_000L
+            app.player.seekTo(target)
+        }
+    }
+    MenuItem(
+        icon = Icons.Rounded.Download,
+        label = "Download",
+        colors = colors,
+    ) {
+        onDismiss()
+        app.downloadSong(song)
     }
 
     MenuItem(

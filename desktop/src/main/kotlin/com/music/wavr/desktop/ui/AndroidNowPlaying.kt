@@ -43,6 +43,8 @@ import com.music.wavr.desktop.player.DesktopPlaybackState
 import com.music.wavr.desktop.player.DesktopPlayerHost
 import com.music.wavr.desktop.player.DesktopRepeatMode
 import com.music.wavr.desktop.state.LyricsUiState
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 /**
  * The Android app's own NowPlayingScreen from :sharedUi (artwork, scrubber, transport, queue and
@@ -85,6 +87,7 @@ fun AndroidNowPlayingOverlay(
 ) {
     val song = playback.currentTrack ?: return
     var trackMenuOpen by remember(song.videoId) { mutableStateOf(false) }
+    val menuHazeState = remember { HazeState() }
     // Video mode is the picture, full-window landscape (DesktopVideoStage),
     // not the shared player's square sleeve: on a desktop-sized window the
     // shared screen is tablet-shaped and keeps the video letterboxed in the
@@ -106,7 +109,7 @@ fun AndroidNowPlayingOverlay(
                 onToggleShuffle = onToggleShuffle,
                 onCycleRepeat = onCycleRepeat,
             )
-        } else BoxWithConstraints(Modifier.fillMaxSize()) {
+        } else BoxWithConstraints(Modifier.fillMaxSize().hazeSource(menuHazeState)) {
             NowPlayingScreen(
                 song = song,
                 isPlaying = playback.isPlaying,
@@ -238,6 +241,7 @@ fun AndroidNowPlayingOverlay(
             NowPlayingTrackOptionsOverlay(
                 song = song,
                 onDismiss = { trackMenuOpen = false },
+                hazeState = menuHazeState,
             )
         }
         Box(

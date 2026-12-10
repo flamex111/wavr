@@ -46,7 +46,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,7 +66,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -194,6 +204,76 @@ fun WavrArtwork(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+    }
+}
+
+
+/**
+ * The phone's song-change artwork reveal, same timing and feel as the APK:
+ * the outgoing cover stays underneath while the incoming one dissolves over
+ * it across 2.6s, sharpening out of a 20dp blur (sharedUi SongChangeReveal).
+ * [enabled] off (art transition setting) is a plain cut.
+ */
+@Composable
+fun WavrArtTransition(
+    url: String?,
+    title: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp),
+    sizePx: Int = 544,
+    enabled: Boolean = true,
+) {
+    val key = url ?: title
+    val shown = remember { arrayOfNulls<Pair<String, String>>(1) }
+    val outgoing = remember(key) {
+        val before = shown[0]
+        if (enabled && before != null && before.first != key) before else null
+    }
+    SideEffect { shown[0] = key to title }
+    val reveal = remember(key) { Animatable(if (outgoing == null) 1f else 0f) }
+    var done by remember(key) { mutableStateOf(outgoing == null) }
+    LaunchedEffect(key) {
+        if (outgoing == null) return@LaunchedEffect
+        reveal.animateTo(1f, tween(2_600, easing = LinearEasing))
+        done = true
+    }
+    val density = LocalDensity.current.density
+    val blurs = remember(density) { arrayOfNulls<RenderEffect>(65) }
+    Box(modifier.clip(shape)) {
+        if (!done && outgoing != null) {
+            WavrArtwork(
+                url = outgoing.first.takeIf { it != outgoing.second },
+                title = outgoing.second,
+                shape = shape,
+                modifier = Modifier.fillMaxSize(),
+                sizePx = sizePx,
+            )
+        }
+        WavrArtwork(
+            url = url,
+            title = title,
+            shape = shape,
+            modifier = Modifier.fillMaxSize().then(
+                if (done) Modifier else Modifier.graphicsLayer {
+                    val p = reveal.value
+                    val eased = p * p * (3f - 2f * p)
+                    val revealed = eased + (p - eased) * 0.25f
+                    alpha = revealed
+                    val scale = 1.045f - 0.045f * eased
+                    scaleX = scale
+                    scaleY = scale
+                    renderEffect = if (revealed >= 0.85f) null else {
+                        val left = 1f - revealed / 0.85f
+                        val step = Math.round(left * left * 64)
+                        if (step == 0) null else blurs[step] ?: run {
+                            val radius = 20f * density * step / 64
+                            BlurEffect(radius, radius, TileMode.Clamp).also { blurs[step] = it }
+                        }
+                    }
+                },
+            ),
+            sizePx = sizePx,
+        )
     }
 }
 
