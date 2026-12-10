@@ -352,37 +352,22 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                 }
             }
             if (song != null && lines != null && lines.any { it.timeMs > 0 }) {
-                Box(
-                    Modifier.fillMaxWidth().height(116.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // The lyric type is white throughout the player. Over the pale
-                    // light-mode backdrop that leaves almost no contrast, so light
-                    // mode sets the words on a dark glass card. The card hugs the
-                    // words instead of filling the box: filled, it read as a grey
-                    // slab on a pale screen. Dark mode needs no card, because the
-                    // artwork and the black scrim already carry the contrast.
-                    val lyricCard = if (dark) {
-                        Modifier.fillMaxSize()
-                    } else {
-                        Modifier
-                            .height(84.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color.Black.copy(alpha = 0.30f))
-                            .padding(horizontal = 18.dp, vertical = 4.dp)
-                    }
-                    Box(lyricCard) {
-                        SyncedLyricsPanel(
-                            lines = lines,
-                            trackKey = song.videoId,
-                            position = if (preview) previewPlayhead else state.position,
-                            looking = false,
-                            isPlaying = state.isPlaying,
-                            onSeekToLine = { if (lyricsInteractive) controller?.seekTo(it) },
-                            centerFocus = true,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+                // No card behind the words. The lyric ink carries the contrast
+                // instead: white over the dark artwork, near black over the pale
+                // light-mode backdrop, with unsung lines the same ink at reduced
+                // alpha.
+                Box(Modifier.fillMaxWidth().height(116.dp)) {
+                    SyncedLyricsPanel(
+                        lines = lines,
+                        trackKey = song.videoId,
+                        position = if (preview) previewPlayhead else state.position,
+                        looking = false,
+                        isPlaying = state.isPlaying,
+                        onSeekToLine = { if (lyricsInteractive) controller?.seekTo(it) },
+                        centerFocus = true,
+                        ink = ink,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Read-only unless the setting says otherwise: this takes the
                     // touches so the lines can be neither tapped nor scrolled,
                     // and leaves them unconsumed for the swipe-up behind.
