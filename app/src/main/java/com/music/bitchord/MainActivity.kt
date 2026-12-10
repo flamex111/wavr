@@ -1807,6 +1807,12 @@ private fun BitChordApp(
                 // Make this station — never the queue from before it — what a
                 // fresh process restores, even if it is killed immediately.
                 activeController.commitRadioQueue()
+                // Smart Radio is endless by intent: starting a station also
+                // turns the AutoPlay refill on, so the queue keeps topping
+                // itself up with similar tracks instead of ending with this
+                // first batch. Routed through the service toggle so a party
+                // flips the party's shared setting, not just this phone's.
+                if (!autoplayEnabled) activeController.toggleAutoplay()
                 Toast.makeText(
                     context,
                     context.getString(R.string.radio_started, song.title),
@@ -1856,6 +1862,8 @@ private fun BitChordApp(
                 activeController.beginRadioQueue()
                 activeController.playSongs(station, 0)
                 activeController.commitRadioQueue()
+                // A station keeps playing: same endless refill as Start radio.
+                if (!autoplayEnabled) activeController.toggleAutoplay()
             }
         }
     }
