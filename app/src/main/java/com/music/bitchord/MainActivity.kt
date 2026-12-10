@@ -292,7 +292,6 @@ import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.ChoiceAlert
-import com.music.bitchord.ui.components.DynamicIslandPlayer
 import com.music.bitchord.ui.components.ListenBrainzTokenAlert
 import com.music.bitchord.ui.components.MiniPlayer
 import com.music.bitchord.ui.components.QueueActionNotice
@@ -4592,52 +4591,6 @@ private fun BitChordApp(
                         hazeState = hazeState,
                         onTabSelected = onTabSelected,
                         onActiveTabTap = onActiveTabTap,
-                    )
-                }
-
-                // The Dynamic Island rides at the top, over whichever page is
-                // showing, while the bottom bars keep their job untouched.
-                // It answers its Settings switch immediately, and stands
-                // aside entirely while the full player is up.
-                val dynamicIslandEnabled by AppSettings.dynamicIsland
-                    .collectAsStateWithLifecycle()
-                val islandSong = player.song
-                if (dynamicIslandEnabled && islandSong != null && !showNowPlaying) {
-                    DynamicIslandPlayer(
-                        song = islandSong,
-                        isPlaying = player.isPlaying,
-                        isLoading = playPauseBusy,
-                        position = player.position,
-                        durationMs = player.durationMs,
-                        liked = likeStatusOf(islandSong) == LikeStatus.LIKE,
-                        controlsLocked = controlsLocked,
-                        onPlayPause = { togglePlayPause() },
-                        onNext = { controller?.seekToNextMediaItem() },
-                        onPrevious = { controller?.seekToPrevious() },
-                        onSeekFraction = { fraction ->
-                            controller?.let { c ->
-                                val duration = c.duration
-                                if (duration > 0) {
-                                    c.seekTo(
-                                        (fraction * duration).toLong().coerceIn(
-                                            0L,
-                                            (duration - SEEK_END_GUARD_MS)
-                                                .coerceAtLeast(0L),
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                        onToggleLike = { toggleLikeOf(islandSong) },
-                        onOpenPlayer = if (reducePlayerMotion) {
-                            { showNowPlaying = true }
-                        } else {
-                            playerSheetMotion::open
-                        },
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .statusBarsPadding()
-                            .padding(top = 8.dp, start = 16.dp, end = 16.dp),
                     )
                 }
             }

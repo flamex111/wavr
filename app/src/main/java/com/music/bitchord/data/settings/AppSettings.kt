@@ -555,14 +555,6 @@ object AppSettings {
     val liquidGlass = MutableStateFlow(false)
 
     /**
-     * The floating Dynamic Island pill at the top of the screen, mirroring
-     * the playing track. On by default: it shrinks to artwork + bars when
-     * idle and leaves after a pause, so it never sits over the page for
-     * long — and the switch in Settings removes it the moment it is flipped.
-     */
-    val dynamicIsland = MutableStateFlow(true)
-
-    /**
      * Frosts the glass instead of refracting it, for phones the lens shader is too
      * much for: the bar's rim, shadow, tint and motion all stay. A Liquid Glass
      * option, honoured only while [liquidGlass] is on.
@@ -1183,7 +1175,6 @@ object AppSettings {
         // (five separate circular buttons). Defaulting this to false silently
         // swapped in the labelled pill dock on fresh installs.
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, true)
-        dynamicIsland.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND, true)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
@@ -1742,11 +1733,6 @@ object AppSettings {
     fun setLiquidGlass(value: Boolean) {
         liquidGlass.value = value
         prefs.edit().putBoolean(KEY_LIQUID_GLASS, value).apply()
-    }
-
-    fun setDynamicIsland(value: Boolean) {
-        dynamicIsland.value = value
-        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND, value).apply()
     }
 
     fun setGlassPerformance(value: Boolean) {
@@ -2594,7 +2580,6 @@ object AppSettings {
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
-    private const val KEY_DYNAMIC_ISLAND = "dynamic_island"
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"

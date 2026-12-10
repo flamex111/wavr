@@ -254,7 +254,6 @@ fun SettingsScreen(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
-    val dynamicIsland by AppSettings.dynamicIsland.collectAsStateWithLifecycle()
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
     val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
@@ -1249,21 +1248,6 @@ fun SettingsScreen(
                         onCheckedChange = AppSettings::setProgressiveBlur,
                     )
                 }
-            }
-            val dynamicIslandTitle = stringResource(R.string.dynamic_island)
-            row(dynamicIslandTitle, "dynamic island", "island", "pill", "floating", "now playing", "player") {
-                SettingsRow(
-                    icon = SfIcons.MusicNote,
-                    title = dynamicIslandTitle,
-                    subtitle = stringResource(R.string.dynamic_island_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = dynamicIsland,
-                            onCheckedChange = AppSettings::setDynamicIsland,
-                        )
-                    },
-                    onClick = { AppSettings.setDynamicIsland(!dynamicIsland) },
-                )
             }
             // Left out where the player won't honour it: a window too wide for
             // the player to fill and too narrow to stand a page beside it keeps
