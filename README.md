@@ -6,127 +6,187 @@
 
 **Your music. Your wave.**
 
-A free, open-source music app for Android and Windows. Sign in with Spotify, bring your playlists, and play every track from YouTube in a dark interface that stays out of the way.
+A free, open-source music player for **Android, Android TV and Windows**.
+YouTube Music with no ads, word-synced lyrics, Tidal/Qobuz lossless,
+Spotify playlist import — in a dark Obsidian interface with a champagne accent.
 
 <a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=RELEASE" alt="Latest release" /></a>
 <a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=DOWNLOADS" alt="Downloads" /></a>
+<img src="https://img.shields.io/badge/PLATFORM-ANDROID%20%7C%20TV%20%7C%20WINDOWS-d6c39a?style=for-the-badge&labelColor=0a0a0a" alt="Android, TV and Windows" />
 <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-8a8578?style=for-the-badge&labelColor=0a0a0a" alt="GPL-3.0" /></a>
 <a href="https://discord.gg/s6CJGHwfEP"><img src="https://img.shields.io/badge/DISCORD-JOIN-d6c39a?style=for-the-badge&labelColor=0a0a0a" alt="Join the Discord" /></a>
 
-<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="https://github.com/flamex111/wavr">GitHub</a> &nbsp;·&nbsp; <a href="#licence">Licence</a>
+<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#whats-new">What's new</a> &nbsp;·&nbsp; <a href="#faq">FAQ</a> &nbsp;·&nbsp; <a href="https://discord.gg/s6CJGHwfEP">Discord</a> &nbsp;·&nbsp; <a href="#licence">Licence</a>
 
 </div>
+
+---
 
 <a id="download"></a>
 
-## Download
+## ⬇️ Download
 
-| Platform | Get it | Version |
-| --- | --- | --- |
-| **Android phone** | [wavr-mobile-v1.11.2.apk](https://github.com/flamex111/wavr/releases/download/v1.11.2/wavr-mobile-v1.11.2.apk) | [1.11.2](https://github.com/flamex111/wavr/releases/tag/v1.11.2). Android 8.0 or newer, about 81 MB. Lossless Tidal and Qobuz sources, verified working on the owner's phone, see [what is new](#whats-new). |
-| **Android TV** | [wavr-tv-v1.11.2.apk](https://github.com/flamex111/wavr/releases/download/v1.11.2/wavr-tv-v1.11.2.apk) | [1.11.2](https://github.com/flamex111/wavr/releases/tag/v1.11.2). Sideload it on an Android TV or Google TV, about 69 MB. New wavr logo, banner and splash, visible next/previous buttons, faster lyrics. A separate app from the phone one. |
-| **Windows** | [wavr-1.0.50.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-50/wavr-1.0.50.msi) or [wavr-1.0.50.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-50/wavr-1.0.50.exe) | [desktop-build-50](https://github.com/flamex111/wavr/releases/tag/desktop-build-50), version 1.0.50, about 309 MB. Pause fixed (it no longer skips to the next track), robust Automix model download, a 3-dot track menu, full landscape video, robust in-app update downloads (retry/resume), a side synced-lyrics panel, convert to video, a glass/blur finish in wavr's own theme, your choice of player engine (FFmpeg by default, mpv or JavaFX), art transition and Automix settings, and Settings > Software Update > Check for updates. It installs over an older wavr; just close wavr first. The lossless Tidal and Qobuz sources are in Settings (verification and saved sessions; the desktop player does not play lossless streams yet). Unsigned, so SmartScreen may warn. |
+| Platform | Download | Version | Notes |
+| --- | --- | --- | --- |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.3/wavr-mobile-v1.11.3.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.3) | Android 8.0+, about 81 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.3/wavr-tv-v1.11.3.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.3) | Sideload on Android TV / Google TV, about 69 MB |
+| 🪟 **Windows** | [**wavr-1.0.53.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-53/wavr-1.0.53.msi) · [wavr-1.0.53.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-53/wavr-1.0.53.exe) | [1.0.53](https://github.com/flamex111/wavr/releases/tag/desktop-build-53) | About 309 MB, installs over older wavr |
 
-**Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
+All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
-**Install on Windows.** The installers are unsigned, so SmartScreen may warn you: choose *More info*, then *Run anyway*. The playback engine is bundled with the installer, so there is nothing extra to install. The window fits your screen's usable area and keeps the player bar above the taskbar. Mac is coming.
-
-<a id="whats-new"></a>
-
-## What's new (1.0.15 to 1.11.2)
-
-Builds are compiled by CI. Older entries were written before on-device testing and say so; 1.11.0 and 1.11.1 have been run on the owner's phone, and Windows builds on a real PC; 1.11.2 and Windows 1.0.50 are the newest releases. Items marked *unverified* are attempts that may not work on your device.
+### Install
 
 **Android**
-- **1.0.15**: fixes the in-app updater (unverified).
-- **1.0.16**: leftover old names renamed to wavr. Speaker loudness matching is now off by default. The notification art is loaded ahead of time (unverified).
-- **1.0.17 and 1.0.18**: the music video picture for the next Song to Video switch is prepared early, and the switch is logged (unverified).
-- **1.0.19**: if a video picture is unavailable, the player drops back to the artwork instead of a black box with a spinner (unverified).
-- **1.0.20**: logging only. Writes the loudness figure for each stream to the log.
-- **1.0.21 to 1.0.23**: the video box starts at 16:9 on every load, so a square art clip no longer leaves it square. The video twin lookup is looser and logged. If YouTube refuses every InnerTubeX client for a picture, NewPipe is asked for an MP4 picture. This is an attempt, **unverified**, and YouTube may refuse it too. Real music videos may still fail on some songs.
-- **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
-- **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. CI build, **unverified** on a phone.
-- **1.0.26**: the lock screen player is now on by default for a fresh install, and the app asks for the overlay, full-screen and battery permissions it needs when it first runs; if they are refused the Settings row says the player is on but not working instead of pretending. Settings has a new "Hide AI songs" switch, on by default: songs from AI uploaders on the [AiSList](https://github.com/Override92/AiSList) community list are kept out of search, quick picks and the radio tracks added at the end of the queue, and ones that still appear carry an AI badge. The list is fetched at runtime, never bundled (CC BY-NC 4.0, credited in NOTICE). On a direct song change the artwork now dissolves into the next song's art. CI build, **unverified** on a phone.
-- **1.11.0**: lossless playback from Tidal and Qobuz (Settings > Sources, off by default): turn a source on and finish a one-time verification in the app; the session is saved and renews on its own, and tracks are matched to the lossless catalogues with YouTube as the fallback. The lock screen player is restyled after Apple Music, with tap-to-expand synced lyrics, and the album art now changes with a smooth transition when the song changes. Released and verified on the owner's phone: Tidal and Qobuz show Verified, and the player reports Hi-Res Lossless while playing.
-- **1.11.1**: the Liquid Glass circular bottom bar is on by default again. Lossless tracks arrive faster and on their own when Tidal or Qobuz is on, and lyrics load faster in the app and on the lock screen. Smart Radio keeps similar songs playing from any song's menu, with lossless substitution. Spotify playlists now queue properly. Convert to video switches fast and the lock screen shows the video's lyrics too. The lock screen output pill (for example your earbuds) can be tapped to switch output, and the in-app update checker points at this repository and downloads the right files. The custom lock screen player is off by default now; turn it on in Settings if you want it.
-- **1.11.2**: the lock screen gets a big iPhone-style clock with the date above it, and its seek bar works properly. Tidal and Qobuz no longer ask for verification again and again; the saved session is kept and renewed quietly. Lyrics arrive much faster in the app and the current line shows on the lock screen. Convert to video is fast, and the video's lyrics stay in sync. The update popup no longer offers the version you are already running. On Android TV: the correct wavr logo, launcher banner and splash, visible previous/play/next buttons in the player, and lyrics that are ready when you open Now Playing.
+1. Download the APK above.
+2. Open it and allow **"Install unknown apps"** for your browser or file manager when asked.
+3. Done — updates arrive in-app after that. (Builds are CI-signed; a build signed with a different key must be installed fresh.)
+
+**Android TV**
+1. Download the TV APK and sideload it (USB drive or a file-transfer app).
+2. Open wavr from the TV launcher — it has its own banner, splash and D-pad player controls.
 
 **Windows**
-- [desktop-build-50](https://github.com/flamex111/wavr/releases/tag/desktop-build-50) (version 1.0.50) is the current Windows build. Pause is fixed (pressing pause no longer skips to the next track; the timeline advances normally, skip goes straight to the next track, and only one song plays at a time). The Automix model download and the in-app update download are robust now (retry and resume instead of timing out), there is a 3-dot track menu, and convert to video plays full landscape video instead of a square thumbnail. It adds a side synced-lyrics panel, convert to video for normal audio tracks, a glass/blur finish across the sidebar, panels and player bar in wavr's own Obsidian/Bone theme, a player-engine choice in Settings (FFmpeg by default, mpv or JavaFX), art transition and Automix settings, and a working Settings > Software Update > Check for updates; each build's version now increases, so it installs over an older wavr without uninstalling first (close wavr before installing). The lossless Tidal and Qobuz sources remain in Settings (one-time verification, sessions saved and renewed on their own; the desktop player does not play lossless streams yet). Unsigned, so SmartScreen may warn.
+1. Download the **MSI** (recommended) or EXE.
+2. Installers are unsigned, so SmartScreen may warn: **More info → Run anyway**.
+3. Close wavr before installing over an older version. The playback engine is bundled — nothing extra to install. Mac is coming.
 
+---
 
 <a id="screenshots"></a>
 
-## Screenshots
-Real captures straight off the phone. Fresh 1.11.2 and Windows screenshots will be added here soon.
+## 📸 Screenshots
+
+Real captures straight off the phone — nothing here is a mock-up.
+
 <div align="center">
 <table>
 <tr>
-<td align="center"><img src="docs/assets/shots/home-1.11.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
-<td align="center"><img src="docs/assets/shots/lossless.jpg" width="200" alt="Now playing in Hi-Res Lossless" /><br /><sub>Now playing, Hi-Res Lossless</sub></td>
-<td align="center"><img src="docs/assets/shots/lyrics.jpg" width="200" alt="Synced lyrics" /><br /><sub>Synced lyrics</sub></td>
+<td align="center"><img src="docs/assets/shots/home-1.11.jpg" width="200" alt="Home" /><br /><sub><b>Home</b> — circular Liquid Glass bar</sub></td>
+<td align="center"><img src="docs/assets/shots/lossless.jpg" width="200" alt="Now playing in Hi-Res Lossless" /><br /><sub><b>Now playing</b> — Hi-Res Lossless</sub></td>
+<td align="center"><img src="docs/assets/shots/lyrics.jpg" width="200" alt="Synced lyrics" /><br /><sub><b>Lyrics</b> — word-synced</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/shots/lockscreen.jpg" width="200" alt="Lock screen player" /><br /><sub>Lock screen</sub></td>
-<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub>Playlist (Spotify import)</sub></td>
-<td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+<td align="center"><img src="docs/assets/shots/lockscreen.jpg" width="200" alt="Lock screen player" /><br /><sub><b>Lock screen</b> — synced lyric line</sub></td>
+<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub><b>Playlist</b> — Spotify import</sub></td>
+<td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub><b>Album page</b></sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen together" /><br /><sub>Listen together</sub></td>
-<td></td>
-<td></td>
+<td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen together" /><br /><sub><b>Listen Together</b></sub></td>
+<td align="center" colspan="2"><sub>Fresh Wrapped, Connect and Windows screenshots coming with the next captures.</sub></td>
 </tr>
 </table>
 </div>
+
+---
+
 <a id="features"></a>
 
-## Features
+## ✨ Features
 
-### Android
+### 🎧 Lossless — Tidal & Qobuz
+- Turn on **Tidal** or **Qobuz** in *Settings → Sources*, verify **once**, and matching tracks play in **Lossless / Hi-Res** quality automatically — in seconds, with YouTube as the fallback.
+- Sessions are saved and renew quietly on their own; no repeated verification.
+- Honest labels: wavr only shows "Lossless" or "Hi-Res" when the stream really is.
 
-**One place for what you listen to**
-- Sign in with Spotify and your playlists and Liked Songs show up inside wavr. Each track is matched to YouTube and played from there. wavr does not stream audio from Spotify.
-- Search songs, videos, albums and artists in one list, with no ads.
-- Your local music files sit next to the online catalogue.
-- An optional JioSaavn source, off by default (Settings > Sources).
-- Optional lossless sources: turn on Tidal or Qobuz in Settings > Sources, verify once, and matching tracks play in lossless or Hi-Res quality, with YouTube as the fallback.
+### 🎤 Lyrics that keep up
+- **Word-synced lyrics** that load almost instantly, with translation and romanization.
+- The current line follows you to the **lock screen**, the TV player and the Windows side panel.
+- Share a lyric card as a story image.
 
-**Video that follows the song**
-- Tap a song and wavr plays the matching video when one exists. The Song/Video switch lets you flip any time, and "Prefer video" decides which one starts first.
-- Best Part clips: a short looping video shown behind the player while the song plays. A clip only fades in once it has real frames on screen.
+### 🎁 Wrapped — your year in music, 3 styles
+- **Spotify style** — a full-screen story: minutes count-up, genres, sound status, top-songs countdown, trading-card top artists, share card.
+- **Apple Music style** — a clean Replay reel: milestone medals, top artist by month, All Time dashboard, highlight cards to share.
+- **wavr style** — Obsidian black, champagne gold, frosted glass and SF type. The premium one, and the default.
+- Built from your real listening stats. Nothing invented.
 
-**Player and lyrics**
-- Word-synced lyrics with translations.
-- Artwork-first and glass-card player styles, plus the standard player.
-- Gapless playback, crossfade, offline downloads, background playback, sleep timer, equalizer and playback speed.
+### 📱➡️🪟 Wavr Connect
+- Play on Windows from your phone: open **Connect** on Windows for a code, enter it from the phone player's menu, and the song + queue jump across.
+- Your phone becomes the remote — play/pause, next/previous, Windows volume.
 
-**Yours to keep**
-- Replay'26, your year in music, with its own purple look.
-- Last.fm and ListenBrainz scrobbling, and Discord Rich Presence.
-- Sign in with Google for personalised picks.
+### 📻 Smart Radio & Automix
+- **Smart Radio** keeps similar songs coming when the queue ends — automatically, like the big apps, with lossless substitution.
+- **Automix** blends track changes like a DJ, with an art transition to match.
 
-**Honest about quality**
-- wavr only shows "Lossless" or "Hi-Res" when the stream is measured to be lossless. YouTube audio is labelled as what it is.
-- Smart Radio: start a station from any song and similar tracks keep coming, with lossless substitution when a source is on.
+### 🎬 Video that follows the song
+- **Convert to video** switches to the real music video fast — full landscape on Windows — with synced lyrics on top.
+- Animated album art (canvas) where a song has it, Best Part clips, and a Song/Video switch.
 
-**Look**
-- Obsidian black with a champagne accent, a floating tab bar and a calm home screen. Windows uses the same look and a sidebar.
+### 🪟 Windows desktop
+- Krishna's own desktop app and theme: Obsidian dark / Bone light, frosted-glass panels and menus, phone-style art transitions.
+- Side synced-lyrics panel, queue drawer, 3-dot track menu with every option, sleep timer with fade-out, Best Part, local files import, block artist/song, backup export/import, earbud EQ profiles.
+- Player engine choice (FFmpeg default, mpv, JavaFX), robust in-app updates with retry/resume, keyboard shortcuts.
+
+### 📺 Android TV
+- Its own app: wavr logo, launcher banner and splash, visible previous/play/next D-pad controls, lyrics ready when Now Playing opens.
+
+### 🧰 And the rest
+- Spotify sign-in: your playlists and Liked Songs inside wavr, matched to YouTube (wavr does not stream from Spotify).
+- Search songs, videos, albums and artists in one list, no ads. Local files beside the online catalogue.
+- Listen Together, equalizer, offline + liked auto-download, gapless/crossfade, sleep timer, widget, Chromecast, scrobbling, Drive backup.
+- Liquid Glass circular bottom bar by default; an optional Apple-style lock-screen player with a big clock and working seek bar.
+
+---
+
+<a id="whats-new"></a>
+
+## 🆕 What's new
+
+### Android / TV 1.11.3
+- **Lossless in seconds** — Tidal/Qobuz sessions renew properly, no more repeated verification, quality upgrade no longer takes half the song.
+- **Lyrics instantly** — the first good answer applies right away instead of waiting on slow providers.
+- **Wrapped in 3 styles** — Spotify story, Apple Music Replay reel, and the premium wavr style.
+- **Wavr Connect** — send playback to Windows and remote-control it from the phone.
+- Full 3-dot player menu (Upgrade quality, Lyrics, Best Part, animated art, Equalizer, Listen Together…), animated-art menu fixed.
+
+### Windows 1.0.53
+- **Wrapped in 3 styles** on desktop too, with save-card-image sharing.
+- **Wavr Connect** receiver + remote control, frosted-glass menus, phone-style art transitions.
+- Sleep timer, Best Part, lyrics story share, liked auto-download, lyrics translation/romanization, local files import, block artist/song, backup export/import, AutoEq earbud profiles.
+- Everything from 1.0.50: pause fixed, robust model/update downloads, landscape convert-to-video, side lyrics, glass finish, player-engine choice.
+
+<details>
+<summary><b>Older releases (1.0.15 – 1.11.2 / Windows 1.0.50)</b></summary>
+
+**Android**
+- **1.11.2**: iPhone-style lock-screen clock, working lock seek bar, quiet Tidal/Qobuz session renewal, much faster lyrics, fast convert-to-video with synced video lyrics, update popup fixed; TV logo/banner/splash, visible transport buttons, ready lyrics.
+- **1.11.1**: Liquid Glass bar by default, faster automatic lossless, faster lyrics, Smart Radio, Spotify playlists queue properly, lock-screen player off by default.
+- **1.11.0**: Tidal/Qobuz lossless arrives (verify once in Settings → Sources), Apple-style lock screen with tap-to-expand synced lyrics, smooth art transitions. Verified on the owner's phone: Hi-Res Lossless playing.
+- **1.0.15 – 1.0.26**: in-app updater fixes, Song/Video switch and convert-to-video groundwork, lock-screen player, "Hide AI songs" (community [AiSList](https://github.com/Override92/AiSList), fetched at runtime, credited in NOTICE), artwork dissolve on track change. Several of these were CI builds marked unverified at the time.
+
+**Windows**
+- **1.0.50**: pause no longer skips tracks, one song at a time, robust Automix-model and update downloads (retry/resume), 3-dot menu, full landscape video, side synced-lyrics panel, glass/blur theme, player-engine choice, versions increase so it installs over older wavr.
+
+</details>
+
+---
+
+<a id="faq"></a>
+
+## ❓ FAQ
+
+**Is wavr free?**
+Yes — free and open source under GPL-3.0. No ads, no account needed to listen.
+
+**Where does the music come from?**
+Tracks are matched and played from YouTube. With Tidal/Qobuz sources on, matching tracks play lossless instead. wavr does not host or stream music itself, and does not stream audio from Spotify — Spotify sign-in only brings your playlists and Liked Songs in.
+
+**How do I turn on lossless?**
+*Settings → Sources* → turn on Tidal or Qobuz → finish the one-time verification. After that it just works and renews itself.
+
+**Why does Windows warn about the installer?**
+The installers are unsigned, so SmartScreen asks first: *More info → Run anyway*.
+
+**Can I play on Windows from my phone?**
+Yes — Wavr Connect: code on Windows, enter it on the phone, playback and queue move across.
+
+**Does the desktop play lossless yet?**
+Not yet — desktop has the Tidal/Qobuz sources and saved sessions in Settings; lossless playback substitution is phone/TV for now.
+
+---
 
 <a id="build"></a>
 
-### Windows
-
-- Spotify login and playlist import. Tracks are matched to YouTube and played from there.
-- Home, Search, Library, and album and artist pages.
-- Now Playing with word-synced lyrics and lyric translation.
-- Queue drawer and AutoPlay radio (on by default).
-- Playback through a bundled engine, with a gapless option and an audio quality setting.
-- Keyboard shortcuts for play/pause, mute, volume, queue, Now Playing and Search.
-- Obsidian look with a champagne accent and a sidebar. In-app "Download and install update".
-
-These come from what the code does. The current Windows build has been run on a real PC; not every feature is re-tested for every build. The Android list above is from the app's code and the owner's phone and is not fully re-tested for every release.
-
-## Build from source
+## 🛠️ Build from source
 
 ```
 git clone https://github.com/flamex111/wavr
@@ -136,21 +196,25 @@ cd wavr
 
 The wavr look is applied by the `Build wavr APK` workflow (`.github/workflows/build-wavr.yml`) on top of the source in this repository before it builds. Debug builds from the plain source keep the plain look.
 
+---
+
 <a id="support"></a>
 
-## Support
+## 💬 Support & community
 
-Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped, or ask in the [Discord](https://discord.gg/s6CJGHwfEP).
+- 🐛 Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android/Windows version and what you tapped.
+- 💬 Join the [Discord](https://discord.gg/s6CJGHwfEP) for release news and help.
+- 🌐 Website: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
+
+---
 
 <a id="licence"></a>
 
-## Licence
+## 📄 Licence
 
 wavr is free software under the **GNU General Public License v3.0**. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
 
 wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discretion and follow the terms of the services you sign in to.
-
-<a id="disclaimer"></a>
 
 ## Disclaimer
 
