@@ -1,6 +1,12 @@
 package com.music.bitchord
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -82,12 +88,16 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,6 +121,9 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.model.Song
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.music.bitchord.playback.PlaybackPosition
@@ -263,6 +276,116 @@ private val BLUR_MARGIN = 40.dp
 private const val COVER_PX = 1080
 private const val BACKDROP_PX = 240
 
+/** How long the blurred backdrop takes to crossfade on a change of song: the player's own backdrop fade. */
+private const val BACKDROP_FADE_MS = 320
+
+/** How long a change of song takes to reveal the new cover: the player's own song-change dissolve. */
+private const val COVER_REVEAL_MS = 2_600
+private const val COVER_REVEAL_BLUR_STEPS = 64
+
+/**
+ * The cover blurred over the whole screen, crossfading on a change of song
+ * with the player's own backdrop timing (320ms, FastOutSlowIn — the same
+ * transition ArtworkMeshBackdrop's FullBlurTrackFade runs). The outgoing
+ * colours stay up until the new ones have faded in, so the screen never
+ * flashes through black or the old cover. Reduce animation — the same
+ * AppSettings switch the player reads — makes it a cut.
+ */
+@Composable
+private fun LockBackdrop(model: String?) {
+    val reduced by AppSettings.reduceAnimation.collectAsState()
+    val fade = updateTransition(model, label = "lockBackdrop")
+    val visible = remember { mutableStateListOf(fade.currentState) }
+    if (fade.currentState == fade.targetState && visible.size > 1) {
+        visible.removeAll { it != fade.targetState }
+    }
+    if (fade.targetState !in visible) visible.add(fade.targetState)
+    for (layer in visible) {
+        key(layer) {
+            val alpha by fade.animateFloat(
+                transitionSpec = { if (reduced) snap() else tween(BACKDROP_FADE_MS, easing = FastOutSlowInEasing) },
+                label = "lockBackdropAlpha",
+            ) { if (it == layer) 1f else 0f }
+            // Android 11 and older draw no blur, so there the backdrop is
+            // dimmed to stay behind the cover.
+            AsyncImage(
+                model = layer,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(48.dp, BlurredEdgeTreatment.Rectangle)
+                    .graphicsLayer {
+                        this.alpha = alpha * if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) 0.35f else 1f
+                    },
+            )
+        }
+    }
+}
+
+private class ShownLockCover {
+    var key: String? = null
+}
+
+/**
+ * The cover, changing as the player's own cover does (AutoMixCover's
+ * SongChangeReveal): on a change of song the last cover stays underneath
+ * while the new one is revealed over it, sharpening out of a blur over
+ * [COVER_REVEAL_MS]. Reduce animation makes it a cut, as there.
+ */
+@Composable
+private fun LockCover(model: String?, modifier: Modifier = Modifier) {
+    val reduced by AppSettings.reduceAnimation.collectAsState()
+    val shown = remember { ShownLockCover() }
+    val outgoing = remember(model) {
+        val before = shown.key
+        if (model != null && before != null && before != model && !reduced) before else null
+    }
+    SideEffect { if (model != null) shown.key = model }
+    val reveal = remember(model) { Animatable(if (outgoing == null) 1f else 0f) }
+    var done by remember(model) { mutableStateOf(outgoing == null) }
+    LaunchedEffect(model) {
+        if (outgoing == null) return@LaunchedEffect
+        reveal.animateTo(1f, tween(COVER_REVEAL_MS, easing = LinearEasing))
+        done = true
+    }
+    val density = LocalDensity.current.density
+    val blurs = remember(density) { arrayOfNulls<RenderEffect>(COVER_REVEAL_BLUR_STEPS + 1) }
+    Box(modifier) {
+        if (!done && outgoing != null) {
+            AsyncImage(
+                model = outgoing,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        AsyncImage(
+            model = model,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = if (done) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier.fillMaxSize().graphicsLayer {
+                    val p = reveal.value
+                    val eased = p * p * (3f - 2f * p)
+                    val revealed = eased + (p - eased) * 0.25f
+                    alpha = revealed
+                    renderEffect = if (revealed >= 0.85f) null else {
+                        val left = 1f - revealed / 0.85f
+                        val step = Math.round(left * left * COVER_REVEAL_BLUR_STEPS)
+                        if (step == 0) null else blurs[step] ?: run {
+                            val radius = 20f * density * step / COVER_REVEAL_BLUR_STEPS
+                            BlurEffect(radius, radius, TileMode.Clamp).also { blurs[step] = it }
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
 @Composable
 private fun LockScreen(
     preview: Boolean = false,
@@ -366,18 +489,9 @@ private fun LockScreen(
                 )
             },
     ) {
-        // The cover blurred over the whole screen, as a wallpaper would be.
-        // Android 11 and older draw no blur, so there the backdrop is dimmed to
-        // stay behind the cover.
-        AsyncImage(
-            model = song?.thumbnailUrl.artworkAt(BACKDROP_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .blur(48.dp, BlurredEdgeTreatment.Rectangle)
-                .graphicsLayer { if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) alpha = 0.35f },
-        )
+        // The cover blurred over the whole screen, as a wallpaper would be,
+        // crossfading on a change of song as the player's backdrop does.
+        LockBackdrop(model = song?.thumbnailUrl.artworkAt(BACKDROP_PX))
         // The player's scrim, so white type holds over any cover in both themes.
         Box(
             Modifier
@@ -468,10 +582,8 @@ private fun LockScreen(
                         .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
                         .padding(cardPadding),
                 ) {
-                    AsyncImage(
+                    LockCover(
                         model = song?.thumbnailUrl.artworkAt(COVER_PX),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(artSide)
                             .clip(RoundedCornerShape(16.dp))
