@@ -56,6 +56,15 @@ object DesktopEchoPreferences {
     )
     val artwork: StateFlow<AutoMixArtworkPreferences> = _artwork.asStateFlow()
 
+    // Full-screen (full-bleed) album art, ON by default as it was originally.
+    private val _fullBleedArtwork = MutableStateFlow(props.getProperty("full_bleed_artwork") != "false")
+    val fullBleedArtwork: StateFlow<Boolean> = _fullBleedArtwork.asStateFlow()
+
+    fun setFullBleedArtwork(value: Boolean) {
+        _fullBleedArtwork.value = value
+        save("full_bleed_artwork", value.toString())
+    }
+
     fun setMonochromeEnabled(value: Boolean) {
         _monochromeEnabled.value = value
         save("monochrome", value.toString())

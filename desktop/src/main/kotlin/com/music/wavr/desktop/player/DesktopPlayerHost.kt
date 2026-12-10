@@ -65,11 +65,11 @@ object DesktopPlayerHost : PlayerHost {
     private val volumeLevelFlow = MutableStateFlow(0.85f)
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
-        override val animatedCanvas: StateFlow<Boolean> = MutableStateFlow(false)
+        override val animatedCanvas: StateFlow<Boolean> = MutableStateFlow(true)
         override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val audioQualityWifi: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val canvasOverCellular: StateFlow<Boolean> = MutableStateFlow(false)
-        override val fullBleedArtwork: StateFlow<Boolean> = MutableStateFlow(false)
+        override val fullBleedArtwork: StateFlow<Boolean> = DesktopEchoPreferences.fullBleedArtwork
         override val showTotalDuration: StateFlow<Boolean> = MutableStateFlow(true)
         override val hideSongStatus: StateFlow<Boolean> = MutableStateFlow(false)
         override val hideLyricsPreview: StateFlow<Boolean> = MutableStateFlow(false)

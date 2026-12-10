@@ -312,6 +312,7 @@ fun SettingsScreen(
                 val crossmixLength by DesktopEchoPreferences.crossmixLength.collectAsState()
                 val crossmixStunts by DesktopEchoPreferences.crossmixStunts.collectAsState()
                 val artwork by DesktopEchoPreferences.artwork.collectAsState()
+                val fullBleedArtwork by DesktopEchoPreferences.fullBleedArtwork.collectAsState()
                 // Tap-to-cycle choice rows, same shape as the switch rows.
                 listOf(
                     Triple("Crossmix transition style", crossmixStyle.subtitle, crossmixStyle.label) to
@@ -341,6 +342,12 @@ fun SettingsScreen(
                     subtitle = "Allow energy lifts, filter sweeps, echo and tape-stop transitions",
                     checked = crossmixStunts,
                     onCheckedChange = DesktopEchoPreferences::setCrossmixStunts,
+                )
+                SettingsSwitchRow(
+                    title = "Full-screen album art",
+                    subtitle = "Album art and animated clips fill the player, fading into the background",
+                    checked = fullBleedArtwork,
+                    onCheckedChange = DesktopEchoPreferences::setFullBleedArtwork,
                 )
                 SettingsSwitchRow(
                     title = "Art transition",
