@@ -3338,7 +3338,7 @@ jobs:
           | --- | --- |
           | **Android phone** | `wavr-mobile-@TAG@.apk` below. Android 8.0 or newer. |
           | **Android TV** | `wavr-tv-@TAG@.apk` below. CI build, not tested on a real TV yet. Sideload it. |
-          | **Windows** | [wavr-1.0.26.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.msi) or [wavr-1.0.26.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.exe), from the [desktop-build-44 release](https://github.com/flamex111/wavr/releases/tag/desktop-build-44). Unsigned, so SmartScreen may warn, and it has not been run on a real Windows PC yet. |
+          | **Windows** | [wavr-1.0.48.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-48/wavr-1.0.48.msi) or [wavr-1.0.48.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-48/wavr-1.0.48.exe), from the [desktop-build-48 release](https://github.com/flamex111/wavr/releases/tag/desktop-build-48). Unsigned, so SmartScreen may warn. |
 
           ### Screenshots
 
@@ -3348,14 +3348,18 @@ jobs:
 
           NOTES
           sed -i "s/@TAG@/${TAG}/g" notes.md
+          if [ -z "$WAVR_NOTES" ]; then
+            # Per-release notes live in RELEASE_NOTES.md on the branch being
+            # built; its first ## section is this release's What's new.
+            WAVR_NOTES=$(gh api "repos/$GITHUB_REPOSITORY/contents/RELEASE_NOTES.md?ref=${{ github.ref_name }}" -H "Accept: application/vnd.github.raw" 2>/dev/null | awk '/^## /{n++} n==1 && !/^## /' || true)
+          fi
           if [ -n "$WAVR_NOTES" ]; then
-            { echo "### What's new in $TAG"; echo; printf '%s\n' "$WAVR_NOTES" | sed -e 's/^[[:space:]]*//' -e '/^$/d' -e 's/^/- /'; echo; } >> notes.md
+            { echo "### What's new in $TAG"; echo; printf '%s\n' "$WAVR_NOTES" | sed -e 's/^[[:space:]]*//' -e '/^$/d' -e 's/^- //' -e 's/^/- /'; echo; } >> notes.md
           else
             cat >> notes.md <<'NOTES2'
-          ### What is in this build
+          ### What's new
 
-          - Plays from YouTube. Spotify is for login and playlist import only, wavr does not stream audio from Spotify.
-          - Optional JioSaavn source, off by default (Settings > Sources).
+          - Bug fixes and polish. See the commit history for details.
 
           NOTES2
           fi
