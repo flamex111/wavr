@@ -2252,38 +2252,11 @@ jobs:
           python3 - . <<'PYEOF'
           import sys
           root=sys.argv[1]
-          Y=root+"/shared/src/jvmSharedMain/kotlin/com/music/bitchord/data/YtMusicRepository.kt"
-          s=open(Y).read()
-          a='''        for (query in TrackMatcher.queries(target)) {
-                      val candidates = search(query, SearchFilter.SONGS)
-                          .onFailure { searchFailed = true }
-                          .getOrNull()
-                          ?.filterIsInstance<SearchResult.Track>()
-                          ?.map { it.song }
-                          .orEmpty()
-                      TrackMatcher.best(candidates, target)?.let { match ->
-                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
-          assert a in s
-          b='''        // wavr: all queries run at once rather than one after another.
-                  val wavrQueries = TrackMatcher.queries(target)
-                  val wavrAll = coroutineScope {
-                      wavrQueries.map { q ->
-                          async {
-                              kotlinx.coroutines.withTimeoutOrNull(5000L) { search(q, SearchFilter.SONGS) }
-                          }
-                      }.awaitAll()
-                  }
-                  for ((wavrI, query) in wavrQueries.withIndex()) {
-                      val candidates = wavrAll[wavrI]
-                          ?.onFailure { searchFailed = true }
-                          ?.getOrNull()
-                          ?.filterIsInstance<SearchResult.Track>()
-                          ?.map { it.song }
-                          .orEmpty()
-                      TrackMatcher.best(candidates, target)?.let { match ->
-                          Log.d(TAG, "audio switch: '${song.title}' -> '${match.title}' ($query)")'''
-          s=s.replace(a,b,1)
-          open(Y,"w").write(s)
+          # The YtMusicRepository half of ui29 (parallel, 5s-bounded version
+          # searches) is gone: the committed source now races the queries in
+          # searchVersionMatch and takes the answer on arrival, which is
+          # strictly faster than the awaitAll shape this step used to splice
+          # in. Only the MainActivity tweaks remain.
           M=root+"/app/src/main/java/com/music/bitchord/MainActivity.kt"
           m=open(M).read()
           k="        val holdUntilAligned = AppSettings.smartVersionAlignment.value\n        if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = true\n        if (pauseWhileResolving) c.pause()\n        try {\n            TrackLog.d(\"Player\", \"audio switch requested"
