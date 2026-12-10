@@ -2368,7 +2368,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
-@@ -63,3 +63,7 @@
+@@ -65,5 +65,9 @@
          val accepted = ladder.firstOrNull { AudioSystem.isLineSupported(infoFor(it)) }
              ?: error("no audio line for any supported format")
 -        val opened = AudioSystem.getLine(infoFor(accepted)) as SourceDataLine
@@ -2377,16 +2377,20 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.
 +        val mixer = if (chosen.isBlank()) null else AudioSystem.getMixerInfo()
 +            .firstOrNull { it.name == chosen }?.let { runCatching { AudioSystem.getMixer(it) }.getOrNull() }
 +        val opened = (mixer?.getLine(infoFor(accepted)) ?: AudioSystem.getLine(infoFor(accepted))) as SourceDataLine
+         try {
+             // Roughly a fifth of a second in the device's hands.
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
-@@ -213,4 +213,5 @@
+@@ -213,6 +213,7 @@
                      event.key == Key.Spacebar && !cmdOrCtrl -> {
                          // Do not hijack Space while typing in search/settings/spotify screens
                          val tab = appState.ui.value.activeTab
 -                        if (tab == WavrTab.HOME || appState.ui.value.showNowPlaying) {
 +                        if (tab !in setOf(WavrTab.SEARCH, WavrTab.SETTINGS, WavrTab.SPOTIFY) ||
 +                            appState.ui.value.showNowPlaying) {
+                             appState.player.togglePlayPause()
+                             true
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
