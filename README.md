@@ -11,8 +11,9 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 <a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=RELEASE" alt="Latest release" /></a>
 <a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=DOWNLOADS" alt="Downloads" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-8a8578?style=for-the-badge&labelColor=0a0a0a" alt="GPL-3.0" /></a>
+<a href="https://discord.gg/s6CJGHwfEP"><img src="https://img.shields.io/badge/DISCORD-JOIN-d6c39a?style=for-the-badge&labelColor=0a0a0a" alt="Join the Discord" /></a>
 
-<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="#licence">Licence</a>
+<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="https://github.com/flamex111/wavr">GitHub</a> &nbsp;·&nbsp; <a href="#licence">Licence</a>
 
 </div>
 
@@ -138,7 +139,7 @@ The wavr look is applied by the `Build wavr APK` workflow (`.github/workflows/bu
 
 ## Support
 
-Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped.
+Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped, or ask in the [Discord](https://discord.gg/s6CJGHwfEP).
 
 <a id="licence"></a>
 
