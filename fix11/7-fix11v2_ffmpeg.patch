@@ -2036,7 +2036,7 @@ new file mode 100644
 index 00000000..b89c3b74
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,565 @@
 +package com.music.wavr.desktop.player
 +
 +import com.music.bitchord.data.model.Song
@@ -2163,6 +2163,7 @@ index 00000000..b89c3b74
 +        @Volatile var baseUs = 0L
 +        @Volatile var renderedBaseFrames = 0L
 +        @Volatile var ended = false
++        @Volatile var endedReported = false
 +        @Volatile var failed: String? = null
 +
 +        private val seekLock = Any()
@@ -2280,6 +2281,9 @@ index 00000000..b89c3b74
 +    }
 +
 +    fun play(song: Song, queueIndex: Int, playable: Playable) {
++        // A skip during Automix must kill the fade job too: left running it
++        // resurrects the standby deck and ramps/discards the NEW deck.
++        cancelCrossfade()
 +        stopDecks()
 +        playingNow = false
 +        onState { it.copy(isBuffering = true, isPlaying = false, statusMessage = "Starting FFmpeg player…", errorMessage = null) }
@@ -2343,7 +2347,15 @@ index 00000000..b89c3b74
 +        val deck = deckA ?: return
 +        playingNow = !playingNow
 +        deck.playingNow = playingNow
-+        if (playingNow) deck.sink.resume() else deck.sink.pause()
++        if (playingNow) {
++            deck.sink.resume()
++        } else {
++            // Pause must mean silence: a crossfade standby left playing is
++            // the "stopped it and another song started" bug.
++            cancelCrossfade()
++            deck.sink.pause()
++            deckB?.sink?.pause()
++        }
 +        onState { it.copy(isPlaying = playingNow) }
 +        position?.report(deck.positionMs(), System.nanoTime(), playingNow)
 +    }
@@ -2495,7 +2507,10 @@ index 00000000..b89c3b74
 +                    position?.report(positionMs, System.nanoTime(), playingNow)
 +                    maybeStartCrossfade(deck)
 +                }
-+                if (deck.ended && !fading) {
++                if (deck.ended && !deck.endedReported && !fading) {
++                    // Latch: without it onEnded() re-fires every 200ms poll
++                    // and next() races through the queue spawning decks.
++                    deck.endedReported = true
 +                    playingNow = false
 +                    onEnded()
 +                }
@@ -2530,8 +2545,11 @@ index 00000000..b89c3b74
 +
 +            // Hold for the fade window; bail if playback was interrupted.
 +            while (true) {
-+                val a = deckA ?: return
-+                if (!playingNow) return
++                val a = deckA
++                if (a == null || !playingNow) {
++                    if (deckB === standby) { deckB = null; standby.discard() }
++                    return
++                }
 +                val dur = a.durationMs
 +                if (dur <= 0 || a.positionMs() >= dur - fadeMs) break
 +                delay(100)
@@ -2588,7 +2606,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngi
 index 43af9634..5dd658e2 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-@@ -147,6 +147,71 @@ class MpvPlayerEngine(
+@@ -147,6 +147,79 @@ class MpvPlayerEngine(
          return true
      }
  
@@ -2645,6 +2663,14 @@ index 43af9634..5dd658e2 100644
 +        engine.setVolume(_state.value.volume)
 +        engine.setMuted(_state.value.isMuted)
 +        if (fxChain.isNotEmpty() || fxSpeed != 1.0) engine.setMpvAfChain(fxChain, fxSpeed)
++        // Exactly one audible stream: silence mpv (both decks) and the
++        // JavaFX fallback before this backend starts.
++        ipc?.sendCommand("stop")
++        standbyIpc?.sendCommand("stop")
++        if (fallbackActive) {
++            fallbackActive = false
++            fallback?.releaseDecks()
++        }
 +        engine.play(song, queueIndex, playable)
 +        // The handoff only counts if the deck actually opened; play() reports the error state otherwise.
 +        if (_state.value.errorMessage == "FFmpeg player cannot open this stream") {
