@@ -1,0 +1,33 @@
+1080-f100 | Physical size: 1080x2400 | Physical density: 440 | font_scale=1.0
+1080-f100 | unlock-node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+1080-f130 | Physical size: 1080x2400 | Physical density: 440 | font_scale=1.3
+1080-f130 | unlock-node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+1080-f150 | Physical size: 1080x2400 | Physical density: 440 | font_scale=1.5
+1080-f150 | unlock-node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+720-f150 | Physical size: 1080x2400
+Override size: 720x1280 | Physical density: 440
+Override density: 320 | font_scale=1.5
+720-f150 | unlock-node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+720-f100 | Physical size: 1080x2400
+Override size: 720x1280 | Physical density: 440
+Override density: 320 | font_scale=1.0
+720-f100 | unlock-node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+--- dismissal: back ---
+back before:   mCurrentFocus=Window{3d31352 u0 com.music.bitchord/com.music.bitchord.LockScreenActivity}
+back after:   mCurrentFocus=Window{88c2cb2 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+back overlay alive: 0
+--- dismissal: swipe up ---
+swipe before:   mCurrentFocus=Window{2c85d7b u0 com.music.bitchord/com.music.bitchord.LockScreenActivity}
+swipe after:   mCurrentFocus=Window{88c2cb2 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+swipe overlay alive: 0
+--- dismissal: tap Unlock ---
+tap node: text="Unlock" resource-id="" class="android.widget.TextView" package="com.music.bitchord" content-desc="" checkable="false" checked="false" clickable="tr
+tap at: 0 0
+tap after:   mCurrentFocus=Window{ff9fe88 u0 com.music.bitchord/com.music.bitchord.LockScreenActivity}
+tap overlay alive: 14
+--- locked device: pin unlock ---
+keyguard:       showing=true
+locked overlay focus:   mCurrentFocus=Window{ff9fe88 u0 com.music.bitchord/com.music.bitchord.LockScreenActivity}
+after pin focus:   mCurrentFocus=Window{88c2cb2 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}
+after pin overlay alive: 0
+app focus after unlock:   mCurrentFocus=Window{808447e u0 com.android.settings/com.android.settings.Settings$OverlaySettingsActivity}
