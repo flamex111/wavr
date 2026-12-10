@@ -2103,7 +2103,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt b
          }
      }
  }
-@@ -825,8 +920,8 @@
+@@ -825,7 +920,7 @@
  }
  
  /** Renders a shareable PNG card in the chosen style into the data dir. */
