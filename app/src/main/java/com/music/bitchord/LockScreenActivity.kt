@@ -473,9 +473,9 @@ private fun LockScreen(
     val ink = Color.White
     var scrub by remember { mutableStateOf<Float?>(null) }
 
-    // The lyric is a mode of its own: the resting line sits small at the top
-    // right, a tap takes it full screen, and back collapses it before it can
-    // close the overlay.
+    // The lyric is a mode of its own: the resting line sits centred under
+    // the clock, a tap takes it full screen, and back collapses it before it
+    // can close the overlay.
     var lyricsExpanded by remember { mutableStateOf(previewLyrics) }
     BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
 
@@ -580,15 +580,19 @@ private fun LockScreen(
                     .padding(horizontal = 24.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    DismissButton(onClose)
-                    Spacer(Modifier.weight(1f))
-                    HeaderClock(ink)
+                // The iPhone lock screen's header: the date and a big clock,
+                // centred, with the chevron keeping its corner.
+                Box(Modifier.fillMaxWidth()) {
+                    Box(Modifier.align(Alignment.TopStart)) {
+                        DismissButton(onClose)
+                    }
+                    HeaderClock(
+                        ink,
+                        compact = maxHeight < 700.dp,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                    )
                 }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 LockLyricLine(
                     text = currentLine,
                     // Identity, not just words: a repeated line ("As it was"
@@ -706,9 +710,13 @@ private fun DismissButton(onClose: () -> Unit) {
     }
 }
 
-/** The time and date, small, where the reference puts the lyric's block. */
+/**
+ * The clock as the iPhone lock screen draws it: the date in a medium weight
+ * over the time set large, both centred. Short screens step the type down
+ * rather than letting the header shove the card off the bottom.
+ */
 @Composable
-private fun HeaderClock(ink: Color) {
+private fun HeaderClock(ink: Color, compact: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val now by produceState(Date()) {
         while (true) {
@@ -718,16 +726,34 @@ private fun HeaderClock(ink: Color) {
     }
     val locale = Locale.getDefault()
     val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", now).toString()
-    val date = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), now).toString()
-    Column(horizontalAlignment = Alignment.End) {
-        Text(time, color = ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
-        Text(date, color = ink.copy(alpha = 0.65f), fontSize = 13.sp)
+    val date = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEEMMMMd"), now).toString()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            date,
+            color = ink.copy(alpha = 0.9f),
+            fontFamily = SFProDisplay,
+            fontSize = if (compact) 15.sp else 17.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+        Text(
+            time,
+            color = ink,
+            fontFamily = SFProDisplay,
+            fontSize = if (compact) 64.sp else 80.sp,
+            lineHeight = if (compact) 66.sp else 82.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-1).sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
     }
 }
 
 /**
- * The resting lyric: one line, right aligned, above the card. Tapping it
- * opens the full-screen lyric view.
+ * The resting lyric: one line, centred under the clock and above the card.
+ * Tapping it opens the full-screen lyric view.
  *
  * Set in SF Pro Display, the app's own face: the reference sets its lyric in
  * Apple's serif cut (New York), but no cut of it is bundled anywhere in the
@@ -762,7 +788,7 @@ private fun LockLyricLine(text: String?, lineKey: String?, onClick: () -> Unit) 
                     .using(SizeTransform(clip = false) { _, _ -> tween(280, easing = FastOutSlowInEasing) })
             }
         },
-        contentAlignment = Alignment.CenterEnd,
+        contentAlignment = Alignment.Center,
         label = "lockLyricLine",
         modifier = Modifier
             .fillMaxWidth()
@@ -777,7 +803,7 @@ private fun LockLyricLine(text: String?, lineKey: String?, onClick: () -> Unit) 
             fontWeight = FontWeight.Medium,
             fontSize = 20.sp,
             lineHeight = 28.sp,
-            textAlign = TextAlign.End,
+            textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth(),
@@ -888,7 +914,7 @@ private fun OutputPill() {
 
 /** The height the card's chrome and the header take, so the cover can be sized to fit. */
 private val CARD_CHROME = 246.dp
-private val HEADER_BLOCK = 190.dp
+private val HEADER_BLOCK = 236.dp
 
 @Composable
 private fun Clock(ink: Color) {
