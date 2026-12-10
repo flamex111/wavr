@@ -1498,4 +1498,11 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="lossless_verified">Verified</string>
+    <string name="lossless_verify_on_enable">Verifies when turned on</string>
+    <string name="lossless_verify_title">Verify %1$s</string>
+    <string name="lossless_verified_toast">%1$s verified</string>
+    <string name="lossless_verify_failed">Verification failed</string>
+    <string name="lossless_verify_expired">Verification expired · turn on again</string>
+    <string name="lossless_verified_until">Verified · until %1$s</string>
 </resources>

@@ -47,6 +47,7 @@ import com.music.bitchord.download.PlaylistSync
 import androidx.work.Configuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.concurrent.thread
 
@@ -132,7 +133,40 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
+            // Tidal/Qobuz broker sessions are secrets, so they are kept in the encrypted
+            // platform store; wired before the registry builds those sources, which read
+            // it. AppContextHolder first: the Android LosslessStore errors without
+            // it, and its init already touches the cache dir. This is what makes the
+            // broker's one-time captcha check survive a restart — without it the session
+            // lives in memory only and the check is asked for again on every launch.
+            com.music.bitchord.platform.AppContextHolder.context = this
+            com.music.bitchord.data.sources.lossless.LosslessStore.read =
+                com.music.bitchord.platform.LosslessStore.read
+            com.music.bitchord.data.sources.lossless.LosslessStore.write =
+                com.music.bitchord.platform.LosslessStore.write
+            com.music.bitchord.data.sources.lossless.LosslessStore.manifestFile =
+                com.music.bitchord.platform.LosslessStore.manifestFile
+            // A session that ran out while the app was closed is reported (and its source
+            // switched off by the watcher below) like any other.
+            com.music.bitchord.data.sources.lossless.LosslessProvider.all.forEach { it.session.reload() }
             SourceRegistry.init(this)
+            // Renews a held Tidal/Qobuz session in its last hour — no captcha — and
+            // switches its source off if the session is lost instead. "In use" is a
+            // lossless source being switched on: the registry's own configs are the
+            // standing record of the switches. The notice is logged; there is no
+            // Toast at startup.
+            com.music.bitchord.data.sources.lossless.LosslessSource.watchExpiry(
+                scope = CoroutineScope(Dispatchers.Main),
+                inUse = SourceRegistry.configs.map { configs ->
+                    configs.any { it.enabled && it.kind.isLossless }
+                },
+                notify = { provider ->
+                    com.music.bitchord.data.TrackLog.w(
+                        "Wavr",
+                        "${provider.label}: lossless session expired; verify again on the Sources screen",
+                    )
+                },
+            )
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were
