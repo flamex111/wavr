@@ -36,6 +36,10 @@ object DesktopLosslessStore {
         manifestsDir.mkdirs()
         val f = File(manifestsDir, name)
         f.writeText(mpd)
-        f.absolutePath
+        // A file:// URI, not the bare path — same contract as Android's
+        // store (Laya hands back Uri.fromFile(...)): consumers open this
+        // as a URL, and a schemeless path is where Tidal's DASH manifest
+        // died on the phone while Qobuz's https FLAC played.
+        f.toURI().toString()
     }
 }
