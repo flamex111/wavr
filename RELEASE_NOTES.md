@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.3
+
+- Lossless (Tidal/Qobuz) arrives in seconds, no repeated verification.
+- Lyrics load instantly.
+- Animated album art menu fixed.
+- Replay/Wrapped in 3 styles (Apple Music, Spotify, wavr).
+
 ## v1.11.2
 
 - Lock screen: big iPhone-style clock in the centre, seek bar fixed.
