@@ -2192,3 +2192,198 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
                      ),
                  )
              }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -178,17 +178,10 @@
+             androidx.compose.ui.window.Window(
+                 onCloseRequest = { appState.updateExtras { it.copy(miniPlayer = false) } },
+                 title = "wavr mini", alwaysOnTop = true, resizable = false,
+-                state = rememberWindowState(size = DpSize(360.dp, 120.dp), position = WindowPosition.Aligned(Alignment.BottomEnd)),
++                state = rememberWindowState(size = DpSize(380.dp, 190.dp), position = WindowPosition.Aligned(Alignment.BottomEnd)),
+             ) {
+                 com.music.wavr.desktop.theme.WavrTheme(mode = uiNow.settings.theme) {
+-                    com.music.wavr.desktop.ui.MiniPlayer(
+-                        title = playNow.currentTrack?.title ?: "Nothing playing",
+-                        artist = playNow.currentTrack?.artist ?: "",
+-                        playing = playNow.isPlaying,
+-                        onPrev = { appState.player.previous() },
+-                        onPlay = { appState.player.togglePlayPause() },
+-                        onNext = { appState.player.next() },
+-                    )
++                    com.music.wavr.desktop.ui.ByTuneMiniPlayer()
+                 }
+             }
+         }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -243,4 +243,38 @@
+                         appState.player.toggleMute()
+                         true
+                     }
++                    event.key == Key.Escape -> {
++                        when {
++                            com.music.wavr.desktop.ui.ByTuneUi.showVisualizer ->
++                                com.music.wavr.desktop.ui.ByTuneUi.showVisualizer = false
++                            appState.ui.value.showNowPlaying -> appState.setShowNowPlaying(false)
++                            else -> return@Window false
++                        }
++                        true
++                    }
++                    // ByTune single-key shortcuts; never while typing in a field tab.
++                    !cmdOrCtrl && appState.ui.value.activeTab !in setOf(
++                        WavrTab.SEARCH, WavrTab.SETTINGS, WavrTab.SPOTIFY,
++                    ) -> when (event.key) {
++                        Key.DirectionLeft -> { appState.player.seekRelative(-5_000L); true }
++                        Key.DirectionRight -> { appState.player.seekRelative(5_000L); true }
++                        Key.DirectionUp -> { appState.setVolume(appState.player.state.value.volume + 5); true }
++                        Key.DirectionDown -> { appState.setVolume(appState.player.state.value.volume - 5); true }
++                        Key.S -> { appState.player.toggleShuffle(); true }
++                        Key.R -> { appState.player.cycleRepeatMode(); true }
++                        Key.Q -> { appState.toggleQueueDrawer(); true }
++                        Key.L -> { appState.toggleLyricsPanel(); true }
++                        Key.Slash -> { appState.selectTab(WavrTab.SEARCH); true }
++                        Key.V -> {
++                            com.music.wavr.desktop.ui.ByTuneUi.showVisualizer =
++                                !com.music.wavr.desktop.ui.ByTuneUi.showVisualizer
++                            true
++                        }
++                        Key.M -> {
++                            val on = appState.ui.value.settings.extras.miniPlayer
++                            appState.updateExtras { it.copy(miniPlayer = !on) }
++                            true
++                        }
++                        else -> false
++                    }
+                     else -> false
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -383,3 +383,5 @@
+         item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { ExtrasSettingsCards() } }
+ 
++        item { Column(verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { ByTuneSettingsCards() } }
++
+         // Keyboard shortcuts
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -390,7 +390,11 @@
+                 val shortcuts = listOf(
+                     "Space" to "Play / Pause",
+-                    "Ctrl / ⌘ + ←  /  →" to "Seek backward / forward 5 seconds",
+-                    "Ctrl / ⌘ + ↑  /  ↓" to "Volume up / down",
++                    "←  /  →" to "Seek backward / forward 5 seconds",
++                    "↑  /  ↓" to "Volume up / down",
++                    "S / R" to "Shuffle / Repeat",
++                    "Q / L" to "Queue / Lyrics panel",
++                    "/" to "Jump to Search",
++                    "V / M" to "Fullscreen visualizer / Mini player",
+                     "Ctrl / ⌘ + F" to "Jump to Search",
+                     "Ctrl / ⌘ + L" to "Toggle Now Playing & Word-Synced Lyrics",
+                     "Ctrl / ⌘ + Q" to "Toggle Queue drawer",
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
+@@ -550,4 +550,8 @@
+                 )
+             }
+ 
++            if (ByTuneUi.showVisualizer) {
++                ByTuneVisualizer()
++            }
++
+             // Toast notification pill
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/HomeScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/HomeScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/HomeScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/HomeScreen.kt
+@@ -122,4 +122,6 @@
+             }
+         }
+ 
++        item(key = "bytune-foryou") { ByTuneHomeShelf() }
++
+         // Ranked / Numbered Top Cards row (matching Screenshot 2's 1, 2, 3 portrait cards)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ExtrasScreens.kt
+@@ -345,4 +345,4 @@
+                     Field("Relay server", server, { server = it })
+                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+-                        Action("Host a room") { app.together.create(server.ifBlank { st.server }, 5) }
++                        Action("Host a room (10 listeners)") { app.together.create(server.ifBlank { st.server }, 10) }
+                     }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+@@ -31,7 +31,8 @@
+         val server: String = HandoffReceiver.DEFAULT_SERVER,
+         val code: String = "",
+         val members: List<PartyMember> = emptyList(),
+-        val maxMembers: Int = 5,
++        val maxMembers: Int = 10,
+         val status: String = "Not in a room",
+         val nowPlaying: String = "",
++        val hostOnlyControl: Boolean = false,
+     )
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+@@ -83,4 +83,10 @@
+         _state.update { UiState(server = server) }
+     }
+ 
++    /** Host toggle: ask the relay to accept control only from the host. */
++    fun setHostOnlyControl(on: Boolean) {
++        _state.update { it.copy(hostOnlyControl = on) }
++        control("setHostOnlyControl") { put("hostOnlyControl", on) }
++    }
++
+     private fun control(action: String, extra: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit = {}) {
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/ListenTogether.kt
+@@ -130,11 +130,18 @@
+             } else {
+                 if (cur.isPlaying != playback.isPlaying) setPlaying(playback.isPlaying)
+-                if (kotlin.math.abs(cur.positionMs - pos) > 3000) seekTo(pos)
++                // Drift correction: re-seek once we are audibly out of sync.
++                if (kotlin.math.abs(cur.positionMs - pos) > 1200) seekTo(pos)
+             }
+         }
+ 
+         override fun onQueue(queue: PartyQueue) = Unit
+ 
+         override fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean) {
+-            _state.update { it.copy(members = members.filter { m -> m.connected }, maxMembers = maxMembers) }
++            _state.update {
++                it.copy(
++                    members = members.filter { m -> m.connected },
++                    maxMembers = maxMembers,
++                    hostOnlyControl = hostOnlyControl,
++                )
++            }
+         }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
+@@ -63,3 +63,7 @@
+         val accepted = ladder.firstOrNull { AudioSystem.isLineSupported(infoFor(it)) }
+             ?: error("no audio line for any supported format")
+-        val opened = AudioSystem.getLine(infoFor(accepted)) as SourceDataLine
++        // Output-device picker (Settings): open on the chosen mixer when set.
++        val chosen = com.music.wavr.desktop.services.ByTuneStore.outputDevice
++        val mixer = if (chosen.isBlank()) null else AudioSystem.getMixerInfo()
++            .firstOrNull { it.name == chosen }?.let { runCatching { AudioSystem.getMixer(it) }.getOrNull() }
++        val opened = (mixer?.getLine(infoFor(accepted)) ?: AudioSystem.getLine(infoFor(accepted))) as SourceDataLine
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/Main.kt
+@@ -213,4 +213,5 @@
+                     event.key == Key.Spacebar && !cmdOrCtrl -> {
+                         // Do not hijack Space while typing in search/settings/spotify screens
+                         val tab = appState.ui.value.activeTab
+-                        if (tab == WavrTab.HOME || appState.ui.value.showNowPlaying) {
++                        if (tab !in setOf(WavrTab.SEARCH, WavrTab.SETTINGS, WavrTab.SPOTIFY) ||
++                            appState.ui.value.showNowPlaying) {
