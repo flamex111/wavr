@@ -22,8 +22,12 @@ import android.media.AudioManager
 import com.music.bitchord.ui.player.ThinSlider
 import com.music.bitchord.ui.player.rememberAudioOutputName
 import kotlin.math.roundToInt
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -118,6 +122,7 @@ import com.music.bitchord.ui.player.PlayerScrubber
 import com.music.bitchord.ui.player.TransportRow
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.BitChordTheme
+import com.music.bitchord.ui.theme.SFProDisplay
 import kotlinx.coroutines.delay
 import java.util.Date
 import java.util.Locale
@@ -379,16 +384,24 @@ private fun LockScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.62f),
-                        0.45f to Color.Black.copy(alpha = 0.42f),
-                        1f to Color.Black.copy(alpha = 0.88f),
+                        0f to Color.Black.copy(alpha = 0.50f),
+                        0.45f to Color.Black.copy(alpha = 0.34f),
+                        1f to Color.Black.copy(alpha = 0.80f),
                     ),
                 ),
         )
 
-        if (lyricsExpanded && lines != null) {
+        // The card and the full lyric view cross-fade rather than cutting, as
+        // the player's own modes do.
+        AnimatedVisibility(
+            visible = lyricsExpanded && lines != null,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(180)),
+        ) {
+            val ls = lines
+            if (ls != null) Box(Modifier.fillMaxSize()) {
             SyncedLyricsPanel(
-                lines = lines,
+                lines = ls,
                 trackKey = song?.videoId.orEmpty(),
                 position = if (preview) previewPlayhead else state.position,
                 looking = false,
@@ -411,11 +424,17 @@ private fun LockScreen(
                         indication = null,
                     ) { lyricsExpanded = false },
             )
-        } else {
+            }
+        }
+        AnimatedVisibility(
+            visible = !(lyricsExpanded && lines != null),
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(180)),
+        ) {
             // One card, as the reference draws it: the cover, the credits, the
             // scrubber, the transport, the volume and the output, on a frosted
             // panel over the blurred cover.
-            val cardPadding = 14.dp
+            val cardPadding = 20.dp
             val artSide = minOf(
                 maxWidth - 40.dp - cardPadding * 2,
                 maxHeight - CARD_CHROME - HEADER_BLOCK,
@@ -424,7 +443,7 @@ private fun LockScreen(
                 Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Row(
@@ -436,7 +455,7 @@ private fun LockScreen(
                     HeaderClock(ink)
                 }
                 Spacer(Modifier.height(10.dp))
-                SerifLyricLine(
+                LockLyricLine(
                     text = currentLine,
                     onClick = { if (lines != null) lyricsExpanded = true },
                 )
@@ -444,8 +463,9 @@ private fun LockScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(28.dp))
                         .padding(cardPadding),
                 ) {
                     AsyncImage(
@@ -454,10 +474,16 @@ private fun LockScreen(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(artSide)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.06f)),
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color.White.copy(alpha = 0.06f))
+                            // The cover opens the lyric view too, as the line
+                            // above the card does.
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { if (lines != null) lyricsExpanded = true },
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -466,15 +492,15 @@ private fun LockScreen(
                             Text(
                                 song?.title.orEmpty(),
                                 color = ink,
-                                fontSize = 17.sp,
+                                fontSize = 20.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 song?.artist.orEmpty(),
-                                color = ink.copy(alpha = 0.6f),
-                                fontSize = 15.sp,
+                                color = ink.copy(alpha = 0.65f),
+                                fontSize = 17.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -509,8 +535,11 @@ private fun LockScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     LockVolumeRow()
-                    Spacer(Modifier.height(10.dp))
-                    OutputPill()
+                    Spacer(Modifier.height(12.dp))
+                    // The reference centres the output pill at the card's foot.
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        OutputPill()
+                    }
                 }
             }
         }
@@ -557,25 +586,32 @@ private fun HeaderClock(ink: Color) {
 }
 
 /**
- * The resting lyric: one serif line, right aligned, above the card. Tapping it
+ * The resting lyric: one line, right aligned, above the card. Tapping it
  * opens the full-screen lyric view.
+ *
+ * Set in SF Pro Display, the app's own face: the reference sets its lyric in
+ * Apple's serif cut (New York), but no cut of it is bundled anywhere in the
+ * app or the desktop branch, so the lyric follows Krishna's ruling — SF
+ * throughout — until a New York file can be added, when this one family is
+ * the only line that changes.
  */
 @Composable
-private fun SerifLyricLine(text: String?, onClick: () -> Unit) {
+private fun LockLyricLine(text: String?, onClick: () -> Unit) {
     Text(
         text = text.orEmpty(),
         color = Color.White,
-        fontFamily = FontFamily.Serif,
-        fontSize = 19.sp,
-        lineHeight = 26.sp,
+        fontFamily = SFProDisplay,
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
         textAlign = TextAlign.End,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 26.dp)
+            .heightIn(min = 28.dp)
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp),
+            .padding(vertical = 6.dp),
     )
 }
 
@@ -631,8 +667,8 @@ private fun LockVolumeRow() {
                 }
             },
             onValueChangeFinished = { },
-            idleHeight = 5.dp,
-            activeHeight = 9.dp,
+            idleHeight = 7.dp,
+            activeHeight = 12.dp,
             modifier = Modifier.weight(1f),
             activeColor = Color.White.copy(alpha = 0.92f),
             inactiveColor = Color.White.copy(alpha = 0.26f),
@@ -670,7 +706,7 @@ private fun OutputPill() {
 }
 
 /** The height the card's chrome and the header take, so the cover can be sized to fit. */
-private val CARD_CHROME = 210.dp
+private val CARD_CHROME = 226.dp
 private val HEADER_BLOCK = 190.dp
 
 @Composable
