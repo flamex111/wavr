@@ -367,7 +367,15 @@ private fun ColumnScope.BackupPage(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: context.getString(R.string.unknown_error)
+                error = if (DriveAuth.isUnregistered(e)) {
+                    context.getString(
+                        R.string.drive_connect_unregistered,
+                        context.packageName,
+                        DriveAuth.signingSha1(context) ?: "?",
+                    )
+                } else {
+                    e.message ?: context.getString(R.string.unknown_error)
+                }
             }
         }
     }
@@ -384,7 +392,15 @@ private fun ColumnScope.BackupPage(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = e.message ?: context.getString(R.string.unknown_error)
+                error = if (DriveAuth.isUnregistered(e)) {
+                    context.getString(
+                        R.string.drive_connect_unregistered,
+                        context.packageName,
+                        DriveAuth.signingSha1(context) ?: "?",
+                    )
+                } else {
+                    e.message ?: context.getString(R.string.unknown_error)
+                }
             }
         }
     }

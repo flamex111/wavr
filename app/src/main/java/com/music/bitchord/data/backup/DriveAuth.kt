@@ -4,6 +4,8 @@ import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -18,6 +20,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
 import okhttp3.Request
+import java.security.MessageDigest
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -49,6 +52,30 @@ object DriveAuth {
         /** The sheet has to be shown: only an activity can start [intent]. */
         data class NeedsConsent(val intent: PendingIntent) : Outcome
     }
+
+    /**
+     * Google refused because this build (package + signing certificate) is
+     * not registered as an Android OAuth client in a Google Cloud project
+     * with the Drive API enabled. No code change fixes that — registration
+     * does — so the screen says so plainly and offers file backup instead.
+     */
+    fun isUnregistered(e: Throwable): Boolean =
+        e.message?.contains("UNREGISTERED_ON_API_CONSOLE") == true
+
+    /** This build's signing-certificate SHA-1, as Google Cloud Console asks for it. */
+    fun signingSha1(context: Context): String? = runCatching {
+        val pm = context.packageManager
+        val cert = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                .signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                .signatures?.firstOrNull()?.toByteArray()
+        } ?: return null
+        MessageDigest.getInstance("SHA-1").digest(cert)
+            .joinToString(":") { "%02X".format(it) }
+    }.getOrNull()
 
     /** Whether this device has Google Play services to sign in with at all. */
     fun available(context: Context): Boolean =

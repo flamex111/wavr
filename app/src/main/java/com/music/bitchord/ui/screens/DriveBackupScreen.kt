@@ -42,6 +42,7 @@ import com.music.bitchord.data.backup.DriveAuth
 import com.music.bitchord.data.backup.DriveBackup
 import com.music.bitchord.data.backup.RemoteDevice
 import com.music.bitchord.data.backup.ReplaySync
+import com.music.bitchord.data.stats.Backup
 import com.music.bitchord.ui.components.IosSwitch
 import com.music.bitchord.ui.icons.SfIcons
 import kotlinx.coroutines.CancellationException
@@ -131,11 +132,52 @@ fun DriveBackupScreen(
                 throw e
             } catch (e: ApiException) {
                 if (e.statusCode != CommonStatusCodes.CANCELED) {
-                    connectError = e.message ?: context.getString(R.string.unknown_error)
+                    connectError = friendlyConnectError(context, e)
                 }
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = friendlyConnectError(context, e)
             }
+        }
+    }
+
+    // File backup: the same export Settings offers, here where someone whose
+    // Drive connect failed will actually look. Picking a Drive folder in the
+    // system picker needs no OAuth registration, so this works today.
+    var fileStatus by remember { mutableStateOf<String?>(null) }
+    val exportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { target ->
+        if (target == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            fileStatus = Backup.exportTo(context, target).fold(
+                onSuccess = { months ->
+                    context.getString(R.string.export_succeeded, context.countOfMonths(months))
+                },
+                onFailure = {
+                    context.getString(
+                        R.string.export_failed,
+                        it.message ?: context.getString(R.string.unknown_error),
+                    )
+                },
+            )
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { source ->
+        if (source == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            fileStatus = Backup.importFrom(context, source).fold(
+                onSuccess = {
+                    context.getString(R.string.import_succeeded, context.countOfMonths(it.months), it.from)
+                },
+                onFailure = {
+                    context.getString(
+                        R.string.import_failed,
+                        it.message ?: context.getString(R.string.unknown_error),
+                    )
+                },
+            )
         }
     }
 
@@ -156,7 +198,7 @@ fun DriveBackupScreen(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                connectError = e.message ?: context.getString(R.string.unknown_error)
+                connectError = friendlyConnectError(context, e)
             }
         }
     }
@@ -371,6 +413,25 @@ fun DriveBackupScreen(
                 onClick = onOpenDevices,
             )
         }
+        // ---- File backup (no connect needed) -------------------------------
+        SettingsGroup(
+            header = stringResource(R.string.drive_file_backup_header),
+            footer = fileStatus ?: stringResource(R.string.drive_file_backup_footer),
+        ) {
+            SettingsRow(
+                icon = SfIcons.FileUpload,
+                title = stringResource(R.string.export_data),
+                subtitle = stringResource(R.string.export_data_subtitle),
+                onClick = { exportPicker.launch(Backup.suggestedName()) },
+            )
+            RowDivider()
+            SettingsRow(
+                icon = SfIcons.FileDownload,
+                title = stringResource(R.string.import_data),
+                subtitle = stringResource(R.string.import_data_subtitle),
+                onClick = { importPicker.launch(arrayOf("application/json", "*/*")) },
+            )
+        }
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -463,3 +524,19 @@ internal fun formatWhen(context: Context, millis: Long): String = DateUtils.form
     millis,
     DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
 )
+
+/**
+ * A connect failure in words a person can act on. The unregistered-build
+ * refusal names the exact package and SHA-1 Google Cloud Console needs,
+ * instead of leaving a raw Play services status on screen.
+ */
+private fun friendlyConnectError(context: Context, e: Throwable): String =
+    if (DriveAuth.isUnregistered(e)) {
+        context.getString(
+            R.string.drive_connect_unregistered,
+            context.packageName,
+            DriveAuth.signingSha1(context) ?: "?",
+        )
+    } else {
+        e.message ?: context.getString(R.string.unknown_error)
+    }
