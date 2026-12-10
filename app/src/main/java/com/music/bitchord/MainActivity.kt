@@ -1601,6 +1601,10 @@ private fun BitChordApp(
         // never will); those can't be queued, so play the rest in their order.
         if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
+        // Nothing matched yet (a Spotify page tapped the moment it opened):
+        // queueing the empty remainder would replace the current queue with
+        // silence, so leave playback as it is.
+        if (songs.isEmpty()) return
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
         activeRadioSeed = null
@@ -1880,7 +1884,11 @@ private fun BitChordApp(
         )
     }
     val addToQueue: (Song) -> Unit = { song ->
-        scope.launch {
+        // A Spotify row still waiting on its match has no playable id
+        // yet; queueing it would park a dead entry in the queue.
+        if (song.isUnresolvedSpotify) {
+            showQueueNotice(context.getString(R.string.no_tracks_here))
+        } else scope.launch {
             if (refusedByHost()) return@launch
             // The end of what the user queued, not the end of the queue: a song
             // asked for by name outranks whatever AutoPlay lined up behind it.
@@ -1912,7 +1920,11 @@ private fun BitChordApp(
         }
     }
     val playNext: (Song) -> Unit = { song ->
-        scope.launch {
+        // A Spotify row still waiting on its match has no playable id
+        // yet; queueing it would park a dead entry in the queue.
+        if (song.isUnresolvedSpotify) {
+            showQueueNotice(context.getString(R.string.no_tracks_here))
+        } else scope.launch {
             if (refusedByHost()) return@launch
             controller?.let {
                 if (ListenTogether.state.value.inParty) {
@@ -2018,7 +2030,14 @@ private fun BitChordApp(
      * shut, the current track carries on — so the count is said out loud, the
      * same way a batch download is.
      */
-    val queueSongs: (List<Song>, Boolean) -> Unit = { songs, next ->
+    val queueSongs: (List<Song>, Boolean) -> Unit = { requested, next ->
+        // Spotify rows still waiting on (or never finding) their YouTube
+        // Music match carry placeholder ids the player cannot play; only
+        // the matched remainder queues, as in [playFrom].
+        val songs = requested.filterNot { it.isUnresolvedSpotify }
+        if (songs.isEmpty() && requested.isNotEmpty()) {
+            showQueueNotice(context.getString(R.string.no_tracks_here))
+        }
         if (songs.isNotEmpty()) {
             scope.launch {
                 if (refusedByHost()) return@launch

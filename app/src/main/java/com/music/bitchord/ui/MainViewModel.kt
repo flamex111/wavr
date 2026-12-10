@@ -30,6 +30,8 @@ import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
+import com.music.bitchord.data.model.isMatchPending
+import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyImporter
 import com.music.bitchord.data.spotify.SpotifyLibrary
@@ -76,6 +78,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -3442,14 +3445,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         onResult: (Result<List<Song>>) -> Unit,
     ) {
         viewModelScope.launch {
-            val result = when (val local = localPageState(browseId)) {
-                is UiState.Success -> Result.success(local.data)
-                is UiState.Error -> Result.failure(IllegalStateException(local.message))
-                UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
-                null -> YtMusicRepository.allSongs(browseId)
+            val result = if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
+                // A Spotify page's id means nothing to YouTube: asking it for
+                // the tracks (the fallthrough below) came back empty, so every
+                // queue action on a Spotify playlist silently queued nothing.
+                // Read the playlist from Spotify and match it, the way its
+                // page does.
+                runCatching { spotifyPlaylistSongs(browseId) }
+            } else {
+                when (val local = localPageState(browseId)) {
+                    is UiState.Success -> Result.success(local.data)
+                    is UiState.Error -> Result.failure(IllegalStateException(local.message))
+                    UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
+                    null -> YtMusicRepository.allSongs(browseId)
+                }
             }
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
+    }
+
+    /**
+     * Every matched track of the Spotify playlist [browseId] names, in order.
+     *
+     * The open page's rows are reused once matching has finished there;
+     * otherwise the playlist is read and matched here, so a queue action on
+     * a card — whose page was never opened — lands the same songs opening
+     * the page and waiting would. Tracks with no YouTube Music counterpart
+     * are left out; what matched still queues.
+     */
+    private suspend fun spotifyPlaylistSongs(browseId: String): List<Song> {
+        val open = _detailStack.value.lastOrNull { it.browseId == browseId }
+            ?.let { (it.songs as? UiState.Success)?.data }
+        if (open != null && open.none { it.isMatchPending }) {
+            return open.filterNot { it.isUnresolvedSpotify }
+                .ifEmpty { throw IllegalStateException(text(R.string.spotify_empty_tracks)) }
+        }
+        val tracks = SpotifyLibrary.tracks(browseId.removePrefix(SPOTIFY_PAGE_PREFIX))
+        if (tracks.isEmpty()) throw IllegalStateException(text(R.string.spotify_empty_tracks))
+        val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
+        val songs = coroutineScope {
+            tracks.map { track ->
+                async {
+                    gate.withPermit {
+                        runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            ?.let { it.copy(thumbnailUrl = it.thumbnailUrl ?: track.imageUrl) }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        return songs.ifEmpty { throw IllegalStateException(text(R.string.spotify_empty_tracks)) }
     }
 
     /** Pops one page; returns false when there was nothing to pop. */
