@@ -58,7 +58,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -92,6 +94,7 @@ import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.theme.AccentRed
+import com.music.bitchord.ui.theme.SFProDisplay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -716,7 +719,65 @@ private const val REPLAY_STYLE_KEY = "style"
 
 /** Champagne, from the desktop theme — wavr's accent in both apps. */
 private val Champagne = Color(0xFFD8C3A5)
+private val ChampagneBright = Color(0xFFF0E2C8)
+private val ChampagneDeep = Color(0xFF9B7E52)
 private val Obsidian = Color(0xFF09090B)
+
+/** Hairline rim that catches light on the top edge of a glass surface. */
+private fun Modifier.wavrGlassRim(radius: Int) = border(
+    width = 1.dp,
+    brush = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.38f),
+            Champagne.copy(alpha = 0.42f),
+            Champagne.copy(alpha = 0.10f),
+        ),
+    ),
+    shape = RoundedCornerShape(radius.dp),
+)
+
+/** Fine film grain so the obsidian never reads as a flat AI gradient. */
+@Composable
+private fun WavrGrain(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val step = 26f
+        var row = 0
+        var y = step / 2f
+        while (y < size.height) {
+            var x = if (row % 2 == 0) step / 2f else step
+            while (x < size.width) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.028f),
+                    radius = 1.1f,
+                    center = Offset(x, y),
+                )
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
+}
+
+/** wavr's own motif: a champagne waveform, bars breathing at uneven heights. */
+@Composable
+private fun WavrWaveform(modifier: Modifier = Modifier, bars: Int = 42) {
+    Canvas(modifier) {
+        val gap = size.width / bars
+        for (i in 0 until bars) {
+            val t = i.toFloat() / bars
+            val h = (0.22f + 0.78f * kotlin.math.abs(kotlin.math.sin(t * 9.4f)) *
+                (0.55f + 0.45f * kotlin.math.sin(t * 3.1f + 1.2f))) * size.height
+            drawLine(
+                color = Champagne.copy(alpha = 0.16f + 0.5f * (h / size.height)),
+                start = Offset(gap * i + gap / 2f, (size.height - h) / 2f),
+                end = Offset(gap * i + gap / 2f, (size.height + h) / 2f),
+                strokeWidth = gap * 0.42f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+    }
+}
 
 @Composable
 private fun StylePicker(selected: ReplayStyle, onSelect: (ReplayStyle) -> Unit, dark: Boolean) {
@@ -787,26 +848,58 @@ private fun shareOf(partMs: Long, totalMs: Long): Int =
  * wordmark. Everything else on the page defers to it.
  */
 @Composable
+@Composable
 private fun WavrHero(summary: ReplaySummary, holder: String) {
     val (next, fraction) = milestone(summary.minutes)
+    val heroArt = summary.artists.firstOrNull()?.artworkUrl
+        ?: summary.songs.firstOrNull()?.song?.thumbnailUrl
     Box(
         Modifier
             .padding(horizontal = PAGE_GUTTER + 4.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(32.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(Color(0xFF171410), Obsidian, Color(0xFF100E0B)),
-                ),
-            )
-            .border(1.dp, Champagne.copy(alpha = 0.55f), RoundedCornerShape(32.dp)),
+            .shadow(28.dp, RoundedCornerShape(34.dp), clip = false)
+            .clip(RoundedCornerShape(34.dp))
+            .background(Obsidian)
+            .wavrGlassRim(34),
     ) {
+        // Real frosted glass: the year's own artwork, blurred hard behind
+        // an obsidian scrim, so the card glows in the record's colours.
+        if (heroArt != null) {
+            AsyncImage(
+                model = heroArt.artworkAt(ROW_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize().blur(64.dp),
+            )
+        }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        Obsidian.copy(alpha = 0.62f),
+                        Obsidian.copy(alpha = 0.86f),
+                        Obsidian.copy(alpha = 0.97f),
+                    ),
+                ),
+            ),
+        )
+        // Champagne light pooling from the top-left, like stage light.
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.radialGradient(
+                    listOf(Champagne.copy(alpha = 0.20f), Color.Transparent),
+                    center = Offset(0f, 0f),
+                    radius = 900f,
+                ),
+            ),
+        )
+        WavrGrain(Modifier.matchParentSize())
         // Concentric rings — the circular motif, echoing the bottom bar.
-        Canvas(Modifier.size(230.dp).align(Alignment.TopEnd).rotate(12f)) {
+        Canvas(Modifier.size(250.dp).align(Alignment.TopEnd).rotate(12f)) {
             val stroke = Stroke(width = 2.5f)
             listOf(0.99f, 0.82f, 0.65f, 0.48f, 0.32f, 0.18f).forEachIndexed { index, scale ->
                 drawCircle(
-                    color = Champagne.copy(alpha = 0.62f - index * 0.09f),
+                    color = Champagne.copy(alpha = 0.55f - index * 0.08f),
                     radius = size.minDimension / 2f * scale,
                     center = Offset(size.width / 2f, size.height / 2f),
                     style = stroke,
@@ -814,103 +907,137 @@ private fun WavrHero(summary: ReplaySummary, holder: String) {
             }
             drawCircle(Champagne, radius = 6f, center = Offset(size.width / 2f, size.height / 2f))
         }
-        // Champagne sheen sweeping the glass.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.10f),
-                            Color.Transparent,
-                            Champagne.copy(alpha = 0.07f),
-                        ),
-                    ),
-                ),
-        )
-        Column(Modifier.padding(26.dp)) {
+        Column(Modifier.padding(horizontal = 28.dp, vertical = 30.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "wavr",
-                    fontFamily = FontFamily.Serif,
-                    fontStyle = FontStyle.Italic,
-                    fontSize = 38.sp,
-                    color = Champagne,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "wavr",
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 40.sp,
+                        lineHeight = 40.sp,
+                        color = ChampagneBright,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = summary.label.uppercase() + "  ·  REPLAY",
+                        fontFamily = SFProDisplay,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.W700,
+                        letterSpacing = 4.sp,
+                        color = Color.White.copy(alpha = 0.55f),
+                    )
+                }
                 summary.artists.firstOrNull()?.let { artist ->
-                    StoryArtwork(artist.artworkUrl, artist.title, 54, circular = true, zoom = false)
+                    Box(
+                        Modifier
+                            .shadow(18.dp, CircleShape, clip = false)
+                            .clip(CircleShape)
+                            .border(1.dp, Champagne.copy(alpha = 0.65f), CircleShape)
+                            .padding(3.dp),
+                    ) {
+                        StoryArtwork(artist.artworkUrl, artist.title, 56, circular = true, zoom = false)
+                    }
                 }
             }
-            Text(
-                text = summary.label.uppercase() + "  ·  REPLAY",
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 4.sp,
-                color = Color.White.copy(alpha = 0.55f),
-            )
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(34.dp))
             Text(
                 text = formatMinutes(summary.totalMs),
-                fontSize = 78.sp,
-                lineHeight = 78.sp,
+                fontFamily = SFProDisplay,
+                fontSize = 88.sp,
+                lineHeight = 84.sp,
+                letterSpacing = (-2.5).sp,
                 fontWeight = FontWeight.W800,
                 color = Color.White,
             )
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = "minutes listened  ·  " + grouped(summary.totalPlays.toLong()) + " plays",
-                style = MaterialTheme.typography.bodyLarge,
+                fontFamily = SFProDisplay,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.W600,
+                letterSpacing = 0.2.sp,
                 color = Champagne,
             )
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) {
-                WavrFigure(summary.distinctSongs.toString(), "songs")
-                WavrFigure(summary.distinctArtists.toString(), "artists")
-                WavrFigure(summary.distinctAlbums.toString(), "albums")
+            Spacer(Modifier.height(22.dp))
+            // Figures on their own sheet of glass, hairline dividers.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.White.copy(alpha = 0.055f))
+                    .wavrGlassRim(20)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WavrFigure(summary.distinctSongs.toString(), "songs", Modifier.weight(1f))
+                WavrDivider()
+                WavrFigure(summary.distinctArtists.toString(), "artists", Modifier.weight(1f))
+                WavrDivider()
+                WavrFigure(summary.distinctAlbums.toString(), "albums", Modifier.weight(1f))
             }
             summary.artists.firstOrNull()?.let { artist ->
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(20.dp))
                 Text(
                     text = artist.title + " led the way — " +
                         shareOf(artist.ms, summary.totalMs) + "% of your listening.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.88f),
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 19.sp,
+                    lineHeight = 25.sp,
+                    color = Color.White.copy(alpha = 0.92f),
                 )
             }
             summary.songs.firstOrNull()?.let { top ->
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Top song: " + top.song.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.72f),
+                    fontFamily = SFProDisplay,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.W500,
+                    color = Color.White.copy(alpha = 0.66f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.height(24.dp))
+            WavrWaveform(Modifier.fillMaxWidth().height(38.dp))
             Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.14f)),
+                    .background(Color.White.copy(alpha = 0.12f)),
             ) {
                 Box(
                     Modifier.fillMaxWidth(fraction).height(5.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Brush.horizontalGradient(listOf(Champagne, Color(0xFFF3E3C3)))),
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(ChampagneDeep, Champagne, ChampagneBright),
+                            ),
+                        ),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = grouped(next - summary.minutes) + " minutes to " + grouped(next),
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.55f),
-            )
-            if (holder.isNotBlank()) {
-                Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = holder.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    letterSpacing = 3.sp,
-                    color = Champagne.copy(alpha = 0.85f),
+                    text = grouped(next - summary.minutes) + " minutes to " + grouped(next),
+                    fontFamily = SFProDisplay,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.W600,
+                    letterSpacing = 0.4.sp,
+                    color = Color.White.copy(alpha = 0.55f),
+                    modifier = Modifier.weight(1f),
                 )
+                if (holder.isNotBlank()) {
+                    Text(
+                        text = holder.uppercase(),
+                        fontFamily = SFProDisplay,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.W700,
+                        letterSpacing = 3.sp,
+                        color = Champagne.copy(alpha = 0.9f),
+                    )
+                }
             }
         }
     }
@@ -918,13 +1045,31 @@ private fun WavrHero(summary: ReplaySummary, holder: String) {
 }
 
 @Composable
-private fun WavrFigure(value: String, label: String) {
-    Column {
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.W800, color = Champagne)
+private fun WavrDivider() {
+    Box(
+        Modifier.width(1.dp).height(34.dp)
+            .background(Color.White.copy(alpha = 0.14f)),
+    )
+}
+
+@Composable
+private fun WavrFigure(value: String, label: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            fontFamily = SFProDisplay,
+            fontSize = 26.sp,
+            letterSpacing = (-0.5).sp,
+            fontWeight = FontWeight.W800,
+            color = ChampagneBright,
+        )
+        Spacer(Modifier.height(3.dp))
         Text(
             label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            letterSpacing = 2.sp,
+            fontFamily = SFProDisplay,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.W700,
+            letterSpacing = 2.5.sp,
             color = Color.White.copy(alpha = 0.5f),
         )
     }
@@ -944,10 +1089,19 @@ private fun WavrGlassChart(
         Modifier
             .padding(horizontal = PAGE_GUTTER + 4.dp, vertical = 7.dp)
             .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(Color.White.copy(alpha = 0.055f))
-            .border(1.dp, Champagne.copy(alpha = 0.28f), RoundedCornerShape(26.dp))
-            .padding(20.dp),
+            .shadow(18.dp, RoundedCornerShape(28.dp), clip = false)
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.075f),
+                        Color.White.copy(alpha = 0.025f),
+                        Champagne.copy(alpha = 0.045f),
+                    ),
+                ),
+            )
+            .wavrGlassRim(28)
+            .padding(horizontal = 22.dp, vertical = 22.dp),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -982,9 +1136,11 @@ private fun WavrGlassChart(
                 ) {
                     Text(
                         row.rank.toString(),
-                        fontSize = 19.sp,
+                        fontFamily = SFProDisplay,
+                        fontSize = 20.sp,
+                        letterSpacing = (-0.5).sp,
                         fontWeight = FontWeight.W800,
-                        color = Champagne,
+                        color = if (row.rank == 1) ChampagneBright else Champagne,
                         modifier = Modifier.width(30.dp),
                     )
                     val shape = if (circular) CircleShape else RoundedCornerShape(9.dp)
@@ -1002,7 +1158,9 @@ private fun WavrGlassChart(
                     Column(Modifier.weight(1f)) {
                         Text(
                             row.title,
-                            style = MaterialTheme.typography.bodyLarge,
+                            fontFamily = SFProDisplay,
+                            fontSize = 16.sp,
+                            letterSpacing = (-0.2).sp,
                             fontWeight = FontWeight.W700,
                             color = Color.White,
                             maxLines = 1,
@@ -1013,7 +1171,9 @@ private fun WavrGlassChart(
                                 row.subtitle,
                                 formatListening(context, row.ms),
                             ).joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = SFProDisplay,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.W500,
                             color = Color.White.copy(alpha = 0.55f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
