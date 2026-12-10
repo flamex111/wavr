@@ -231,7 +231,10 @@ object LyricsRepository {
                 val waitMs = minOf(PICK_DEADLINE_MS, graceEndsAtMs ?: PICK_DEADLINE_MS) - elapsedMs()
                 if (waitMs <= 0) break
                 val (source, found) = withTimeoutOrNull(waitMs) {
-                    select {
+                    // Explicit type: with clauses registered in a loop the
+                    // compiler cannot infer select's result type, and the
+                    // destructuring above fails to compile.
+                    select<Pair<LyricsSource, Result?>> {
                         pending.forEach { (pendingSource, job) ->
                             job.onAwait { pendingSource to it }
                         }
