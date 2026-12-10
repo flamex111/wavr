@@ -67,7 +67,14 @@ class LosslessSource(
             TrackLog.d(TAG, "$displayName: not verified — skipping search")
             return emptyList()
         }
-        return provider.search(query, limit).map { track ->
+        // The same track is asked about up to three times in one play — the
+        // live race, the second look, a manual upgrade — and each ask was a
+        // fresh catalogue search. A short-lived cache makes the repeats
+        // free; a miss is cached only briefly, so a catalogue that was
+        // briefly unreachable is retried soon after.
+        val cacheKey = "${provider.id}|$limit|${query.lowercase()}"
+        cachedSearch(cacheKey)?.let { return it }
+        val found = provider.search(query, limit).map { track ->
             Song(
                 videoId = SourceRegistry.trackKey(config.id, track.id),
                 title = track.title,
@@ -81,6 +88,8 @@ class LosslessSource(
                 isExplicit = track.explicit,
             )
         }
+        rememberSearch(cacheKey, found)
+        return found
     }
 
     override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
@@ -105,6 +114,33 @@ class LosslessSource(
 
     companion object {
         private const val TAG = "Wavr"
+
+        private class CachedSearch(val atMs: Long, val songs: List<Song>)
+
+        private val searchCache = object : LinkedHashMap<String, CachedSearch>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedSearch>) =
+                size > 64
+        }
+
+        private fun cachedSearch(key: String): List<Song>? = synchronized(searchCache) {
+            val hit = searchCache[key] ?: return null
+            val ttl = if (hit.songs.isEmpty()) EMPTY_SEARCH_TTL_MS else SEARCH_TTL_MS
+            if (System.currentTimeMillis() - hit.atMs > ttl) {
+                searchCache.remove(key)
+                null
+            } else {
+                hit.songs
+            }
+        }
+
+        private fun rememberSearch(key: String, songs: List<Song>) {
+            synchronized(searchCache) {
+                searchCache[key] = CachedSearch(System.currentTimeMillis(), songs)
+            }
+        }
+
+        private const val SEARCH_TTL_MS = 10 * 60_000L
+        private const val EMPTY_SEARCH_TTL_MS = 60_000L
 
         fun providerFor(kind: SourceKind): LosslessProvider = when (kind) {
             SourceKind.QOBUZ -> LosslessProvider.Qobuz

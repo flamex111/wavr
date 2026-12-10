@@ -414,19 +414,27 @@ private fun LockScreen(
         if (!AppSettings.syncedLyrics.value) return@LaunchedEffect
         if (ServiceLyrics.cache.containsKey(s.videoId)) return@LaunchedEffect
         if (!durationKnown) return@LaunchedEffect
-        val found = withContext(Dispatchers.IO) {
-            runCatching {
-                LyricsRepository.lyrics(
-                    videoId = s.videoId,
-                    title = s.title,
-                    artist = s.artist,
-                    durationMs = state.durationMs,
-                    album = s.albumName,
-                    sources = AppSettings.lyricsSources.value,
-                    order = AppSettings.lyricsSourceOrder.value,
-                    prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
-                )
-            }.getOrNull()
+        // One retry: a transient provider failure used to leave the lyric
+        // line absent for the whole track, because nothing re-asked until
+        // the track changed or the lock screen was rebuilt.
+        var found: LyricsRepository.Result? = null
+        for (attempt in 0..1) {
+            if (attempt > 0) kotlinx.coroutines.delay(4_000)
+            found = withContext(Dispatchers.IO) {
+                runCatching {
+                    LyricsRepository.lyrics(
+                        videoId = s.videoId,
+                        title = s.title,
+                        artist = s.artist,
+                        durationMs = state.durationMs,
+                        album = s.albumName,
+                        sources = AppSettings.lyricsSources.value,
+                        order = AppSettings.lyricsSourceOrder.value,
+                        prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
+                    )
+                }.getOrNull()
+            }
+            if (!found?.lines.isNullOrEmpty()) break
         }
         val got = found?.lines?.takeIf(EmbeddedLyrics::isSynced) ?: found?.lines
         if (!got.isNullOrEmpty()) ServiceLyrics.cache[s.videoId] = got

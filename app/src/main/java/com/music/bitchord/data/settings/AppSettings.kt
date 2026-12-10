@@ -47,7 +47,12 @@ fun AudioQuality.permits(kind: SourceKind): Boolean = when (this) {
     // the slow half of the list: an addon fronting several catalogues walks
     // all of them before it answers, which is seconds spent to land on a
     // transcode JioSaavn already has at 320.
-    AudioQuality.HIGH -> !kind.canServeLossless
+    // The built-in Tidal/Qobuz rows are the exception: switching one on and
+    // verifying it is the listener explicitly asking for lossless, and
+    // silently never asking it because the rung says High read as "lossless
+    // doesn't come by itself". Addons/modules stay out on High — they are
+    // the slow walk the rung exists to skip.
+    AudioQuality.HIGH -> !kind.canServeLossless || kind.isLossless
     AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
 }
 
@@ -248,7 +253,7 @@ object AppSettings {
     val wifiOnlyDownloads = MutableStateFlow(true)
 
     /** Lock-screen player (ported from Laya): off until set up in Settings. */
-    val lockScreenPlayer = MutableStateFlow(false)
+    val lockScreenPlayer = MutableStateFlow(true)
     val lockScreenLyricsInteractive = MutableStateFlow(false)
     val lockScreenProgress = MutableStateFlow(true)
     val hideAiSongs = MutableStateFlow(true)
@@ -1057,7 +1062,7 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
-        lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, false)
+        lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, true)
         lockScreenLyricsInteractive.value = prefs.getBoolean(KEY_LOCK_SCREEN_LYRICS_INTERACTIVE, false)
         lockScreenProgress.value = prefs.getBoolean(KEY_LOCK_SCREEN_PROGRESS, true)
         hideAiSongs.value = prefs.getBoolean(KEY_HIDE_AI_SONGS, true)

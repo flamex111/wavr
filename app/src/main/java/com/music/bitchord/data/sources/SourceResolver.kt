@@ -217,19 +217,22 @@ object SourceResolver {
         // A row picked by hand is not up for substitution — see [MIX_PARAM].
         val picked = pickedMix != null && pinned is AddonSource
         if (!picked && request is StreamRequest.Lossless && pinned?.kind?.canServeLossless != true) {
-            for (source in rankedAbove(configId, active)) {
-                if (!source.kind.canServeLossless) continue
-                val upgraded = matchAndStream(source, target, request) ?: continue
-                // Only a genuinely lossless answer is an upgrade. A source that
-                // *can* serve lossless but settled for a transcode of this
-                // particular track has not beaten the pinned source at anything
-                // — and returning its settle-for here jumped ahead of the
-                // track's own source, which is the one the user picked and may
-                // well hold something better. It falls through to the pinned
-                // source instead, and to [bestAcross] below if that fails.
-                if (upgraded.format.isLossless != true) continue
-                TrackLog.d(TAG, "lossless upgrade: '${target.title}' served by ${source.displayName}")
-                return upgraded
+            // Raced, not walked in rank order: Tidal and Qobuz each cost a
+            // search plus the broker's ticket/download pair, and asking them
+            // one after another doubled the wait for whichever answered
+            // second. Only a genuinely lossless answer is an upgrade — a
+            // source that *can* serve lossless but settled for a transcode
+            // of this track has not beaten the pinned source at anything, so
+            // settle-fors are refused here and the pinned source (then
+            // [bestAcross] below) still gets its turn.
+            val raced = bestAcross(
+                rankedAbove(configId, active).filter { it.kind.canServeLossless },
+                target,
+                request,
+            ) { _, stream -> stream.format.isLossless == true }
+            if (raced != null) {
+                TrackLog.d(TAG, "lossless upgrade: '${target.title}' served by ${raced.first.displayName}")
+                return raced.second
             }
         }
 
@@ -450,7 +453,17 @@ object SourceResolver {
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val quick = rankedAbove(youtube.configId, active).filter { it.kind.worthPrefetching }
         if (quick.isEmpty()) return null
-        val (source, stream) = bestAcross(quick, target, requestForNow()) ?: return null
+        // A fast lossy answer must not pin the track before the lossless
+        // source beside it has had its few seconds: pinning JioSaavn's 320
+        // here is what turned every next track into a mid-song swap. The
+        // grace is bounded and this runs while the previous track plays, so
+        // it costs the listener nothing.
+        val (source, stream) = bestAcross(
+            quick,
+            target,
+            requestForNow(),
+            losslessGraceMs = PREFETCH_LOSSLESS_GRACE_MS,
+        ) ?: return null
         TrackLog.d(
             TAG,
             "warmed: '${target.title}' from ${source.displayName} at ${stream.format.summary}",
@@ -554,6 +567,7 @@ object SourceResolver {
             strictLength = true,
             requireSharedArtist = true,
             driftSec = upgradeSlackSec(),
+            stopOnLossless = true,
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
                 // Named rather than skipped silently. This is the one refusal
@@ -1018,9 +1032,17 @@ object SourceResolver {
         checkFileLength: Boolean = false,
         refine: suspend (MusicSource, SourceStream) -> SourceStream? = { _, stream -> stream },
         timeoutMs: Long? = null,
+        losslessGraceMs: Long? = null,
+        stopOnLossless: Boolean = false,
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
     ): Pair<MusicSource, SourceStream>? = coroutineScope {
         val until = timeoutMs?.let { System.nanoTime() + it * 1_000_000 }
+        // When the first non-lossless answer landed, for [losslessGraceMs]:
+        // from that moment a still-running lossless source gets that long to
+        // beat it before the lossy answer is taken.
+        var lossyBestAt: Long? = null
+        val losslessPending = sources.filter { it.kind.canServeLossless }
+            .map { it.configId }.toMutableSet()
         val rank = sources.withIndex().associate { (index, source) -> source to index }
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
             .map { source ->
@@ -1047,10 +1069,19 @@ object SourceResolver {
                         running.forEach { candidate -> candidate.onAwait { candidate } }
                     }
                 }
-                val first = if (until == null) {
+                val graceUntil = if (losslessGraceMs != null && lossyBestAt != null &&
+                    best?.second?.format?.isLossless != true &&
+                    losslessPending.isNotEmpty()
+                ) {
+                    lossyBestAt!! + losslessGraceMs * 1_000_000
+                } else {
+                    null
+                }
+                val deadline = listOfNotNull(until, graceUntil).minOrNull()
+                val first = if (deadline == null) {
                     awaiting()
                 } else {
-                    withTimeoutOrNull(remainingMs(until)) { awaiting() } ?: break
+                    withTimeoutOrNull(remainingMs(deadline)) { awaiting() } ?: break
                 }
                 // Anything that crossed the line while that one was being waited
                 // on is already sitting there. Folding those in costs no time at
@@ -1060,13 +1091,29 @@ object SourceResolver {
                 running -= ready.toSet()
                 for (done in ready) {
                     val (source, stream) = done.await()
+                    losslessPending -= source.configId
                     if (stream == null) continue
                     if (!accept(source, stream)) continue
                     val held = best
                     val wins = held == null || isBetter(stream.format, held.second.format) ||
                         (!isBetter(held.second.format, stream.format) && rank.getValue(source) < rank.getValue(held.first))
-                    if (wins) best = source to stream
+                    if (wins) {
+                        best = source to stream
+                        if (stream.format.isLossless != true && lossyBestAt == null) {
+                            lossyBestAt = System.nanoTime()
+                        }
+                    }
                 }
+                // A lossless answer in hand ends the wait, even on the
+                // patient path: waiting for every remaining source after
+                // that only trades a certain FLAC now for a maybe-better
+                // FLAC much later, which is the "upgrading takes forever"
+                // the listener hears. The one exception is an immersive
+                // mix still to come, which genuinely beats a stereo FLAC
+                // for a listener who asked for it.
+                if (stopOnLossless && best?.second?.format?.isLossless == true &&
+                    !(atmosWanted() && best?.second?.format?.isDolbyAtmos != true)
+                ) break
                 // Playback needs the first usable answer so sound can start.
                 // An upgrade is different: it runs while audio is already
                 // playing, and its caller explicitly requested every source's
@@ -1355,6 +1402,13 @@ object SourceResolver {
                 )
                 if (!compareRows) return stream
                 if (best == null || isBetter(stream.format, best.format)) best = stream
+                // Rows are ordered hi-res first, so the first lossless row
+                // to answer is the one worth having; opening the remaining
+                // rows serially — a broker ticket and download each — was
+                // seconds spent improving a FLAC already in hand.
+                if (best.format.isLossless == true &&
+                    !(atmosWanted() && !best.format.isDolbyAtmos)
+                ) break
                 continue
             }
             TrackLog.d(
@@ -1493,6 +1547,9 @@ object SourceResolver {
      * somewhere, and the extra rows cost one response body, not one request.
      */
     private const val MATCH_CANDIDATES = 15
+
+    /** How long prefetch holds a lossy pin open for a lossless source beside it. */
+    private const val PREFETCH_LOSSLESS_GRACE_MS = 6_000L
 
     /**
      * How many of the matching rows are worth actually opening.

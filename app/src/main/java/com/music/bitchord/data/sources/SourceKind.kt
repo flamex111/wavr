@@ -138,6 +138,11 @@ enum class SourceKind(
         labels = listOf("FLAC", "Lossless"),
         needsServer = false,
         canServeLossless = true,
+        // A catalogue search plus the broker's ticket/download pair: a few
+        // round trips, not a module's index walk. Worth asking about the
+        // next track while this one plays, so lossless is pinned before
+        // the track starts instead of swapped in under it.
+        worthPrefetching = true,
         rank = 1,
     ),
 
@@ -148,6 +153,7 @@ enum class SourceKind(
         labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = false,
         canServeLossless = true,
+        worthPrefetching = true,
         rank = 1,
     ),
 

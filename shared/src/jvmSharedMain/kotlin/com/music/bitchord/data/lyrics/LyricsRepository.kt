@@ -180,11 +180,29 @@ object LyricsRepository {
     ): Result? {
         var lineSynced: Result? = null
         var plain: Result? = null
+        // Answers are taken in priority order, but no single source may hold
+        // the panel hostage: some providers ride transports with no call
+        // deadline of their own (the Innertube-backed YouTube sources), and
+        // one of those hanging ahead in the order left the lock screen with
+        // no lyric line minutes into a track while sources behind it had
+        // already answered. Past the cap, whatever has completed behind it
+        // is the better answer. Genius starts lazily at the end, so its cap
+        // runs from when it is reached rather than from the race start.
+        val startedAt = System.nanoTime()
         for ((source, await) in racing) {
             // If we already found a line-synced or better result, skip Genius completely
             if ((lineSynced ?: plain) != null && source == LyricsSource.GENIUS) continue
 
-            val found = runCatching { await() }.getOrNull() ?: continue
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            val capMs = if (source == LyricsSource.GENIUS) {
+                GENIUS_CAP_MS
+            } else {
+                (PICK_SOURCE_CAP_MS - elapsedMs).coerceAtLeast(0)
+            }
+            if (capMs <= 0) continue
+            val found = withTimeoutOrNull(capMs) {
+                runCatching { await() }.getOrNull()
+            } ?: continue
             if (found.lines.any { it.isWordSynced }) return found
             if (found.lines.any { it.timeMs > 0 }) {
                 if (!prioritizeSyllableSync) return found
@@ -251,6 +269,12 @@ object LyricsRepository {
      * worse failure than a fuzzy match.
      */
     private const val IDENTIFY_TIMEOUT_MS = 2_500L
+
+    /** Longest [pick] waits on the synced sources, from the race start. */
+    private const val PICK_SOURCE_CAP_MS = 10_000L
+
+    /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
+    private const val GENIUS_CAP_MS = 8_000L
 
     /**
      * The one request made before the race: which recording is this?
