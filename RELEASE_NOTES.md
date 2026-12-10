@@ -6,6 +6,15 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.4
+
+- Spotify Wrapped with full animation: ripple waves, count-up minutes, flipping cards.
+- Premium wavr Wrapped: frosted glass, champagne gold, SF fonts.
+- Album art transition fixed, including next while animated art is playing.
+- Lossless: expired Tidal/Qobuz session now asks clearly to re-verify instead of getting stuck, and upgrade is faster.
+- Player menu back in the original order, with animated clip status shown clearly.
+- Gmail/Drive backup in onboarding so your Wrapped stats survive reinstall; backup file is now named wavr-backup.
+
 ## v1.11.3
 
 - Lossless (Tidal/Qobuz) arrives in seconds, no repeated verification.
