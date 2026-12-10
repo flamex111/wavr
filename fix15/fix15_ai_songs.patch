@@ -2103,7 +2103,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt b
          }
      }
  }
-@@ -825,7 +920,7 @@
+@@ -825,8 +920,8 @@
  }
  
  /** Renders a shareable PNG card in the chosen style into the data dir. */
@@ -2668,7 +2668,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
 --- a/desktop/build.gradle.kts
 +++ b/desktop/build.gradle.kts
-@@ -274,3 +274,12 @@
+@@ -274,3 +274,13 @@
  tasks.register("printHandoffCp") {
      doLast { println("CP=" + sourceSets["main"].runtimeClasspath.asPath) }
  }
