@@ -1322,8 +1322,8 @@ index 36f73345..4d689a1b 100644
      val animatedArtworkEnabled: Boolean = true,
      val automixEnabled: Boolean = true,
      val automixFadeSeconds: Int = 10,
-+    val automixArtTransition: Boolean = false,
-+    val automixMiniArtTransition: Boolean = false,
++    val automixArtTransition: Boolean = true,
++    val automixMiniArtTransition: Boolean = true,
 +    /** [com.music.bitchord.data.settings.AutomixPerformanceMode] name; persisted as text. */
 +    val automixPerformanceMode: String = "BALANCED",
      val videoModeEnabled: Boolean = false,

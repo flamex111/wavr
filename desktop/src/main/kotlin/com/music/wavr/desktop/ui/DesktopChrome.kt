@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +79,10 @@ import com.music.wavr.desktop.player.DesktopRepeatMode
 import com.music.wavr.desktop.state.LibrarySegment
 import com.music.wavr.desktop.state.WavrTab
 import com.music.wavr.desktop.theme.WavrThemeTokens
+import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.menuFrost
+import com.music.bitchord.ui.player.PlayerPlatform
+import com.music.bitchord.ui.player.rememberMiniAutoMixArtwork
 import com.music.bitchord.ui.components.optimizedHazeEffect
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
@@ -330,6 +335,17 @@ fun WavrPlayerBar(
 ) {
     val colors = WavrThemeTokens.colors
     val track = playback.currentTrack
+    // The phone's mini-player artwork slot: an Automix blend when the shared
+    // visual feed has one, otherwise its SongChangeReveal dissolve. The
+    // desktop bar only invokes it when Automix and the mini-player art
+    // transition are both switched on in Settings; the static WavrArtwork
+    // underneath remains the fallback (local files, missing art, toggle off).
+    val automixEnabled by PlayerPlatform.host.settings.smartFadeEnabled.collectAsState()
+    val artworkPreferences by PlayerPlatform.host.settings.autoMixArtwork.collectAsState()
+    val miniArtwork = rememberMiniAutoMixArtwork(track, playback.queue, playback.queueIndex)
+    val miniArtworkModel = track?.thumbnailUrl
+        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        ?.let { it.artworkAt(128) ?: it }
 
     val barSurface = if (useHazeBlur && hazeState != null) {
         Modifier.optimizedHazeEffect(
@@ -364,15 +380,23 @@ fun WavrPlayerBar(
                 modifier = Modifier.width(300.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WavrArtwork(
-                    url = track?.thumbnailUrl,
-                    title = track?.title ?: "wavr",
-                    shape = RoundedCornerShape(10.dp),
+                Box(
                     modifier = Modifier
                         .size(46.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable(onClick = onToggleNowPlaying),
-                    sizePx = 128,
-                )
+                ) {
+                    WavrArtwork(
+                        url = track?.thumbnailUrl,
+                        title = track?.title ?: "wavr",
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        sizePx = 128,
+                    )
+                    if (automixEnabled && artworkPreferences.miniPlayerTransition && miniArtworkModel != null) {
+                        miniArtwork(miniArtworkModel, Modifier.fillMaxSize())
+                    }
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(
                     modifier = Modifier
