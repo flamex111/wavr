@@ -2,6 +2,7 @@ package com.music.bitchord.platform
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.Uri
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.File
@@ -58,7 +59,11 @@ object LosslessStore {
     var manifestFile: (name: String, mpd: String) -> String? = { name, mpd ->
         val f = File(cacheDir, name)
         f.writeText(mpd)
-        f.absolutePath
+        // A file:// URI, not the bare path: the player opens this through
+        // its data-source chain, which dispatches on scheme — a schemeless
+        // path is a relative URI nothing there can open, which is why
+        // Tidal's DASH manifest never played while Qobuz's https FLAC did.
+        Uri.fromFile(f).toString()
     }
 }
 
