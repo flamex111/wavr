@@ -6,6 +6,17 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.7
+
+- Lyrics: lrc.red is checked first and every provider is searched; YouTube Music is only the last fallback.
+- Convert to video now picks the official video only — no third-party covers — and starts without a thumbnail flash.
+- Animated clip (Canvas) search fixed: clips that exist are found and play as a loop again.
+- Qobuz session no longer expires after a few minutes; Tidal lossless works on its own, without Qobuz.
+- Automix mixing no longer tears on lossless/Hi-Res tracks, and album art changes instantly on next.
+- New: Monochrome FLAC lossless source, independent of Tidal/Qobuz.
+- New: Smart Crossmix — transition styles, length presets and DJ stunts in Player Settings.
+- Art transition and mini-player art transition settings, on by default.
+
 ## v1.11.6
 
 - Album art morphs into the next song instantly (slide + blur), background colours follow the art, lyrics stay in sync.
