@@ -67,6 +67,12 @@ jobs:
           adb shell am force-stop com.music.bitchord
           adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true
           shoot shots/lock-dark.png
+          # The app's own now-playing screen, from the same build: the lock screen
+          # is meant to match it, so both are captured together.
+          adb shell am force-stop com.music.bitchord
+          adb shell am start -n com.music.bitchord/com.music.bitchord.ui.preview.PlayerPreviewActivity
+          sleep 12
+          adb exec-out screencap -p > shots/player.png
           adb logcat -d -t 300 > shots/logcat.txt
           S
       - name: Emulator preview
