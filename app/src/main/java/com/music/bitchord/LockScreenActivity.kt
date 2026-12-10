@@ -278,7 +278,11 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     val context = LocalContext.current
     val signedIn by SignedIn.state(context).collectAsState()
     val lyricsInteractive by AppSettings.lockScreenLyricsInteractive.collectAsState()
-    val showProgress by AppSettings.lockScreenProgress.collectAsState()
+    val showProgressSetting by AppSettings.lockScreenProgress.collectAsState()
+    // The preview run always draws the progress row. The setting is off by
+    // default, so a preview without this override would not show the seek bar
+    // the redesign added at all.
+    val showProgress = preview || showProgressSetting
 
     val dark = isSystemInDarkTheme()
     val ink = if (dark) Color.White else Color(0xFF101014)
