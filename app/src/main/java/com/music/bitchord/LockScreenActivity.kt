@@ -29,9 +29,14 @@ import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.ui.player.ThinSlider
 import com.music.bitchord.ui.player.rememberAudioOutputName
 import kotlin.math.roundToInt
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -476,10 +481,10 @@ private fun LockScreen(
 
     val lines = if (preview) PREVIEW_LYRICS else lyrics
     val playheadMs = if (preview) PREVIEW_POSITION_MS else positionMs
-    val currentLine = lines
+    val currentLyric = lines
         ?.takeIf { it.isNotEmpty() }
         ?.let { all -> all.lastOrNull { it.timeMs <= playheadMs } ?: all.first() }
-        ?.text
+    val currentLine = currentLyric?.text
     // The lyric panel runs a playhead of its own, and a preview run has no
     // player behind it: the real position stays at zero, so every line would
     // be drawn as still unsung. The fixed preview position marks the sung line.
@@ -586,6 +591,10 @@ private fun LockScreen(
                 Spacer(Modifier.height(10.dp))
                 LockLyricLine(
                     text = currentLine,
+                    // Identity, not just words: a repeated line ("As it was"
+                    // twice over) still hands over, and a new track never
+                    // inherits the old track's line as if it were the same.
+                    lineKey = currentLyric?.let { "${song?.videoId}:${it.timeMs}" },
                     onClick = { if (lines != null) lyricsExpanded = true },
                 )
                 Spacer(Modifier.height(14.dp))
@@ -727,23 +736,53 @@ private fun HeaderClock(ink: Color) {
  * the only line that changes.
  */
 @Composable
-private fun LockLyricLine(text: String?, onClick: () -> Unit) {
-    Text(
-        text = text.orEmpty(),
-        color = Color.White,
-        fontFamily = SFProDisplay,
-        fontWeight = FontWeight.Medium,
-        fontSize = 20.sp,
-        lineHeight = 28.sp,
-        textAlign = TextAlign.End,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
+private fun LockLyricLine(text: String?, lineKey: String?, onClick: () -> Unit) {
+    // One line gives way to the next the way the card and the full lyric
+    // view already trade places (280 in / 180 out): the sung line drifts up
+    // and fades as its successor settles in from just below, instead of the
+    // hard cut this used to be. Keyed on the line's identity, so the same
+    // line re-emitting on a position tick never replays the handover, while
+    // a seek or a track change simply fades to wherever the playhead now is.
+    // The height rides the same animation, so a one-line lyric following a
+    // two-line one (or the reverse) eases the card instead of shoving it.
+    // Reduce animation makes it a cut, as the backdrop and cover already do.
+    val reduced by AppSettings.reduceAnimation.collectAsState()
+    AnimatedContent(
+        targetState = lineKey to text.orEmpty(),
+        transitionSpec = {
+            if (reduced) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+                (fadeIn(tween(280, easing = FastOutSlowInEasing)) +
+                    slideInVertically(tween(280, easing = FastOutSlowInEasing)) { it / 3 })
+                    .togetherWith(
+                        fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 3 },
+                    )
+                    .using(SizeTransform(clip = false) { _, _ -> tween(280, easing = FastOutSlowInEasing) })
+            }
+        },
+        contentAlignment = Alignment.CenterEnd,
+        label = "lockLyricLine",
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 28.dp)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
-    )
+    ) { (_, line) ->
+        Text(
+            text = line,
+            color = Color.White,
+            fontFamily = SFProDisplay,
+            fontWeight = FontWeight.Medium,
+            fontSize = 20.sp,
+            lineHeight = 28.sp,
+            textAlign = TextAlign.End,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /** The four-bar mark the reference puts at the end of the credits row. */
