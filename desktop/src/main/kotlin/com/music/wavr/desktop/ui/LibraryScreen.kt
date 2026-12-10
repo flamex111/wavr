@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
+import com.music.wavr.desktop.services.DesktopMissing
 import com.music.wavr.desktop.state.LibrarySegment
 import com.music.wavr.desktop.state.WavrUiState
 import com.music.wavr.desktop.storage.LibrarySortOrder
@@ -166,30 +168,60 @@ fun LibraryScreen(
                 )
             }
 
-            // Right: Grid density toggle (4 / 5 / 6 columns)
+            // Right: Import local files + Grid density toggle (4 / 5 / 6 columns)
             Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .clip(CircleShape)
-                    .background(colors.pillBackground)
-                    .border(1.dp, colors.divider, CircleShape)
-                    .clickable(onClick = onCycleGridDensity)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.align(Alignment.CenterEnd),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.GridView,
-                    contentDescription = "Toggle grid density",
-                    tint = colors.textPrimary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = "${ui.settings.libraryGridColumns}×",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.textSecondary,
-                )
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.pillBackground)
+                        .border(1.dp, colors.divider, CircleShape)
+                        .clickable {
+                            TrackMenuHost.app?.let { DesktopMissing.importLocalFiles(it) }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.UploadFile,
+                        contentDescription = "Import local files",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Import local files",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = colors.textSecondary,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(colors.pillBackground)
+                        .border(1.dp, colors.divider, CircleShape)
+                        .clickable(onClick = onCycleGridDensity)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GridView,
+                        contentDescription = "Toggle grid density",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "${ui.settings.libraryGridColumns}×",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textSecondary,
+                    )
+                }
             }
         }
 

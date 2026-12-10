@@ -32,8 +32,11 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Info
@@ -43,8 +46,10 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.PersonOff
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +82,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.data.model.Song
+import com.music.wavr.desktop.services.DesktopMissing
 import com.music.wavr.desktop.state.WavrAppState
 import com.music.wavr.desktop.theme.ObsidianColors
 import com.music.wavr.desktop.theme.WavrColors
@@ -210,6 +216,7 @@ private fun TrackOptionsContent(
     var newPlaylistOpen by remember(song.videoId) { mutableStateOf(false) }
     var newPlaylistName by remember(song.videoId) { mutableStateOf("") }
     var infoOpen by remember(song.videoId) { mutableStateOf(false) }
+    var sleepOpen by remember(song.videoId) { mutableStateOf(false) }
 
     // Header: the track the menu is about.
     Row(
@@ -254,6 +261,12 @@ private fun TrackOptionsContent(
     val ui by app.ui.collectAsState()
     val playback by app.player.state.collectAsState()
     val convertInProgress by app.convertInProgress.collectAsState()
+    val sleepActive by DesktopMissing.sleepActive.collectAsState()
+    val sleepLabel by DesktopMissing.sleepLabel.collectAsState()
+    // Blocked state is a plain query on the core side, so mirror it locally
+    // (seeded per track) to flip the label in place on tap, like Like does.
+    var songBlocked by remember(song.videoId) { mutableStateOf(DesktopMissing.isBlocked(song)) }
+    var artistBlocked by remember(song.videoId) { mutableStateOf(DesktopMissing.isArtistBlocked(song)) }
     val isCurrent = playback.currentTrack?.videoId == song.videoId
     val liked = ui.likedSongs.any { it.videoId == song.videoId }
     val artistBrowseId = song.artistId ?: song.artists.firstOrNull { !it.browseId.isNullOrBlank() }?.browseId
@@ -428,6 +441,70 @@ private fun TrackOptionsContent(
     ) {
         onDismiss()
         app.addToQueue(song)
+    }
+
+    MenuDivider(colors)
+
+    // Sleep timer: expandable like Add to playlist; the running timer's
+    // label rides on the row so its state is visible without opening it.
+    val sleepLabelText = sleepLabel?.takeIf { it.isNotBlank() }
+    MenuItem(
+        icon = Icons.Rounded.Bedtime,
+        label = if (sleepActive && sleepLabelText != null) "Sleep timer · $sleepLabelText" else "Sleep timer",
+        colors = colors,
+        active = sleepActive,
+        trailing = {
+            Icon(
+                imageVector = if (sleepOpen) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.textTertiary,
+                modifier = Modifier.size(16.dp),
+            )
+        },
+    ) { sleepOpen = !sleepOpen }
+    if (sleepOpen) {
+        listOf(15, 30, 60).forEach { minutes ->
+            MenuItem(
+                icon = Icons.Rounded.Timer,
+                label = "$minutes minutes",
+                colors = colors,
+                indent = true,
+            ) {
+                onDismiss()
+                DesktopMissing.startSleepTimer(app, minutes)
+            }
+        }
+        if (sleepActive) {
+            MenuItem(
+                icon = Icons.Rounded.Close,
+                label = "Cancel sleep timer",
+                subtitle = sleepLabelText,
+                colors = colors,
+                indent = true,
+            ) {
+                onDismiss()
+                DesktopMissing.cancelSleepTimer(app)
+            }
+        }
+    }
+    MenuItem(
+        icon = Icons.Rounded.Block,
+        label = if (songBlocked) "Unblock song" else "Block song",
+        colors = colors,
+        active = songBlocked,
+    ) {
+        songBlocked = !songBlocked
+        DesktopMissing.toggleBlockSong(app, song)
+    }
+    MenuItem(
+        icon = Icons.Rounded.PersonOff,
+        label = if (artistBlocked) "Unblock artist" else "Block artist",
+        subtitle = song.artist,
+        colors = colors,
+        active = artistBlocked,
+    ) {
+        artistBlocked = !artistBlocked
+        DesktopMissing.toggleBlockArtist(app, song)
     }
 
     MenuDivider(colors)

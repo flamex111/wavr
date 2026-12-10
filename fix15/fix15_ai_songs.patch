@@ -1085,3 +1085,484 @@ new file mode 100644
 +    javax.imageio.ImageIO.write(image, "png", out)
 +    return out
 +}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/DesktopPlayerHost.kt
+@@ -29,8 +29,10 @@
+ import androidx.compose.ui.layout.ContentScale
+ import com.music.bitchord.data.canvas.CanvasArtwork
+ import com.music.bitchord.data.lyrics.LyricLine
++import com.music.bitchord.data.lyrics.LyricsTranslation
+ import com.music.bitchord.data.lyrics.LyricsSource
+ import com.music.bitchord.data.model.Song
++import com.music.bitchord.data.model.durationMillis
+ import com.music.bitchord.data.settings.AudioQuality
+ import com.music.bitchord.data.settings.LastPlayerScreen
+ import com.music.bitchord.data.settings.MixBlend
+@@ -116,7 +118,7 @@
+         override val reduceDynamicBlur: StateFlow<Boolean> = MutableStateFlow(false)
+         override val disableBlendEffects: StateFlow<Boolean> = MutableStateFlow(false)
+         override val showNerdStats: StateFlow<Boolean> = MutableStateFlow(false)
+-        override val showBestPart: StateFlow<Boolean> = MutableStateFlow(false)
++        override val showBestPart: StateFlow<Boolean> = MutableStateFlow(true)
+         override val showListenTogetherButton: StateFlow<Boolean> = MutableStateFlow(false)
+         override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
+         override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
+@@ -130,7 +132,7 @@
+         override val smartTransitionWindow: StateFlow<TransitionWindow?> = MutableStateFlow(null)
+         override val spotifyCanvasAutoHide: StateFlow<Boolean> = MutableStateFlow(true)
+         override val syncedLyrics: StateFlow<Boolean> = MutableStateFlow(true)
+-        override val translationLanguage: StateFlow<String> = MutableStateFlow("")
++        override val translationLanguage: StateFlow<String> = com.music.wavr.desktop.services.DesktopMissing.translationLanguage
+         override val versionAlignmentInProgress: StateFlow<Boolean> = MutableStateFlow(false)
+ 
+         override fun setLastPlayerScreen(value: LastPlayerScreen) {
+@@ -149,6 +151,20 @@
+ 
+     override suspend fun canvasFor(song: Song): CanvasArtwork? =
+         DesktopCanvasRepository.canvasFor(song)
++
++    /**
++     * No replay data on desktop, so this is a chorus estimate, not a measured
++     * best part: roughly 35% in, snapped down to a 5-second mark, which is
++     * where the first full chorus lands in most verse-chorus songs. Null when
++     * the duration is unknown or the track is too short for the jump to mean
++     * anything, so the button simply does not appear.
++     */
++    override suspend fun bestPartMs(song: Song): Long? {
++        val durationMs = song.durationMillis()
++        if (durationMs < 45_000L) return null
++        val snapped = (durationMs * 35L / 100L / 5_000L) * 5_000L
++        return snapped.coerceIn(10_000L, durationMs - 15_000L)
++    }
+ 
+     /**
+      * The animated artwork surface: a dedicated libmpv instance (separate from
+@@ -248,13 +264,40 @@
+         trackId: String,
+         lines: List<LyricLine>,
+         targetLanguageTag: String,
+-    ): LyricsTranslationResult = LyricsTranslationResult.Unavailable
++    ): LyricsTranslationResult {
++        // "Roman Hindi" is a script choice, not a Google tl code (there is no
++        // hi-Latn in TRANSLATION_LANGUAGES): route it through romanization
++        // and present the Latin lines as the translation.
++        if (targetLanguageTag == "hi-Latn") {
++            return when (val result = LyricsTranslation.romanize(trackId, lines, "hi")) {
++                is LyricsTranslation.RomanizationResult.Romanized ->
++                    LyricsTranslationResult.Translated(result.lines)
++                LyricsTranslation.RomanizationResult.AlreadyRomanized ->
++                    LyricsTranslationResult.SameLanguage("hi")
++                LyricsTranslation.RomanizationResult.Unavailable ->
++                    LyricsTranslationResult.Unavailable
++            }
++        }
++        return when (val result = LyricsTranslation.translate(trackId, lines, targetLanguageTag)) {
++            is LyricsTranslation.Result.Translated -> LyricsTranslationResult.Translated(result.lines)
++            is LyricsTranslation.Result.SameLanguage -> LyricsTranslationResult.SameLanguage(result.language)
++            LyricsTranslation.Result.Unavailable -> LyricsTranslationResult.Unavailable
++        }
++    }
+ 
+     override suspend fun romanizeLyrics(
+         trackId: String,
+         lines: List<LyricLine>,
+         targetLanguageTag: String,
+-    ): LyricsRomanizationResult = LyricsRomanizationResult.Unavailable
++    ): LyricsRomanizationResult =
++        when (val result = LyricsTranslation.romanize(trackId, lines, targetLanguageTag)) {
++            is LyricsTranslation.RomanizationResult.Romanized ->
++                LyricsRomanizationResult.Romanized(result.lines)
++            LyricsTranslation.RomanizationResult.AlreadyRomanized ->
++                LyricsRomanizationResult.AlreadyRomanized
++            LyricsTranslation.RomanizationResult.Unavailable ->
++                LyricsRomanizationResult.Unavailable
++        }
+ 
+     override fun showMessage(message: String) {
+         messageHandler?.invoke(message)
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -129,8 +129,10 @@
+ 
+     val player = MpvPlayerEngine(
+         onTrackStarted = { song ->
+-            recordHistory(song)
+-            loadLyricsFor(song)
++            if (!skipIfBlocked(song)) {
++                recordHistory(song)
++                loadLyricsFor(song)
++            }
+         },
+         onPrefetchNext = { song -> prefetchNext(song) },
+     )
+@@ -932,6 +934,8 @@
+         _ui.update { it.copy(likedSongs = updated) }
+         persist()
+         showToast(if (exists) "Removed from Liked Songs" else "Added to Liked Songs")
++        // After the toast, so a download notice from the hook is not overwritten.
++        if (!exists) com.music.wavr.desktop.services.DesktopMissing.onLikedChanged(this)
+     }
+ 
+     fun isLiked(videoId: String): Boolean = _ui.value.likedSongs.any { it.videoId == videoId }
+@@ -1009,6 +1013,123 @@
+         _ui.update { it.copy(savedPlaylists = listOf(playlist) + it.savedPlaylists) }
+         persist()
+         showToast("Created '$name' with '${song.title}'")
++    }
++
++    /**
++     * Imported local files land in one reused "Local files" playlist (created
++     * on first import), never in Liked Songs. Re-importing the same file is a
++     * no-op: identity is the file path where there is one, else the video id.
++     */
++    fun addLocalSongs(songs: List<Song>) {
++        if (songs.isEmpty()) {
++            showToast("No local files added")
++            return
++        }
++        val existing = _ui.value.savedPlaylists.firstOrNull { it.id == "local-files" }
++        val knownIds = existing?.tracks?.map { it.videoId }?.filter { it.isNotBlank() }?.toSet().orEmpty()
++        val fresh = songs
++            .distinctBy { it.localPath ?: it.localUri ?: it.videoId }
++            .filter { it.videoId.isBlank() || it.videoId !in knownIds }
++        if (fresh.isEmpty()) {
++            showToast("Those files are already in Local files")
++            return
++        }
++        val tracks = existing?.tracks.orEmpty() + fresh.map(StoredSong::from)
++        val playlist = existing?.copy(
++            tracks = tracks,
++            thumbnailUrl = existing.thumbnailUrl ?: fresh.firstOrNull()?.thumbnailUrl,
++        ) ?: SavedPlaylist(
++            id = "local-files",
++            name = "Local files",
++            description = "Imported from this computer",
++            thumbnailUrl = fresh.firstOrNull()?.thumbnailUrl,
++            source = "local",
++            tracks = tracks,
++        )
++        _ui.update { s ->
++            s.copy(
++                savedPlaylists = if (existing == null) {
++                    listOf(playlist) + s.savedPlaylists
++                } else {
++                    s.savedPlaylists.map { if (it.id == playlist.id) playlist else it }
++                },
++            )
++        }
++        persist()
++        showToast("Added ${fresh.size} ${if (fresh.size == 1) "file" else "files"} to Local files")
++    }
++
++    /**
++     * Merges a restored backup into the library: nothing already here is
++     * removed, and anything the backup repeats is kept once. A playlist or
++     * album that already exists (same id, or same browse id for albums) gains
++     * the tracks it was missing instead of being duplicated.
++     */
++    fun applyImportedLibrary(
++        liked: List<Song>,
++        playlists: List<SavedPlaylist>,
++        albums: List<SavedAlbum>,
++    ) {
++        val current = _ui.value
++
++        val likedKeys = current.likedSongs.mapTo(mutableSetOf()) { it.videoId }
++        // Set.add returns false for a repeat, which dedupes inside the import too.
++        val newLiked = liked.filter { it.videoId.isNotBlank() && likedKeys.add(it.videoId) }
++
++        var newPlaylists = 0
++        val mergedPlaylists = current.savedPlaylists.toMutableList()
++        for (incoming in playlists) {
++            val index = mergedPlaylists.indexOfFirst { it.id == incoming.id }
++            if (index < 0) {
++                mergedPlaylists.add(incoming)
++                newPlaylists++
++            } else {
++                val existing = mergedPlaylists[index]
++                val keys = existing.tracks.mapTo(mutableSetOf()) { it.videoId }
++                val missing = incoming.tracks.filter { keys.add(it.videoId) }
++                if (missing.isNotEmpty()) {
++                    mergedPlaylists[index] = existing.copy(tracks = existing.tracks + missing)
++                }
++            }
++        }
++
++        var newAlbums = 0
++        val mergedAlbums = current.savedAlbums.toMutableList()
++        for (incoming in albums) {
++            val index = mergedAlbums.indexOfFirst {
++                it.id == incoming.id || (incoming.browseId != null && it.browseId == incoming.browseId)
++            }
++            if (index < 0) {
++                mergedAlbums.add(incoming)
++                newAlbums++
++            } else {
++                val existing = mergedAlbums[index]
++                val keys = existing.tracks.mapTo(mutableSetOf()) { it.videoId }
++                val missing = incoming.tracks.filter { keys.add(it.videoId) }
++                if (missing.isNotEmpty()) {
++                    val tracks = existing.tracks + missing
++                    mergedAlbums[index] = existing.copy(
++                        tracks = tracks,
++                        trackCount = maxOf(existing.trackCount, tracks.size),
++                    )
++                }
++            }
++        }
++
++        _ui.update {
++            it.copy(
++                likedSongs = current.likedSongs + newLiked,
++                savedPlaylists = mergedPlaylists,
++                savedAlbums = mergedAlbums,
++                coverflowAlbums = if (mergedAlbums.isNotEmpty()) mergedAlbums else it.coverflowAlbums,
++            )
++        }
++        persist()
++        showToast(
++            "Backup imported · ${newLiked.size} liked, $newPlaylists " +
++                "${if (newPlaylists == 1) "playlist" else "playlists"}, $newAlbums " +
++                "${if (newAlbums == 1) "album" else "albums"} added",
++        )
+     }
+ 
+     /** Share: the track's YouTube Music link on the system clipboard. */
+@@ -1418,6 +1539,58 @@
+         _ui.update { it.copy(toastMessage = null) }
+     }
+ 
++    private var blockedSkipStreak = 0
++
++    /**
++     * A blocked track never really starts: no history row, no lyrics fetch,
++     * straight on to the next track. True when [song] was blocked and handled.
++     *
++     * The skip is deferred a beat on purpose: onTrackStarted fires inside the
++     * engine's loadIndex, before it launches the load job a synchronous next()
++     * would need to cancel, so calling next() inline would let the outer
++     * loadIndex resume afterwards and play the blocked track anyway.
++     *
++     * Loop guards: repeat-one (next() would reload the same track), a queue
++     * with no unblocked track left to land on, and a hard cap on consecutive
++     * skips (shuffle and radio extension can keep dealing blocked tracks) all
++     * stop playback instead of skipping forever. The one exception is the end
++     * of the queue with autoplay radio on, where next() extends the queue
++     * with fresh tracks worth trying.
++     */
++    private fun skipIfBlocked(song: Song): Boolean {
++        val missing = com.music.wavr.desktop.services.DesktopMissing
++        if (!missing.isBlocked(song)) {
++            blockedSkipStreak = 0
++            return false
++        }
++        blockedSkipStreak++
++        val playback = player.state.value
++        val candidates = when (playback.repeatMode) {
++            com.music.wavr.desktop.player.DesktopRepeatMode.ONE -> emptyList()
++            com.music.wavr.desktop.player.DesktopRepeatMode.ALL ->
++                playback.queue.filterIndexed { i, _ -> i != playback.queueIndex }
++            com.music.wavr.desktop.player.DesktopRepeatMode.OFF ->
++                if (playback.shuffleEnabled) {
++                    playback.queue.filterIndexed { i, _ -> i != playback.queueIndex }
++                } else {
++                    playback.queue.drop(playback.queueIndex + 1)
++                }
++        }
++        val radioCanExtend = playback.repeatMode == com.music.wavr.desktop.player.DesktopRepeatMode.OFF && !playback.shuffleEnabled &&
++            candidates.isEmpty() && _ui.value.settings.autoplayEnabled
++        showToast("Skipped blocked track '${song.title}'")
++        if (blockedSkipStreak > 20 || (!radioCanExtend && candidates.none { !missing.isBlocked(it) })) {
++            blockedSkipStreak = 0
++            player.stop()
++            return true
++        }
++        scope.launch {
++            delay(60)
++            if (player.state.value.currentTrack?.videoId == song.videoId) player.next()
++        }
++        return true
++    }
++
+     private fun recordHistory(song: Song) {
+         // A convert swap restarts the same recording in its other cut;
+         // that is not a new play and must not duplicate the history row.
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -419,6 +419,68 @@
+             }
+         }
+ 
++        // More: liked auto-download, lyrics translation, AutoEq, backup, local files.
++        item {
++            SettingsCard(title = "More") {
++                val likedAutoDownload by com.music.wavr.desktop.services.DesktopMissing.likedAutoDownload.collectAsState()
++                val translationLanguage by com.music.wavr.desktop.services.DesktopMissing.translationLanguage.collectAsState()
++                // Plain read: the settings parameter recomposes this screen on
++                // every extras change, so the picked profile stays highlighted.
++                val eqPreset = ExtrasHost.app?.ui?.value?.settings?.extras?.eqPreset
++                SettingsSwitchRow(
++                    title = "Download liked songs automatically",
++                    subtitle = "New likes are saved for offline listening as soon as they are added",
++                    checked = likedAutoDownload,
++                    onCheckedChange = { on ->
++                        ExtrasHost.app?.let { com.music.wavr.desktop.services.DesktopMissing.setLikedAutoDownload(it, on) }
++                    },
++                )
++                SettingsChipRow(
++                    title = "Lyrics translation",
++                    subtitle = "Language the player's translate button turns lyrics into. Auto follows the app language",
++                    options = listOf(
++                        "" to "Auto",
++                        "hi" to "Hindi",
++                        "en" to "English",
++                        "hi-Latn" to "Roman Hindi",
++                    ),
++                    selected = translationLanguage,
++                    onSelect = { code -> com.music.wavr.desktop.services.DesktopMissing.setTranslationLanguage(code) },
++                )
++                SettingsChipRow(
++                    title = "AutoEq profile",
++                    subtitle = if (com.music.wavr.desktop.services.DesktopMissing.autoEqProfiles.isEmpty()) {
++                        "No AutoEq profiles available on this computer"
++                    } else {
++                        "Headphone correction applied to the equalizer"
++                    },
++                    options = com.music.wavr.desktop.services.DesktopMissing.autoEqProfiles.map { it to it },
++                    selected = eqPreset,
++                    onSelect = { name ->
++                        ExtrasHost.app?.let { com.music.wavr.desktop.services.DesktopMissing.applyAutoEq(it, name) }
++                    },
++                )
++                SettingsActionRow(
++                    title = "Export backup",
++                    subtitle = "Save liked songs, playlists and albums to a backup file",
++                    actionLabel = "Export",
++                    onClick = { ExtrasHost.app?.let { com.music.wavr.desktop.services.DesktopMissing.exportBackup(it) } },
++                )
++                SettingsActionRow(
++                    title = "Import backup",
++                    subtitle = "Merge a backup file into this library; nothing here is removed",
++                    actionLabel = "Import",
++                    onClick = { ExtrasHost.app?.let { com.music.wavr.desktop.services.DesktopMissing.importBackup(it) } },
++                )
++                SettingsActionRow(
++                    title = "Import local files",
++                    subtitle = "Add audio files from this computer to the Local files playlist",
++                    actionLabel = "Add files",
++                    onClick = { ExtrasHost.app?.let { com.music.wavr.desktop.services.DesktopMissing.importLocalFiles(it) } },
++                )
++            }
++        }
++
+         // Software update: check GitHub releases from inside the app
+         item {
+             SettingsCard(title = "Software Update") {
+@@ -715,3 +777,73 @@
+         }
+     }
+ }
++
++/** A titled row of selectable chips, in the Lyrics theme picker's style. */
++@Composable
++private fun <T> SettingsChipRow(
++    title: String,
++    subtitle: String,
++    options: List<Pair<T, String>>,
++    selected: T?,
++    onSelect: (T) -> Unit,
++) {
++    val colors = WavrThemeTokens.colors
++    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
++        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++        Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
++        if (options.isNotEmpty()) {
++            Spacer(Modifier.height(8.dp))
++            androidx.compose.foundation.layout.FlowRow(
++                horizontalArrangement = Arrangement.spacedBy(8.dp),
++                verticalArrangement = Arrangement.spacedBy(8.dp),
++            ) {
++                options.forEach { (value, label) ->
++                    val sel = value == selected
++                    Text(
++                        text = label,
++                        fontSize = 12.sp,
++                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
++                        color = if (sel) colors.accent else colors.textPrimary,
++                        modifier = Modifier
++                            .clip(CircleShape)
++                            .background(if (sel) colors.accentMuted else colors.backgroundElevated)
++                            .border(1.dp, if (sel) colors.accent else colors.divider, CircleShape)
++                            .clickable { onSelect(value) }
++                            .padding(horizontal = 12.dp, vertical = 7.dp),
++                    )
++                }
++            }
++        }
++    }
++}
++
++/** A titled row with one pill action, in the Automix model row's style. */
++@Composable
++private fun SettingsActionRow(
++    title: String,
++    subtitle: String,
++    actionLabel: String,
++    onClick: () -> Unit,
++) {
++    val colors = WavrThemeTokens.colors
++    Row(
++        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.SpaceBetween,
++    ) {
++        Column(Modifier.weight(1f)) {
++            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++            Text(subtitle, fontSize = 11.sp, color = colors.textSecondary)
++        }
++        Box(
++            modifier = Modifier
++                .clip(RoundedCornerShape(8.dp))
++                .background(colors.pillBackground)
++                .border(1.dp, colors.divider, RoundedCornerShape(8.dp))
++                .clickable(onClick = onClick)
++                .padding(horizontal = 12.dp, vertical = 6.dp),
++        ) {
++            Text(actionLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
++        }
++    }
++}
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
+@@ -86,6 +86,9 @@
+     val albumName: String? = null,
+     val isVideo: Boolean = false,
+     val trackNumber: Int? = null,
++    /** Local-file identity, so imported files stay playable after a restart. */
++    val localUri: String? = null,
++    val localPath: String? = null,
+ ) {
+     fun toSong(): Song = Song(
+         videoId = videoId,
+@@ -98,6 +101,8 @@
+         albumName = albumName,
+         isVideo = isVideo,
+         trackNumber = trackNumber,
++        localUri = localUri,
++        localPath = localPath,
+     )
+ 
+     companion object {
+@@ -112,6 +117,8 @@
+             albumName = song.albumName,
+             isVideo = song.isVideo,
+             trackNumber = song.trackNumber,
++            localUri = song.localUri,
++            localPath = song.localPath,
+         )
+     }
+ }

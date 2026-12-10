@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.ui.player.SyncedLyricsPanel
 import com.music.wavr.desktop.player.DesktopPlaybackState
+import com.music.wavr.desktop.services.DesktopMissing
 import com.music.wavr.desktop.state.LyricsUiState
 import com.music.wavr.desktop.theme.WavrThemeTokens
 
@@ -85,13 +87,39 @@ fun LyricsSidePanel(
                     color = colors.textPrimary,
                 )
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Close lyrics",
-                    tint = colors.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Share the current lyrics as a card image; only once lines
+                // for this exact track are loaded, so the card never carries
+                // the previous track's words.
+                val canShareLyrics = track != null &&
+                    lyrics.lines.isNotEmpty() &&
+                    lyrics.trackId == track.videoId &&
+                    TrackMenuHost.app != null
+                IconButton(
+                    onClick = {
+                        val app = TrackMenuHost.app
+                        if (app != null && track != null) {
+                            DesktopMissing.exportLyricsCard(app, track, lyrics.lines)
+                        }
+                    },
+                    enabled = canShareLyrics,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Share,
+                        contentDescription = "Share lyrics card",
+                        tint = if (canShareLyrics) colors.textSecondary else colors.textTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Close lyrics",
+                        tint = colors.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
 
@@ -135,6 +163,12 @@ fun LyricsSidePanel(
                     color = colors.textTertiary,
                 )
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Translation / romanization language can be changed in Settings.",
+                fontSize = 11.sp,
+                color = colors.textTertiary,
+            )
         }
 
         Spacer(Modifier.height(14.dp))
