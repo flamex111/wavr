@@ -57,17 +57,22 @@ Builds are compiled by CI. Older entries were written before on-device testing a
 <a id="screenshots"></a>
 
 ## Screenshots
-Real captures straight off the phone, from a phone running 1.0.23. A fresh Windows screenshot will be added once the current desktop build has been run.
+Real captures straight off the phone, running 1.11.1. A fresh Windows screenshot will be added once the current desktop build has been run.
 <div align="center">
 <table>
 <tr>
-<td align="center"><img src="docs/assets/shots/home.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
-<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub>Playlist (Spotify import)</sub></td>
-<td align="center"><img src="docs/assets/shots/nowplaying.jpg" width="200" alt="Now playing" /><br /><sub>Now playing</sub></td>
+<td align="center"><img src="docs/assets/shots/home-1.11.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
+<td align="center"><img src="docs/assets/shots/lossless.jpg" width="200" alt="Now playing in Hi-Res Lossless" /><br /><sub>Now playing, Hi-Res Lossless</sub></td>
+<td align="center"><img src="docs/assets/shots/lyrics.jpg" width="200" alt="Synced lyrics" /><br /><sub>Synced lyrics</sub></td>
 </tr>
 <tr>
+<td align="center"><img src="docs/assets/shots/lockscreen.jpg" width="200" alt="Lock screen player" /><br /><sub>Lock screen</sub></td>
+<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub>Playlist (Spotify import)</sub></td>
 <td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+</tr>
+<tr>
 <td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen together" /><br /><sub>Listen together</sub></td>
+<td></td>
 <td></td>
 </tr>
 </table>
