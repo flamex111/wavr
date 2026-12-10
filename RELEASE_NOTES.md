@@ -6,6 +6,15 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.5
+
+- Album art transition fixed: no old art flashes when the song changes.
+- Lossless is faster, and an expired Tidal/Qobuz session now clearly asks to re-verify.
+- Lyrics: lrc.red is checked first, lyrics are cached, and they apply automatically.
+- Animated clip status is shown clearly in the player.
+- New Dynamic Island player: a floating pill at the top that expands with seek/like controls; toggle it in Settings.
+- Player menu is back in the original order.
+
 ## v1.11.4
 
 - Spotify Wrapped with full animation: ripple waves, count-up minutes, flipping cards.
