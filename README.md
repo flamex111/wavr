@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.5.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.5/wavr-mobile-v1.11.5.apk) | [1.11.5](https://github.com/flamex111/wavr/releases/tag/v1.11.5) | Android 8.0+, about 81 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.5.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.5/wavr-tv-v1.11.5.apk) | [1.11.5](https://github.com/flamex111/wavr/releases/tag/v1.11.5) | Sideload on Android TV / Google TV, about 69 MB |
-| 🪟 **Windows** | [**wavr-1.0.55.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-55/wavr-1.0.55.msi) · [wavr-1.0.55.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-55/wavr-1.0.55.exe) | [1.0.55](https://github.com/flamex111/wavr/releases/tag/desktop-build-55) | About 309 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.7.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.7/wavr-mobile-v1.11.7.apk) | [1.11.7](https://github.com/flamex111/wavr/releases/tag/v1.11.7) | Android 8.0+, about 81 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.7.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.7/wavr-tv-v1.11.7.apk) | [1.11.7](https://github.com/flamex111/wavr/releases/tag/v1.11.7) | Sideload on Android TV / Google TV, about 69 MB |
+| 🪟 **Windows** | [**wavr-1.0.63.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-63/wavr-1.0.63.msi) · [wavr-1.0.63.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-63/wavr-1.0.63.exe) | [1.0.63](https://github.com/flamex111/wavr/releases/tag/desktop-build-63) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -131,16 +131,19 @@ Real captures straight off the phone — nothing here is a mock-up.
 
 ## 🆕 What's new
 
-### Android / TV 1.11.5
-- **Album art, Laya-style** — next swaps artwork instantly with a slide/blur; the old cover never lingers.
-- **Lossless that lands** — Direct Source Stream now asks Tidal/Qobuz directly (turn it on in Settings), hard deadlines, next-track prefetch; no more whole-song "Upgrading quality".
-- **Lyrics, lrc.red first** — pinned first, persistent cache, replaying a song brings its lyrics straight back.
-- **Dynamic Island player** — glass pill at the top with artwork, EQ bars and controls; tap to expand. On/off in Settings.
-- Animated-clip status fixed: showing album art no longer claims "no animated clip found".
+### Android / TV 1.11.7
+- **Lyrics, lrc.red first** — every provider is searched, YouTube Music only as the last fallback.
+- **Convert to video, official only** — no third-party covers, starts instantly without a thumbnail flash.
+- **Animated clips found again** — Canvas search fixed, clips loop; album art changes instantly on next.
+- **Lossless that stands alone** — Tidal works without Qobuz; Qobuz sessions no longer expire in minutes.
+- **New: Monochrome FLAC** lossless source, independent of Tidal/Qobuz.
+- **New: Smart Crossmix** — transition styles, length presets and DJ stunts in Player Settings; art transitions on by default.
 
-### Windows 1.0.55
-- Same art/lyrics/lossless-cap fixes on desktop, in wavr's own Obsidian theme.
-- Everything from 1.0.54: animated Spotify Wrapped, premium wavr glass, Wavr Connect, frosted-glass menus.
+### Windows 1.0.63
+- The same lyrics/video/canvas/lossless fixes on desktop, in wavr's own Obsidian theme.
+- ByTune extras: keyboard shortcuts, mini player with synced lyric, fullscreen visualizer, output-device picker, playlist import/export.
+- Looper/Songsta extras: per-song EQ presets, lyrics-line search, smart playlist rules, library dedup report.
+- Automix models bundled in the installer — no separate download.
 
 <details>
 <summary><b>1.11.4 / Windows 1.0.54</b></summary>
