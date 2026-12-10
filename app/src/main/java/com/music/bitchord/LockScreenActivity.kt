@@ -94,6 +94,7 @@ import com.music.bitchord.data.model.Song
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.music.bitchord.playback.PlaybackPosition
 import com.music.bitchord.playback.rememberMediaController
 import com.music.bitchord.playback.rememberPlayerState
 import com.music.bitchord.ui.player.SyncedLyricsPanel
@@ -340,36 +341,48 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
             val lines = if (preview) PREVIEW_LYRICS else lyrics
+            // The lyric panel runs a playhead of its own, and a preview run has no
+            // player behind it: the real position stays at zero, so every line
+            // would be drawn as still unsung. The fixed preview position is what
+            // marks the sung line as the current one.
+            val previewPlayhead = remember(preview) {
+                PlaybackPosition().apply {
+                    seeks++
+                    report(PREVIEW_POSITION_MS, isPlaying = true)
+                }
+            }
             if (song != null && lines != null && lines.any { it.timeMs > 0 }) {
                 Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(116.dp)
-                        // The lyric type is white throughout the player. Over the
-                        // pale light-mode backdrop that leaves almost no contrast,
-                        // so light mode sets the words on a dark glass card. Dark
-                        // mode already has the artwork and the black scrim behind
-                        // them.
-                        .then(
-                            if (dark) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(Color.Black.copy(alpha = 0.32f))
-                            },
-                        ),
+                    Modifier.fillMaxWidth().height(116.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    SyncedLyricsPanel(
-                        lines = lines,
-                        trackKey = song.videoId,
-                        position = state.position,
-                        looking = false,
-                        isPlaying = state.isPlaying,
-                        onSeekToLine = { if (lyricsInteractive) controller?.seekTo(it) },
-                        centerFocus = true,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    // The lyric type is white throughout the player. Over the pale
+                    // light-mode backdrop that leaves almost no contrast, so light
+                    // mode sets the words on a dark glass card. The card hugs the
+                    // words instead of filling the box: filled, it read as a grey
+                    // slab on a pale screen. Dark mode needs no card, because the
+                    // artwork and the black scrim already carry the contrast.
+                    val lyricCard = if (dark) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .height(84.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.Black.copy(alpha = 0.30f))
+                            .padding(horizontal = 18.dp, vertical = 4.dp)
+                    }
+                    Box(lyricCard) {
+                        SyncedLyricsPanel(
+                            lines = lines,
+                            trackKey = song.videoId,
+                            position = if (preview) previewPlayhead else state.position,
+                            looking = false,
+                            isPlaying = state.isPlaying,
+                            onSeekToLine = { if (lyricsInteractive) controller?.seekTo(it) },
+                            centerFocus = true,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     // Read-only unless the setting says otherwise: this takes the
                     // touches so the lines can be neither tapped nor scrolled,
                     // and leaves them unconsumed for the swipe-up behind.
@@ -383,6 +396,7 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
             }
+
             if (song != null) {
                 Text(
                     song.title,
