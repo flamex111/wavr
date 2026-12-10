@@ -16,6 +16,7 @@ import android.text.format.DateFormat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.aspectRatio
@@ -128,7 +129,12 @@ class LockScreenActivity : ComponentActivity() {
         setShowWhenLocked(true)
         // Arrived by way of the full-screen notification: it has done its job.
         getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
-        enableEdgeToEdge()
+        // White type on a dark cover in both themes, so the status bar icons
+        // stay light even when the system is in light mode: dark icons over
+        // this backdrop disappear.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         ContextCompat.registerReceiver(
             this,
             unlockedReceiver,
