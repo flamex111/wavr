@@ -2482,3 +2482,199 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage
 +                .width(pictureWidth)
                  .aspectRatio(16f / 9f),
          ) {
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
+@@ -33,7 +33,11 @@
+ import kotlinx.coroutines.launch
+ 
+ /** Ported from BitChord-Desktop-Revived (GPL-3.0), DesktopAutomixModels.kt: the same
+- *  models, source, sizes and checksums; stored under wavr's own data dir. */
++ *  models, sizes and checksums; stored under wavr's own data dir. The weights
++ *  (Beat This! final0 q8 + Open-Unmix UMXHQ vocals int8, both MIT) are bundled
++ *  in the installer as classpath resources (see desktop/build.gradle.kts
++ *  processResources) and unpacked on first use, so Automix works by default
++ *  with no separate download; the GitHub release is only a fallback. */
+ internal data class AutomixModel(val name: String, val size: Long, val sha256: String)
+ 
+ internal sealed interface AutomixModelState {
+@@ -98,6 +102,13 @@
+     private var checked = false
+     private var working = false
+     private var downloadRequested = false
++    @Volatile private var userDeleted = false
++
++    init {
++        // Bundled models set themselves up at first touch (engine creation /
++        // Settings), so a fresh install needs no manual download step.
++        inspect()
++    }
+ 
+     @Synchronized
+     fun inspect() {
+@@ -107,6 +118,7 @@
+     @Synchronized
+     fun download() {
+         if (state.value == AutomixModelState.Ready) return
++        userDeleted = false
+         downloadRequested = true
+         if (!working) start()
+     }
+@@ -114,6 +126,7 @@
+     @Synchronized
+     fun delete() {
+         if (working) return
++        userDeleted = true
+         working = true
+         _state.value = AutomixModelState.NotInstalled
+         scope.launch {
+@@ -131,6 +144,10 @@
+     fun path(name: String): String {
+         val path = directory.resolve(name)
+         if (state.value != AutomixModelState.Ready || !Files.isRegularFile(path)) {
++            // Analysis actually wants the model: set it up (bundled first,
++            // download fallback) unless the user explicitly deleted it.
++            // This pass still finds nothing and falls back, as before.
++            if (!userDeleted) download()
+             throw FileNotFoundException("AutoMix model is unavailable: $name")
+         }
+         return path.toAbsolutePath().toString()
+@@ -144,19 +161,36 @@
+                 val fetch = synchronized(this@AutomixModelManager) {
+                     downloadRequested.also { downloadRequested = false }
+                 }
+-                if (missing.isEmpty()) AutomixModelState.Ready
+-                else if (fetch) {
++                if (missing.isEmpty()) {
++                    AutomixModelState.Ready
++                } else {
+                     val total = models.sumOf { it.size }
+                     var completed = total - missing.sumOf { it.size }
+-                    _state.value = AutomixModelState.Downloading(completed, total)
+-                    for (model in missing) {
+-                        fetch(model) {
++                    // Bundled resources first, always: no network needed on a
++                    // fresh install. Only what the bundle cannot supply is
++                    // downloaded, and only when a fetch was requested.
++                    val stillMissing = missing.filter { model ->
++                        val done = unpackBundled(model) {
+                             _state.value = AutomixModelState.Downloading(completed + it, total)
+                         }
+-                        completed += model.size
++                        if (done) completed += model.size
++                        !done
+                     }
+-                    AutomixModelState.Ready
+-                } else AutomixModelState.NotInstalled
++                    when {
++                        stillMissing.isEmpty() -> AutomixModelState.Ready
++                        fetch -> {
++                            _state.value = AutomixModelState.Downloading(completed, total)
++                            for (model in stillMissing) {
++                                fetch(model) {
++                                    _state.value = AutomixModelState.Downloading(completed + it, total)
++                                }
++                                completed += model.size
++                            }
++                            AutomixModelState.Ready
++                        }
++                        else -> AutomixModelState.NotInstalled
++                    }
++                }
+             }
+         }
+     }
+@@ -193,6 +227,48 @@
+             return true
+         } finally {
+             Files.deleteIfExists(migration)
++        }
++    }
++
++    /**
++     * Copies [model] out of the bundled classpath resources into place,
++     * verified by install() the same way a download is. False when the
++     * resource is absent or fails verification, so the caller can fall
++     * back to downloading it.
++     */
++    private fun unpackBundled(model: AutomixModel, progress: (Long) -> Unit): Boolean {
++        val stream = javaClass.getResourceAsStream("/" + model.name) ?: return false
++        val part = partial(model)
++        return try {
++            var read = 0L
++            var reported = 0L
++            stream.use { input ->
++                Files.newOutputStream(part, CREATE, TRUNCATE_EXISTING, WRITE).use { output ->
++                    val buffer = ByteArray(64 * 1024)
++                    while (true) {
++                        val count = input.read(buffer)
++                        if (count < 0) break
++                        if (read + count > model.size) {
++                            throw InvalidModelException("${model.name} exceeds its expected size")
++                        }
++                        output.write(buffer, 0, count)
++                        read += count
++                        if (read - reported >= 256 * 1024) {
++                            reported = read
++                            progress(read)
++                        }
++                    }
++                }
++            }
++            if (read != model.size) throw InvalidModelException("Bundled ${model.name} is incomplete")
++            install(part, model)
++            progress(model.size)
++            CrashLog.log("automix model ${model.name} unpacked from bundle")
++            true
++        } catch (failure: Exception) {
++            Files.deleteIfExists(part)
++            CrashLog.log("bundled automix model ${model.name} unusable: ${failure.message}")
++            false
+         }
+     }
+ 
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
+@@ -645,19 +645,19 @@
+     }
+ }
+ 
+-/** The Automix analysis models: download with size, progress while fetching, delete when kept. */
++/** The Automix analysis models: bundled with the app, set up automatically; delete frees the unpacked copy. */
+ @Composable
+ private fun AutomixModelRow() {
+     val colors = WavrThemeTokens.colors
+     val state by AutomixModels.manager.state.collectAsState()
+     val totalMb = AutomixModels.manifest.sumOf { it.size } / (1024 * 1024)
+     val (subtitle, action) = when (val current = state) {
+-        AutomixModelState.NotInstalled -> "Not downloaded ($totalMb MB)" to "Download"
++        AutomixModelState.NotInstalled -> "Included with the app ($totalMb MB)" to "Set up"
+         is AutomixModelState.Downloading -> {
+             val pct = if (current.total > 0) (current.completed * 100 / current.total).toInt() else 0
+-            "Downloading… $pct% of ${current.total / (1024 * 1024)} MB" to null
+-        }
+-        AutomixModelState.Ready -> "Downloaded ($totalMb MB) - beat and vocal analysis for Automix" to "Delete"
++            "Setting up… $pct% of ${current.total / (1024 * 1024)} MB" to null
++        }
++        AutomixModelState.Ready -> "Included with the app ($totalMb MB) - beat and vocal analysis for Automix" to "Delete"
+         is AutomixModelState.Failed -> "Download failed: ${current.reason}" to "Retry"
+     }
+     Row(
+diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
+--- a/desktop/build.gradle.kts
++++ b/desktop/build.gradle.kts
+@@ -274,3 +274,12 @@
+ tasks.register("printHandoffCp") {
+     doLast { println("CP=" + sourceSets["main"].runtimeClasspath.asPath) }
+ }
++
++// Automix's ONNX models (Beat This! + UMXHQ vocals, 32 MB, MIT weights) ship
++// inside the installer as classpath resources, taken from the same files the
++// phone APK bundles, so Automix works by default with no separate download.
++// AutomixModels unpacks them on first use; its release download is a fallback.
++tasks.processResources {
++    from(rootProject.file("app/src/main/assets")) {
++        include("*.onnx")
++    }
++}
