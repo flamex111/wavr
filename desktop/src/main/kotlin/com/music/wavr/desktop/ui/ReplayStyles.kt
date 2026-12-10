@@ -33,7 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -2090,6 +2092,58 @@ private fun AppleReelHero(eyebrow: String, entry: ReplayEntry, circular: Boolean
 private val ChampagneBright = Color(0xFFF0E2C8)
 private val ChampagneDeep = Color(0xFF9B7E52)
 
+/** Hairline rim catching light on the top edge of a glass surface. */
+private fun Modifier.wavrGlassRim(radius: Int) = border(
+    width = 1.dp,
+    brush = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.36f),
+            Champagne.copy(alpha = 0.40f),
+            Champagne.copy(alpha = 0.10f),
+        ),
+    ),
+    shape = RoundedCornerShape(radius.dp),
+)
+
+/** Fine film grain so the obsidian never reads as a flat AI gradient. */
+@Composable
+private fun WavrGrain(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val step = 30f
+        var row = 0
+        var y = step / 2f
+        while (y < size.height) {
+            var x = if (row % 2 == 0) step / 2f else step
+            while (x < size.width) {
+                drawCircle(Color.White.copy(alpha = 0.026f), radius = 1.2f, center = Offset(x, y))
+                x += step
+            }
+            y += step
+            row++
+        }
+    }
+}
+
+/** wavr's own motif: a champagne waveform at uneven heights. */
+@Composable
+private fun WavrWaveform(modifier: Modifier = Modifier, bars: Int = 56) {
+    Canvas(modifier) {
+        val gap = size.width / bars
+        for (i in 0 until bars) {
+            val t = i.toFloat() / bars
+            val h = (0.22f + 0.78f * kotlin.math.abs(sin(t * 9.4f)) *
+                (0.55f + 0.45f * sin(t * 3.1f + 1.2f))) * size.height
+            drawLine(
+                color = Champagne.copy(alpha = 0.16f + 0.5f * (h / size.height)),
+                start = Offset(gap * i + gap / 2f, (size.height - h) / 2f),
+                end = Offset(gap * i + gap / 2f, (size.height + h) / 2f),
+                strokeWidth = gap * 0.42f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+        }
+    }
+}
+
 @Composable
 private fun RingsMotif(modifier: Modifier, alpha: Float = 1f) {
     Canvas(modifier) {
@@ -2114,18 +2168,20 @@ private fun RingsMotif(modifier: Modifier, alpha: Float = 1f) {
 private fun WavrGlass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = WavrThemeTokens.colors
     Box(
-        modifier.clip(RoundedCornerShape(26.dp))
+        modifier.shadow(22.dp, RoundedCornerShape(28.dp), clip = false)
+            .clip(RoundedCornerShape(28.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.07f),
-                        Color.White.copy(alpha = 0.02f),
+                        Color.White.copy(alpha = 0.085f),
+                        Color.White.copy(alpha = 0.028f),
+                        Champagne.copy(alpha = 0.05f),
                     ),
                 ),
             )
             .background(colors.glassBackground)
-            .border(1.dp, Champagne.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
-            .padding(24.dp),
+            .wavrGlassRim(28)
+            .padding(26.dp),
     ) {
         Column { content() }
     }
@@ -2138,16 +2194,44 @@ internal fun WavrReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // Hero: obsidian glass, concentric rings, serif wordmark, ring gauge.
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-                .background(
-                    Brush.linearGradient(
-                        listOf(Obsidian, Color(0xFF171410), Color(0xFF09090B)),
-                    ),
-                )
-                .border(1.dp, Champagne.copy(alpha = 0.5f), RoundedCornerShape(32.dp))
-                .padding(34.dp),
+            Modifier.fillMaxWidth()
+                .shadow(30.dp, RoundedCornerShape(34.dp), clip = false)
+                .clip(RoundedCornerShape(34.dp))
+                .background(Obsidian)
+                .wavrGlassRim(34),
         ) {
-            RingsMotif(Modifier.size(340.dp).align(Alignment.TopEnd), alpha = 0.9f)
+            // Real frosted glass: the year's artwork blurred behind obsidian.
+            d.topArtistEntries.firstOrNull()?.let { top ->
+                WavrArtwork(
+                    artworkUrl(top.videoId),
+                    top.name,
+                    Modifier.matchParentSize().blur(72.dp),
+                    RoundedCornerShape(0.dp),
+                )
+            }
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Obsidian.copy(alpha = 0.60f),
+                            Obsidian.copy(alpha = 0.86f),
+                            Obsidian.copy(alpha = 0.97f),
+                        ),
+                    ),
+                ),
+            )
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.radialGradient(
+                        listOf(Champagne.copy(alpha = 0.20f), Color.Transparent),
+                        center = Offset(0f, 0f),
+                        radius = 1100f,
+                    ),
+                ),
+            )
+            WavrGrain(Modifier.matchParentSize())
+            RingsMotif(Modifier.size(340.dp).align(Alignment.TopEnd), alpha = 0.85f)
+            Column(Modifier.padding(38.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -2169,7 +2253,9 @@ internal fun WavrReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
                     CountUp(d.approxMinutes, 92, Color.White)
                     Text(
                         "approx. minutes  ·  " + grouped(d.plays.toLong()) + " plays",
+                        fontFamily = WavrFonts.sans,
                         fontSize = 15.sp,
+                        letterSpacing = 0.2.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Champagne,
                     )
@@ -2227,7 +2313,9 @@ internal fun WavrReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             (fraction * 100).roundToInt().toString() + "%",
-                            fontSize = 36.sp,
+                            fontFamily = WavrFonts.sans,
+                            letterSpacing = (-1).sp,
+                            fontSize = 38.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color.White,
                         )
@@ -2244,6 +2332,9 @@ internal fun WavrReplayPage(d: ReplayData, onPlayStory: () -> Unit) {
                         )
                     }
                 }
+            }
+            Spacer(Modifier.height(26.dp))
+            WavrWaveform(Modifier.fillMaxWidth().height(42.dp))
             }
         }
 
@@ -2404,9 +2495,11 @@ private fun WavrStatTile(value: String, label: String, modifier: Modifier) {
     ) {
         Text(
             value,
-            fontSize = 30.sp,
+            fontFamily = WavrFonts.sans,
+            fontSize = 32.sp,
+            letterSpacing = (-0.8).sp,
             fontWeight = FontWeight.ExtraBold,
-            color = colors.textPrimary,
+            color = ChampagneBright,
         )
         Text(
             label.uppercase(),

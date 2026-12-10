@@ -2112,3 +2112,30 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt b
      val width = 1080
      val height = 1350
      val image = java.awt.image.BufferedImage(
+
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt
+@@ -82,4 +82,22 @@ private fun runDesktop(server: String, localTone: String?): Nothing = runBlocking {
+         override fun pause() {
+             if (engine.state.value.isPlaying) engine.togglePlayPause()
+         }
++
++        override fun resume() {
++            if (!engine.state.value.isPlaying) engine.togglePlayPause()
++        }
++
++        override fun next() = engine.next()
++
++        override fun previous() = engine.previous()
++
++        override fun setVolume(percent: Int) = engine.setVolume(percent)
++
++        override fun loadQueue(songs: List<Song>, index: Int, positionMs: Long) {
++            val playable = if (localTone != null) {
++                songs.map { it.copy(videoId = "handoff-local", localPath = localTone) }
++            } else songs
++            engine.playTracks(playable, index)
++            if (positionMs > 0) engine.seekTo(positionMs)
++        }
+     }
