@@ -356,7 +356,29 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                 // instead: white over the dark artwork, near black over the pale
                 // light-mode backdrop, with unsung lines the same ink at reduced
                 // alpha.
-                Box(Modifier.fillMaxWidth().height(116.dp)) {
+                // The block is a line shorter than the panel draws, so the line
+                // above the sung one was cut through the middle of its glyphs at
+                // the top edge and read as half a word. This fades the top of the
+                // block out instead, so a line on its way out dissolves rather
+                // than getting chopped.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(116.dp)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0f to Color.Transparent,
+                                    1f to Color.Black,
+                                    startY = 0f,
+                                    endY = 30.dp.toPx(),
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
                     SyncedLyricsPanel(
                         lines = lines,
                         trackKey = song.videoId,
