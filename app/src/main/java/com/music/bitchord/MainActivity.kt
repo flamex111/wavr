@@ -327,6 +327,8 @@ import com.music.bitchord.ui.player.rememberMiniAutoMixArtwork
 import com.music.bitchord.ui.player.QueueBulkAction
 import kotlinx.coroutines.CompletableDeferred
 import com.music.bitchord.ui.player.MixViewRequest
+import com.music.bitchord.ui.player.LyricsOpenRequest
+import com.music.bitchord.ui.player.BestPartRequest
 import com.music.bitchord.ui.player.MusicVideoEngine
 import com.music.bitchord.ui.player.PlayerSheetMotion
 import androidx.compose.ui.geometry.Offset
@@ -4924,10 +4926,15 @@ private fun BitChordApp(
                 // due to look at it again — [QualityUpgrade.refuseUpgrades]
                 // takes a broken track off the automatic path for the rest
                 // of the session, and `askByHand` is what clears that.
+                // wavr: always in the player's menu for a streamed track —
+                // except where the revert row above is the honest offer
+                // (a substituted copy is playing). Asking again is harmless:
+                // askByHand clears any refusal and re-runs the lookup.
                 onUpgradeQuality = if (fromPlayer &&
-                    (
-                        song.videoId in pinnedToOriginal ||
-                            playingYouTubesOwn(song.videoId, controller)
+                    !(
+                        song.hasYouTubeOriginal() &&
+                            song.videoId !in pinnedToOriginal &&
+                            !playingYouTubesOwn(song.videoId, controller)
                         ) &&
                     // A track playing off a file the listener saved is not
                     // playing a stream anything could upgrade — the pin on
@@ -4989,6 +4996,63 @@ private fun BitChordApp(
                     {
                         songActions = null
                         MixViewRequest.open = true
+                    }
+                } else {
+                    null
+                },
+                // wavr: the player's ⋯ menu carries every option, all live.
+                onOpenLyrics = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        LyricsOpenRequest.open = true
+                    }
+                } else {
+                    null
+                },
+                onBestPart = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        BestPartRequest.open = true
+                    }
+                } else {
+                    null
+                },
+                animatedCoverOn = if (fromPlayer && !fromQueue) {
+                    AppSettings.animatedCanvas.collectAsStateWithLifecycle().value
+                } else {
+                    null
+                },
+                onToggleAnimatedCover = if (fromPlayer && !fromQueue) {
+                    {
+                        AppSettings.setAnimatedCanvas(!AppSettings.animatedCanvas.value)
+                        songActions = null
+                    }
+                } else {
+                    null
+                },
+                onAudioQuality = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        dismissPlayer()
+                        navigator.push(AppRoute.Settings)
+                    }
+                } else {
+                    null
+                },
+                onEqualizer = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        dismissPlayer()
+                        navigator.pushAll(AppRoute.Settings, AppRoute.Equalizer)
+                    }
+                } else {
+                    null
+                },
+                onListenTogether = if (fromPlayer && !fromQueue) {
+                    {
+                        songActions = null
+                        dismissPlayer()
+                        navigator.pushAll(AppRoute.Settings, AppRoute.ListenTogether)
                     }
                 } else {
                     null

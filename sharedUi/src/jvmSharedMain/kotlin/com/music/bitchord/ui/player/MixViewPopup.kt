@@ -772,6 +772,16 @@ object MixViewRequest {
     var open by mutableStateOf(false)
 }
 
+/** wavr: player's ⋯ menu asks for the lyrics panel; consumed by NowPlayingScreen. */
+object LyricsOpenRequest {
+    var open by mutableStateOf(false)
+}
+
+/** wavr: player's ⋯ menu asks to jump to the best part; consumed by NowPlayingScreen. */
+object BestPartRequest {
+    var open by mutableStateOf(false)
+}
+
 /** How long the popup waits on a first plan before saying there is nothing to show. */
 private const val PREVIEW_WAIT_MS = 2_500L
 

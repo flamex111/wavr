@@ -177,6 +177,14 @@ fun SongActionsMenu(
      * the player passes one only while Automix is on.
      */
     onAutomixOverview: (() -> Unit)? = null,
+    /** wavr player extras: every option in the player's ⋯ menu, none dead. Null hides. */
+    onOpenLyrics: (() -> Unit)? = null,
+    onBestPart: (() -> Unit)? = null,
+    onEqualizer: (() -> Unit)? = null,
+    onListenTogether: (() -> Unit)? = null,
+    onAudioQuality: (() -> Unit)? = null,
+    animatedCoverOn: Boolean? = null,
+    onToggleAnimatedCover: (() -> Unit)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
      * flight, so it isn't yet known whether "Open album" and "Open artist"
@@ -386,7 +394,10 @@ fun SongActionsMenu(
 
         // The player's own: about the track playing right now rather than
         // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null) {
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null ||
+            onOpenLyrics != null || onBestPart != null || onEqualizer != null ||
+            onListenTogether != null || onAudioQuality != null || onToggleAnimatedCover != null
+        ) {
             if (startsGroup()) IosMenuSeparator()
             if (showSleepTimer) {
                 ActionRow(
@@ -405,6 +416,29 @@ fun SongActionsMenu(
                     accent = palette.accent,
                     onClick = it,
                 )
+            }
+            onOpenLyrics?.let {
+                ActionRow(icon = SfIcons.MusicNote, label = "Lyrics", accent = palette.accent, onClick = it)
+            }
+            onBestPart?.let {
+                ActionRow(icon = SfIcons.Star, label = "Best Part", accent = palette.accent, onClick = it)
+            }
+            onToggleAnimatedCover?.let {
+                ActionRow(
+                    icon = SfIcons.Video,
+                    label = if (animatedCoverOn == true) "Show album art" else "Show animated clip",
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onAudioQuality?.let {
+                ActionRow(icon = SfIcons.Upgrade, label = "Audio quality", accent = palette.accent, onClick = it)
+            }
+            onEqualizer?.let {
+                ActionRow(icon = SfIcons.GraphicEq, label = "Equalizer", accent = palette.accent, onClick = it)
+            }
+            onListenTogether?.let {
+                ActionRow(icon = SfIcons.Radio, label = "Listen Together", accent = palette.accent, onClick = it)
             }
             // Local files and completed downloads use the same player lyric
             // clock (including embedded synced lyrics), so they need this

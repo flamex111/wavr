@@ -1272,6 +1272,21 @@ fun NowPlayingScreen(
     val toggleLyrics: () -> Unit = {
         if (lyricsOpen) closeLyrics() else openLyrics()
     }
+    // wavr: the player's ⋯ menu lives in the host, so it asks through these
+    // flags (same pattern as MixViewRequest) and the player answers here,
+    // where the panel state and the seek actually live.
+    LaunchedEffect(LyricsOpenRequest.open) {
+        if (LyricsOpenRequest.open) {
+            LyricsOpenRequest.open = false
+            openLyrics()
+        }
+    }
+    LaunchedEffect(BestPartRequest.open, song.videoId) {
+        if (BestPartRequest.open) {
+            BestPartRequest.open = false
+            runCatching { PlayerPlatform.host.bestPartMs(song) }.getOrNull()?.let(onSeek)
+        }
+    }
     val toggleQueue: () -> Unit = {
         val opening = !queueOpen
         if (opening && lyricsOpen) queueSlide.floatValue = 1f
