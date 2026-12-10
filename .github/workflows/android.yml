@@ -1,8 +1,12 @@
 name: Android Release APK
 
+# Dispatch only. This one builds the signed prod APK from the release
+# keystore in the repository secrets, and it has failed on every commit since
+# the fork was made: with the keystore absent it compiles for eight minutes and
+# then dies in the signing step. Releases come from "Build wavr APK", which
+# signs with the CI key, so a red X on every push only made the repo look
+# broken. Run it by hand once the keystore secrets are in place.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -22,6 +26,11 @@ jobs:
 
     - name: Setup Secrets (Keystore & local.properties)
       run: |
+        if [ -z "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+          echo "::error::KEYSTORE_BASE64 is not set. This workflow needs the release keystore secrets to sign a prod APK; without them the build dies in the signing step. Use the Build wavr APK workflow instead, which signs with the CI key."
+          exit 1
+        fi
+
         echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
         echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
         echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
