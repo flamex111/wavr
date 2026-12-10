@@ -261,10 +261,9 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         private fun slowBroker(label: String, trackId: String, startedAt: Instant, ticketAt: Instant) {
             val now = Clock.System.now()
             val total = (now - startedAt).inWholeMilliseconds
-            if (total < SLOW_BROKER_MS) return
             TrackLog.d(
                 TAG,
-                "  🐢 $label broker took ${total}ms for $trackId " +
+                "  ${if (total >= SLOW_BROKER_MS) "🐢 " else ""}$label broker took ${total}ms for $trackId " +
                     "(ticket ${(ticketAt - startedAt).inWholeMilliseconds}ms, link ${(now - ticketAt).inWholeMilliseconds}ms)",
             )
         }
@@ -285,7 +284,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
                     headers = mapOf("Accept" to "application/json", "User-Agent" to userAgent) + headers,
                     body = body?.encodeToByteArray(),
                     contentType = contentType,
-                    callTimeoutMs = 15_000L,
+                    callTimeoutMs = 8_000L,
                 ),
             )
             response.code to if (response.isSuccessful) runCatching { json.parseToJsonElement(response.text()) }.getOrNull() else null

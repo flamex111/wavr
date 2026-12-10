@@ -10,6 +10,7 @@ import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.StreamRequest
 import com.music.bitchord.data.sources.TrackMatcher
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -475,7 +476,16 @@ object QualityUpgrade {
             // difference was a 189-second cut swapped into a 163-second song,
             // which played for five seconds of silence and was then put back.
             waiting.inFlight?.let { lookup ->
-                val late = runCatching { lookup.await() }.getOrNull()
+                // Bounded: the live race already had its head start. Waiting
+                // on it unbounded kept the badge up for as long as the
+                // slowest source took, then upgradeFor searched all over again.
+                val late = withTimeoutOrNull(4_000) {
+                    runCatching { lookup.await() }.getOrNull()
+                }
+                if (late == null && lookup.isActive) {
+                    TrackLog.d(TAG, "'${waiting.target.title}': live lookup still running after 4s; searching directly (code=INFLIGHT_TIMEOUT)", about = mediaId)
+                    lookup.cancel()
+                }
                 val slack = SourceResolver.upgradeSlackSec()
                 val sameLength = late != null &&
                     SourceResolver.sameRecordingAs(late.durationSec, effectiveDurationSec, slack)

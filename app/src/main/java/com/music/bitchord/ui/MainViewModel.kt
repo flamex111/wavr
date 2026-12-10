@@ -467,21 +467,45 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lyricsFor = null
                 return@launch
             }
-            val found = LyricsRepository.lyrics(
-                videoId, title, artist, durationMs, album, sources,
-                AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
-                onSourceStarted = { source -> providerStarted(generation, source) },
-                onSourceResult = { source, result ->
-                    providerFinished(generation, source, result)
-                },
-                onSourceCancelled = { source -> providerCancelled(generation, source) },
-            )
+            // One automatic retry on a total miss: a transient network
+            // failure or a provider having a slow minute used to leave the
+            // track marked checked with no lyrics until it was replayed,
+            // even though tapping a provider by hand then found them.
+            var found: LyricsRepository.Result? = null
+            for (attempt in 0..1) {
+                if (attempt > 0) {
+                    if (generation != lyricsGeneration) return@launch
+                    delay(2_500L)
+                    if (generation != lyricsGeneration) return@launch
+                }
+                found = LyricsRepository.lyrics(
+                    videoId, title, artist, durationMs, album, sources,
+                    AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                    onSourceStarted = { source -> providerStarted(generation, source) },
+                    onSourceResult = { source, result ->
+                        providerFinished(generation, source, result)
+                    },
+                    onSourceCancelled = { source -> providerCancelled(generation, source) },
+                )
+                if (found != null || selectedLyricsSource != null) break
+            }
+            if (found == null && selectedLyricsSource == null &&
+                generation == lyricsGeneration
+            ) {
+                // Nothing anywhere (yet): do not claim this lookup forever.
+                // Clearing the claim lets the next trigger ask afresh
+                // instead of being dropped as a duplicate.
+                lyricsFor = null
+            }
             val picked = selectedLyricsSource?.let(lyricsProviderResults::get)
             // The file's own words beat a stranger's untimed copy; only timing,
             // or a provider the listener picked by hand, displaces them.
             val selected = picked
                 ?: found?.takeIf { embeddedPlain == null || EmbeddedLyrics.isSynced(it.lines) }
-            if (selected == null && embeddedPlain != null) {
+            if (selected == null && _lyrics.value?.any { it.timeMs > 0 } == true) {
+                // An auto-applied synced answer is already showing; a
+                // race that settled on nothing must not blank it.
+            } else if (selected == null && embeddedPlain != null) {
                 _lyrics.value = embeddedPlain
                 _lyricsSource.value = null
             } else {
@@ -493,7 +517,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // are already there when the phone is locked.
             _lyrics.value?.takeIf { it.isNotEmpty() }?.let { lines ->
                 ServiceLyrics.cache[videoId] = lines
-                if (ServiceLyrics.lines.value == null) ServiceLyrics.lines.value = lines
+                // Always replace: keeping the old value when non-null left
+                // the previous track's lines on the lock screen.
+                ServiceLyrics.lines.value = lines
                 // Converted to video: these catalogue lines are what the
                 // video's lyric clock reads, so the lock screen finds them
                 // under the video's id too, whenever they arrived.
@@ -575,12 +601,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
         if (selectedLyricsSource == source) {
             showLyricsResult(result)
-        } else if (_lyrics.value?.none { it.timeMs > 0 } != false && result.lines.any { it.timeMs > 0 }) {
+            publishToLockScreen(result)
+        } else if (selectedLyricsSource == null && result.lines.any { it.timeMs > 0 }) {
             // A synced answer is already in hand: show it now rather than
             // leaving "Finding the right words" up until the whole race
             // (and every blocking loser behind it) has finished. The pick
             // still lands afterwards and replaces this if it chose better.
-            showLyricsResult(result)
+            // A later answer displaces the shown one only by being a
+            // better class (word-synced over line-synced) or by being
+            // lrc.red, the pinned first provider, at the same class.
+            val current = _lyrics.value
+            val currentSynced = current?.any { it.timeMs > 0 } == true
+            val currentWordSynced = current?.any { it.isWordSynced } == true
+            val incomingWordSynced = result.lines.any { it.isWordSynced }
+            val better = !currentSynced ||
+                (incomingWordSynced && !currentWordSynced) ||
+                (source == LyricsSource.LRC_RED &&
+                    _lyricsSource.value != LyricsSource.LRC_RED &&
+                    incomingWordSynced == currentWordSynced)
+            if (better) {
+                showLyricsResult(result)
+                publishToLockScreen(result)
+            }
         }
     }
 
@@ -605,6 +647,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
         _lyricsChecked.value = true
+    }
+
+    /** Cache + lock-screen publish for an auto-applied or picked result. */
+    private fun publishToLockScreen(result: LyricsRepository.Result) {
+        val videoId = currentLyricsRequest?.videoId ?: return
+        if (result.lines.isEmpty()) return
+        ServiceLyrics.cache[videoId] = result.lines
+        ServiceLyrics.lines.value = result.lines
+        ServiceLyrics.timing.value
+            ?.takeIf { it.sourceId == videoId }
+            ?.let { timing ->
+                ServiceLyrics.cache[timing.videoId] = result.lines
+                ServiceLyrics.lines.value = result.lines
+            }
     }
 
     private val _account = MutableStateFlow<Account?>(null)

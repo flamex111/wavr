@@ -74,6 +74,7 @@ class LosslessSource(
         // briefly unreachable is retried soon after.
         val cacheKey = "${provider.id}|$limit|${query.lowercase()}"
         cachedSearch(cacheKey)?.let { return it }
+        val searchStartedAt = System.currentTimeMillis()
         val found = try {
             provider.search(query, limit)
         } catch (e: VerificationRequired) {
@@ -103,6 +104,7 @@ class LosslessSource(
             )
         }
         rememberSearch(cacheKey, found)
+        TrackLog.d(TAG, "$displayName search '${query.take(48)}' -> ${found.size} in ${System.currentTimeMillis() - searchStartedAt}ms")
         return found
     }
 
@@ -111,6 +113,7 @@ class LosslessSource(
             TrackLog.d(TAG, "$displayName: not verified — skipping stream")
             return null
         }
+        val streamStartedAt = System.currentTimeMillis()
         val providerTrackId = SourceRegistry.parseTrackKey(trackId)?.second
             ?: trackId.removePrefix("${config.id}:")
         val stream = try {
@@ -125,7 +128,7 @@ class LosslessSource(
         // This registry has no transport host to veto a DASH manifest (the
         // test repo's port consults one when present); the Android and
         // desktop players open DASH themselves, so the stream goes through.
-        TrackLog.d(TAG, "  ✓ ${provider.label} ${stream.format.summary} ${stream.url.take(96)}")
+        TrackLog.d(TAG, "  ✓ ${provider.label} ${stream.format.summary} in ${System.currentTimeMillis() - streamStartedAt}ms ${stream.url.take(96)}")
         return SourceStream(url = stream.url, format = stream.format)
     }
 

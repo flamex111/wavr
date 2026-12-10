@@ -116,7 +116,11 @@ object LyricsRepository {
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
     ): Result? {
-        val sequence = (order + LyricsSource.offered)
+        // lrc.red is pinned first, whatever order was saved before it
+        // existed or however Settings was last rearranged: it is the
+        // catalogue the other Apple hosts answer from, asked directly.
+        // A source the listener switched off is still never contacted.
+        val sequence = (listOf(LyricsSource.LRC_RED) + order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
         if (sequence.isEmpty()) return null
@@ -349,9 +353,14 @@ object LyricsRepository {
      * lyrics panel sitting empty because one host is having a slow morning is a
      * worse failure than a fuzzy match.
      */
-    /** Sources that can use an ISRC (or identify's hit) and so wait for it. */
+    /**
+     * Sources that wait for identify's ISRC before asking. [LyricsSource.LRC_RED]
+     * is deliberately not one: pinned first but made to wait on BiniLyrics'
+     * search, it started every race up to [IDENTIFY_TIMEOUT_MS] behind
+     * sources that began at once and lost to slower catalogues answering
+     * sooner. It searches lrc.red itself when no ISRC is already known.
+     */
     private val ISRC_SOURCES = setOf(
-        LyricsSource.LRC_RED,
         LyricsSource.BINI_LYRICS,
         LyricsSource.LYRICS_PLUS,
     )
@@ -359,7 +368,7 @@ object LyricsRepository {
     private const val IDENTIFY_TIMEOUT_MS = 900L
 
     /** Hard deadline for the synced-source race, from the race start. */
-    private const val PICK_DEADLINE_MS = 4_500L
+    private const val PICK_DEADLINE_MS = 10_000L
 
     /**
      * How long a usable-but-lesser answer waits for a better class of one

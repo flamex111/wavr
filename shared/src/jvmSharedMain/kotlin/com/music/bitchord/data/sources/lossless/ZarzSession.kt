@@ -239,7 +239,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     suspend fun get(path: String): JsonObject = call("GET", path, null, emptyMap())
 
     private suspend fun call(method: String, path: String, text: String?, headers: Map<String, String>): JsonObject {
-        if (Clock.System.now().toEpochMilliseconds() < breakerOpenUntilMs) throw VerificationRequired()
+        if (Clock.System.now().toEpochMilliseconds() < breakerOpenUntilMs) {
+            TrackLog.w(TAG, "$appVersion: circuit open, refusing $path without a call (code=BREAKER_OPEN)")
+            throw VerificationRequired()
+        }
         refresh(onlyIfDue = true)
         var providerRetries = 0
         var refusalRetried = false
@@ -439,7 +442,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val PREFIX = "X-Zarz-"
         private const val PLATFORM = "extension"
         private const val WINDOW_SECONDS = 300L
-        private const val CALL_TIMEOUT_MS = 30_000L
+        private const val CALL_TIMEOUT_MS = 10_000L
         private const val PROVIDER_RETRY_MS = 1_500L
         private const val REFRESH_RETRY_MS = 2 * 60_000L
         private const val BREAKER_MS = 5 * 60_000L

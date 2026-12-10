@@ -1647,9 +1647,9 @@ fun NowPlayingScreen(
     // had and never re-emits, so the `onState` that is the sole writer here
     // never fires again. Keyed on the cover there is nothing to reset: the
     // bitmap really is still loaded, so the state stays true.
-    val art = rememberPlayerArtwork(remoteArt)
+    val art = rememberPlayerArtwork(song.videoId + "|" + (song.queueEntryId ?: ""), remoteArt)
     val autoMixCover = rememberAutoMixCover(coverEntry, art, artworkGate)
-    val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate)
+    val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate, visualSample)
     val heroIncomingStill = autoMixFrames?.incoming.takeIf {
         heroMode && pair?.liveOutgoing == true && !pair.liveIncoming
     }
@@ -1677,7 +1677,7 @@ fun NowPlayingScreen(
     LaunchedEffect(art, coverEntry, canvasRenderedState, artworkGate) {
         if (heroSettled) return@LaunchedEffect
         snapshotFlow {
-            autoMixCover.framesFor(coverEntry, artworkGate) != null || art.loaded || canvasRenderedState.value
+            autoMixCover.framesFor(coverEntry, artworkGate, PlayerPlatform.host.autoMixVisualState?.value) != null || art.loaded || canvasRenderedState.value
         }.first { it }
         heroSettled = true
         lastHeroSettled = true

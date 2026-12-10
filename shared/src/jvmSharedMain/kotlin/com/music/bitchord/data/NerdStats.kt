@@ -274,10 +274,17 @@ object NerdStats {
      */
     val racingLossless = MutableStateFlow<Set<String>>(emptySet())
     private val raceStartedAt = ConcurrentHashMap<String, Long>()
-    private fun pruneStaleRaces() {
+    /** Clears race markers older than the whole upgrade budget; call on a timer, not only on start/end. */
+    fun pruneStaleRaces() {
         val now = System.currentTimeMillis()
-        val stale = raceStartedAt.filterValues { now - it > 60_000L }.keys
-        if (stale.isNotEmpty()) { stale.forEach { raceStartedAt.remove(it) }; racingLossless.update { it - stale } }
+        val stale = raceStartedAt.filterValues { now - it > 40_000L }.keys
+        if (stale.isNotEmpty()) {
+            stale.forEach {
+                TrackLog.w("BitChord", "upgrading badge cleared: race for $it exceeded 40s (code=STALE_RACE_PRUNED)", about = it)
+                raceStartedAt.remove(it)
+            }
+            racingLossless.update { it - stale }
+        }
     }
 
     fun onLosslessRaceStart(videoId: String) {

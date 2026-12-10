@@ -9,6 +9,9 @@ import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.DownloadQuality
 import com.music.bitchord.playback.StreamContainer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -294,8 +297,9 @@ object SourceResolver {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
-        val (source, stream) = bestAcross(rankedAbove(youtube.configId, active), target, request)
-            ?: return null
+        val (source, stream) = bestAcross(
+            rankedAbove(youtube.configId, active), target, request, timeoutMs = 8_000,
+        ) ?: return null
         // Says what was found, not what the caller will do with it. This
         // line used to read "substituted" unconditionally, including for
         // streams the caller went on to refuse — which made a log of a
@@ -463,6 +467,7 @@ object SourceResolver {
             target,
             requestForNow(),
             losslessGraceMs = PREFETCH_LOSSLESS_GRACE_MS,
+            timeoutMs = 12_000,
         ) ?: return null
         TrackLog.d(
             TAG,
@@ -559,8 +564,17 @@ object SourceResolver {
         // Thirteen seconds of a 143-second track played at the wrong bitrate,
         // and the seam then landed mid-song rather than near its start. Raced,
         // the same swap happens inside a second.
+        val upgradeStartedAt = System.currentTimeMillis()
+        val ranked = rankedAbove(youtube.configId, active).filterNot { it.configId == servedBy }
+        // Lossless asked: only lossless-capable sources. Asking lossy ones too
+        // bought a lossy swap and then a whole second lossless pass under the
+        // same "Upgrading quality" badge — the badge outlived two lookups.
+        val asked = if (request is StreamRequest.Lossless) {
+            ranked.filter { it.kind.canServeLossless }.ifEmpty { ranked }
+        } else ranked
+        TrackLog.d(TAG, "upgrade lookup start: '${target.title}' asking ${asked.joinToString { it.displayName }}")
         val (source, chosen) = bestAcross(
-            rankedAbove(youtube.configId, active).filterNot { it.configId == servedBy },
+            asked,
             target,
             request,
             waitForAll = true,
@@ -568,7 +582,7 @@ object SourceResolver {
             requireSharedArtist = true,
             driftSec = upgradeSlackSec(),
             stopOnLossless = true,
-            timeoutMs = 25_000,
+            timeoutMs = 15_000,
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
                 // Named rather than skipped silently. This is the one refusal
@@ -586,7 +600,11 @@ object SourceResolver {
                 }
             }
         } ?: return null
-        TrackLog.d(TAG, "upgrade found: '${target.title}' at ${chosen.format.summary} from ${source.displayName}")
+        TrackLog.d(
+            TAG,
+            "upgrade found: '${target.title}' at ${chosen.format.summary} from ${source.displayName} " +
+                "in ${System.currentTimeMillis() - upgradeStartedAt}ms",
+        )
         return chosen
     }
 
@@ -1045,9 +1063,15 @@ object SourceResolver {
         val losslessPending = sources.filter { it.kind.canServeLossless }
             .map { it.configId }.toMutableSet()
         val rank = sources.withIndex().associate { (index, source) -> source to index }
+        // Detached scope: a deadline must be hard. Source calls block in
+        // NetHttp (cancellation cannot interrupt a socket read), so children
+        // of this coroutineScope would keep it — and the upgrading badge —
+        // alive long past timeoutMs while they finished in the background.
+        val detached = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val raceStartedAt = System.currentTimeMillis()
         val running: MutableList<Deferred<Pair<MusicSource, SourceStream?>>> = sources
             .map { source ->
-                async {
+                detached.async {
                     source to matchAndStream(
                         source,
                         target,
@@ -1092,6 +1116,11 @@ object SourceResolver {
                 running -= ready.toSet()
                 for (done in ready) {
                     val (source, stream) = done.await()
+                    TrackLog.d(
+                        TAG,
+                        "source settled: ${source.displayName} -> ${stream?.format?.summary ?: "none"} " +
+                            "at ${System.currentTimeMillis() - raceStartedAt}ms",
+                    )
                     losslessPending -= source.configId
                     if (stream == null) continue
                     if (!accept(source, stream)) continue
@@ -1121,8 +1150,20 @@ object SourceResolver {
                 // patient result. Let every source finish so a fast lower tier
                 // cannot cancel a later, better rendition.
                 if (best != null && !waitForAll) break
+                // Every lossless-capable source has answered and none gave
+                // lossless: waiting for the remaining lossy sources cannot
+                // change the quality outcome, only stretch the badge.
+                if (stopOnLossless && best != null && losslessPending.isEmpty()) break
             }
         } finally {
+            if (running.isNotEmpty()) {
+                TrackLog.d(
+                    TAG,
+                    "source race ending at ${System.currentTimeMillis() - raceStartedAt}ms " +
+                        "with ${running.size} source(s) still running (deadline or winner); " +
+                        "best=${best?.second?.format?.summary ?: "none"}",
+                )
+            }
             running.forEach { it.cancel() }
         }
         best
@@ -1560,7 +1601,7 @@ object SourceResolver {
     private const val MATCH_CANDIDATES = 15
 
     /** How long prefetch holds a lossy pin open for a lossless source beside it. */
-    private const val PREFETCH_LOSSLESS_GRACE_MS = 6_000L
+    private const val PREFETCH_LOSSLESS_GRACE_MS = 4_000L
 
     /**
      * How many of the matching rows are worth actually opening.

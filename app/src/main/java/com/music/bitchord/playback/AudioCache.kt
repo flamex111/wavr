@@ -1487,8 +1487,12 @@ object AudioCache {
                 // source has been pinned and every writer now resolves to it.
                 val cacheBytes = (!substitutable || warmed != null) && !pinnedToYouTube
                 if (cacheBytes) {
+                    val losslessWarmed = warmed?.format?.isLossless == true
+                    if (losslessWarmed) {
+                        TrackLog.d(TAG, "prefetch: next $next warmed lossless at ${warmed?.format?.summary}; fetching bytes now", about = next)
+                    }
                     launch(TrackLog.about(next)) {
-                        delay(PREFETCH_DELAY_MS)
+                        if (!losslessWarmed) delay(PREFETCH_DELAY_MS)
                         fetch(next, 0, PRELOAD_BYTES)
                         fetchWhole(next)
                     }

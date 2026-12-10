@@ -216,10 +216,23 @@ internal class AutoMixCoverState(
             else -> null
         }
 
-    fun framesFor(occurrence: QueueEntryIdentity?, gate: AutoMixArtworkGate = AutoMixArtworkGate()): AutoMixCoverFrames? {
+    fun framesFor(
+        occurrence: QueueEntryIdentity?,
+        gate: AutoMixArtworkGate = AutoMixArtworkGate(),
+        visual: AutoMixVisualState? = null,
+    ): AutoMixCoverFrames? {
         val pair = active
         if (pair != null && (occurrence == pair.outgoing || occurrence == pair.incoming)) {
-            return if (gate.allows(pair.generation)) pair.frames else pair.selectedFrames(occurrence)
+            // The pair (outgoing base + incoming reveal) may only draw while
+            // this exact mix is verifiably live. If the terminal sample was
+            // missed, conflated or the session already moved on, drawing the
+            // pair pinned the previous cover over the whole next song — and
+            // because the fallback AsyncImage is not composed while frames
+            // exist, the new cover never even started loading. Fall back to
+            // the selected occurrence's own pixels, or to the live request.
+            val live = visual != null && visual.generation == pair.generation &&
+                visual.mixActive && visual.artworkProgress < 1f
+            return if (live && gate.allows(pair.generation)) pair.frames else pair.selectedFrames(occurrence)
         }
         return promoted?.takeIf { it.first == occurrence }?.second
     }
@@ -238,7 +251,6 @@ internal fun rememberAutoMixCover(
     val cover = remember(feed) { AutoMixCoverState() }
     SideEffect {
         cover.bind(occurrence, art, feed?.value?.takeIf { gate.allows(it.generation) })
-        cover.promotedFor(occurrence)?.let(art::noteDisplayedCover)
     }
     LaunchedEffect(feed, cover, gate) { feed?.collect { cover.update(it, gate) } }
     AutoMixRevealClockEffect()
@@ -292,18 +304,22 @@ fun rememberMiniAutoMixArtwork(
     AutoMixRevealClockEffect()
 
     return { model, modifier ->
-        AutoMixCover(cover.framesFor(occurrence, gate), modifier, blur = false, revealKey = model, reveal = true) { artworkModifier ->
-            AsyncImage(
-                model = model,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                onSuccess = { state ->
-                    if (occurrence != null && state.result.request.data == model) {
-                        displayed.rememberSuccess(occurrence, state, feed?.value)
-                    }
-                },
-                modifier = artworkModifier,
-            )
+        // Keyed by the playing occurrence: a new song gets a fresh painter,
+        // never the previous song's pixels held over while it loads.
+        androidx.compose.runtime.key(occurrence ?: model) {
+            AutoMixCover(cover.framesFor(occurrence, gate, feed?.value), modifier, blur = false) { artworkModifier ->
+                AsyncImage(
+                    model = model,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { state ->
+                        if (occurrence != null && state.result.request.data == model) {
+                            displayed.rememberSuccess(occurrence, state, feed?.value)
+                        }
+                    },
+                    modifier = artworkModifier,
+                )
+            }
         }
     }
 }
@@ -321,13 +337,17 @@ internal fun AutoMixCover(
     frames: AutoMixCoverFrames?,
     modifier: Modifier,
     blur: Boolean,
-    /** The artwork [fallback] draws, so a change of song outside an AutoMix blend dissolves too. */
-    revealKey: Any? = null,
-    reveal: Boolean = revealKey != null,
     fallback: @Composable (Modifier) -> Unit,
 ) {
+    // Upstream behaviour, restored: outside an AutoMix blend the live request
+    // draws directly. The wavr-added SongChangeReveal kept the previous cover
+    // mounted underneath and faded the new one in over it on a fixed clock,
+    // regardless of whether the new cover had loaded; combined with Coil's
+    // hold-over placeholder that pinned the previous artwork for as long as
+    // the new load took — the whole song when it failed. No layer here may
+    // draw a cover that does not belong to the current song.
     if (frames == null) {
-        if (!reveal) fallback(modifier) else SongChangeReveal(revealKey, modifier, blur, fallback)
+        fallback(modifier)
         return
     }
     val base = frames.base
@@ -397,76 +417,21 @@ internal fun DecodedCover(result: DecodedAutoMixCover, modifier: Modifier) {
 
 @Composable
 internal fun AutoMixPlayerCover(art: PlayerArtwork, frames: AutoMixCoverFrames?, modifier: Modifier) {
-    AutoMixCover(frames, modifier, blur = true, revealKey = art.url) { artworkModifier ->
-        AsyncImage(
-            model = art.request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            onState = art::onState,
-            modifier = artworkModifier,
-        )
-    }
-}
-
-private class ShownCover {
-    var key: Any? = null
-}
-
-private const val REVEAL_BLUR_STEPS = 64
-private const val SONG_CHANGE_REVEAL_MS = 700
-
-/**
- * The artwork dissolve for a change of song outside an AutoMix blend (a skip, a plain next):
- * the last cover stays underneath while the next is revealed over it, sharpening out of a blur.
- * Ported from Laya (github.com/impin2rex/Laya, GPL-3.0). Reduce animation makes it a cut.
- */
-@Composable
-private fun SongChangeReveal(
-    key: Any?,
-    modifier: Modifier,
-    blur: Boolean,
-    content: @Composable (Modifier) -> Unit,
-) {
-    val reduced by PlayerSettings.reduceAnimation.collectAsState()
-    val shown = remember { ShownCover() }
-    val outgoing = remember(key) {
-        val before = shown.key
-        if (key != null && before != null && before != key && !reduced) before else null
-    }
-    SideEffect { if (key != null) shown.key = key }
-    val reveal = remember(key) { androidx.compose.animation.core.Animatable(if (outgoing == null) 1f else 0f) }
-    var done by remember(key) { mutableStateOf(outgoing == null) }
-    LaunchedEffect(key) {
-        if (outgoing == null) return@LaunchedEffect
-        reveal.animateTo(1f, androidx.compose.animation.core.tween(SONG_CHANGE_REVEAL_MS, easing = androidx.compose.animation.core.LinearEasing))
-        done = true
-    }
-    val density = androidx.compose.ui.platform.LocalDensity.current.density
-    val blurs = remember(density) { arrayOfNulls<androidx.compose.ui.graphics.RenderEffect>(REVEAL_BLUR_STEPS + 1) }
-    Box(modifier) {
-        if (!done && outgoing != null) {
+    // Strictly keyed by the owning song: on a track change the painter is
+    // recreated for the new song in the same frame, so the previous cover
+    // cannot survive as a placeholder, a crossfade source or a stale state.
+    // Until the new cover loads the sleeve's empty tile shows — honest, and
+    // only ever for the load itself.
+    androidx.compose.runtime.key(art.ownerKey) {
+        AutoMixCover(frames, modifier, blur = true) { artworkModifier ->
             AsyncImage(
-                model = outgoing,
+                model = art.request,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                onState = art::onState,
+                modifier = artworkModifier,
             )
         }
-        content(
-            if (done) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
-                val p = reveal.value
-                val eased = p * p * (3f - 2f * p)
-                val revealed = eased + (p - eased) * 0.25f
-                alpha = revealed
-                renderEffect = if (!blur || revealed >= 0.85f) null else {
-                    val left = 1f - revealed / 0.85f
-                    val step = Math.round(left * left * REVEAL_BLUR_STEPS)
-                    if (step == 0) null else blurs[step] ?: run {
-                        val radius = 20f * density * step / REVEAL_BLUR_STEPS
-                        androidx.compose.ui.graphics.BlurEffect(radius, radius, androidx.compose.ui.graphics.TileMode.Clamp).also { blurs[step] = it }
-                    }
-                }
-            },
-        )
     }
 }
+

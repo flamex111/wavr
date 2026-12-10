@@ -5518,11 +5518,22 @@ class PlaybackService : MediaLibraryService() {
             ) {
                 return@launch
             }
+            val lookupStartedAt = SystemClock.elapsedRealtime()
             val better = withContext(Dispatchers.IO) {
                 QualityUpgrade.lookAgain(mediaId, playingSeconds)
-            } ?: return@launch
+            }
+            TrackLog.d(
+                "BitChord",
+                "upgrade lookup for $mediaId -> ${better?.format?.summary ?: "none"} " +
+                    "in ${SystemClock.elapsedRealtime() - lookupStartedAt}ms" +
+                    if (better == null) " (code=NO_BETTER_COPY)" else "",
+                about = mediaId,
+            )
+            if (better == null) return@launch
+            val swapStartedAt = SystemClock.elapsedRealtime()
             try {
                 swapIn(mediaId, better)
+                TrackLog.d("BitChord", "upgrade swap for $mediaId settled in ${SystemClock.elapsedRealtime() - swapStartedAt}ms", about = mediaId)
             } finally {
                 // The badge comes down when the upgrade is done, not when the
                 // search that found it was — including the deliberate wait in
@@ -5834,8 +5845,13 @@ class PlaybackService : MediaLibraryService() {
                 // everything spent proving this stream is still worth keeping
                 // for next time rather than throwing away, exactly like the
                 // "queue moved on" case just below.
-                QualityUpgrade.shelve(mediaId, stream)
-                TrackLog.d("BitChord", "upgrade for $mediaId shelved: a crossfade was still running")
+                if (QualityUpgrade.shelvedFor(mediaId) === stream) {
+                    QualityUpgrade.forget(mediaId)
+                    TrackLog.d("BitChord", "upgrade for $mediaId dropped: crossfade still running on re-offer (code=CROSSFADE_STUCK)")
+                } else {
+                    QualityUpgrade.shelve(mediaId, stream)
+                    TrackLog.d("BitChord", "upgrade for $mediaId shelved: a crossfade was still running")
+                }
                 return@withContext
             }
             if (now == null) {
@@ -6061,7 +6077,13 @@ class PlaybackService : MediaLibraryService() {
             // it — the one read nothing can start without. Ahead of the audition
             // rather than beside it, since Media3 locks a cache entry to a
             // single writer.
-            AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
+            val warmed = withTimeoutOrNull(6_000) {
+                AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
+                true
+            }
+            if (warmed == null) {
+                TrackLog.w("BitChord", "upgrade header warm timed out for $mediaId (code=WARM_TIMEOUT)", about = mediaId)
+            }
         }
         val audition = withContext(Dispatchers.Main) {
             buildAuditionPlayer(meter).apply {
@@ -7604,6 +7626,7 @@ class PlaybackService : MediaLibraryService() {
                     savePlaybackState(player)
                     // The renderer can settle on its format a moment after the
                     // track change, which no callback of ours follows up on.
+                    NerdStats.pruneStaleRaces()
                     publishNerdStats()
                     // The backstop for the second look. The callbacks that
                     // start it fire at moments a track may not be resolved
@@ -10834,7 +10857,7 @@ class PlaybackService : MediaLibraryService() {
          * lead — so this is a guard against something stuck, not a limit
          * expected to bind in the ordinary case.
          */
-        const val UPGRADE_CROSSFADE_WAIT_TIMEOUT_MS = 20_000L
+        const val UPGRADE_CROSSFADE_WAIT_TIMEOUT_MS = 6_000L
 
         /**
          * How long a transition has to have been over before an upgrade may cut
@@ -10892,7 +10915,7 @@ class PlaybackService : MediaLibraryService() {
          * this feature exists to fetch and exactly the one the old
          * cut-then-wait order threw away.
          */
-        const val UPGRADE_AUDITION_MS = 25_000L
+        const val UPGRADE_AUDITION_MS = 12_000L
 
         /**
          * How far past the listener an upgrade has to be buffered before it is
@@ -10907,7 +10930,7 @@ class PlaybackService : MediaLibraryService() {
          * put the swap point back on the network. Twelve seconds is comfortably
          * more than either.
          */
-        const val UPGRADE_PREBUFFER_MS = 5_000L
+        const val UPGRADE_PREBUFFER_MS = 3_000L
 
         /**
          * How much of the upgraded file's opening is fetched before the
@@ -10922,7 +10945,7 @@ class PlaybackService : MediaLibraryService() {
         const val UPGRADE_HEADER_BYTES = 1L * 1024 * 1024
 
         /** Loaded media bytes an audition needs before its buffered position is believed. */
-        const val MIN_PROVEN_LOAD_BYTES = UPGRADE_HEADER_BYTES
+        const val MIN_PROVEN_LOAD_BYTES = 256L * 1024
 
         /**
          * Opening fetched after an upgrade so the track stays analysable. Four
