@@ -1,6 +1,10 @@
 name: Lock preview publish
 on:
   workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Preview run id to copy the PNGs from (empty = the newest one)"
+        default: ""
 permissions:
   contents: write
   actions: read
@@ -14,7 +18,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          RID=$(gh run list -R ${{ github.repository }} -w lock-preview.yml -L1 --json databaseId -q '.[0].databaseId')
+          RID="${{ inputs.run_id }}"
+          if [ -z "$RID" ]; then RID=$(gh run list -R ${{ github.repository }} -w lock-preview.yml -L1 --json databaseId -q '.[0].databaseId'); fi
           echo "source run $RID"
           gh run download "$RID" -R ${{ github.repository }} -n lock-preview -D shots
           ls -la shots
