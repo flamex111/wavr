@@ -1,0 +1,23 @@
+# Release notes
+
+The newest section below becomes the "What's new" text of the next
+GitHub release (and the in-app update popup). One bullet per line.
+Add a new `## vX.Y.Z` section at the top for each release; the build
+reads only the first section. A `notes` workflow input, if given,
+overrides this file.
+
+## v1.11.2
+
+- Lock screen: big iPhone-style clock in the centre, seek bar fixed.
+- Tidal/Qobuz verification is no longer asked again and again.
+- Lyrics load much faster, and the current line shows on the lock screen.
+- Convert to video is fast now, with lyrics in sync with the video.
+- Update popup no longer offers the version you already have.
+- TV: new wavr logo and banner, next/previous buttons in the player, faster lyrics.
+
+## v1.11.1
+
+- Liquid Glass circular bar is on by default again.
+- Lossless (Tidal/Qobuz) arrives automatically and faster; lyrics load faster.
+- Lock-screen player is opt-in now; output pill tap switches device.
+- Fast convert-to-video with synced lyrics; Smart Radio; Spotify tab removed from search.
