@@ -1160,7 +1160,7 @@ new file mode 100644
 index 00000000..5edeace6
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/audio/JavaSoundSink.kt
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,173 @@
 +package com.music.wavr.desktop.audio
 +
 +import com.music.wavr.desktop.CrashLog
@@ -1182,6 +1182,21 @@ index 00000000..5edeace6
 +internal class JavaSoundSink {
 +
 +    private var line: SourceDataLine? = null
++
++    /**
++     * Frames handed to the device since [open]. The playhead is derived from
++     * this minus what is still buffered, NOT from the line's own frame
++     * position: on at least one real Windows machine that report raced
++     * orders of magnitude ahead of the audio (elapsed time in the hundreds
++     * of minutes seconds into a track, crossfade arming instantly), while
++     * frames written is something this class can count exactly.
++     */
++    @Volatile
++    private var framesWrittenTotal: Long = 0L
++
++    /** One diagnostic line per open if the device report disagrees wildly. */
++    @Volatile
++    private var deviceMismatchLogged: Boolean = false
 +
 +    /** Reused conversion buffer; only the playback thread touches it. */
 +    private var staging = ByteArray(0)
@@ -1224,6 +1239,8 @@ index 00000000..5edeace6
 +        val previous = line
 +        line = opened
 +        format = accepted
++        framesWrittenTotal = 0L
++        deviceMismatchLogged = false
 +        closeLine(previous)
 +        CrashLog.log(
 +            "ffmpeg output opened: ${deviceName ?: "system default"} · " +
@@ -1238,7 +1255,9 @@ index 00000000..5edeace6
 +        val target = line ?: return 0
 +        if (count <= 0) return 0
 +        val wanted = count * format.bytesPerSample
-+        return target.write(convert(samples, count), 0, wanted)
++        val written = target.write(convert(samples, count), 0, wanted)
++        if (written > 0) framesWrittenTotal += written / format.frameBytes
++        return written
 +    }
 +
 +    /** Floats to whatever the device accepted, scaled by [gain]. */
@@ -1250,8 +1269,31 @@ index 00000000..5edeace6
 +        return staging
 +    }
 +
-+    /** Frames the device has actually rendered — the honest playback position. */
-+    fun framesPlayed(): Long = line?.longFramePosition ?: 0L
++    /** Frames queued in the device but not yet rendered. */
++    private fun bufferedFrames(target: SourceDataLine): Long {
++        val bufferedBytes = (target.bufferSize - target.available()).coerceAtLeast(0)
++        return (bufferedBytes / format.frameBytes).toLong()
++    }
++
++    /**
++     * Frames actually rendered: written minus still buffered. Deliberately
++     * not [SourceDataLine.getLongFramePosition] — see [framesWrittenTotal].
++     */
++    fun framesPlayed(): Long {
++        val target = line ?: return framesWrittenTotal
++        val played = (framesWrittenTotal - bufferedFrames(target)).coerceAtLeast(0L)
++        if (!deviceMismatchLogged) {
++            val device = runCatching { target.longFramePosition }.getOrDefault(played)
++            if (kotlin.math.abs(device - played) > format.sampleRate * 2L) {
++                deviceMismatchLogged = true
++                CrashLog.log(
++                    "ffmpeg sink: device frame position $device disagrees with " +
++                        "written-minus-buffered $played; trusting the latter",
++                )
++            }
++        }
++        return played
++    }
 +
 +    fun pause() {
 +        line?.stop()
@@ -1263,7 +1305,11 @@ index 00000000..5edeace6
 +
 +    /** Throws away what is queued, so a seek is heard at once. */
 +    fun flush() {
-+        line?.flush()
++        val target = line ?: return
++        // Queued-but-unplayed frames are discarded, not rendered: drop them
++        // from the written total so framesPlayed() does not jump forward.
++        framesWrittenTotal = (framesWrittenTotal - bufferedFrames(target)).coerceAtLeast(0L)
++        target.flush()
 +    }
 +
 +    /** Waits for the queue to finish, so the end of a track is not clipped. */
@@ -2036,7 +2082,7 @@ new file mode 100644
 index 00000000..b89c3b74
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
-@@ -0,0 +1,565 @@
+@@ -0,0 +1,569 @@
 +package com.music.wavr.desktop.player
 +
 +import com.music.bitchord.data.model.Song
@@ -2184,7 +2230,11 @@ index 00000000..b89c3b74
 +        fun positionMs(): Long {
 +            val rate = sampleRate.takeIf { it > 0 } ?: return baseUs / 1_000L
 +            val renderedUs = (sink.framesPlayed() - renderedBaseFrames).coerceAtLeast(0L) * 1_000_000L / rate
-+            return baseUs / 1_000L + (renderedUs * tempo / 1_000.0).toLong()
++            val position = baseUs / 1_000L + (renderedUs * tempo / 1_000.0).toLong()
++            // Never report past the end of the track: a bogus playhead must
++            // not arm the crossfade window or show elapsed time beyond the
++            // song, whatever the device underneath claims.
++            return if (durationMs > 0) position.coerceIn(0L, durationMs) else position.coerceAtLeast(0L)
 +        }
 +
 +        fun discard() {
