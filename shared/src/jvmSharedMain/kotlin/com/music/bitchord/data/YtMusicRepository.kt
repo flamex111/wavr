@@ -502,7 +502,10 @@ object YtMusicRepository {
         // All queries at once rather than one after another, each bounded:
         // the tap that asked for the video is waiting on this, and the
         // audio switch already learned not to pay for searches in series.
-        val queries = TrackMatcher.queries(target)
+        val queries = run {
+            val base = TrackMatcher.queries(target)
+            (listOfNotNull(base.firstOrNull()?.let { "$it official video" }) + base).distinct()
+        }
         val answers = coroutineScope {
             queries.map { query ->
                 async { withTimeoutOrNull(5_000L) { search(query, SearchFilter.VIDEOS) } }
@@ -522,8 +525,9 @@ object YtMusicRepository {
             // visual intro alone; the official-video match (exact title and
             // version, shared artist, duration only ranking) is the same
             // contract the audio switch already uses in reverse.
-            val match = TrackMatcher.best(candidates, target)
-                ?: TrackMatcher.bestOfficialVideoForAudio(candidates, target)
+            // Strict official-video matching only (see TrackMatcher.bestStrictVideo):
+            // a third-party cover must never win convert-to-video.
+            val match = TrackMatcher.bestStrictVideo(candidates, target)
             if (match != null) {
                 val video = match.copy(isVideo = true)
                 Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
