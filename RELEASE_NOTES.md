@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.8
+
+- Full-screen album art is back: Apple Music and Spotify animated clips play full-bleed, still art fills the screen by default.
+- Animated / Simple art option with the 5-second loop, and art transitions between songs.
+- High-res covers for YouTube video tracks — no low-res or flickering covers during transitions; local tracks show their own cover.
+- Stale album art, canvas clip search and session expiry fixes.
+- Convert to video retries instead of wrongly saying the original video is not available.
+
 ## v1.11.7
 
 - Lyrics: lrc.red is checked first and every provider is searched; YouTube Music is only the last fallback.
