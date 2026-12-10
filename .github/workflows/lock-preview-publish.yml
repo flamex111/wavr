@@ -18,6 +18,7 @@ jobs:
           echo "source run $RID"
           gh run download "$RID" -R ${{ github.repository }} -n lock-preview -D shots
           ls -la shots
+          if git fetch origin lock-preview 2>/dev/null; then git checkout -B lock-preview origin/lock-preview; fi
           mkdir -p lock-preview
           cp shots/*.png lock-preview/
           git config user.name "wavr-bot"
