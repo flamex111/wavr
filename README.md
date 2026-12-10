@@ -23,9 +23,9 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 | Platform | Get it | Version |
 | --- | --- | --- |
-| **Android phone** | [wavr-mobile-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-mobile-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
-| **Android TV** | [wavr-tv-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-tv-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
-| **Windows** | [wavr-1.0.26.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.msi) or [wavr-1.0.26.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.exe) | [desktop-build-44](https://github.com/flamex111/wavr/releases/tag/desktop-build-44). Build 44 carries Krishna's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work. Unsigned, so SmartScreen may warn, and it has **not** been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows. Uninstall an older Windows version first. |
+| **Android phone** | [wavr-mobile-v1.11.0.apk](https://github.com/flamex111/wavr/releases/download/v1.11.0/wavr-mobile-v1.11.0.apk) | [1.11.0](https://github.com/flamex111/wavr/releases/tag/v1.11.0). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
+| **Android TV** | [wavr-tv-v1.11.0.apk](https://github.com/flamex111/wavr/releases/download/v1.11.0/wavr-tv-v1.11.0.apk) | [1.11.0](https://github.com/flamex111/wavr/releases/tag/v1.11.0). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
+| **Windows** | [wavr-1.0.26.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-46/wavr-1.0.26.msi) or [wavr-1.0.26.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-46/wavr-1.0.26.exe) | [desktop-build-46](https://github.com/flamex111/wavr/releases/tag/desktop-build-46). The current Windows build: the lossless Tidal and Qobuz sources in Settings, on top of build 44's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work. Unsigned, so SmartScreen may warn, and it has **not** been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows. Uninstall an older Windows version first. |
 
 **Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
 
@@ -33,7 +33,7 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 
 <a id="whats-new"></a>
 
-## What's new (1.0.15 to 1.0.26)
+## What's new (1.0.15 to 1.11.0)
 
 Builds are compiled by CI. **Nothing below has been tested on a phone or a PC yet** unless it says so. Items marked *unverified* are attempts that may not work on your device.
 
@@ -47,9 +47,10 @@ Builds are compiled by CI. **Nothing below has been tested on a phone or a PC ye
 - **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
 - **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. The lock screen player is ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0). CI build, **unverified** on a phone.
 - **1.0.26**: the lock screen player is now on by default for a fresh install, and the app asks for the overlay, full-screen and battery permissions it needs when it first runs; if they are refused the Settings row says the player is on but not working instead of pretending. Settings has a new "Hide AI songs" switch, on by default: songs from AI uploaders on the [AiSList](https://github.com/Override92/AiSList) community list are kept out of search, quick picks and the radio tracks added at the end of the queue, and ones that still appear carry an AI badge. The list is fetched at runtime, never bundled (CC BY-NC 4.0, credited in NOTICE). On a direct song change the artwork now dissolves into the next song's art. CI build, **unverified** on a phone.
+- **1.11.0**: lossless playback from Tidal and Qobuz (Settings > Sources, off by default): turn a source on and finish a one-time verification in the app; the session is saved and renews on its own, and tracks are matched to the lossless catalogues with YouTube as the fallback. The lock screen player is restyled after Apple Music, with tap-to-expand synced lyrics, and the album art now changes with a smooth transition when the song changes. Released; on-device verification is still pending, so treat it as **not yet verified** on a phone.
 
 **Windows**
-- [desktop-build-44](https://github.com/flamex111/wavr/releases/tag/desktop-build-44) is the current Windows build. It carries Krishna's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work: a "Hide AI songs" switch in Settings and the artwork dissolve on a direct song change. Unsigned, and it has not been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows.
+- [desktop-build-46](https://github.com/flamex111/wavr/releases/tag/desktop-build-46) is the current Windows build. It adds the lossless Tidal and Qobuz sources in Settings (one-time verification, and sessions that are saved and renew on their own; the desktop player does not play lossless streams yet) on top of build 44, which carries Krishna's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work: a "Hide AI songs" switch in Settings and the artwork dissolve on a direct song change. Unsigned, and it has not been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows.
 
 
 <a id="screenshots"></a>
