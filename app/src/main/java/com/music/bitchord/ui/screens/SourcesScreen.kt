@@ -252,7 +252,7 @@ fun SourcesScreen(
                     SourceRow(
                         position = position,
                         config = config,
-                        health = if (config.kind.isLossless) {
+                        health = if (config.kind.isBrokerLossless) {
                             val qobuz = config.kind == SourceKind.QOBUZ
                             when {
                                 config.enabled && (if (qobuz) qobuzVerified else tidalVerified) -> SourceHealth.Ok(
@@ -283,7 +283,7 @@ fun SourcesScreen(
                         // tap, here in Sources — the one place the captcha
                         // is ever asked for.
                         onClick = when {
-                            config.kind.isLossless &&
+                            config.kind.isBrokerLossless &&
                                 !(if (config.kind == SourceKind.QOBUZ) qobuzVerified else tidalVerified) -> ({
                                 SourceRegistry.setEnabled(config.id, true)
                                 verifying = LosslessSource.providerFor(config.kind) to config.id
@@ -302,7 +302,7 @@ fun SourcesScreen(
                                     onConfirmJioSaavn()
                                 } else {
                                     SourceRegistry.setEnabled(config.id, enabled)
-                                    if (config.kind.isLossless) {
+                                    if (config.kind.isBrokerLossless) {
                                         LosslessSource.toggled(enabled, LosslessSource.providerFor(config.kind))
                                             ?.let { verifying = it to config.id }
                                     }
@@ -855,6 +855,7 @@ private fun SourceRow(
                 SourceKind.MODULE -> SfIcons.Extension
                 SourceKind.TIDAL -> SfIcons.GraphicEq
                 SourceKind.QOBUZ -> SfIcons.GraphicEq
+                SourceKind.MONOCHROME -> SfIcons.GraphicEq
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq // or some other icon
                 SourceKind.YOUTUBE -> SfIcons.PlayCircle
             },

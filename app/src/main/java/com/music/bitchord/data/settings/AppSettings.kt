@@ -18,6 +18,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
+import com.music.bitchord.playback.smart.CrossmixLength
+import com.music.bitchord.playback.smart.CrossmixStyle
 import com.music.bitchord.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -304,6 +306,17 @@ object AppSettings {
      * See [com.music.bitchord.playback.smart.TransitionPlanner].
      */
     val smartFadeEnabled = MutableStateFlow(false)
+
+    /**
+     * Smart Crossmix choices (Player Settings): which transition style
+     * Automix biases toward, how long its overlaps run, and whether DJ
+     * stunts (energy lifts, tape stops, echo/filter rides) are allowed.
+     * Defaults reproduce the pre-Crossmix behaviour exactly: Auto style,
+     * medium length, stunts allowed.
+     */
+    val crossmixStyle = MutableStateFlow(CrossmixStyle.AUTO)
+    val crossmixLength = MutableStateFlow(CrossmixLength.MEDIUM)
+    val crossmixStunts = MutableStateFlow(true)
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
     val sleepTimerFadeOut = MutableStateFlow(true)
@@ -1094,9 +1107,18 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        crossmixStyle.value = runCatching {
+            CrossmixStyle.valueOf(prefs.getString(KEY_CROSSMIX_STYLE, null) ?: CrossmixStyle.AUTO.name)
+        }.getOrDefault(CrossmixStyle.AUTO)
+        crossmixLength.value = runCatching {
+            CrossmixLength.valueOf(prefs.getString(KEY_CROSSMIX_LENGTH, null) ?: CrossmixLength.MEDIUM.name)
+        }.getOrDefault(CrossmixLength.MEDIUM)
+        crossmixStunts.value = prefs.getBoolean(KEY_CROSSMIX_STUNTS, true)
         _autoMixArtwork.value = AutoMixArtworkPreferences(
-            artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
-            miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
+            // Default ON: the art blend is part of the Automix look; the
+            // switches exist to turn it off, not to discover it.
+            artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, true),
+            miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, true),
         )
         sleepTimerFadeOut.value = prefs.getBoolean(KEY_SLEEP_TIMER_FADE_OUT, true)
         automixPerformanceMode.value = runCatching {
@@ -1465,6 +1487,21 @@ object AppSettings {
         }
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+    }
+
+    fun setCrossmixStyle(value: CrossmixStyle) {
+        crossmixStyle.value = value
+        prefs.edit().putString(KEY_CROSSMIX_STYLE, value.name).apply()
+    }
+
+    fun setCrossmixLength(value: CrossmixLength) {
+        crossmixLength.value = value
+        prefs.edit().putString(KEY_CROSSMIX_LENGTH, value.name).apply()
+    }
+
+    fun setCrossmixStunts(value: Boolean) {
+        crossmixStunts.value = value
+        prefs.edit().putBoolean(KEY_CROSSMIX_STUNTS, value).apply()
     }
 
     fun setAutoMixArtTransition(value: Boolean) {
@@ -2524,6 +2561,9 @@ object AppSettings {
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
+    private const val KEY_CROSSMIX_STYLE = "crossmix_style"
+    private const val KEY_CROSSMIX_LENGTH = "crossmix_length"
+    private const val KEY_CROSSMIX_STUNTS = "crossmix_stunts"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"

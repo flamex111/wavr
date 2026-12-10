@@ -157,6 +157,22 @@ enum class SourceKind(
         rank = 1,
     ),
 
+    /**
+     * Built-in Monochrome: lossless FLAC from the Monochrome track servers,
+     * no account and no verification — independent of the Tidal/Qobuz broker
+     * sessions, so it keeps working when either of those is off or expired.
+     * Off until enabled on the sources screen. See MonochromeProvider.
+     */
+    MONOCHROME(
+        label = "Monochrome",
+        detail = "Lossless FLAC from Monochrome. No verification needed.",
+        labels = listOf("FLAC", "Lossless"),
+        needsServer = false,
+        canServeLossless = true,
+        worthPrefetching = true,
+        rank = 1,
+    ),
+
     JIOSAAVN(
         label = "JioSaavn",
         detail = "Optional JioSaavn streams up to 320kbps AAC/MP4. Catalogue matching can select the wrong song.",
@@ -184,8 +200,11 @@ enum class SourceKind(
     ),
     ;
 
-    /** The built-in broker-backed lossless sources, which every platform can build. */
-    val isLossless: Boolean get() = this == TIDAL || this == QOBUZ
+    /** The built-in lossless sources. Off by default; permitted on the High rung. */
+    val isLossless: Boolean get() = this == TIDAL || this == QOBUZ || this == MONOCHROME
+
+    /** The broker-backed pair, which verify through the one-time captcha. Monochrome does not. */
+    val isBrokerLossless: Boolean get() = this == TIDAL || this == QOBUZ
 
     /** Whether this is a source the user configured, rather than one that ships. */
     val isUserAdded: Boolean get() = rank == USER_ADDED

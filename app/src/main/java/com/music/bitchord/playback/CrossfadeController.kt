@@ -25,6 +25,8 @@ import com.music.bitchord.playback.loopmix.LoopMixRenderer
 import com.music.bitchord.playback.loopmix.LoopMixSession
 import com.music.bitchord.playback.loopmix.LoopRegion
 import com.music.bitchord.playback.smart.CrossfadeMode
+import com.music.bitchord.playback.smart.CrossmixStyle
+import com.music.bitchord.playback.smart.effective
 import com.music.bitchord.playback.smart.LoopMix
 import com.music.bitchord.playback.smart.FILTER_ECHO_AT
 import com.music.bitchord.playback.smart.FilterTransitionVariant
@@ -421,6 +423,8 @@ class CrossfadeController(
         lockPhase: Boolean = false,
         /** The plan's echo time; 0 for no echo out. */
         echoSeconds: Double = 0.0,
+        /** Smart Crossmix style biasing this render; AUTO = planner's own choice. */
+        val crossmix: CrossmixStyle = CrossmixStyle.AUTO,
     ) {
         private val grid = if (advanced && beats >= 2.0) beats else 0.0
         val clash = vocalOverlap.coerceIn(0.0, 1.0)
@@ -1171,9 +1175,11 @@ class CrossfadeController(
         // itself from tempo and structure and ignores this entirely. Honours
         // the manual slider if the listener also set one, so the two settings
         // don't fight; falls back to a fixed length when it's at "Off".
-        val fallbackSeconds = configuredFadeMs().takeIf { it > 0L }
+        // Smart Crossmix length preset scales the overlap the planner is
+        // asked for (Medium = 1.0, the shipped behaviour).
+        val fallbackSeconds = (configuredFadeMs().takeIf { it > 0L }
             ?.div(1000.0)
-            ?: DEFAULT_SMART_FALLBACK_SECONDS
+            ?: DEFAULT_SMART_FALLBACK_SECONDS) * AppSettings.crossmixLength.value.multiplier
 
         // Resolved once and reused: [analysisFor] was being called five separate
         // times per tick below, and the answer cannot change mid-tick.
@@ -1181,7 +1187,9 @@ class CrossfadeController(
         val nextAnalysis = analysisFor(nextItem)
         val analysisState = AppSettings.smartAnalysis.value
         // The DJ planner is Automix now; there is no separate mode switch.
-        val advanced = true
+        // Crossmix DJ stunts off = no advanced moves (phase lock, echo out,
+        // DJ fader curves); the plain equal-power blend remains.
+        val advanced = AppSettings.crossmixStunts.value
 
         val plan = planTransition(
             analysis = currentAnalysis,
@@ -1342,18 +1350,76 @@ class CrossfadeController(
         )
     }
 
-    private fun renderFor(plan: TransitionPlan, advanced: Boolean) = Render(
-        style = plan.transitionStyle,
-        bassSwap = plan.bassSwap,
-        bassSwapFraction = plan.bassSwapFraction,
-        filterSweep = plan.filterSweep,
-        filterVariant = plan.filterVariant,
-        vocalOverlap = plan.vocalOverlap,
-        advanced = advanced,
-        beats = if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0,
-        lockPhase = plan.phaseLock,
-        echoSeconds = plan.echoSeconds,
-    )
+    /**
+     * The plan as rendered, biased by the listener's Smart Crossmix style.
+     * AUTO (the default) is the plan untouched. A named style overrides only
+     * the gesture — timing, cue and tempo still come from the planner, so a
+     * style can never move a transition onto a vocal or off the beat grid.
+     */
+    private fun renderFor(plan: TransitionPlan, advanced: Boolean): Render {
+        val crossmix = AppSettings.crossmixStyle.value.effective(AppSettings.crossmixStunts.value)
+        val beats = if (plan.beatSeconds > 0) plan.fadeSeconds / plan.beatSeconds else 0.0
+        return when (crossmix) {
+            CrossmixStyle.AUTO -> Render(
+                style = plan.transitionStyle,
+                bassSwap = plan.bassSwap,
+                bassSwapFraction = plan.bassSwapFraction,
+                filterSweep = plan.filterSweep,
+                filterVariant = plan.filterVariant,
+                vocalOverlap = plan.vocalOverlap,
+                advanced = advanced,
+                beats = beats,
+                lockPhase = plan.phaseLock,
+                echoSeconds = plan.echoSeconds,
+                crossmix = crossmix,
+            )
+            // Vocal-safe plain blend: no filters, no bass swap, no echo.
+            CrossmixStyle.SMOOTH_BLEND, CrossmixStyle.CHILL_DROP, CrossmixStyle.TAPE_STOP -> Render(
+                style = TransitionStyle.EQUAL_POWER,
+                vocalOverlap = plan.vocalOverlap,
+                advanced = false,
+                beats = beats,
+                crossmix = crossmix,
+            )
+            CrossmixStyle.BASS_SWAP -> Render(
+                style = TransitionStyle.DJ_BLEND,
+                bassSwap = true,
+                bassSwapFraction = plan.bassSwapFraction,
+                vocalOverlap = plan.vocalOverlap,
+                advanced = advanced,
+                beats = beats,
+                lockPhase = plan.phaseLock,
+                crossmix = crossmix,
+            )
+            CrossmixStyle.FILTER_SWEEP, CrossmixStyle.ENERGY_LIFT -> Render(
+                style = TransitionStyle.DJ_FILTER,
+                filterSweep = maxOf(plan.filterSweep, 0.7),
+                filterVariant = if (crossmix == CrossmixStyle.ENERGY_LIFT) {
+                    FilterTransitionVariant.BASS_HANDOFF
+                } else {
+                    FilterTransitionVariant.SWEEP
+                },
+                vocalOverlap = plan.vocalOverlap,
+                advanced = advanced,
+                beats = beats,
+                lockPhase = plan.phaseLock,
+                crossmix = crossmix,
+            )
+            CrossmixStyle.ECHO_FADE -> Render(
+                style = TransitionStyle.DJ_FILTER,
+                filterSweep = maxOf(plan.filterSweep, 0.5),
+                filterVariant = FilterTransitionVariant.ECHO_RIDE,
+                vocalOverlap = plan.vocalOverlap,
+                advanced = advanced,
+                beats = beats,
+                lockPhase = plan.phaseLock,
+                // One beat of delay when the planner planned none; Render
+                // still refuses echo without a trusted grid.
+                echoSeconds = plan.echoSeconds.takeIf { it > 0.0 } ?: plan.beatSeconds,
+                crossmix = crossmix,
+            )
+        }
+    }
 
     /**
      * Queues the playing track and the one queued after it for analysis.
@@ -3651,6 +3717,15 @@ class CrossfadeController(
      * [headroomFor] keeps two faders at full from summing past full scale.
      */
     private fun mixRise(progress: Float): Float {
+        // Crossmix gain-curve styles ride their own fader shapes.
+        when (render.crossmix) {
+            // Delayed entry: silence while the outgoing track stops, then up.
+            CrossmixStyle.TAPE_STOP ->
+                return if (progress < 0.45f) 0f else riseGain((progress - 0.45f) / 0.55f)
+            // Slow, gentle arrival.
+            CrossmixStyle.CHILL_DROP -> return riseGain(progress.pow(1.4f))
+            else -> Unit
+        }
         if (!render.advanced) return riseGain(progress)
         val styled = when (render.style) {
             TransitionStyle.DJ_BLEND ->
@@ -3672,6 +3747,13 @@ class CrossfadeController(
      * low-pass is already taking it away.
      */
     private fun mixFall(progress: Float): Float {
+        when (render.crossmix) {
+            // Fast fall to silence by just past halfway — the tape stopping.
+            CrossmixStyle.TAPE_STOP ->
+                return if (progress >= 0.55f) 0f else fallGain(progress / 0.55f)
+            CrossmixStyle.CHILL_DROP -> return fallGain(progress.pow(0.75f))
+            else -> Unit
+        }
         if (!render.advanced) return fallGain(progress)
         // The fader carries the repeats too, so an echo out leaves it up and
         // fades the dry signal in the chain instead — see [rideEchoOut].

@@ -595,6 +595,7 @@ object SourceRegistry {
         // over a different provider — see LosslessSource.providerFor.
         SourceKind.TIDAL -> LosslessSource(config)
         SourceKind.QOBUZ -> LosslessSource(config)
+        SourceKind.MONOCHROME -> com.music.bitchord.data.sources.lossless.MonochromeSource(config)
         SourceKind.YOUTUBE -> YouTubeSource(config)
     }
 
@@ -639,7 +640,7 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.TIDAL, SourceKind.QOBUZ, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.TIDAL, SourceKind.QOBUZ, SourceKind.MONOCHROME, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
 
     private const val KEY_SOURCES = "sources"
     /** One-shot migration: existing users must explicitly opt in again. */

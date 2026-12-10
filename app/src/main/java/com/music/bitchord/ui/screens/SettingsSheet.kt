@@ -850,7 +850,7 @@ fun SettingsScreen(
             val miniArtTransitionTitle = stringResource(R.string.automix_mini_art_transition)
             row(
                 automixTitle, "crossfade", "smart fade", "mix",
-                artTransitionTitle.takeIf { smartFade }, miniArtTransitionTitle.takeIf { smartFade },
+                artTransitionTitle, miniArtTransitionTitle, "crossmix", "transition style",
             ) {
                 BypassedByBitPerfect(bitPerfectReady) {
                     SettingsRow(
@@ -867,7 +867,7 @@ fun SettingsScreen(
                         },
                         onClick = { AppSettings.setSmartFadeEnabled(!smartFade) },
                     )
-                    if (smartFade) {
+                    run {
                         val artwork by AppSettings.autoMixArtwork.collectAsStateWithLifecycle()
                         SettingsSubRow(
                             title = artTransitionTitle,
@@ -884,6 +884,35 @@ fun SettingsScreen(
                             onCheckedChange = AppSettings::setAutoMixMiniPlayerTransition,
                             enabled = !bitPerfectReady,
                             titleMaxLines = 2,
+                            subtitleEndPadding = 12.dp,
+                        )
+                    }
+                    if (smartFade) {
+                        // Smart Crossmix: style / length / DJ stunts for the
+                        // Automix transition. Tap cycles the choice.
+                        val crossmixStyle by AppSettings.crossmixStyle.collectAsStateWithLifecycle()
+                        val crossmixLength by AppSettings.crossmixLength.collectAsStateWithLifecycle()
+                        val crossmixStunts by AppSettings.crossmixStunts.collectAsStateWithLifecycle()
+                        SettingsRow(
+                            icon = SfIcons.GraphicEq,
+                            title = stringResource(R.string.crossmix_style),
+                            subtitle = crossmixStyle.subtitle,
+                            value = crossmixStyle.label,
+                            onClick = { AppSettings.setCrossmixStyle(crossmixStyle.next()) },
+                        )
+                        SettingsRow(
+                            icon = SfIcons.Waves,
+                            title = stringResource(R.string.crossmix_length),
+                            subtitle = stringResource(R.string.crossmix_length_subtitle),
+                            value = crossmixLength.label,
+                            onClick = { AppSettings.setCrossmixLength(crossmixLength.next()) },
+                        )
+                        SettingsSubRow(
+                            title = stringResource(R.string.crossmix_stunts),
+                            subtitle = stringResource(R.string.crossmix_stunts_subtitle),
+                            checked = crossmixStunts,
+                            onCheckedChange = AppSettings::setCrossmixStunts,
+                            enabled = !bitPerfectReady,
                             subtitleEndPadding = 12.dp,
                         )
                     }
