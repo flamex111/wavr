@@ -33,6 +33,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
@@ -49,8 +50,11 @@ object YtMusicRepository {
     // answer makes the eventual player switch use the exact rendition whose
     // bytes were warmed, without repeating a 10–30 second catalogue search.
     private val audioVersionCache = ConcurrentHashMap<String, Song>()
-    // Cache for video version lookups from audio tracks (null means no video found).
-    private val videoVersionCache = ConcurrentHashMap<String, Song?>()
+    // Cache for video version lookups from audio tracks. A miss lives in
+    // [videoVersionMisses]: a ConcurrentHashMap cannot hold the null this
+    // cache used to store, and putting one threw instead of remembering.
+    private val videoVersionCache = ConcurrentHashMap<String, Song>()
+    private val videoVersionMisses = ConcurrentHashMap.newKeySet<String>()
 
     // (from, to) -> YouTube's own alignment between two versions, kept for
     // both directions so switching back lines up without asking again.
@@ -62,6 +66,7 @@ object YtMusicRepository {
     /** Switching [audioId] back to video returns to [video], the row it was converted from. */
     fun rememberVideoVersion(audioId: String, video: Song) {
         videoVersionCache[audioId] = video
+        videoVersionMisses.remove(audioId)
     }
 
     /**
@@ -488,25 +493,49 @@ object YtMusicRepository {
     suspend fun resolveVideo(song: Song): Song? {
         if (song.isVideo) return null
         videoVersionCache[song.videoId]?.let { return it }
+        if (song.videoId in videoVersionMisses) return null
         officialVersion(song, wantAudio = false)?.let { video ->
             videoVersionCache[song.videoId] = video
             return video
         }
         val target = TrackMatcher.targetOf(song)
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = search(query, SearchFilter.VIDEOS)
-                .getOrNull()
+        // All queries at once rather than one after another, each bounded:
+        // the tap that asked for the video is waiting on this, and the
+        // audio switch already learned not to pay for searches in series.
+        val queries = TrackMatcher.queries(target)
+        val answers = coroutineScope {
+            queries.map { query ->
+                async { withTimeoutOrNull(5_000L) { search(query, SearchFilter.VIDEOS) } }
+            }.awaitAll()
+        }
+        var searchFailed = false
+        for ((index, query) in queries.withIndex()) {
+            val answer = answers[index]
+            if (answer == null) searchFailed = true
+            val candidates = answer
+                ?.onFailure { searchFailed = true }
+                ?.getOrNull()
                 ?.filterIsInstance<SearchResult.Track>()
                 ?.map { it.song }
                 .orEmpty()
-            TrackMatcher.best(candidates, target)?.let { match ->
-                Log.d(TAG, "video switch: '${song.title}' -> '${match.title}' ($query)")
-                videoVersionCache[song.videoId] = match
-                return match
+            // A video can run far past the ordinary drift window on its
+            // visual intro alone; the official-video match (exact title and
+            // version, shared artist, duration only ranking) is the same
+            // contract the audio switch already uses in reverse.
+            val match = TrackMatcher.best(candidates, target)
+                ?: TrackMatcher.bestOfficialVideoForAudio(candidates, target)
+            if (match != null) {
+                val video = match.copy(isVideo = true)
+                Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
+                videoVersionCache[song.videoId] = video
+                return video
             }
         }
         Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
-        videoVersionCache[song.videoId] = null
+        // "Nothing turned up" is only remembered when the searches actually
+        // answered, as in [resolveAudio]: a failed search says nothing
+        // about the song and must not grey the switch out for the session.
+        if (!searchFailed) videoVersionMisses += song.videoId
         return null
     }
 

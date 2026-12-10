@@ -427,7 +427,13 @@ private fun LockScreen(
                         videoId = s.videoId,
                         title = s.title,
                         artist = s.artist,
-                        durationMs = state.durationMs,
+                        // A video's runtime includes its visual intro/outro,
+                        // which the lyric sources never catalogued: matching
+                        // against it rejects the right words on length alone
+                        // (their tolerance is seconds). Unknown duration lets
+                        // title/artist decide, as it does for a queue row
+                        // that never carried one.
+                        durationMs = if (s.isVideo) 0L else state.durationMs,
                         album = s.albumName,
                         sources = AppSettings.lyricsSources.value,
                         order = AppSettings.lyricsSourceOrder.value,

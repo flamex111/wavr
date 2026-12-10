@@ -383,6 +383,9 @@ object MusicVideoEngine {
         return true
     }
 
+    /** Warms [videoId]'s picture stream ahead of a convert-to-video tap. */
+    fun prefetchPicture(videoId: String) = prefetch(videoId, isVideo = true)
+
     private fun refresh() {
         prefetchNext()
         val song = if (surfaces.isEmpty()) null else wanted()

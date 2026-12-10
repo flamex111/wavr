@@ -313,6 +313,9 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
  */
 private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
 
+/** How long a version switch waits on the alignment measurement before swapping anyway. */
+private const val ALIGNMENT_WAIT_TIMEOUT_MS = 6_000L
+
 private fun Song.canStartStation(): Boolean =
     videoId.isNotBlank() &&
         !videoId.startsWith("content://") &&
@@ -2829,7 +2832,13 @@ class PlaybackService : MediaLibraryService() {
             VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.FETCHING)
             val deferred = measureVersionAlignmentAsync(sourceSong, targetSong)
             VersionAudioAligner.publishPhase(token, VersionAudioAligner.CutPhase.MEASURING)
-            val measured = deferred.await()
+            // Bounded wait: the measurement itself keeps running on [scope]
+            // and caches its offset for the next switch, but the listener
+            // who just tapped Convert should not sit through two head
+            // fetches and a correlation (tens of seconds worst case)
+            // before anything visibly happens. Past the cap the swap goes
+            // out with no shift, as a failed measurement already did.
+            val measured = withTimeoutOrNull(ALIGNMENT_WAIT_TIMEOUT_MS) { deferred.await() }
             if (measured == null) {
                 TrackLog.w(
                     "BitChord",

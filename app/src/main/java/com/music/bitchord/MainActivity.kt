@@ -212,6 +212,7 @@ import com.music.bitchord.playback.QueueCoordinator
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import com.music.bitchord.playback.QueueShuffle
 import com.music.bitchord.playback.QueueSource
+import com.music.bitchord.playback.ServiceLyrics
 import com.music.bitchord.playback.cast.CastController
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.playback.autoplayEnabledFor
@@ -1476,6 +1477,11 @@ private fun BitChordApp(
 
             convertedFromVideo = song
             convertedAudioId = audio.videoId
+            // The words do not change with the cut: carry any lock-screen
+            // lyrics already found across, so they survive the switch.
+            ServiceLyrics.cache[song.videoId]?.let {
+                ServiceLyrics.cache.putIfAbsent(audio.videoId, it)
+            }
             TrackLog.d("Player", "audio switch applying '${audio.title}' (${audio.videoId})", song.videoId)
             val target = audio.copy(
                 isVideoOrigin = true,
@@ -1549,6 +1555,12 @@ private fun BitChordApp(
 
             convertedFromAudio = song
             convertedVideoId = video.videoId
+            // Same words, other cut: seed the lock screen's cache under the
+            // video's id, or its lookup starts cold against a title and a
+            // runtime (intro included) the lyric sources never catalogued.
+            ServiceLyrics.cache[song.videoId]?.let {
+                ServiceLyrics.cache.putIfAbsent(video.videoId, it)
+            }
             TrackLog.d("Player", "video switch applying '${video.title}' (${video.videoId})", song.videoId)
             val target = video.copy(
                 queueTier = song.queueTier,
@@ -1671,6 +1683,24 @@ private fun BitChordApp(
             convertedFromAudio = null
             convertedVideoId = null
             switchingAudioVersion = false
+        }
+    }
+
+    // Convert to video, warmed: a few seconds into an audio track, resolve
+    // its video version and picture stream in the background, so the menu
+    // tap swaps from cache instead of paying search + stream resolution
+    // while the listener waits. Best effort only — a miss is remembered by
+    // resolveVideo itself, and the tap then answers at once.
+    LaunchedEffect(player.song?.videoId) {
+        val song = player.song ?: return@LaunchedEffect
+        if (song.isVideo || song.localUri != null || song.videoId.isBlank()) {
+            return@LaunchedEffect
+        }
+        delay(4_000)
+        val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
+            ?: return@LaunchedEffect
+        if (video.videoId != song.videoId) {
+            MusicVideoEngine.prefetchPicture(video.videoId)
         }
     }
 
