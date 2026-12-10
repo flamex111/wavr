@@ -165,6 +165,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                         "Wavr",
                         "${provider.label}: lossless session expired; verify again on the Sources screen",
                     )
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(
+                            this,
+                            "${provider.label} session expired — verify again in Settings → Sources",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 },
             )
             AndroidStreamHooks.initInnerTubeX(this)

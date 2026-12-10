@@ -35,6 +35,16 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Animated-clip state for the player's menu row, keyed to the playing song. */
+object CanvasMenuStatus {
+    data class State(val videoId: String = "", val hasClip: Boolean = false, val searching: Boolean = false)
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> get() = _state
+    fun publish(videoId: String, hasClip: Boolean, searching: Boolean) { _state.value = State(videoId, hasClip, searching) }
+}
 
 /**
  * The looping clip some releases publish alongside their cover, for [song], or
@@ -62,6 +72,7 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
         if (!canvasAllowedNow) {
             canvas = null
+            CanvasMenuStatus.publish(song.videoId, hasClip = false, searching = false)
             return@LaunchedEffect
         }
         // Anything already settled for this track paints immediately: a
@@ -87,10 +98,17 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
         // Keep what an earlier pass found if this one comes back empty, rather
         // than pulling a playing clip out from under itself.
+        CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        CanvasMenuStatus.publish(song.videoId, canvas != null, searching = false)
     }
 
-    return canvas?.takeIf { canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) }
+    // Synchronous owner guard: on next/prev the previous clip must leave the
+    // screen in the same frame, not when the effect above gets round to it.
+    return canvas?.takeIf {
+        canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+            it.matches(song.title, song.artist, song.albumName)
+    }
 }
 
 /**

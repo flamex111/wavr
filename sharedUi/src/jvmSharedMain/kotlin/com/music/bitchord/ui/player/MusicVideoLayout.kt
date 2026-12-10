@@ -198,7 +198,9 @@ internal fun FullscreenVideoPlayer(
  */
 @Composable
 internal fun VideoLoadingBackdrop(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    // Poster, not a black box: artwork underneath stays visible (dimmed)
+    // until the first video frame, instead of ~10s of black + spinner.
+    Box(modifier.background(Color.Black.copy(alpha = 0.35f)), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             color = Color.White,
             strokeWidth = 3.dp,

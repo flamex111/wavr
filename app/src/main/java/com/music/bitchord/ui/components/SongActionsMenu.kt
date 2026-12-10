@@ -184,6 +184,8 @@ fun SongActionsMenu(
     onListenTogether: (() -> Unit)? = null,
     onAudioQuality: (() -> Unit)? = null,
     animatedCoverOn: Boolean? = null,
+    animatedCoverAvailable: Boolean = false,
+    animatedCoverSearching: Boolean = false,
     onToggleAnimatedCover: (() -> Unit)? = null,
     /**
      * True while a lookup for this track's album/artist ids is still in
@@ -272,7 +274,8 @@ fun SongActionsMenu(
                         },
                     ),
                     accent = palette.accent,
-                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
+                    enabled = true,
+                    description = if (upgradeQualityInProgress && onRollbackToOriginal == null) "Upgrading quality…" else null,
                     onClick = it,
                 )
             }
@@ -294,6 +297,80 @@ fun SongActionsMenu(
                     enabled = !audioVersionMissing,
                     onClick = it,
                 )
+            }
+        }
+
+        // The player's own: about the track playing right now rather than
+        // about the song as a thing in a library.
+        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null ||
+            onOpenLyrics != null || onBestPart != null || onEqualizer != null ||
+            onListenTogether != null || onAudioQuality != null || onToggleAnimatedCover != null
+        ) {
+            if (startsGroup()) IosMenuSeparator()
+            if (showSleepTimer) {
+                ActionRow(
+                    icon = SfIcons.SleepTimer,
+                    label = stringResource(R.string.sleep_timer),
+                    value = sleepTimerStatus(),
+                    accent = palette.accent,
+                ) { pickingSleepTimer = true }
+            }
+            // The same popup "Mixing" opens mid-blend, on the transition
+            // still to come.
+            onAutomixOverview?.let {
+                ActionRow(
+                    icon = SfIcons.GraphicEq,
+                    label = stringResource(R.string.automix_overview),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            onOpenLyrics?.let {
+                ActionRow(icon = SfIcons.MusicNote, label = "Lyrics", accent = palette.accent, onClick = it)
+            }
+            onBestPart?.let {
+                ActionRow(icon = SfIcons.Star, label = "Best Part", accent = palette.accent, onClick = it)
+            }
+            onToggleAnimatedCover?.let {
+                ActionRow(
+                    icon = SfIcons.Video,
+                    label = when {
+                        animatedCoverAvailable && animatedCoverOn == true -> "Show album art"
+                        animatedCoverAvailable -> "Show animated clip"
+                        animatedCoverSearching -> "Looking for an animated clip…"
+                        else -> "No animated clip found for this song"
+                    },
+                    accent = palette.accent,
+                    enabled = animatedCoverAvailable,
+                    onClick = it,
+                )
+            }
+            onAudioQuality?.let {
+                ActionRow(icon = SfIcons.Upgrade, label = "Audio quality", accent = palette.accent, onClick = it)
+            }
+            onEqualizer?.let {
+                ActionRow(icon = SfIcons.GraphicEq, label = "Equalizer", accent = palette.accent, onClick = it)
+            }
+            onListenTogether?.let {
+                ActionRow(icon = SfIcons.Radio, label = "Listen Together", accent = palette.accent, onClick = it)
+            }
+            ActionRow(icon = SfIcons.Radio, label = "Wavr Connect — play on Windows", accent = palette.accent) {
+                showingConnect = true
+            }
+            // Local files and completed downloads use the same player lyric
+            // clock (including embedded synced lyrics), so they need this
+            // control just as much as streamed songs do.
+            onLyricsOffset?.let {
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = stringResource(R.string.lyrics_offset),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
+            // Last: the one row here nobody reaches for by accident.
+            onCopyLog?.let {
+                ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
             }
         }
 
@@ -394,73 +471,6 @@ fun SongActionsMenu(
             showingSongInfo = true
         }
 
-        // The player's own: about the track playing right now rather than
-        // about the song as a thing in a library.
-        if (showSleepTimer || onLyricsOffset != null || onAutomixOverview != null || onCopyLog != null ||
-            onOpenLyrics != null || onBestPart != null || onEqualizer != null ||
-            onListenTogether != null || onAudioQuality != null || onToggleAnimatedCover != null
-        ) {
-            if (startsGroup()) IosMenuSeparator()
-            if (showSleepTimer) {
-                ActionRow(
-                    icon = SfIcons.SleepTimer,
-                    label = stringResource(R.string.sleep_timer),
-                    value = sleepTimerStatus(),
-                    accent = palette.accent,
-                ) { pickingSleepTimer = true }
-            }
-            // The same popup "Mixing" opens mid-blend, on the transition
-            // still to come.
-            onAutomixOverview?.let {
-                ActionRow(
-                    icon = SfIcons.GraphicEq,
-                    label = stringResource(R.string.automix_overview),
-                    accent = palette.accent,
-                    onClick = it,
-                )
-            }
-            onOpenLyrics?.let {
-                ActionRow(icon = SfIcons.MusicNote, label = "Lyrics", accent = palette.accent, onClick = it)
-            }
-            onBestPart?.let {
-                ActionRow(icon = SfIcons.Star, label = "Best Part", accent = palette.accent, onClick = it)
-            }
-            onToggleAnimatedCover?.let {
-                ActionRow(
-                    icon = SfIcons.Video,
-                    label = if (animatedCoverOn == true) "Show album art" else "Show animated clip",
-                    accent = palette.accent,
-                    onClick = it,
-                )
-            }
-            onAudioQuality?.let {
-                ActionRow(icon = SfIcons.Upgrade, label = "Audio quality", accent = palette.accent, onClick = it)
-            }
-            onEqualizer?.let {
-                ActionRow(icon = SfIcons.GraphicEq, label = "Equalizer", accent = palette.accent, onClick = it)
-            }
-            onListenTogether?.let {
-                ActionRow(icon = SfIcons.Radio, label = "Listen Together", accent = palette.accent, onClick = it)
-            }
-            ActionRow(icon = SfIcons.Radio, label = "Wavr Connect — play on Windows", accent = palette.accent) {
-                showingConnect = true
-            }
-            // Local files and completed downloads use the same player lyric
-            // clock (including embedded synced lyrics), so they need this
-            // control just as much as streamed songs do.
-            onLyricsOffset?.let {
-                ActionRow(
-                    icon = SfIcons.Sliders,
-                    label = stringResource(R.string.lyrics_offset),
-                    accent = palette.accent,
-                    onClick = it,
-                )
-            }
-            // Last: the one row here nobody reaches for by accident.
-            onCopyLog?.let {
-                ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
-            }
-        }
     }
 
     CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {

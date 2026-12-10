@@ -1087,7 +1087,17 @@ fun NowPlayingScreen(
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
     val artworkGate = autoMixArtworkGate()
     val canvasPair = rememberAutoMixCanvasPair(coverEntry, queue, isPlaying, sideways, fullCanvasWindow, fullBleedArt, artworkGate)
-    val pair = canvasPair.visual?.takeIf { artworkGate.allows(it.generation) && it.contains(coverEntry) }
+    val visualSample = PlayerPlatform.host.autoMixVisualState?.collectAsStateWithLifecycle()?.value
+    // Synchronous gate: manual next/prev cancels the mix, but pair clearing
+    // runs in collectors — without this the outgoing clip stayed pinned
+    // stale, then cut, then the new clip arrived late (reverse feel).
+    val pair = canvasPair.visual?.takeIf { visual ->
+        val sample = visualSample
+        artworkGate.allows(visual.generation) && visual.contains(coverEntry) &&
+            sample != null && sample.generation == visual.generation &&
+            (sample.mixActive || sample.phase == com.music.bitchord.playback.AutoMixVisualPhase.ARMED) &&
+            sample.artworkProgress < 1f
+    }
     val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode }
     // An outgoing Spotify Canvas fades back to its cover as the mix starts, well
     // before the reveal; the reveal then runs cover to cover. See [AutoMixCanvasPair.beginMix].

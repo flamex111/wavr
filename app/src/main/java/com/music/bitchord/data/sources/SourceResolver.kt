@@ -568,6 +568,7 @@ object SourceResolver {
             requireSharedArtist = true,
             driftSec = upgradeSlackSec(),
             stopOnLossless = true,
+            timeoutMs = 25_000,
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
                 // Named rather than skipped silently. This is the one refusal
@@ -1243,7 +1244,17 @@ object SourceResolver {
                             otherLength.joinToString { "'${it.title}' ${it.durationText ?: "?"}" },
                     )
                 }
-                matches = sameLength
+                matches = if (sameLength.isEmpty() && otherLength.size == 1 &&
+                    TrackMatcher.withinSeconds(otherLength.single(), matchOn, 30) &&
+                    TrackMatcher.sharesArtist(matchOn.artist, otherLength.single().artist)
+                ) {
+                    // Single version only (e.g. 235s album cut vs 211s video
+                    // edit): no other recording to confuse it with, so the
+                    // strict ±slack gate must not refuse lossless forever.
+                    // Audition/watch allow the known drift; swap aligns.
+                    TrackLog.d(TAG, "${source.displayName}: single version outside ±${driftSec}s accepted for '${matchOn.title}'")
+                    otherLength
+                } else sameLength
             }
             if (matches.isEmpty()) continue
             return streamBest(

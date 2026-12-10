@@ -52,7 +52,7 @@ object LosslessStore {
     var write: (key: String, value: String?) -> Unit = { key, value ->
         prefs.edit().apply {
             if (value == null) remove(key) else putString(key, value)
-        }.apply()
+        }.commit()
     }
 
     var manifestFile: (name: String, mpd: String) -> String? = { name, mpd ->

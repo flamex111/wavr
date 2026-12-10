@@ -82,6 +82,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     /** When a renewal last failed, so a dead network is not retried on every call. */
     @Volatile private var lastRefreshFailureMs = 0L
+    @Volatile private var consecutiveRefusals = 0
+    @Volatile private var breakerOpenUntilMs = 0L
+    private val _refused = MutableStateFlow(false)
+    /** Broker is refusing this session and renewal cannot get through: re-verify needed. */
+    val refused: StateFlow<Boolean> get() = _refused
     private var record: Record = LosslessStore.read(key)
         ?.let { runCatching { json.decodeFromString(Record.serializer(), it) }.getOrNull() }
         ?: Record()
@@ -160,7 +165,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         LosslessStore.write(key, json.encodeToString(Record.serializer(), next))
         _verified.value = next.usable(Clock.System.now())
         _expiresAt.value = next.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
-        if (_verified.value) _expired.value = false
+        if (_verified.value) { _expired.value = false; _refused.value = false; consecutiveRefusals = 0; breakerOpenUntilMs = 0L }
     }
 
     /** Drops the session by hand (the switch): no [lost] report, and no longer [expired]. */
@@ -234,6 +239,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     suspend fun get(path: String): JsonObject = call("GET", path, null, emptyMap())
 
     private suspend fun call(method: String, path: String, text: String?, headers: Map<String, String>): JsonObject {
+        if (Clock.System.now().toEpochMilliseconds() < breakerOpenUntilMs) throw VerificationRequired()
         refresh(onlyIfDue = true)
         var providerRetries = 0
         var refusalRetried = false
@@ -253,7 +259,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             val code = error?.str("code")?.uppercase().orEmpty()
             val origin = error?.str("origin")?.lowercase().orEmpty()
             when {
-                response.code in 200..299 -> return parse(response)
+                response.code in 200..299 -> { consecutiveRefusals = 0; _refused.value = false; return parse(response) }
                 response.code == 503 && origin == "provider" && code == "PROVIDER_UNAVAILABLE" && providerRetries < 2 -> {
                     providerRetries++
                     delay(PROVIDER_RETRY_MS)
@@ -296,11 +302,36 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                         // cascade that renewed Qobuz twice in five seconds
                         // and then reported it expired.
                         if (record != current) continue
-                        if (refresh(onlyIfDue = false, respectBackoff = true, expected = current)) continue
-                        if (response.code == 403) {
-                            throw ZarzException("HTTP 403 for $path: renewal could not get through")
+                        when (refreshResult(onlyIfDue = false, respectBackoff = true, expected = current)) {
+                            RefreshResult.Renewed -> continue
+                            RefreshResult.Refused -> {
+                                // Renewal itself refused (401/403/428): session is
+                                // dead server-side. Keeping it made every track
+                                // hammer /tickets and show Upgrading forever with
+                                // no re-verify prompt. Lose it: source switches
+                                // off and the listener is told to verify again.
+                                _refused.value = true
+                                mutex.withLock { lose(current) }
+                                throw VerificationRequired()
+                            }
+                            RefreshResult.Transient -> {
+                                consecutiveRefusals++
+                                if (consecutiveRefusals >= 2) {
+                                    breakerOpenUntilMs = Clock.System.now().toEpochMilliseconds() + BREAKER_MS
+                                    _refused.value = true
+                                    TrackLog.w(TAG, "$appVersion: circuit open ${BREAKER_MS}ms after $consecutiveRefusals refusals")
+                                }
+                                if (response.code == 403) {
+                                    throw ZarzException("HTTP 403 for $path: renewal could not get through")
+                                }
+                                throw VerificationRequired()
+                            }
                         }
-                        throw VerificationRequired()
+                    }
+                    consecutiveRefusals++
+                    if (consecutiveRefusals >= 2) {
+                        breakerOpenUntilMs = Clock.System.now().toEpochMilliseconds() + BREAKER_MS
+                        _refused.value = true
                     }
                     if (response.code == 403) {
                         throw ZarzException(
@@ -325,21 +356,26 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * reminder), so a dead network neither hammers the broker nor stalls every search and stream
      * behind a renewal timeout. The watcher and later calls retry once the backoff passes.
      */
-    private suspend fun refresh(
+    private enum class RefreshResult { Renewed, Refused, Transient }
+    private suspend fun refresh(onlyIfDue: Boolean, respectBackoff: Boolean = onlyIfDue, expected: Record? = null): Boolean =
+        refreshResult(onlyIfDue, respectBackoff, expected) == RefreshResult.Renewed
+    private suspend fun refreshResult(
         onlyIfDue: Boolean,
         respectBackoff: Boolean = onlyIfDue,
         expected: Record? = null,
-    ): Boolean = mutex.withLock {
+    ): RefreshResult = mutex.withLock {
         // The record moved since the caller was refused: somebody else's
         // renewal already did this job, and renewing again would rotate
         // the secret under their retry.
-        if (expected != null && record != expected) return@withLock true
+        if (expected != null && record != expected) return@withLock RefreshResult.Renewed
         val now = Clock.System.now()
         if (respectBackoff && now.toEpochMilliseconds() - lastRefreshFailureMs < REFRESH_RETRY_MS) {
-            return@withLock false
+            TrackLog.d(TAG, "$appVersion: renewal backed off, not attempted")
+            return@withLock RefreshResult.Transient
         }
         val expiry = record.expiry()
-        if (!record.usable(now) || (onlyIfDue && (expiry == null || expiry - now > 1.hours))) return@withLock false
+        if (!record.usable(now)) return@withLock RefreshResult.Refused
+        if (onlyIfDue && (expiry == null || expiry - now > 1.hours)) return@withLock RefreshResult.Transient
         val text = buildJsonObject { put("install_id", record.installId) }.toString()
         val renewed = runCatching {
             val signed = signedHeaders(record, "POST", "/v2/session/refresh", text, now.toEpochMilliseconds(), randomHex(12))
@@ -357,10 +393,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                     ),
                 )
                 TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt}")
-                true
+                RefreshResult.Renewed
             } else {
                 TrackLog.w(TAG, "$appVersion: session refresh returned HTTP ${response.code}")
-                false
+                if (response.code in listOf(401, 403, 428)) RefreshResult.Refused else RefreshResult.Transient
             }
         }.onFailure {
             // A cancelled refresh is not a failed one: the race that asked
@@ -369,8 +405,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             // renew and was reported as an expired session.
             if (it is CancellationException) throw it
             TrackLog.w(TAG, "$appVersion: session refresh failed: ${it.message}")
-        }.getOrDefault(false)
-        lastRefreshFailureMs = if (renewed) 0L else Clock.System.now().toEpochMilliseconds()
+        }.getOrDefault(RefreshResult.Transient)
+        lastRefreshFailureMs = if (renewed == RefreshResult.Renewed) 0L else Clock.System.now().toEpochMilliseconds()
         renewed
     }
 
@@ -406,6 +442,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val PROVIDER_RETRY_MS = 1_500L
         private const val REFRESH_RETRY_MS = 2 * 60_000L
+        private const val BREAKER_MS = 5 * 60_000L
         private const val TAG = "Wavr"
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

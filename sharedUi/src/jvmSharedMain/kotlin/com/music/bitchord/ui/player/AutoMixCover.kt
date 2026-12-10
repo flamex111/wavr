@@ -111,6 +111,12 @@ internal class AutoMixCoverState(
                 armedCover = promoted?.takeIf { it.first == current }?.second?.base
             }
             if (promoted?.first == current) promoted = null
+            // Skip to a third track: no pin from the old pair may resurrect.
+            val pair = active
+            if (pair != null && occurrence != pair.outgoing && occurrence != pair.incoming) {
+                active = null; frozen = null; armedArt = null; armedCover = null; armedGeneration = null
+            }
+            if (promoted != null && promoted?.first != occurrence) promoted = null
         }
         current = occurrence
         currentArt = art
@@ -196,6 +202,7 @@ internal class AutoMixCoverState(
     }
 
     private fun promote(pair: PairFrames) {
+        if (current != pair.incoming) return
         val incoming = pair.frames.incoming ?: return
         promoted = pair.incoming to AutoMixCoverFrames(incoming)
         active = null
@@ -390,7 +397,7 @@ internal fun DecodedCover(result: DecodedAutoMixCover, modifier: Modifier) {
 
 @Composable
 internal fun AutoMixPlayerCover(art: PlayerArtwork, frames: AutoMixCoverFrames?, modifier: Modifier) {
-    AutoMixCover(frames, modifier, blur = true, revealKey = art.request) { artworkModifier ->
+    AutoMixCover(frames, modifier, blur = true, revealKey = art.url) { artworkModifier ->
         AsyncImage(
             model = art.request,
             contentDescription = null,
@@ -406,7 +413,7 @@ private class ShownCover {
 }
 
 private const val REVEAL_BLUR_STEPS = 64
-private const val SONG_CHANGE_REVEAL_MS = 2_600
+private const val SONG_CHANGE_REVEAL_MS = 700
 
 /**
  * The artwork dissolve for a change of song outside an AutoMix blend (a skip, a plain next):

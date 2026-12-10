@@ -5022,6 +5022,8 @@ private fun BitChordApp(
                 } else {
                     null
                 },
+                animatedCoverAvailable = com.music.bitchord.ui.player.CanvasMenuStatus.state.collectAsStateWithLifecycle().value.let { it.videoId == song.videoId && it.hasClip },
+                animatedCoverSearching = com.music.bitchord.ui.player.CanvasMenuStatus.state.collectAsStateWithLifecycle().value.let { it.videoId == song.videoId && it.searching },
                 onToggleAnimatedCover = if (fromPlayer && !fromQueue) {
                     {
                         AppSettings.setAnimatedCanvas(!AppSettings.animatedCanvas.value)

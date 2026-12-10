@@ -5900,11 +5900,19 @@ class PlaybackService : MediaLibraryService() {
                 ?: "Upgrade"
             NerdStats.onSourceStream(mediaId, stream.format, upgradedSourceName)
             NerdStats.recordSource(mediaId, upgradedSourceName)
-            player.seekTo(player.currentMediaItemIndex, now.position)
+            val driftMs = stream.durationSec?.let { abs(it * 1_000L - now.duration) } ?: 0L
+            val alignedPosition = when {
+                driftMs <= upgradeLengthSlackMs -> now.position
+                now.position < 20_000L -> 0L
+                now.duration > 0 && stream.durationSec != null ->
+                    now.position * stream.durationSec * 1_000L / now.duration
+                else -> now.position
+            }
+            player.seekTo(player.currentMediaItemIndex, alignedPosition)
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat, stream.durationSec)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
                 // slower lossless source is checked against its higher-quality
@@ -6168,7 +6176,9 @@ class PlaybackService : MediaLibraryService() {
         if (audition.playbackState != Player.STATE_READY) return Audition.Waiting
         val length = audition.duration
         if (length <= 0) return Audition.Waiting
-        if (previousDuration > 0 && abs(length - previousDuration) > upgradeLengthSlackMs) {
+        val knownDriftMs = stream.durationSec?.let { abs(it * 1_000L - previousDuration) } ?: 0L
+        val allowedDriftMs = if (knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L) 30_000L else upgradeLengthSlackMs
+        if (previousDuration > 0 && abs(length - previousDuration) > allowedDriftMs) {
             return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
         }
         // What the decoder was actually configured with, against what the
@@ -6271,7 +6281,10 @@ class PlaybackService : MediaLibraryService() {
         position: Long,
         previousDuration: Long,
         previousFormat: StreamFormat?,
+        streamDurationSec: Int? = null,
     ) {
+        val knownDriftMs = streamDurationSec?.let { abs(it * 1_000L - previousDuration) } ?: 0L
+        val allowedDriftMs = if (knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L) 30_000L else upgradeLengthSlackMs
         if (previousDuration <= 0) return
         scope.launch(TrackLog.about(mediaId)) {
             val agreed = withTimeoutOrNull(UPGRADE_PROVE_MS) {
@@ -6279,7 +6292,7 @@ class PlaybackService : MediaLibraryService() {
                     val current = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
                         ?: return@withTimeoutOrNull false
                     val now = current.duration
-                    if (now > 0) return@withTimeoutOrNull abs(now - previousDuration) <= upgradeLengthSlackMs
+                    if (now > 0) return@withTimeoutOrNull abs(now - previousDuration) <= allowedDriftMs
                     // The failure this whole check exists for, caught when it
                     // happens rather than at the ceiling: a replacement that
                     // came up short does not raise an error, it reaches the

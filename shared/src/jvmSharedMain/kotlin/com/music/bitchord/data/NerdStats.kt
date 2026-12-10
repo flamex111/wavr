@@ -273,6 +273,12 @@ object NerdStats {
      * the set the moment its own lookup settles either way, never on a timer.
      */
     val racingLossless = MutableStateFlow<Set<String>>(emptySet())
+    private val raceStartedAt = ConcurrentHashMap<String, Long>()
+    private fun pruneStaleRaces() {
+        val now = System.currentTimeMillis()
+        val stale = raceStartedAt.filterValues { now - it > 60_000L }.keys
+        if (stale.isNotEmpty()) { stale.forEach { raceStartedAt.remove(it) }; racingLossless.update { it - stale } }
+    }
 
     fun onLosslessRaceStart(videoId: String) {
         // Upgrade lookups also run for read-ahead items, so two loader threads
@@ -282,13 +288,13 @@ object NerdStats {
         // the audible track upgrading in the background while Now Playing fell
         // through to its plain "High quality" label. StateFlow.update retries
         // the transform atomically when another writer wins that race.
-        racingLossless.update { it + videoId }
+        pruneStaleRaces(); raceStartedAt[videoId] = System.currentTimeMillis(); racingLossless.update { it + videoId }
     }
 
     fun onLosslessRaceEnd(videoId: String) {
         // Atomic for the same reason as start: completing one read-ahead lookup
         // must not discard a concurrently-started lookup for another track.
-        racingLossless.update { it - videoId }
+        raceStartedAt.remove(videoId); racingLossless.update { it - videoId }; pruneStaleRaces()
     }
 
     /**
