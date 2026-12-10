@@ -149,6 +149,23 @@ class MpvPlayerEngine(
         }
     }
 
+    /**
+     * Swaps everything after the playing track for [tracks] without touching
+     * playback — starting radio from the song that is already on.
+     */
+    fun replaceUpcoming(tracks: List<Song>) {
+        _state.update { s ->
+            if (s.queueIndex < 0) {
+                s.copy(queue = tracks, queueIndex = 0)
+            } else {
+                s.copy(queue = s.queue.take(s.queueIndex + 1) + tracks)
+            }
+        }
+        if (_state.value.currentTrack == null && tracks.isNotEmpty()) {
+            loadIndex(0)
+        }
+    }
+
     fun removeFromQueue(index: Int) {
         val current = _state.value
         if (index !in current.queue.indices) return
@@ -161,6 +178,51 @@ class MpvPlayerEngine(
         }
         _state.update { it.copy(queue = nextQueue, queueIndex = nextIdx) }
         if (index == current.queueIndex) {
+            if (nextIdx >= 0) loadIndex(nextIdx) else stop()
+        }
+    }
+
+    /** Drag-reorder from the Now Playing queue; the playing track stays playing. */
+    fun moveInQueue(from: Int, to: Int) {
+        val current = _state.value
+        if (from !in current.queue.indices || to !in current.queue.indices || from == to) return
+        val nextQueue = current.queue.toMutableList().apply { add(to, removeAt(from)) }
+        val nextIdx = when {
+            current.queueIndex == from -> to
+            from < current.queueIndex && to >= current.queueIndex -> current.queueIndex - 1
+            from > current.queueIndex && to <= current.queueIndex -> current.queueIndex + 1
+            else -> current.queueIndex
+        }
+        _state.update { it.copy(queue = nextQueue, queueIndex = nextIdx) }
+    }
+
+    /** Bulk remove from the Now Playing queue selection bar. */
+    fun removeQueueEntries(identities: List<com.music.bitchord.data.model.QueueEntryIdentity>) {
+        if (identities.isEmpty()) return
+        val current = _state.value
+        val occurrenceByIndex = IntArray(current.queue.size)
+        val occurrences = HashMap<Pair<String, String?>, Int>()
+        current.queue.forEachIndexed { index, song ->
+            val key = song.videoId to song.queueEntryId
+            val occurrence = occurrences[key] ?: 0
+            occurrenceByIndex[index] = occurrence
+            occurrences[key] = occurrence + 1
+        }
+        val wanted = identities.map { Triple(it.mediaId, it.queueEntryId, it.occurrence) }.toSet()
+        val removeIdx = current.queue.indices.filter { i ->
+            Triple(current.queue[i].videoId, current.queue[i].queueEntryId, occurrenceByIndex[i]) in wanted
+        }.toSet()
+        if (removeIdx.isEmpty()) return
+        val nextQueue = current.queue.filterIndexed { i, _ -> i !in removeIdx }
+        val removedBefore = removeIdx.count { it < current.queueIndex }
+        val currentRemoved = current.queueIndex in removeIdx
+        val nextIdx = when {
+            nextQueue.isEmpty() -> -1
+            currentRemoved -> (current.queueIndex - removedBefore).coerceAtMost(nextQueue.lastIndex)
+            else -> current.queueIndex - removedBefore
+        }
+        _state.update { it.copy(queue = nextQueue, queueIndex = nextIdx) }
+        if (currentRemoved) {
             if (nextIdx >= 0) loadIndex(nextIdx) else stop()
         }
     }

@@ -298,12 +298,12 @@ fun SettingsScreen(
             SettingsCard(title = "Keyboard Shortcuts") {
                 val shortcuts = listOf(
                     "Space" to "Play / Pause",
-                    "←  /  →" to "Seek backward / forward 5 seconds",
-                    "↑  /  ↓" to "Volume up / down",
+                    "Ctrl / ⌘ + ←  /  →" to "Seek backward / forward 5 seconds",
+                    "Ctrl / ⌘ + ↑  /  ↓" to "Volume up / down",
                     "Ctrl / ⌘ + F" to "Jump to Search",
-                    "L" to "Toggle Now Playing & Word-Synced Lyrics",
-                    "Q" to "Toggle Queue drawer",
-                    "M" to "Mute / Unmute",
+                    "Ctrl / ⌘ + L" to "Toggle Now Playing & Word-Synced Lyrics",
+                    "Ctrl / ⌘ + Q" to "Toggle Queue drawer",
+                    "Ctrl / ⌘ + M" to "Mute / Unmute",
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shortcuts.forEach { (key, desc) ->

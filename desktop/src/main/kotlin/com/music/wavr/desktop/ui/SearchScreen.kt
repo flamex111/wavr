@@ -289,6 +289,7 @@ private fun SearchTrackRow(
         IconButton(onClick = onAddToQueue, modifier = Modifier.size(32.dp)) {
             Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Queue", tint = colors.textSecondary, modifier = Modifier.size(18.dp))
         }
+        TrackOptionsButton(song = song)
     }
 }
 

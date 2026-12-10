@@ -158,10 +158,10 @@ index 00000000..8dc87a28
 +internal data class LoopRegion(val left: FloatArray, val right: FloatArray, val start: Double)
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
 new file mode 100644
-index 00000000..2ff772eb
+index 00000000..d64fa529
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixModels.kt
-@@ -0,0 +1,257 @@
+@@ -0,0 +1,341 @@
 +package com.music.wavr.desktop.automix
 +
 +import com.music.bitchord.playback.smart.BeatTracker
@@ -171,8 +171,9 @@ index 00000000..2ff772eb
 +import com.music.wavr.desktop.storage.DesktopPaths
 +import java.io.FileNotFoundException
 +import java.io.IOException
-+import java.net.HttpURLConnection
++import java.net.SocketTimeoutException
 +import java.net.URI
++import java.net.UnknownHostException
 +import java.nio.channels.FileChannel
 +import java.nio.file.Files
 +import java.nio.file.Path
@@ -184,6 +185,10 @@ index 00000000..2ff772eb
 +import java.nio.file.StandardOpenOption.WRITE
 +import java.security.MessageDigest
 +import java.util.HexFormat
++import java.util.concurrent.TimeUnit
++import javax.net.ssl.SSLException
++import okhttp3.OkHttpClient
++import okhttp3.Request
 +import kotlinx.coroutines.CoroutineScope
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.SupervisorJob
@@ -205,6 +210,11 @@ index 00000000..2ff772eb
 +internal object AutomixModels {
 +    // Keep this immutable when bumping the app version. New weights get a new model directory.
 +    private const val SOURCE = "https://github.com/kushagrasinghx/BitChord/releases/download/v1.10/model_"
++    // Fallback only, if the pinned release asset stops answering: the same
++    // model_<file> assets on upstream's latest release (what Android fetches).
++    // Safe either way - a copy is kept only if size + SHA-256 match the manifest.
++    private const val FALLBACK_SOURCE =
++        "https://github.com/kushagrasinghx/BitChord/releases/latest/download/model_"
 +
 +    val manifest = listOf(
 +        AutomixModel(BeatTracker.MODEL_ASSET, 23_138_816,
@@ -219,7 +229,9 @@ index 00000000..2ff772eb
 +            DesktopPaths.dataDir.resolve("automix-models/final0-umxhq-v1").toPath(),
 +            AnalysisRuntime.legacyHome(),
 +            manifest,
-+        ) { model -> URI.create(SOURCE + model.name) }
++        ) { model ->
++            listOf(URI.create(SOURCE + model.name), URI.create(FALLBACK_SOURCE + model.name))
++        }
 +    }
 +}
 +
@@ -227,8 +239,23 @@ index 00000000..2ff772eb
 +    private val directory: Path,
 +    private val legacyDirectory: Path,
 +    private val models: List<AutomixModel>,
-+    private val source: (AutomixModel) -> URI,
++    private val sources: (AutomixModel) -> List<URI>,
 +) {
++    // The same transport the rest of desktop streams/searches through, not
++    // HttpURLConnection: OkHttp tries every resolved route (a black-holed
++    // IPv6 route no longer eats the whole connect timeout - the build-48
++    // "Connect timed out"), follows the github.com -> release-assets
++    // redirect keeping the Range header, and honours the default proxy
++    // selector. Read timeout is a stall bound, not a total: 32 MB on a slow
++    // link may take minutes, so there is deliberately no call timeout.
++    private val http = OkHttpClient.Builder()
++        .connectTimeout(30, TimeUnit.SECONDS)
++        .readTimeout(60, TimeUnit.SECONDS)
++        .writeTimeout(30, TimeUnit.SECONDS)
++        .followRedirects(true)
++        .followSslRedirects(true)
++        .retryOnConnectionFailure(true)
++        .build()
 +    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 +    private val _state = MutableStateFlow<AutomixModelState>(AutomixModelState.NotInstalled)
 +    val state = _state.asStateFlow()
@@ -335,7 +362,42 @@ index 00000000..2ff772eb
 +
 +    private fun partial(model: AutomixModel): Path = directory.resolve("${model.name}.part")
 +
++    /** One model, retried with backoff; every attempt resumes from the .part file. */
 +    private fun fetch(model: AutomixModel, progress: (Long) -> Unit) {
++        val urls = sources(model)
++        var lastFailure: IOException? = null
++        for (attempt in 1..MAX_ATTEMPTS) {
++            // Pinned release first; the fallback mirror only once that has
++            // failed twice, so a transient blip never changes the source.
++            val url = if (attempt <= 2) urls.first() else urls.last()
++            try {
++                fetchOnce(model, url, progress)
++                return
++            } catch (failure: InvalidModelException) {
++                // Wrong bytes will not fix themselves from the same source,
++                // but the fallback may hold the pinned weights: drop the
++                // .part so the next attempt starts clean, then retry.
++                Files.deleteIfExists(partial(model))
++                lastFailure = failure
++            } catch (failure: IOException) {
++                // Keep the .part: the next attempt (or Settings > Retry)
++                // resumes from it with a Range request.
++                lastFailure = failure
++            }
++            CrashLog.log("automix model ${model.name} attempt $attempt/$MAX_ATTEMPTS failed: ${lastFailure?.message}")
++            if (attempt < MAX_ATTEMPTS) {
++                try {
++                    Thread.sleep(BACKOFF_MS[attempt - 1])
++                } catch (interrupted: InterruptedException) {
++                    Thread.currentThread().interrupt()
++                    throw IOException("Download of ${model.name} was interrupted", interrupted)
++                }
++            }
++        }
++        throw IOException(describe(lastFailure, model), lastFailure)
++    }
++
++    private fun fetchOnce(model: AutomixModel, url: URI, progress: (Long) -> Unit) {
 +        val part = partial(model)
 +        var offset = if (Files.isRegularFile(part)) Files.size(part) else 0L
 +        if (offset == model.size && matches(part, model)) {
@@ -347,29 +409,35 @@ index 00000000..2ff772eb
 +            Files.deleteIfExists(part)
 +            offset = 0
 +        }
-+        val connection = source(model).toURL().openConnection() as HttpURLConnection
-+        connection.connectTimeout = 15_000
-+        connection.readTimeout = 15_000
-+        connection.setRequestProperty("Accept-Encoding", "identity")
-+        if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
-+        try {
-+            val status = connection.responseCode
-+            when (status) {
-+                HttpURLConnection.HTTP_OK -> offset = 0
-+                HttpURLConnection.HTTP_PARTIAL -> {
++        val request = Request.Builder()
++            .url(url.toString())
++            .header("User-Agent", "wavr-desktop (Automix model download)")
++            .header("Accept-Encoding", "identity")
++            .apply { if (offset > 0) header("Range", "bytes=$offset-") }
++            .build()
++        http.newCall(request).execute().use { response ->
++            when (response.code) {
++                200 -> offset = 0 // server ignored Range: start over
++                206 -> {
 +                    val expected = "bytes $offset-${model.size - 1}/${model.size}"
-+                    if (connection.getHeaderField("Content-Range") != expected) {
++                    if (response.header("Content-Range") != expected) {
 +                        Files.deleteIfExists(part)
 +                        throw IOException("Invalid download range for ${model.name}")
 +                    }
 +                }
-+                else -> throw IOException("HTTP $status downloading ${model.name}")
++                416 -> {
++                    // The saved .part no longer fits the asset; restart clean.
++                    Files.deleteIfExists(part)
++                    throw IOException("Saved partial download of ${model.name} was stale")
++                }
++                else -> throw IOException("HTTP ${response.code} downloading ${model.name}")
 +            }
++            val body = response.body ?: throw IOException("Empty response downloading ${model.name}")
 +            var read = offset
 +            var reported = offset
 +            progress(read)
 +            val writeMode = if (offset > 0) APPEND else TRUNCATE_EXISTING
-+            connection.inputStream.use { input ->
++            body.byteStream().use { input ->
 +                Files.newOutputStream(part, CREATE, WRITE, writeMode).use { output ->
 +                    val buffer = ByteArray(64 * 1024)
 +                    while (true) {
@@ -390,12 +458,23 @@ index 00000000..2ff772eb
 +            if (read != model.size) throw IOException("Incomplete download of ${model.name}")
 +            install(part, model)
 +            progress(model.size)
-+        } catch (failure: InvalidModelException) {
-+            Files.deleteIfExists(part)
-+            throw failure
-+        } finally {
-+            connection.disconnect()
 +        }
++    }
++
++    /** Settings shows this verbatim after "Download failed: ", so say what to do. */
++    private fun describe(failure: IOException?, model: AutomixModel): String = when (failure) {
++        is SocketTimeoutException ->
++            "connection to GitHub timed out downloading ${model.name} after $MAX_ATTEMPTS tries - " +
++                "check internet, firewall or VPN, then Retry (it resumes where it stopped)"
++        is UnknownHostException ->
++            "could not reach GitHub (DNS lookup failed) downloading ${model.name} - " +
++                "check the internet connection, then Retry (it resumes where it stopped)"
++        is SSLException ->
++            "secure connection to GitHub failed downloading ${model.name} - " +
++                "check the system clock and any antivirus TLS scanning, then Retry"
++        else ->
++            "${failure?.message ?: "unknown error"} (after $MAX_ATTEMPTS tries) - " +
++                "Retry resumes where it stopped"
 +    }
 +
 +    private fun install(part: Path, model: AutomixModel) {
@@ -418,6 +497,11 @@ index 00000000..2ff772eb
 +    }
 +
 +    private class InvalidModelException(message: String) : IOException(message)
++
++    private companion object {
++        const val MAX_ATTEMPTS = 4
++        val BACKOFF_MS = longArrayOf(2_000, 5_000, 12_000)
++    }
 +}
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixWorkQueue.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/automix/AutomixWorkQueue.kt
 new file mode 100644
@@ -1465,8 +1549,30 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 index 820cd282..89bba010 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
-@@ -127,6 +127,9 @@ fun WavrDesktopApp(
+@@ -127,28 +127,31 @@ fun WavrDesktopApp(
          onToggleAutoplay = appState::setAutoplay,
+         onShowToast = appState::showToast,
+         onMoveQueueIndex = appState.player::moveInQueue,
+         onListenTogether = {
+             appState.updateExtras { it.copy(togetherEnabled = true) }
+             appState.selectTab(WavrTab.TOGETHER)
+         },
+         onSelectLyricsProvider = appState::selectLyricsProvider,
+         onQueueBulkAction = { songs, action ->
+             when (action) {
+                 com.music.bitchord.ui.player.QueueBulkAction.PLAYLIST -> {
+                     appState.saveSongsAsPlaylist(songs)
+                     true
+                 }
+                 com.music.bitchord.ui.player.QueueBulkAction.DOWNLOAD -> {
+                     songs.forEach { appState.downloadSong(it) }
+                     appState.showToast("Downloading ${songs.size} song(s)")
+                     true
+                 }
+             }
+         },
+         onQueueRemoveEntries = { identities -> appState.player.removeQueueEntries(identities) },
+         onSaveSongsAsPlaylist = appState::saveSongsAsPlaylist,
          onToggleAnimatedArtwork = appState::setAnimatedArtwork,
          onToggleAutomix = appState::setAutomix,
 +        onToggleAutomixArt = appState::setAutomixArtTransition,
@@ -1475,8 +1581,15 @@ index 820cd282..89bba010 100644
          updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
          onCheckUpdates = appState::checkForUpdates,
          updateState = updateState,
-@@ -219,6 +222,9 @@ fun WavrDesktopRoot(
+@@ -219,13 +222,16 @@ fun WavrDesktopRoot(
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onShowToast: (String) -> Unit = {},
+     onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
+     onListenTogether: () -> Unit = {},
+     onSelectLyricsProvider: (com.music.bitchord.data.lyrics.LyricsSource) -> Unit = {},
+     onQueueBulkAction: suspend (List<com.music.bitchord.data.model.Song>, com.music.bitchord.ui.player.QueueBulkAction) -> Boolean = { _, _ -> false },
+     onQueueRemoveEntries: suspend (List<com.music.bitchord.data.model.QueueEntryIdentity>) -> Unit = {},
+     onSaveSongsAsPlaylist: (List<com.music.bitchord.data.model.Song>) -> Unit = {},
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
 +    onToggleAutomixArt: (Boolean) -> Unit = {},

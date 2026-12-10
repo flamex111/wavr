@@ -1110,7 +1110,7 @@ index 6c8e6164..56e66c57 100644
      fun setPaused(paused: Boolean) {
          val l = lib ?: return
          val h = mpv ?: return
-@@ -388,5 +419,36 @@ class MpvVideoCore {
+@@ -388,5 +419,47 @@ class MpvVideoCore {
              add("/usr/lib/x86_64-linux-gnu")
              add("/usr/lib")
          }
@@ -1127,17 +1127,28 @@ index 6c8e6164..56e66c57 100644
 +            val resDir = DesktopPaths.bundledResourcesDir ?: return null
 +            val candidates = when (DesktopPaths.os) {
 +                DesktopOs.WINDOWS -> listOf(
++                    // Compose Desktop flattens resources/windows/ into the
++                    // resources dir itself (MpvDiscovery finds resDir/mpv.exe
++                    // the same way), so the DLL CI puts in
++                    // resources/windows/mpv/ lands at resDir/mpv/. The
++                    // windows/-prefixed paths below never exist in an
++                    // installed build -- missing this candidate is why the
++                    // picture never loaded on Windows (thumbnail only).
++                    File(resDir, "mpv/libmpv-2.dll"),
 +                    File(resDir, "windows/mpv/libmpv-2.dll"),
 +                    File(resDir, "windows/libmpv-2.dll"),
 +                    File(resDir, "libmpv-2.dll"),
 +                )
 +                DesktopOs.MACOS -> listOf(
++                    File(resDir, "mpv/lib/libmpv.dylib"),
++                    File(resDir, "mpv/libmpv.dylib"),
 +                    File(resDir, "macos/mpv/lib/libmpv.dylib"),
 +                    File(resDir, "macos/mpv/libmpv.dylib"),
 +                    File(resDir, "macos/libmpv.dylib"),
 +                    File(resDir, "libmpv.dylib"),
 +                )
 +                DesktopOs.LINUX -> listOf(
++                    File(resDir, "mpv/libmpv.so"),
 +                    File(resDir, "linux/mpv/libmpv.so"),
 +                    File(resDir, "linux/libmpv.so"),
 +                    File(resDir, "libmpv.so"),
@@ -1645,7 +1656,7 @@ index 493f30b8..744a17f7 100644
  
      LaunchedEffect(ui.toastMessage) {
          if (ui.toastMessage != null) {
-@@ -106,13 +109,32 @@ fun WavrDesktopApp(
+@@ -106,35 +109,54 @@ fun WavrDesktopApp(
          onSpotifyUrlChange = appState::onSpotifyUrlChanged,
          onStartSpotifyImport = appState::startSpotifyImport,
          onSaveSpotifyPlaylist = appState::saveImportedSpotifyPlaylist,
@@ -1656,6 +1667,28 @@ index 493f30b8..744a17f7 100644
          onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
          onToggleGapless = appState::setGapless,
          onToggleAutoplay = appState::setAutoplay,
+         onShowToast = appState::showToast,
+         onMoveQueueIndex = appState.player::moveInQueue,
+         onListenTogether = {
+             appState.updateExtras { it.copy(togetherEnabled = true) }
+             appState.selectTab(WavrTab.TOGETHER)
+         },
+         onSelectLyricsProvider = appState::selectLyricsProvider,
+         onQueueBulkAction = { songs, action ->
+             when (action) {
+                 com.music.bitchord.ui.player.QueueBulkAction.PLAYLIST -> {
+                     appState.saveSongsAsPlaylist(songs)
+                     true
+                 }
+                 com.music.bitchord.ui.player.QueueBulkAction.DOWNLOAD -> {
+                     songs.forEach { appState.downloadSong(it) }
+                     appState.showToast("Downloading ${songs.size} song(s)")
+                     true
+                 }
+             }
+         },
+         onQueueRemoveEntries = { identities -> appState.player.removeQueueEntries(identities) },
+         onSaveSongsAsPlaylist = appState::saveSongsAsPlaylist,
 +        onToggleAnimatedArtwork = appState::setAnimatedArtwork,
 +        onToggleAutomix = appState::setAutomix,
 +        updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
@@ -1689,10 +1722,17 @@ index 493f30b8..744a17f7 100644
      onBack: () -> Unit = {},
      onToggleTheme: () -> Unit = {},
      onSelectTab: (WavrTab) -> Unit = {},
-@@ -172,6 +196,8 @@ fun WavrDesktopRoot(
+@@ -172,13 +196,15 @@ fun WavrDesktopRoot(
      onRedetectMpv: () -> Unit = {},
      onToggleGapless: (Boolean) -> Unit = {},
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onShowToast: (String) -> Unit = {},
+     onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
+     onListenTogether: () -> Unit = {},
+     onSelectLyricsProvider: (com.music.bitchord.data.lyrics.LyricsSource) -> Unit = {},
+     onQueueBulkAction: suspend (List<com.music.bitchord.data.model.Song>, com.music.bitchord.ui.player.QueueBulkAction) -> Boolean = { _, _ -> false },
+     onQueueRemoveEntries: suspend (List<com.music.bitchord.data.model.QueueEntryIdentity>) -> Unit = {},
+     onSaveSongsAsPlaylist: (List<com.music.bitchord.data.model.Song>) -> Unit = {},
 +    onToggleAnimatedArtwork: (Boolean) -> Unit = {},
 +    onToggleAutomix: (Boolean) -> Unit = {},
  ) {

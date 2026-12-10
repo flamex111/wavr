@@ -254,6 +254,7 @@ fun DetailScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
+                        TrackOptionsButton(song = song)
                     }
                 }
             }

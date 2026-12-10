@@ -105,13 +105,18 @@ class MpvVideoCore {
     private val _latestFrame = androidx.compose.runtime.mutableStateOf<ImageBitmap?>(null)
     val latestFrame: androidx.compose.runtime.State<ImageBitmap?> = _latestFrame
 
-    @Volatile private var targetW = 0
-    @Volatile private var targetH = 0
+    // A real 16:9 default, not 0: the convert prefetch loads the picture
+    // before any surface exists to report a size, and with a 0 target the
+    // render loop never decoded a frame -- so the tap still paid the first
+    // decode. The surface overwrites this with its true size on mount.
+    @Volatile private var targetW = 1280
+    @Volatile private var targetH = 720
 
     val ready: Boolean get() = mpv != null && !closed
 
     /** The panel tells the core what size to render at. */
     fun setTargetSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
         targetW = width
         targetH = height
     }
@@ -225,7 +230,9 @@ class MpvVideoCore {
         synchronized(mpvLock) {
             l.mpv_set_property_string(h, "time-pos", "%.3f".format(java.util.Locale.US, seconds))
             // Rule 4: let the seek's reconfig settle before the next render.
-            skipRenderUntil = System.currentTimeMillis() + 250
+            // 70ms, not 250: this seek is the convert tap's last step, and a
+            // quarter-second of black after it reads as "video didn't start".
+            skipRenderUntil = System.currentTimeMillis() + 70
         }
     }
 
@@ -251,7 +258,11 @@ class MpvVideoCore {
         if (renderLoopThread != null) return
         renderLoopThread = Thread {
             while (!closed) {
-                val ctx = renderCtx
+                // init() creates the render context up front (rule 1), but if
+                // that first creation was refused the loop used to wait on a
+                // null context forever -- supported() said yes, no frame ever
+                // arrived, and only the thumbnail showed. Retry here instead.
+                val ctx = renderCtx ?: synchronized(mpvLock) { ensureRenderCtx(l) }
                 val w = targetW
                 val h = targetH
                 if (ctx == null || w <= 0 || h <= 0) {

@@ -1,5 +1,8 @@
 package com.music.wavr.desktop.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +24,10 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,11 +74,39 @@ fun AndroidNowPlayingOverlay(
     convertInProgress: Boolean = false,
     onConvertToVideo: () -> Unit = {},
     onConvertToAudio: () -> Unit = {},
+    onMoveInQueue: (Int, Int) -> Unit = { _, _ -> },
+    onListenTogether: () -> Unit = {},
+    onSelectLyricsProvider: (com.music.bitchord.data.lyrics.LyricsSource) -> Unit = {},
+    onQueueBulkAction: suspend (List<Song>, com.music.bitchord.ui.player.QueueBulkAction) -> Boolean = { _, _ -> false },
+    onQueueRemoveEntries: suspend (List<com.music.bitchord.data.model.QueueEntryIdentity>) -> Unit = {},
+    onSaveSongsAsPlaylist: (List<Song>) -> Unit = {},
+    onQueueSongMenu: (Int, Song) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val song = playback.currentTrack ?: return
+    var trackMenuOpen by remember(song.videoId) { mutableStateOf(false) }
+    // Video mode is the picture, full-window landscape (DesktopVideoStage),
+    // not the shared player's square sleeve: on a desktop-sized window the
+    // shared screen is tablet-shaped and keeps the video letterboxed in the
+    // artwork box until its fullscreen button is pressed. Converting (or the
+    // Video pill) must land on the landscape picture immediately, like the
+    // phone turned sideways. Audio mode keeps the shared player untouched.
+    val videoStage = playback.videoMode && song.isVideo &&
+        DesktopPlayerHost.musicVideoSupported
     Box(modifier.fillMaxSize().background(Color.Black)) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (videoStage) {
+            DesktopVideoStage(
+                playback = playback,
+                isLiked = isLiked,
+                onToggleLike = onToggleLike,
+                onTogglePlayPause = onTogglePlayPause,
+                onPrev = onPrev,
+                onNext = onNext,
+                onSeek = onSeek,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+            )
+        } else BoxWithConstraints(Modifier.fillMaxSize()) {
             NowPlayingScreen(
                 song = song,
                 isPlaying = playback.isPlaying,
@@ -108,17 +143,24 @@ fun AndroidNowPlayingOverlay(
                 onToggleAutoplay = onToggleAutoplay,
                 onJumpTo = onJumpTo,
                 onRemoveFromQueue = onRemoveFromQueue,
-                onMoveInQueue = { _, _ -> },
+                onMoveInQueue = onMoveInQueue,
                 onClearQueue = onClearQueue,
-                onOpenMenu = {},
+                onQueueSongMenu = onQueueSongMenu,
+                onQueueBulkAction = onQueueBulkAction,
+                onQueueRemoveEntries = onQueueRemoveEntries,
+                onQueueAddAllToPlaylist = onSaveSongsAsPlaylist,
+                onOpenMenu = { trackMenuOpen = true },
                 onOpenAlbum = { onOpenAlbum(song) },
                 onOpenArtist = onOpenArtist,
                 onOpenPlaybackSource = onClose,
-                onListenTogether = {},
+                onListenTogether = onListenTogether,
                 lyrics = lyrics.lines.takeIf { it.isNotEmpty() },
                 lyricsSource = lyrics.source,
-                lyricsProviderStates = emptyMap(),
-                onSelectLyricsProvider = {},
+                lyricsProviderStates = lyrics.providerStates +
+                    listOfNotNull(lyrics.source).associateWith {
+                        com.music.bitchord.ui.LyricsProviderState.FOUND
+                    },
+                onSelectLyricsProvider = onSelectLyricsProvider,
                 lyricsUnavailable = !lyrics.loading && lyrics.lines.isEmpty(),
                 lyricsOffsetOpen = false,
                 onDismissLyricsOffset = {},
@@ -185,6 +227,18 @@ fun AndroidNowPlayingOverlay(
                     )
                 }
             }
+        }
+        // The ⋮ (MoreHoriz) in the shared player used to land on a no-op
+        // onOpenMenu; it now opens the track-options panel over the artwork.
+        AnimatedVisibility(
+            visible = trackMenuOpen,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            NowPlayingTrackOptionsOverlay(
+                song = song,
+                onDismiss = { trackMenuOpen = false },
+            )
         }
         Box(
             Modifier.align(Alignment.TopEnd).padding(16.dp).size(36.dp)

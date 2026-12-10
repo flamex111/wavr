@@ -53,6 +53,7 @@ fun WavrDesktopApp(
         }
     }
 
+    TrackMenuHost.app = appState
     WavrDesktopRoot(
         ui = ui,
         playback = playback,
@@ -116,6 +117,28 @@ fun WavrDesktopApp(
         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
         onToggleGapless = appState::setGapless,
         onToggleAutoplay = appState::setAutoplay,
+        onShowToast = appState::showToast,
+        onMoveQueueIndex = appState.player::moveInQueue,
+        onListenTogether = {
+            appState.updateExtras { it.copy(togetherEnabled = true) }
+            appState.selectTab(WavrTab.TOGETHER)
+        },
+        onSelectLyricsProvider = appState::selectLyricsProvider,
+        onQueueBulkAction = { songs, action ->
+            when (action) {
+                com.music.bitchord.ui.player.QueueBulkAction.PLAYLIST -> {
+                    appState.saveSongsAsPlaylist(songs)
+                    true
+                }
+                com.music.bitchord.ui.player.QueueBulkAction.DOWNLOAD -> {
+                    songs.forEach { appState.downloadSong(it) }
+                    appState.showToast("Downloading ${songs.size} song(s)")
+                    true
+                }
+            }
+        },
+        onQueueRemoveEntries = { identities -> appState.player.removeQueueEntries(identities) },
+        onSaveSongsAsPlaylist = appState::saveSongsAsPlaylist,
     )
 }
 
@@ -180,6 +203,13 @@ fun WavrDesktopRoot(
     onRedetectMpv: () -> Unit = {},
     onToggleGapless: (Boolean) -> Unit = {},
     onToggleAutoplay: (Boolean) -> Unit = {},
+    onShowToast: (String) -> Unit = {},
+    onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
+    onListenTogether: () -> Unit = {},
+    onSelectLyricsProvider: (com.music.bitchord.data.lyrics.LyricsSource) -> Unit = {},
+    onQueueBulkAction: suspend (List<com.music.bitchord.data.model.Song>, com.music.bitchord.ui.player.QueueBulkAction) -> Boolean = { _, _ -> false },
+    onQueueRemoveEntries: suspend (List<com.music.bitchord.data.model.QueueEntryIdentity>) -> Unit = {},
+    onSaveSongsAsPlaylist: (List<com.music.bitchord.data.model.Song>) -> Unit = {},
 ) {
     WavrTheme(mode = ui.settings.theme) {
         val colors = WavrThemeTokens.colors
@@ -262,6 +292,7 @@ fun WavrDesktopRoot(
                                 onOpenPlaylist = onOpenSavedPlaylist,
                                 onPlayLikedSongs = { songs ->
                                     if (songs.isNotEmpty()) onPlayTracks(songs, 0)
+                                    else onShowToast("No liked songs yet — tap the heart on a song")
                                 },
                             )
 
@@ -360,7 +391,12 @@ fun WavrDesktopRoot(
                     convertInProgress = convertInProgress,
                     onConvertToVideo = onConvertToVideo,
                     onConvertToAudio = onConvertToAudio,
-
+                    onMoveInQueue = onMoveQueueIndex,
+                    onListenTogether = onListenTogether,
+                    onSelectLyricsProvider = onSelectLyricsProvider,
+                    onQueueBulkAction = onQueueBulkAction,
+                    onQueueRemoveEntries = onQueueRemoveEntries,
+                    onSaveSongsAsPlaylist = onSaveSongsAsPlaylist,
                 )
             }
 

@@ -577,15 +577,19 @@ index 8e5932c7..736a2884 100644
          if (fading) {
              val b = deckB
              deckB = null
-@@ -388,6 +436,7 @@ class FfmpegAudioEngine(
+@@ -388,10 +436,11 @@ class FfmpegAudioEngine(
                  }
                  val count = ahead.sampleCount
                  deck.eq.process(block, count)
 +                processTransitionFx(deck, block, count)
+                 // Pause may have landed while this block was decoding; hold
+                 // it (writing into a stopped line drops it and keeps the pump
+                 // consuming toward EOF) until resume, seek, or stop.
+                 if (!awaitPlaying(deck)) continue
                  if (tempo == 1.0) {
                      deck.sink.write(block, count)
                  } else {
-@@ -403,6 +452,34 @@ class FfmpegAudioEngine(
+@@ -403,7 +452,35 @@ class FfmpegAudioEngine(
          }
      }
  
@@ -619,6 +623,7 @@ index 8e5932c7..736a2884 100644
 +
      private fun drainSpeed(deck: Deck, scratch: FloatArray) {
          while (deck.speedFx.pending() > 0) {
+             if (!awaitPlaying(deck)) return
              val wrote = deck.speedFx.drain(scratch, minOf(scratch.size, deck.speedFx.pending()))
 @@ -467,9 +544,44 @@ class FfmpegAudioEngine(
          val duration = deck.durationMs

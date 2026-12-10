@@ -17,6 +17,7 @@ import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.spotify.SpotifyImportTrack
 import com.music.bitchord.data.spotify.SpotifyImporter
+import com.music.bitchord.playback.QueueBuilder
 import com.music.wavr.desktop.player.DesktopPlayerHost
 import com.music.wavr.desktop.player.MpvPlayerEngine
 import com.music.wavr.desktop.storage.DesktopConfigStore
@@ -61,6 +62,8 @@ data class LyricsUiState(
     val lines: List<LyricLine> = emptyList(),
     val source: LyricsSource? = null,
     val error: String? = null,
+    /** Per-provider outcome for the Now Playing provider sheet. */
+    val providerStates: Map<LyricsSource, com.music.bitchord.ui.LyricsProviderState> = emptyMap(),
 )
 
 data class SpotifyImportUiState(
@@ -124,6 +127,7 @@ class WavrAppState(
         // The sharedUi player surfaces (video picture, video-mode choice)
         // read the engine through the host.
         DesktopPlayerHost.attach(player)
+        DesktopPlayerHost.messageHandler = { showToast(it) }
         scope.launch {
             player.state.collect { DesktopPlayerHost.setVideoMode(it.videoMode) }
         }
@@ -447,6 +451,86 @@ class WavrAppState(
                 thumbnailUrl = item.thumbnailUrl,
                 type = if (item.browseId!!.startsWith("MPRE")) BrowseType.ALBUM else BrowseType.PLAYLIST,
             )
+            return
+        }
+        showToast("Nothing to open for ${item.title}")
+    }
+
+    /** Saves queue-selection / add-all songs as a Library playlist. */
+    fun saveSongsAsPlaylist(songs: List<Song>) {
+        if (songs.isEmpty()) {
+            showToast("No songs selected")
+            return
+        }
+        val name = "Queue · ${songs.size} songs"
+        val playlist = SavedPlaylist(
+            id = "queue-${UUID.randomUUID().toString().take(8)}",
+            name = name,
+            description = "Saved from the queue · ${songs.size} tracks",
+            thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
+            source = "queue",
+            tracks = songs.map(StoredSong::from),
+        )
+        _ui.update { it.copy(savedPlaylists = listOf(playlist) + it.savedPlaylists) }
+        persist()
+        showToast("Saved '$name' to Library")
+    }
+
+    /**
+     * Now Playing lyrics-provider pick: refetch from that source alone.
+     * A miss keeps the lyrics already on screen and marks the provider.
+     */
+    fun selectLyricsProvider(source: LyricsSource) {
+        val song = player.state.value.currentTrack ?: return
+        if (_ui.value.lyrics.source == source) return
+        lyricsJob?.cancel()
+        _ui.update {
+            it.copy(
+                lyrics = it.lyrics.copy(
+                    providerStates = it.lyrics.providerStates +
+                        (source to com.music.bitchord.ui.LyricsProviderState.FETCHING),
+                ),
+            )
+        }
+        lyricsJob = scope.launch {
+            val dur = player.state.value.durationMs.takeIf { it > 0L } ?: song.durationMillis()
+            val result = runCatching {
+                LyricsRepository.lyrics(
+                    videoId = song.videoId,
+                    title = song.title,
+                    artist = song.artist,
+                    durationMs = dur,
+                    album = song.albumName,
+                    sources = setOf(source),
+                    order = listOf(source),
+                )
+            }.getOrNull()
+            if (player.state.value.currentTrack?.videoId != song.videoId) return@launch
+            _ui.update {
+                val states = it.lyrics.providerStates + (source to
+                    if (result != null && result.lines.isNotEmpty()) {
+                        com.music.bitchord.ui.LyricsProviderState.FOUND
+                    } else {
+                        com.music.bitchord.ui.LyricsProviderState.NOT_FOUND
+                    })
+                if (result != null && result.lines.isNotEmpty()) {
+                    it.copy(
+                        lyrics = LyricsUiState(
+                            trackId = song.videoId,
+                            loading = false,
+                            lines = result.lines,
+                            source = result.source,
+                            error = null,
+                            providerStates = states,
+                        ),
+                    )
+                } else {
+                    it.copy(lyrics = it.lyrics.copy(providerStates = states))
+                }
+            }
+            if (result == null || result.lines.isEmpty()) {
+                showToast("No lyrics from ${source.label} for this track")
+            }
         }
     }
 
@@ -562,7 +646,10 @@ class WavrAppState(
 
     /** Opens the playing track's album page, from the Now Playing album link. */
     fun openSongAlbum(song: Song) {
-        val id = song.albumId ?: return
+        val id = song.albumId ?: run {
+            showToast("No album page linked for ${song.title}")
+            return
+        }
         _ui.update { it.copy(showNowPlaying = false) }
         openBrowse(
             browseId = id,
@@ -599,6 +686,92 @@ class WavrAppState(
     }
 
     fun isLiked(videoId: String): Boolean = _ui.value.likedSongs.any { it.videoId == videoId }
+
+    // --- Track options menu actions -------------------------------------
+    // Everything the ⋮ menu offers, backed by the player, the library
+    // store and the radio endpoint that already power autoplay.
+
+    fun playNext(song: Song) {
+        player.playNext(song)
+        showToast("Playing '${song.title}' next")
+    }
+
+    fun addToQueue(song: Song) {
+        player.addToQueue(song)
+        showToast("Added '${song.title}' to queue")
+    }
+
+    /**
+     * Starts a radio station seeded on [song]: similar tracks from the same
+     * watch-queue endpoint autoplay extends with, pruned by [QueueBuilder].
+     * Seeding on the playing track keeps it playing and replaces what was
+     * queued after it; seeding on any other track plays it first.
+     */
+    fun startRadio(song: Song) {
+        showToast("Starting radio from '${song.title}'…")
+        scope.launch {
+            val candidates = YtMusicRepository.radio(song.videoId).getOrNull().orEmpty()
+            val added = QueueBuilder.extend(listOf(song), candidates, limit = 25)
+            if (added.isEmpty()) {
+                showToast("Couldn't start radio for '${song.title}'")
+                return@launch
+            }
+            val playback = player.state.value
+            if (playback.currentTrack?.videoId == song.videoId && playback.queueIndex >= 0) {
+                player.replaceUpcoming(added)
+            } else {
+                player.playTracks(listOf(song) + added, 0)
+            }
+            showToast("Radio started · ${added.size} similar tracks queued")
+        }
+    }
+
+    /** Adds [song] to a saved playlist, or removes it if it is already there. */
+    fun toggleSongInPlaylist(song: Song, playlistId: String) {
+        var added = false
+        var playlistName = ""
+        val updated = _ui.value.savedPlaylists.map { playlist ->
+            if (playlist.id != playlistId) {
+                playlist
+            } else {
+                playlistName = playlist.name
+                if (playlist.tracks.any { it.videoId == song.videoId }) {
+                    playlist.copy(tracks = playlist.tracks.filterNot { it.videoId == song.videoId })
+                } else {
+                    added = true
+                    playlist.copy(tracks = playlist.tracks + StoredSong.from(song))
+                }
+            }
+        }
+        _ui.update { it.copy(savedPlaylists = updated) }
+        persist()
+        showToast(
+            if (added) "Added '${song.title}' to $playlistName"
+            else "Removed '${song.title}' from $playlistName",
+        )
+    }
+
+    fun createPlaylistWithSong(name: String, song: Song) {
+        val playlist = SavedPlaylist(
+            id = "local-${UUID.randomUUID()}",
+            name = name,
+            tracks = listOf(StoredSong.from(song)),
+        )
+        _ui.update { it.copy(savedPlaylists = listOf(playlist) + it.savedPlaylists) }
+        persist()
+        showToast("Created '$name' with '${song.title}'")
+    }
+
+    /** Share: the track's YouTube Music link on the system clipboard. */
+    fun copyTrackLink(song: Song) {
+        val link = song.localUri?.takeIf { it.isNotBlank() }
+            ?: "https://music.youtube.com/watch?v=${song.videoId}"
+        val copied = runCatching {
+            val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
+            clipboard.setContents(java.awt.datatransfer.StringSelection(link), null)
+        }.isSuccess
+        showToast(if (copied) "Link copied" else "Couldn't copy the link")
+    }
 
     fun toggleSaveAlbum(detail: DetailPage) {
         val existing = _ui.value.savedAlbums
@@ -886,6 +1059,18 @@ class WavrAppState(
             showToast("No video version for this track")
             return
         }
+        if (!com.music.wavr.desktop.player.DesktopPlayerHost.musicVideoSupported) {
+            // Honest instead of swapping to a video track whose picture can
+            // never render here (the thumbnail-only Windows build): the
+            // audio keeps playing and the listener is told why.
+            showToast("Video picture unavailable on this build (libmpv not found)")
+            return
+        }
+        // Open the player on the tap, not after the resolve: with the
+        // prefetch warm the swap below is near-instant, and even on a cold
+        // resolve the listener sees "Finding video…" in the player instead
+        // of tapping a button that appears to do nothing.
+        setShowNowPlaying(true)
         _convertInProgress.value = true
         scope.launch {
             try {

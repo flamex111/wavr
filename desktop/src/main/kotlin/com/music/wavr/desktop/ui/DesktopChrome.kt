@@ -564,9 +564,9 @@ fun WavrPlayerBar(
                 }
             }
 
-            // Right: convert, lyrics, queue, volume
+            // Right: convert, lyrics, queue, track options, volume
             Row(
-                modifier = Modifier.width(266.dp),
+                modifier = Modifier.width(292.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
@@ -629,6 +629,7 @@ fun WavrPlayerBar(
                         }
                     }
                 }
+                TrackOptionsButton(song = track, buttonSize = 34.dp)
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(onClick = onToggleMute, modifier = Modifier.size(34.dp)) {
                     Icon(
@@ -647,7 +648,7 @@ fun WavrPlayerBar(
                     onValueChange = { onVolumeChange((it * 100f).toInt()) },
                     activeColor = colors.accent,
                     trackColor = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.12f),
-                    modifier = Modifier.width(84.dp),
+                    modifier = Modifier.width(72.dp),
                 )
             }
         }

@@ -1114,9 +1114,10 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 index 744a17f..a264697 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
-@@ -57,6 +57,7 @@ fun WavrDesktopApp(
+@@ -57,7 +57,8 @@ fun WavrDesktopApp(
      }
  
+     TrackMenuHost.app = appState
      WavrDesktopRoot(
 +        handoffReceiver = appState.handoffReceiver,
          ui = ui,

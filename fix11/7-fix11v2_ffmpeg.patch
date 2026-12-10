@@ -2082,7 +2082,7 @@ new file mode 100644
 index 00000000..b89c3b74
 --- /dev/null
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/FfmpegAudioEngine.kt
-@@ -0,0 +1,569 @@
+@@ -0,0 +1,608 @@
 +package com.music.wavr.desktop.player
 +
 +import com.music.bitchord.data.model.Song
@@ -2222,6 +2222,8 @@ index 00000000..b89c3b74
 +            pendingSeekUs = null
 +            value
 +        }
++
++        fun hasPendingSeek(): Boolean = synchronized(seekLock) { pendingSeekUs != null }
 +
 +        @Volatile var durationMs: Long = 0L
 +        var sampleRate: Int = 0
@@ -2416,6 +2418,7 @@ index 00000000..b89c3b74
 +        deck.baseUs = positionMs * 1_000L
 +        deck.renderedBaseFrames = deck.sink.framesPlayed()
 +        deck.ended = false
++        deck.endedReported = false
 +        onState { it.copy(positionMs = positionMs) }
 +        position?.report(positionMs, System.nanoTime(), playingNow)
 +    }
@@ -2459,6 +2462,29 @@ index 00000000..b89c3b74
 +
 +    // --- Pump: decode -> EQ -> speed -> speakers -------------------------------------------
 +
++    /**
++     * Parks the pump while this deck is paused. Pause used to be only
++     * sink.pause() (SourceDataLine.stop()): per the Java Sound contract a
++     * stopped line unblocks write() and returns the bytes written thus far,
++     * and the pump ignored that result and never checked playingNow, so it
++     * fast-forwarded through the decode-ahead queue to EOF while "paused";
++     * the poll then fired onEnded and the queue skipped to the next track
++     * by itself. Parking here means pause consumes nothing: same track,
++     * same position, resume continues where it stopped. Returns false when
++     * a seek or stop arrived while parked, so the caller abandons whatever
++     * block it was holding and re-checks at the top of the loop.
++     */
++    private fun awaitPlaying(deck: Deck): Boolean {
++        while (!deck.playingNow && !deck.stopRequested && !deck.hasPendingSeek()) {
++            try {
++                Thread.sleep(25L)
++            } catch (interrupted: InterruptedException) {
++                return false
++            }
++        }
++        return deck.playingNow && !deck.stopRequested && !deck.hasPendingSeek()
++    }
++
 +    private fun pumpLoop(deck: Deck) {
 +        val scratch = FloatArray(32_768)
 +        try {
@@ -2472,13 +2498,19 @@ index 00000000..b89c3b74
 +                    deck.speedFx.reset()
 +                    continue
 +                }
++                if (!awaitPlaying(deck)) continue
 +                val ahead = deck.ahead ?: break
 +                val block = ahead.readSamples(250L)
 +                if (block == null) {
 +                    when (ahead.state) {
 +                        DecodeState.EOF -> {
++                            // A pause landing exactly at EOF must not report
++                            // ended (and skip) until the user resumes; a seek
++                            // queued while parked revives the deck instead.
++                            if (!awaitPlaying(deck)) continue
 +                            drainSpeed(deck, scratch)
-+                            if (deck.playingNow) deck.sink.drain()
++                            if (!awaitPlaying(deck)) continue
++                            deck.sink.drain()
 +                            deck.ended = true
 +                            return
 +                        }
@@ -2492,6 +2524,10 @@ index 00000000..b89c3b74
 +                }
 +                val count = ahead.sampleCount
 +                deck.eq.process(block, count)
++                // Pause may have landed while this block was decoding; hold
++                // it (writing into a stopped line drops it and keeps the pump
++                // consuming toward EOF) until resume, seek, or stop.
++                if (!awaitPlaying(deck)) continue
 +                if (tempo == 1.0) {
 +                    deck.sink.write(block, count)
 +                } else {
@@ -2509,6 +2545,7 @@ index 00000000..b89c3b74
 +
 +    private fun drainSpeed(deck: Deck, scratch: FloatArray) {
 +        while (deck.speedFx.pending() > 0) {
++            if (!awaitPlaying(deck)) return
 +            val wrote = deck.speedFx.drain(scratch, minOf(scratch.size, deck.speedFx.pending()))
 +            if (wrote <= 0) return
 +            deck.sink.write(scratch, wrote)
@@ -2557,7 +2594,9 @@ index 00000000..b89c3b74
 +                    position?.report(positionMs, System.nanoTime(), playingNow)
 +                    maybeStartCrossfade(deck)
 +                }
-+                if (deck.ended && !deck.endedReported && !fading) {
++                // playingNow guard: ended must never advance the queue while
++                // paused, however the deck reached EOF.
++                if (deck.ended && playingNow && !deck.endedReported && !fading) {
 +                    // Latch: without it onEnded() re-fires every 200ms poll
 +                    // and next() races through the queue spawning decks.
 +                    deck.endedReported = true

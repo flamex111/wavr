@@ -64,18 +64,47 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 index 89bba01..eb8ea41 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
-@@ -125,6 +125,7 @@ fun WavrDesktopApp(
+@@ -125,28 +125,29 @@ fun WavrDesktopApp(
          onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
          onToggleGapless = appState::setGapless,
          onToggleAutoplay = appState::setAutoplay,
+         onShowToast = appState::showToast,
+         onMoveQueueIndex = appState.player::moveInQueue,
+         onListenTogether = {
+             appState.updateExtras { it.copy(togetherEnabled = true) }
+             appState.selectTab(WavrTab.TOGETHER)
+         },
+         onSelectLyricsProvider = appState::selectLyricsProvider,
+         onQueueBulkAction = { songs, action ->
+             when (action) {
+                 com.music.bitchord.ui.player.QueueBulkAction.PLAYLIST -> {
+                     appState.saveSongsAsPlaylist(songs)
+                     true
+                 }
+                 com.music.bitchord.ui.player.QueueBulkAction.DOWNLOAD -> {
+                     songs.forEach { appState.downloadSong(it) }
+                     appState.showToast("Downloading ${songs.size} song(s)")
+                     true
+                 }
+             }
+         },
+         onQueueRemoveEntries = { identities -> appState.player.removeQueueEntries(identities) },
+         onSaveSongsAsPlaylist = appState::saveSongsAsPlaylist,
 +        onToggleHideAiSongs = appState::setHideAiSongs,
          onToggleAnimatedArtwork = appState::setAnimatedArtwork,
          onToggleAutomix = appState::setAutomix,
          onToggleAutomixArt = appState::setAutomixArtTransition,
-@@ -220,6 +221,7 @@ fun WavrDesktopRoot(
+@@ -220,13 +221,14 @@ fun WavrDesktopRoot(
      onRedetectMpv: () -> Unit = {},
      onToggleGapless: (Boolean) -> Unit = {},
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onShowToast: (String) -> Unit = {},
+     onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
+     onListenTogether: () -> Unit = {},
+     onSelectLyricsProvider: (com.music.bitchord.data.lyrics.LyricsSource) -> Unit = {},
+     onQueueBulkAction: suspend (List<com.music.bitchord.data.model.Song>, com.music.bitchord.ui.player.QueueBulkAction) -> Boolean = { _, _ -> false },
+     onQueueRemoveEntries: suspend (List<com.music.bitchord.data.model.QueueEntryIdentity>) -> Unit = {},
+     onSaveSongsAsPlaylist: (List<com.music.bitchord.data.model.Song>) -> Unit = {},
 +    onToggleHideAiSongs: (Boolean) -> Unit = {},
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
