@@ -58,7 +58,7 @@ Builds are compiled by CI. Older entries were written before on-device testing a
 <a id="screenshots"></a>
 
 ## Screenshots
-Real captures straight off the phone, running 1.11.1. A fresh Windows screenshot will be added once the current desktop build has been run.
+Real captures straight off the phone. Fresh 1.11.2 and Windows screenshots will be added here soon.
 <div align="center">
 <table>
 <tr>
