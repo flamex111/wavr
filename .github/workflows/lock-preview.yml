@@ -69,6 +69,12 @@ jobs:
           shoot shots/lock-dark.png
           # The app's own now-playing screen, from the same build: the lock screen
           # is meant to match it, so both are captured together.
+          # The expanded lyric view is a state a tap opens, so a preview flag
+          # starts it already open and the frame can be compared with the
+          # resting one.
+          adb shell am force-stop com.music.bitchord
+          adb shell am start -n com.music.bitchord/com.music.bitchord.LockScreenActivity --ez wavr_lock_preview true --ez wavr_lock_preview_lyrics true
+          shoot shots/lock-dark-lyrics.png
           adb shell am force-stop com.music.bitchord
           adb shell am start -n com.music.bitchord/com.music.bitchord.ui.preview.PlayerPreviewActivity
           sleep 12
