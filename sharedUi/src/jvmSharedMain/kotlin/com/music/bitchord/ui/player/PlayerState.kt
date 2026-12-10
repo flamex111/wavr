@@ -23,6 +23,7 @@ import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
+import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
@@ -288,6 +289,30 @@ internal class PlayerArtwork(
     internal fun retry() {
         failed = false
         attempt++
+    }
+}
+
+/**
+ * Warms Coil's memory cache with the NEXT queue track's cover, at the exact
+ * request identity the sleeve will ask for, while the current track plays.
+ * Without this the incoming cover only started loading on the change frame
+ * (the AutoMix prefetch is gated by the automix-artwork setting and only
+ * arms with a smart plan), so the sleeve sat on its empty tile / stale art
+ * for the ~2s the fetch took. Prefetching is not showing: no previous cover
+ * is ever drawn for the new song, the new one is simply already there.
+ */
+@Composable
+internal fun PrefetchNextArtwork(queue: List<Song>, queueIndex: Int) {
+    val context = LocalPlatformContext.current
+    val next = queue.getOrNull(queueIndex + 1)
+    val nextUrl = next?.thumbnailUrl?.artworkAt(ART_PX)
+    LaunchedEffect(next?.videoId, next?.queueEntryId, nextUrl) {
+        if (nextUrl == null) return@LaunchedEffect
+        runCatching {
+            SingletonImageLoader.get(context).enqueue(
+                playerCoverRequest(context, nextUrl).build(),
+            )
+        }
     }
 }
 

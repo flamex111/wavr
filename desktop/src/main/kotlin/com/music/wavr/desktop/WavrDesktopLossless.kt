@@ -80,7 +80,15 @@ internal object WavrDesktopLossless {
             scope.launch {
                 while (true) {
                     provider.session.renewOrCheck()
-                    delay(CHECK_EVERY_MS)
+                    // Wake before the stated end, not on a fixed 5-minute
+                    // tick (mirrors Android): a short-lived session verified
+                    // just after a tick was found expired at the next one.
+                    val untilEnd = provider.session.expiresAtMs.value
+                        ?.minus(System.currentTimeMillis())
+                    delay(
+                        if (untilEnd == null) CHECK_EVERY_MS
+                        else (untilEnd - 60_000L).coerceIn(15_000L, CHECK_EVERY_MS),
+                    )
                 }
             }
         }
