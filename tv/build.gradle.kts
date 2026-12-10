@@ -74,12 +74,13 @@ android {
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
 
-    // Automix's models stay in src/main/assets (the desktop build and the
-    // release that hosts them read them from there) but are not packaged: the
-    // app downloads them on first use, see AutomixModels. The rest is AGP's
-    // default pattern, which setting this replaces.
+    // Automix's models are shared from ../app/src/main/assets and ARE
+    // packaged (32 MB, MIT weights) so Automix works by default with no
+    // separate download; AutomixModels unpacks them on first use. The
+    // pattern below is AGP's default, kept explicit so no future edit
+    // quietly drops the .onnx assets again.
     androidResources {
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.onnx"
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~"
     }
 
     defaultConfig {

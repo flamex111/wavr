@@ -1,6 +1,7 @@
 package com.music.bitchord.playback.smart
 
 import android.content.Context
+import android.content.res.AssetManager
 import android.os.SystemClock
 import android.util.Log
 import com.music.bitchord.data.Http
@@ -20,15 +21,16 @@ import java.io.IOException
 import java.security.MessageDigest
 
 /**
- * Automix's two ONNX models, fetched once from a GitHub release instead of
- * riding in every APK.
+ * Automix's two ONNX models, bundled in the APK as assets so Automix works
+ * out of the box with no separate download.
  *
- * They are 31 MB between them, and most installs never turn Automix on, so
- * shipping them made every download and every update a third larger for a
- * feature few use. They are fetched the first time Automix is switched on (or
- * at launch, if it already is) into the same `filesDir` paths the APK used to
- * unpack them to — so anyone who had Automix running before keeps their copies
- * and downloads nothing.
+ * They are 32 MB between them (Beat This! final0 q8 + Open-Unmix UMXHQ
+ * vocals int8, both MIT-licensed weights). The first time Automix is on
+ * (it is on by default, so normally at first launch) they are unpacked from
+ * the bundled assets into `filesDir`, verified against the size and SHA-256
+ * below. Anyone who already has copies there keeps them and unpacks nothing.
+ * The GitHub-release download remains only as a fallback if a bundled asset
+ * is missing or fails verification.
  *
  * Until both are on disk the trackers simply find no model, and Automix falls
  * back to plain crossfades, exactly as it does for any other analysis failure.
@@ -38,7 +40,7 @@ object AutomixModels {
     class Model(val fileName: String, val bytes: Long, val sha256: String)
 
     /**
-     * The weights come from the latest app release, attached as
+     * Fallback only: the weights also ride the latest app release, attached as
      * `model_<file>` so they list below the APKs. Every release must attach
      * both files under those names, or Automix cannot download them until one
      * does (the update checker only picks up `.apk` assets, so they never
@@ -83,6 +85,7 @@ object AutomixModels {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Any()
     @Volatile private var filesDir: File? = null
+    @Volatile private var assets: AssetManager? = null
     private var job: Job? = null
     private var failedAt = 0L
 
@@ -94,6 +97,7 @@ object AutomixModels {
         synchronized(lock) {
             if (filesDir != null) return
             filesDir = context.applicationContext.filesDir
+            assets = context.applicationContext.assets
         }
         if (ALL.all(::isPresent)) _state.value = State.Ready
         scope.launch {
@@ -173,9 +177,12 @@ object AutomixModels {
         _state.value = State.Downloading(0f)
         try {
             for (model in missing) {
-                fetch(model) { read ->
+                // Bundled asset first: no network, works offline on first
+                // launch. The release download is only a fallback.
+                val progress = { read: Long ->
                     _state.value = State.Downloading(((done + read) / total).coerceIn(0f, 1f))
                 }
+                if (!unpackBundled(model, progress)) fetch(model, progress)
                 done += model.bytes
             }
             synchronized(lock) { failedAt = 0L }
@@ -185,6 +192,57 @@ object AutomixModels {
             Log.w(TAG, "Automix model download failed", e)
             synchronized(lock) { failedAt = SystemClock.elapsedRealtime() }
             _state.value = State.Failed
+        }
+    }
+
+    /**
+     * Copies [model] out of the APK's bundled assets into place, verified the
+     * same way a download is. False when the asset is absent or fails
+     * verification, so the caller falls back to downloading it.
+     */
+    private fun unpackBundled(model: Model, progress: (Long) -> Unit): Boolean {
+        val assetManager = assets ?: return false
+        val target = fileFor(model) ?: return false
+        val part = File(target.parentFile, "${model.fileName}.part")
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var read = 0L
+            assetManager.open(model.fileName).use { input ->
+                part.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var lastReport = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        output.write(buffer, 0, n)
+                        digest.update(buffer, 0, n)
+                        read += n
+                        if (read > model.bytes) throw IOException("${model.fileName} is larger than expected")
+                        if (read - lastReport >= 256 * 1024) {
+                            lastReport = read
+                            progress(read)
+                        }
+                    }
+                }
+            }
+            val hash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (read != model.bytes || hash != model.sha256) {
+                part.delete()
+                Log.w(TAG, "Bundled ${model.fileName} failed verification ($read bytes, sha256 $hash)")
+                return false
+            }
+            if (!part.renameTo(target)) {
+                part.delete()
+                Log.w(TAG, "Could not move bundled ${model.fileName} into place")
+                return false
+            }
+            progress(model.bytes)
+            Log.i(TAG, "Unpacked bundled ${model.fileName}")
+            true
+        } catch (e: Exception) {
+            part.delete()
+            Log.w(TAG, "Bundled ${model.fileName} unavailable, will download instead", e)
+            false
         }
     }
 

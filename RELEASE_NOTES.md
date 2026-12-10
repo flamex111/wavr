@@ -6,6 +6,15 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.6
+
+- Album art morphs into the next song instantly (slide + blur), background colours follow the art, lyrics stay in sync.
+- Automix model is included with the app now — no separate download.
+- New: lyrics timing nudge and source label, playlist import/export (Spotify, Apple Music, M3U8, JSON, CSV), Wrapped streak and top hour.
+- New: audio-info sheet, search by lyric line, save your own .lrc, per-song EQ presets, block a song, smart playlists, privacy controls, library check.
+- Convert to video starts faster, with synced lyrics on the video.
+- Dynamic Island player removed.
+
 ## v1.11.5
 
 - Album art transition fixed: no old art flashes when the song changes.
