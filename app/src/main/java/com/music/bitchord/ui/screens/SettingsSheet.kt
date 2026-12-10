@@ -310,6 +310,7 @@ fun SettingsScreen(
     val smartVersionAlignment by AppSettings.smartVersionAlignment.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
+    val extraLocalFolderUris by AppSettings.extraLocalMusicFolderUris.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
     val performanceRefreshRate by AppSettings.performanceRefreshRate.collectAsStateWithLifecycle()
     val currentDisplay = LocalView.current.display
@@ -355,6 +356,7 @@ fun SettingsScreen(
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var importStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
+    var showPlaylistTransfer by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
@@ -377,6 +379,18 @@ fun SettingsScreen(
             )
         }
         AppSettings.setLocalMusicFolderUri(folder.toString())
+    }
+    val extraLocalFolderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { folder ->
+        if (folder == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                folder,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        AppSettings.addExtraLocalMusicFolderUri(folder.toString())
     }
 
     /**
@@ -1580,6 +1594,29 @@ fun SettingsScreen(
                     )
                 }
             }
+            row("Add another music folder", "folder", "offline", "files", "multiple") {
+                SettingsRow(
+                    icon = SfIcons.Folder,
+                    title = "Add another music folder",
+                    subtitle = if (extraLocalFolderUris.isEmpty()) {
+                        "Local Music can cover several folders"
+                    } else {
+                        "${extraLocalFolderUris.size} extra folder(s) included"
+                    },
+                    onClick = { extraLocalFolderPicker.launch(null) },
+                )
+            }
+            extraLocalFolderUris.forEach { extraUri ->
+                val extraLabel = LocalMediaRepository.selectedFolderLabel(extraUri) ?: extraUri
+                row("Remove folder $extraLabel", "folder", "remove") {
+                    SettingsRow(
+                        icon = SfIcons.Folder,
+                        title = extraLabel,
+                        subtitle = "Tap to stop including this folder",
+                        onClick = { AppSettings.removeExtraLocalMusicFolderUri(extraUri) },
+                    )
+                }
+            }
             val filterNonMusicAudioTitle = stringResource(R.string.filter_non_music_audio)
             row(filterNonMusicAudioTitle, "podcast", "recording") {
                 SettingsRow(
@@ -1721,6 +1758,14 @@ fun SettingsScreen(
                     title = importDataTitle,
                     subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
                     onClick = { confirmImport = true },
+                )
+            }
+            row("Playlist transfer", "playlist", "m3u8", "json", "apple", "spotify", "csv", "import", "export") {
+                SettingsRow(
+                    icon = SfIcons.PlaylistPlay,
+                    title = "Playlist transfer",
+                    subtitle = "Spotify / Apple Music / M3U8 / JSON / CSV in, M3U8 / JSON out",
+                    onClick = { showPlaylistTransfer = true },
                 )
             }
             val driveBackupTitle = stringResource(R.string.drive_backup_title)
@@ -2081,6 +2126,9 @@ fun SettingsScreen(
     // Asked before the picker opens rather than after a file is chosen: the
     // thing being confirmed is that this device's own history is about to be
     // thrown away, and that is true whichever file gets picked.
+    if (showPlaylistTransfer) {
+        PlaylistTransferSheet(onDismiss = { showPlaylistTransfer = false })
+    }
     if (confirmImport) {
         AlertDialog(
             onDismissRequest = { confirmImport = false },

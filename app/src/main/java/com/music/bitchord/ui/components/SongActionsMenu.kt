@@ -200,6 +200,7 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    var pickingSpeed by remember { mutableStateOf(false) }
     var showingConnect by remember { mutableStateOf(false) }
     if (showingConnect) ConnectSheet { showingConnect = false }
     // A menu has no pages to swap, so Song Info opens as a dialog.
@@ -314,6 +315,13 @@ fun SongActionsMenu(
                     value = sleepTimerStatus(),
                     accent = palette.accent,
                 ) { pickingSleepTimer = true }
+                val speed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+                ActionRow(
+                    icon = SfIcons.Sliders,
+                    label = "Playback speed",
+                    value = if (speed == 1f) "Normal" else formatSpeed(speed),
+                    accent = palette.accent,
+                ) { pickingSpeed = true }
             }
             // The same popup "Mixing" opens mid-blend, on the transition
             // still to come.
@@ -479,6 +487,8 @@ fun SongActionsMenu(
             // the picker in place.
             if (pickingSleepTimer) {
                 SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+            } else if (pickingSpeed) {
+                PlaybackSpeedPicker(palette = palette, onBack = { pickingSpeed = false })
             } else {
                 rows()
             }
@@ -652,7 +662,38 @@ private fun WebDavUploadRow(
     }
 }
 
-/** End of track or a duration, plus a way out once one is running. */
+private fun formatSpeed(speed: Float): String =
+    if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+
+/**
+ * Playback speed, pitch preserved by the player. 1x is where it starts and
+ * where "Normal" returns it; nothing else in the player reads the value.
+ */
+@Composable
+private fun PlaybackSpeedPicker(palette: ArtworkPalette, onBack: () -> Unit) {
+    val speed by AppSettings.playbackSpeed.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth()) {
+        SleepTimerHeader(
+            title = "Playback speed",
+            subtitle = "Pitch stays the same",
+            onBack = onBack,
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+        listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { option ->
+            SleepOption(
+                label = if (option == 1f) "Normal · 1x" else formatSpeed(option),
+                selected = option == speed,
+                accent = palette.accent,
+            ) {
+                AppSettings.setPlaybackSpeed(option)
+                onBack()
+            }
+        }
+    }
+}
+
+/**
+ * End of track or a duration, plus a way out once one is running. */
 @Composable
 private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
     val chosen by SleepTimer.minutes.collectAsStateWithLifecycle()

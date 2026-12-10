@@ -44,6 +44,16 @@ object TopPicks {
 
     private const val TAG = "BitChord"
 
+    /**
+     * Ranking adjustment from how tracks actually went — played through or
+     * skipped — keyed by artist channel id. Set by the phone's home-signal
+     * store; empty (the default, and always on desktop) ranks exactly as
+     * before. A nudge, never a veto: it is scaled small against the history
+     * and chart weights in [rankArtists].
+     */
+    @Volatile
+    var artistSignalBoost: Map<String, Double> = emptyMap()
+
     /** How many artists get a page fetched — and so a card. */
     private const val ARTISTS = 3
 
@@ -379,6 +389,15 @@ object TopPicks {
         }
         local.forEachIndexed { index, artist ->
             credit(artist.browseId, artist.name, (local.size - index).toDouble() * 0.5)
+        }
+        // Full plays lift an artist a little, early skips lower them a
+        // little. Only artists already ranked can move — a skip alone never
+        // puts someone on the home feed, and a boost alone never does either.
+        if (artistSignalBoost.isNotEmpty()) {
+            for ((id, boost) in artistSignalBoost) {
+                val current = scores[id] ?: continue
+                scores[id] = current.first to current.second + boost.coerceIn(-3.0, 3.0) * 0.35
+            }
         }
         return scores.entries
             .sortedByDescending { it.value.second }

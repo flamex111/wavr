@@ -322,6 +322,15 @@ interface PlayerSettingsSource {
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+
+    /**
+     * Per-song lyric timing nudges by video id. Defaulted empty / no-op so a
+     * host without the store (desktop) behaves exactly as before; the phone
+     * overrides both with its persisted map.
+     */
+    val lyricsOffsetBySong: StateFlow<Map<String, Int>>
+        get() = EmptyLyricsOffsetBySong
+    fun setLyricsOffsetForSong(songId: String, value: Int?) {}
     /** Whether the mix popup is up, so the host lays out [smartMixPreview] for it. */
     fun setMixViewOpen(open: Boolean)
 }
@@ -331,6 +340,8 @@ internal val PlayerSettings: PlayerSettingsSource
     get() = PlayerPlatform.host.settings
 
 private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> = MutableStateFlow(AutoMixArtworkPreferences())
+
+private val EmptyLyricsOffsetBySong: StateFlow<Map<String, Int>> = MutableStateFlow(emptyMap())
 
 /** The lyric offset sheet's range, in milliseconds either way. */
 const val MIN_LYRICS_OFFSET_MS = -5_000

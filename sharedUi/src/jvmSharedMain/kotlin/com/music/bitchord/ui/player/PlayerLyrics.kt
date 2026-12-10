@@ -728,8 +728,13 @@ internal fun rememberLyricPlayhead(
     position: PlaybackPosition,
     lyricPositionTransform: (Long) -> Long = { it },
     transformKey: Any? = null,
+    /** Per-song nudge overriding the global offset; null keeps the global. */
+    offsetOverrideMs: Int? = null,
 ): LyricPlayhead {
-    val offset = PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val globalOffset = PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val offset = remember(globalOffset, offsetOverrideMs) {
+        derivedStateOf { offsetOverrideMs ?: globalOffset.value }
+    }
     val transform = rememberUpdatedState(lyricPositionTransform)
     val key = rememberUpdatedState(transformKey)
     return remember(position, offset) { LyricPlayhead(position, offset, transform, key) }

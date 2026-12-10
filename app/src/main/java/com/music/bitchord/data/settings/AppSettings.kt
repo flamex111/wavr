@@ -584,6 +584,21 @@ object AppSettings {
     val lyricsOffsetMs = MutableStateFlow(0)
 
     /**
+     * Per-song lyric timing nudges, keyed by video id, for the one track whose
+     * lyrics run early or late while everything else is fine. A song with an
+     * entry here uses it instead of [lyricsOffsetMs]; a song without one is
+     * untouched, exactly as before this existed.
+     */
+    val lyricsOffsetBySong = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /**
+     * Playback speed, pitch preserved by the player. 1f is normal speed and
+     * the default, so nothing changes until the listener picks otherwise in
+     * the player menu.
+     */
+    val playbackSpeed = MutableStateFlow(1f)
+
+    /**
      * Which language the lyrics translate button translates *into*.
      *
      * Blank — the default — means "whatever the app is set to", and is stored
@@ -766,6 +781,13 @@ object AppSettings {
 
     /** Empty means every MediaStore folder; otherwise this is a persisted SAF tree URI. */
     val localMusicFolderUri = MutableStateFlow("")
+
+    /**
+     * Extra Local Music folders, on top of [localMusicFolderUri]. When any
+     * folder is chosen — the original one or these — Local Music shows the
+     * union of all of them; with none chosen it shows everything, as before.
+     */
+    val extraLocalMusicFolderUris = MutableStateFlow<List<String>>(emptyList())
 
     // ── WebDAV ────────────────────────────────────────────────────────────
 
@@ -1167,6 +1189,14 @@ object AppSettings {
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        lyricsOffsetBySong.value = prefs.getString(KEY_LYRICS_OFFSET_BY_SONG, "").orEmpty()
+            .split(';').mapNotNull { entry ->
+                val parts = entry.split('=')
+                val ms = parts.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null
+                parts[0].takeIf { it.isNotBlank() }
+                    ?.to(ms.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS))
+            }.toMap()
+        playbackSpeed.value = prefs.getFloat(KEY_PLAYBACK_SPEED, 1f).coerceIn(0.5f, 2f)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         if (highPerformanceMode.value) {
             reduceAnimation.value = false
@@ -1227,6 +1257,8 @@ object AppSettings {
             ?: LibrarySort.DEFAULT
         detailSongSorts.value = readDetailSongSorts()
         localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
+        extraLocalMusicFolderUris.value = prefs.getString(KEY_EXTRA_LOCAL_FOLDER_URIS, "").orEmpty()
+            .split('\n').map { it.trim() }.filter { it.isNotEmpty() }
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
         webdavPassword.value = authStore.webdavPassword.orEmpty()
@@ -1759,6 +1791,25 @@ object AppSettings {
         prefs.edit().putInt(KEY_LYRICS_OFFSET_MS, normalized).apply()
     }
 
+    /** Sets (or with null, clears) one song's own lyric timing nudge. */
+    fun setLyricsOffsetForSong(songId: String, value: Int?) {
+        if (songId.isBlank()) return
+        val updated = lyricsOffsetBySong.value.toMutableMap()
+        if (value == null) updated.remove(songId)
+        else updated[songId] = value.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
+        lyricsOffsetBySong.value = updated
+        prefs.edit().putString(
+            KEY_LYRICS_OFFSET_BY_SONG,
+            updated.entries.joinToString(";") { "${it.key}=${it.value}" },
+        ).apply()
+    }
+
+    fun setPlaybackSpeed(value: Float) {
+        val normalized = value.coerceIn(0.5f, 2f)
+        playbackSpeed.value = normalized
+        prefs.edit().putFloat(KEY_PLAYBACK_SPEED, normalized).apply()
+    }
+
     /** Blank restores "follow the app language"; see [translationLanguage]. */
     fun setTranslationLanguage(value: String) {
         translationLanguage.value = value
@@ -2210,6 +2261,19 @@ object AppSettings {
         prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
     }
 
+    fun addExtraLocalMusicFolderUri(value: String) {
+        if (value.isBlank() || value in extraLocalMusicFolderUris.value) return
+        val updated = extraLocalMusicFolderUris.value + value
+        extraLocalMusicFolderUris.value = updated
+        prefs.edit().putString(KEY_EXTRA_LOCAL_FOLDER_URIS, updated.joinToString("\n")).apply()
+    }
+
+    fun removeExtraLocalMusicFolderUri(value: String) {
+        val updated = extraLocalMusicFolderUris.value - value
+        extraLocalMusicFolderUris.value = updated
+        prefs.edit().putString(KEY_EXTRA_LOCAL_FOLDER_URIS, updated.joinToString("\n")).apply()
+    }
+
     fun setWebDavUrl(value: String) {
         val normalized = value.trim().trimEnd('/')
         webdavUrl.value = normalized
@@ -2535,6 +2599,8 @@ object AppSettings {
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
+    private const val KEY_LYRICS_OFFSET_BY_SONG = "lyrics_offset_by_song"
+    private const val KEY_PLAYBACK_SPEED = "playback_speed"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
@@ -2564,6 +2630,7 @@ object AppSettings {
     private const val KEY_LOCAL_MUSIC_VIEW_TYPE = "local_music_view_type"
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
+    private const val KEY_EXTRA_LOCAL_FOLDER_URIS = "extra_local_folder_uris"
     private const val KEY_WEBDAV_URL = "webdav_url"
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_SMB_HOST = "smb_host"

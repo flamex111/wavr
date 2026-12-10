@@ -837,6 +837,11 @@ object ListeningStats {
                 }
 
             val busiest = days.entries.maxByOrNull { it.value }
+            val listenedDays = days.entries
+                .filter { it.value > 0 }
+                .mapNotNull { runCatching { LocalDate.parse(it.key) }.getOrNull() }
+                .toSet()
+            val (currentStreak, longestStreak) = listeningStreaks(listenedDays, today)
             return ReplaySummary(
                 period = period,
                 label = period.label(today),
@@ -853,6 +858,8 @@ object ListeningStats {
                 distinctArtists = rankedArtists.size,
                 distinctAlbums = rankedAlbums.size,
                 since = earliest,
+                currentStreakDays = currentStreak,
+                longestStreakDays = longestStreak,
             )
         }
     }
@@ -1230,6 +1237,10 @@ data class ReplaySummary(
     val distinctAlbums: Int,
     /** The earliest month with anything in it, `YYYY-MM`. */
     val since: String?,
+    /** Consecutive days with listening, ending today or yesterday. */
+    val currentStreakDays: Int = 0,
+    /** The longest run of consecutive listening days in the period. */
+    val longestStreakDays: Int = 0,
 ) {
     val minutes: Long get() = totalMs / 60_000
     val hours: Long get() = totalMs / 3_600_000
@@ -1251,4 +1262,33 @@ data class ReplaySummary(
         .filter { it.value > 0 }
         .maxByOrNull { it.value }
         ?.index
+}
+
+
+/**
+ * Current and longest listening streaks from the days that have listening.
+ * The current streak may end yesterday — today simply may not have happened
+ * yet — but a gap of two days ends it. Pure, so it is testable on its own.
+ */
+internal fun listeningStreaks(days: Set<LocalDate>, today: LocalDate): Pair<Int, Int> {
+    if (days.isEmpty()) return 0 to 0
+    var longest = 0
+    var run = 0
+    var previous: LocalDate? = null
+    for (day in days.sorted()) {
+        run = if (previous != null && day == previous.plusDays(1)) run + 1 else 1
+        if (run > longest) longest = run
+        previous = day
+    }
+    var cursor = when {
+        today in days -> today
+        today.minusDays(1) in days -> today.minusDays(1)
+        else -> return 0 to longest
+    }
+    var current = 0
+    while (cursor in days) {
+        current++
+        cursor = cursor.minusDays(1)
+    }
+    return current to longest
 }

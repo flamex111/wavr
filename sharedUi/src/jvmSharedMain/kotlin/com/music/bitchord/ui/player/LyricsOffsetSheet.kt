@@ -76,8 +76,23 @@ internal fun LyricsOffsetSheet(
     hazeState: HazeState,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The playing song, for the "only this song" nudge; null hides that scope. */
+    songId: String? = null,
 ) {
-    val offsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val globalOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val offsetBySong by PlayerSettings.lyricsOffsetBySong.collectAsStateWithLifecycle()
+    val songOffsetMs = songId?.let { offsetBySong[it] }
+    // Scope starts where the listener left it: this song if it already has
+    // its own nudge, otherwise all songs — the behaviour this sheet always had.
+    var onlyThisSong by remember(songId) { mutableStateOf(songOffsetMs != null) }
+    val offsetMs = if (onlyThisSong) songOffsetMs ?: globalOffsetMs else globalOffsetMs
+    val applyOffset: (Int) -> Unit = { value ->
+        if (onlyThisSong && songId != null) {
+            PlayerSettings.setLyricsOffsetForSong(songId, value)
+        } else {
+            PlayerSettings.setLyricsOffsetMs(value)
+        }
+    }
     val haptics = rememberHaptics()
     var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableIntStateOf(0) }
@@ -177,6 +192,32 @@ internal fun LyricsOffsetSheet(
                         .fillMaxWidth()
                         .padding(start = 4.dp, top = 3.dp, bottom = 14.dp),
                 )
+                if (songId != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(false to "All songs", true to "Only this song").forEach { (scope, label) ->
+                            val selected = onlyThisSong == scope
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) Color(0xFF09090B) else Color.White.copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) Color(0xFFD8C3A5)
+                                        else Color.White.copy(alpha = 0.08f),
+                                    )
+                                    .clickable {
+                                        haptics.play(Haptic.Select)
+                                        onlyThisSong = scope
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -205,11 +246,11 @@ internal fun LyricsOffsetSheet(
                             enabled = offsetMs > MIN_LYRICS_OFFSET_MS,
                         ) {
                             haptics.play(Haptic.Select)
-                            PlayerSettings.setLyricsOffsetMs(offsetMs - StepMs)
+                            applyOffset(offsetMs - StepMs)
                         }
                         ThinSlider(
                             value = offsetToFraction(offsetMs),
-                            onValueChange = { PlayerSettings.setLyricsOffsetMs(fractionToOffset(it)) },
+                            onValueChange = { applyOffset(fractionToOffset(it)) },
                             idleHeight = 6.dp,
                             activeHeight = 10.dp,
                             modifier = Modifier.weight(1f),
@@ -220,7 +261,7 @@ internal fun LyricsOffsetSheet(
                             enabled = offsetMs < MAX_LYRICS_OFFSET_MS,
                         ) {
                             haptics.play(Haptic.Select)
-                            PlayerSettings.setLyricsOffsetMs(offsetMs + StepMs)
+                            applyOffset(offsetMs + StepMs)
                         }
                     }
                 }
@@ -232,9 +273,13 @@ internal fun LyricsOffsetSheet(
                     modifier = Modifier
                         .padding(top = 12.dp)
                         .clip(CircleShape)
-                        .clickable(enabled = offsetMs != 0) {
+                        .clickable(enabled = offsetMs != 0 || (onlyThisSong && songOffsetMs != null)) {
                             haptics.play(Haptic.Tap)
-                            PlayerSettings.setLyricsOffsetMs(0)
+                            if (onlyThisSong && songId != null) {
+                                PlayerSettings.setLyricsOffsetForSong(songId, null)
+                            } else {
+                                PlayerSettings.setLyricsOffsetMs(0)
+                            }
                         }
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 )

@@ -251,15 +251,20 @@ object LocalMediaRepository {
             )?.use { cursor ->
                 val columns = AudioColumns(cursor)
                 // Parsed once for the scan rather than once per row.
-                val treeUri = AppSettings.localMusicFolderUri.value
-                val chosen = if (treeUri.isBlank()) null else selectedFolder(treeUri)
+                // The original folder plus any extra folders: Local Music is
+                // the union of all chosen folders, and everything when none
+                // is chosen — exactly as the single folder behaved alone.
+                val treeUris = (listOf(AppSettings.localMusicFolderUri.value) +
+                    AppSettings.extraLocalMusicFolderUris.value)
+                    .filter { it.isNotBlank() }.distinct()
+                val chosenFolders = treeUris.mapNotNull { selectedFolder(it) }
                 while (cursor.moveToNext()) {
                     val displayName = cursor.getString(columns.displayName).orEmpty()
                     val durationMs = cursor.getLong(columns.duration)
                     val path = cursor.getString(columns.data)
 
                     if (filterNonMusic && !isEligibleLocalMusic(durationMs, displayName, path)) continue
-                    if (treeUri.isNotBlank() && !isInFolder(path, chosen)) continue
+                    if (treeUris.isNotEmpty() && chosenFolders.none { isInFolder(path, it) }) continue
 
                     songs.add(columns.song(cursor, videoIdByUri))
                 }

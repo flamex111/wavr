@@ -1038,11 +1038,18 @@ fun NowPlayingScreen(
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    val lyricsOffsetBySong by PlayerSettings.lyricsOffsetBySong.collectAsStateWithLifecycle()
+    // This song's own nudge when it has one, the global offset otherwise.
+    val songLyricsOffsetMs = lyricsOffsetBySong[song.videoId]
+    val effectiveLyricsOffsetMs = songLyricsOffsetMs ?: lyricsOffsetMs
     // A lambda, not a value: read by the lyric strip and panel in scopes of
     // their own, so a tick recomposes them and not the player around them.
-    val lyricsPlayhead = rememberLyricPlayhead(position, lyricPositionTransform, lyricTransformKey)
+    val lyricsPlayhead = rememberLyricPlayhead(
+        position, lyricPositionTransform, lyricTransformKey,
+        offsetOverrideMs = songLyricsOffsetMs,
+    )
     val seekToLyric: (Long) -> Unit = { lineTimeMs ->
-        onSeek(adjustedLyricsSeekTarget(lineTimeMs, lyricsOffsetMs, lyricSeekTransform))
+        onSeek(adjustedLyricsSeekTarget(lineTimeMs, effectiveLyricsOffsetMs, lyricSeekTransform))
     }
     val hideVolumeBar by PlayerSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val disableBlendEffects by PlayerSettings.disableBlendEffects.collectAsStateWithLifecycle()
@@ -2025,6 +2032,7 @@ fun NowPlayingScreen(
             LyricsOffsetSheet(
                 hazeState = playerHaze,
                 onDismiss = onDismissLyricsOffset,
+                songId = song.videoId,
             )
         }
         lyricsShare?.let { request ->

@@ -1,6 +1,7 @@
 package com.music.bitchord.data.stats
 
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.home.HomeSignalStore
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +45,8 @@ import kotlin.math.min
 object ListeningRecorder {
 
     private var currentId: String? = null
+    private var currentArtistId: String? = null
+    private var currentLengthMs: Long = 0L
     private var lastSampleAt: Long = 0L
     private var playedThisTrack: Long = 0L
     private var playCounted = false
@@ -60,14 +63,23 @@ object ListeningRecorder {
     fun onSample(song: Song, durationMs: Long) {
         val now = System.currentTimeMillis()
         if (song.videoId != currentId) {
+            // The track that just ended teaches the home feed: played through
+            // or skipped away from, by time actually heard.
+            if (currentId != null) {
+                HomeSignalStore.onTrackEnded(currentArtistId, playedThisTrack, currentLengthMs)
+            }
             // A new track anchors the clock and contributes nothing yet — see
             // the class note on undercounting.
             currentId = song.videoId
+            currentArtistId = song.artists.firstOrNull { it.browseId != null }?.browseId
+                ?: song.artistId
+            currentLengthMs = durationMs.takeIf { it > 0 } ?: song.durationMillis()
             lastSampleAt = now
             playedThisTrack = 0L
             playCounted = false
             return
         }
+        if (durationMs > 0) currentLengthMs = durationMs
         val step = (now - lastSampleAt).coerceIn(0L, MAX_STEP_MS)
         lastSampleAt = now
         if (step <= 0L) return
@@ -99,7 +111,12 @@ object ListeningRecorder {
      */
     @Synchronized
     fun onStopped() {
+        if (currentId != null) {
+            HomeSignalStore.onTrackEnded(currentArtistId, playedThisTrack, currentLengthMs)
+        }
         currentId = null
+        currentArtistId = null
+        currentLengthMs = 0L
         playedThisTrack = 0L
         playCounted = false
         samplesSinceFlush = 0

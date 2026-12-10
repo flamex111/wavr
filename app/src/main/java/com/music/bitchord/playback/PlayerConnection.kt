@@ -26,6 +26,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
 import com.music.bitchord.data.model.ArtistRef
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.model.NOTIFICATION_ART_PX
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueEntryIdentity
@@ -128,6 +129,15 @@ fun rememberMediaController(): MediaController? {
         onDispose {
             MediaController.releaseFuture(future)
             controller = null
+        }
+    }
+    // Playback speed (pitch preserved): applied whenever the listener picks
+    // one and re-applied on connect, so a restart keeps their speed. At the
+    // default 1x this sets exactly what the player already had.
+    LaunchedEffect(controller) {
+        val connected = controller ?: return@LaunchedEffect
+        AppSettings.playbackSpeed.collect { speed ->
+            runCatching { connected.setPlaybackSpeed(speed) }
         }
     }
     return controller

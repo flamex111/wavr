@@ -56,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.bitchord.R
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -610,6 +612,17 @@ private fun Habits(summary: ReplaySummary, dark: Boolean) {
                     formatDay(context, it),
                     formatListening(context, summary.busiestDayMs),
                 ),
+                dark,
+            )
+        }
+        if (summary.longestStreakDays > 1) {
+            Spacer(Modifier.height(6.dp))
+            Note(
+                when {
+                    summary.currentStreakDays > 1 ->
+                        "${summary.currentStreakDays}-day listening streak · longest ${summary.longestStreakDays} days"
+                    else -> "Longest listening streak · ${summary.longestStreakDays} days"
+                },
                 dark,
             )
         }
@@ -1866,6 +1879,8 @@ private fun WrappedTopFive(summary: ReplaySummary, holder: String) {
 /** Animated psychedelic ripple waves: morphing filled bands, purple/green/pink. */
 @Composable
 private fun RippleWaves(seed: Int, modifier: Modifier = Modifier) {
+    // Reduced motion: the waves hold still (same drawing, frozen phase).
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val transition = rememberInfiniteTransition(label = "ripple")
     val phase by transition.animateFloat(
         initialValue = 0f, targetValue = (2f * PI).toFloat(),
@@ -1878,29 +1893,31 @@ private fun RippleWaves(seed: Int, modifier: Modifier = Modifier) {
         label = "drift",
     )
     Canvas(modifier) {
-        val cx = size.width * (0.30f + 0.10f * (seed % 5)) + drift * size.width * 0.06f
-        val cy = size.height * (0.32f + 0.09f * (seed % 4)) + kotlin.math.cos(phase) * size.height * 0.03f
+        val stillPhase = if (reduceAnimation) 0f else phase
+        val stillDrift = if (reduceAnimation) 0f else drift
+        val cx = size.width * (0.30f + 0.10f * (seed % 5)) + stillDrift * size.width * 0.06f
+        val cy = size.height * (0.32f + 0.09f * (seed % 4)) + kotlin.math.cos(stillPhase) * size.height * 0.03f
         val hues = listOf(
             Color(0xFF7B2FF7), Color(0xFF1DB954), Color(0xFFFF5DA2),
             Color(0xFF00C2A8), Color(0xFFB388FF), Color(0xFFFFD02F), Color(0xFFFA2C55),
         )
         // filled morphing bands, outermost first
         for (ring in 17 downTo 0) {
-            val pulse = 1f + 0.05f * sin(phase * 2f + ring * 0.55f)
+            val pulse = 1f + 0.05f * sin(stillPhase * 2f + ring * 0.55f)
             val base = (ring + 1) * size.minDimension * 0.082f * pulse
             val path = Path()
             val steps = 96
             for (i in 0..steps) {
                 val angle = i.toFloat() / steps * 2f * PI.toFloat()
-                val wobble = sin(angle * 3f + phase + seed + ring * 0.7f) * size.minDimension * 0.034f +
-                    sin(angle * 5f - phase * 1.4f + ring) * size.minDimension * 0.016f
+                val wobble = sin(angle * 3f + stillPhase + seed + ring * 0.7f) * size.minDimension * 0.034f +
+                    sin(angle * 5f - stillPhase * 1.4f + ring) * size.minDimension * 0.016f
                 val r = base + wobble
                 val x = cx + kotlin.math.cos(angle) * r
                 val y = cy + kotlin.math.sin(angle) * r * 1.28f
                 if (i == 0) path.moveTo(x.toFloat(), y.toFloat()) else path.lineTo(x.toFloat(), y.toFloat())
             }
             path.close()
-            val hue = hues[(ring + seed + (phase / (PI / 3)).toInt()) % hues.size]
+            val hue = hues[(ring + seed + (stillPhase / (PI / 3)).toInt()) % hues.size]
             drawPath(path, hue.copy(alpha = 0.30f))
             drawPath(path, hue.copy(alpha = 0.55f), style = Stroke(width = size.minDimension * 0.012f))
         }
@@ -1910,6 +1927,7 @@ private fun RippleWaves(seed: Int, modifier: Modifier = Modifier) {
 /** Rotating starburst sticker, Spotify-story style. */
 @Composable
 private fun Sticker(text: String, color: Color, modifier: Modifier = Modifier) {
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val transition = rememberInfiniteTransition(label = "sticker")
     val rot by transition.animateFloat(
         -10f, 10f,
@@ -1921,7 +1939,7 @@ private fun Sticker(text: String, color: Color, modifier: Modifier = Modifier) {
         infiniteRepeatable(tween(1_300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "stickerPop",
     )
-    Box(modifier.graphicsLayer(rotationZ = rot, scaleX = pop, scaleY = pop), Alignment.Center) {
+    Box(modifier.graphicsLayer(rotationZ = if (reduceAnimation) 0f else rot, scaleX = if (reduceAnimation) 1f else pop, scaleY = if (reduceAnimation) 1f else pop), Alignment.Center) {
         Canvas(Modifier.size(118.dp)) {
             val path = Path(); val spikes = 14
             for (i in 0 until spikes * 2) {
@@ -1941,9 +1959,11 @@ private fun Sticker(text: String, color: Color, modifier: Modifier = Modifier) {
 /** Staggered entrance: fade + rise + scale when page becomes active. */
 @Composable
 private fun Reveal(active: Boolean, delayMs: Int = 0, content: @Composable () -> Unit) {
+    val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val anim = remember { Animatable(0f) }
-    LaunchedEffect(active) {
-        if (active) { anim.snapTo(0f); delay(delayMs.toLong())
+    LaunchedEffect(active, reduceAnimation) {
+        if (active && reduceAnimation) anim.snapTo(1f)
+        else if (active) { anim.snapTo(0f); delay(delayMs.toLong())
             anim.animateTo(1f, tween(620, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) }
         else anim.snapTo(0f)
     }
