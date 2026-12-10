@@ -25,5 +25,10 @@
             android:name=".LockScreenActivity"
             android:exported="true"
             tools:replace="android:exported" />
+        <!-- Debug-only: draws the app's own now-playing screen with fixed data,
+             so the lock screen can be put beside it from the same build. -->
+        <activity
+            android:name=".ui.preview.PlayerPreviewActivity"
+            android:exported="true" />
     </application>
 </manifest>
