@@ -23,7 +23,6 @@ import coil3.PlatformContext
 import coil3.compose.LocalPlatformContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
-import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
@@ -35,6 +34,34 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Animated-clip state for the player's menu row, keyed to the playing song. */
+object CanvasMenuStatus {
+    data class State(val videoId: String = "", val hasClip: Boolean = false, val searching: Boolean = false)
+    private val _state = MutableStateFlow(State())
+    val state: StateFlow<State> get() = _state
+    fun publish(videoId: String, hasClip: Boolean, searching: Boolean) {
+        _state.value = State(videoId, hasClip, searching)
+        // Keep the legacy flows below in step: tools/wavr_ui56.py used to
+        // inject them at CI time, and surfaces still read them.
+        WavrCanvasStatus.clipSongId.value = videoId
+        WavrCanvasStatus.hasClip.value = hasClip
+        WavrCanvasStatus.searching.value = searching
+    }
+}
+
+/**
+ * wavr: whether the track on the player has an animated clip right now, for
+ * the player's menu. Defined in tree (was injected by tools/wavr_ui56.py in
+ * CI; that patch now sees this and skips, so there is exactly one copy).
+ */
+object WavrCanvasStatus {
+    val hasClip = MutableStateFlow(false)
+    val searching = MutableStateFlow(false)
+    val clipSongId = MutableStateFlow<String?>(null)
+}
 
 /**
  * The looping clip some releases publish alongside their cover, for [song], or
@@ -47,10 +74,19 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
     val prioritizeSpotifyCanvas by PlayerSettings.prioritizeSpotifyCanvas.collectAsStateWithLifecycle()
     val meteredConnection by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
-    // The switch turns the feature off outright; this is the narrower "not
-    // over cellular" case — see [PlayerSettings.canvasOverCellular] for why a
-    // clip's own loop makes that worth guarding separately from a still image.
-    val canvasAllowedNow = canvasEnabled && (meteredConnection != true || canvasOverCellular)
+    // Existence and display are different questions, and the menu asks the
+    // first: "is there an animated clip for this song?" The animated-art
+    // switch only answers the second — it hides the clip behind the still
+    // sleeve. It must not erase a clip that was found, nor stop the lookup
+    // that decides whether one exists; conflating the two made the menu say
+    // "No animated clip found for this song" (row disabled) the moment the
+    // listener switched to album art over a clip that was playing, leaving
+    // no way back. So the lookup below is gated only by the narrower "not
+    // over cellular" case — see [PlayerSettings.canvasOverCellular] for why
+    // a clip's own loop makes that worth guarding separately from a still
+    // image — and [canvasAllowedNow] gates only what is shown.
+    val searchAllowedNow = meteredConnection != true || canvasOverCellular
+    val canvasAllowedNow = canvasEnabled && searchAllowedNow
     // Keyed on the song's identity rather than its videoId: a version switch
     // swaps the videoId for another cut of the *same* song, and a canvas is
     // searched for by title and artist — resetting here threw the clip out
@@ -59,9 +95,32 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
     var canvas by remember(song.title, song.artist) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
-        if (!canvasAllowedNow) {
-            canvas = null
+    // Whether a lookup for this song has actually completed under the
+    // current source settings. "No animated clip found" may only be
+    // published once this is true and nothing was found; before that the
+    // honest status is still searching (or waiting for an unmetered
+    // connection), never a miss that was never looked for.
+    var searched by remember(song.title, song.artist, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+        mutableStateOf(false)
+    }
+    // Keyed on [searchAllowedNow], not [canvasAllowedNow]: toggling the
+    // animated-art switch neither re-runs nor cancels the lookup, and the
+    // found clip stays in [canvas] so switching back shows it in the same
+    // frame instead of searching again.
+    LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+        if (!searchAllowedNow) {
+            // Metered and not allowed over cellular: no network lookup, but
+            // also no amnesia. Keep whatever was already found (in state or
+            // in the settled cache, neither of which costs data) and report
+            // exactly that; an unsearched song reports searching, so the
+            // menu waits instead of claiming there is no clip.
+            canvas = canvas?.takeIf {
+                (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+                    it.matches(song.title, song.artist, song.albumName)
+            } ?: PlayerPlatform.host.cachedCanvas(song)?.takeIf {
+                it.matches(song.title, song.artist, song.albumName)
+            }
+            CanvasMenuStatus.publish(song.videoId, hasClip = canvas != null, searching = !searched)
             return@LaunchedEffect
         }
         // Anything already settled for this track paints immediately: a
@@ -87,10 +146,38 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
         // Keep what an earlier pass found if this one comes back empty, rather
         // than pulling a playing clip out from under itself.
+        CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        searched = true
+        CanvasMenuStatus.publish(song.videoId, canvas != null, searching = false)
     }
 
-    return canvas?.takeIf { canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) }
+    // The clip known to exist for this song, whether or not it is being
+    // shown: this, not [shown], is what the menu status describes.
+    val knownClip = canvas?.takeIf {
+        (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+            it.matches(song.title, song.artist, song.albumName)
+    }
+    // Synchronous owner guard: on next/prev the previous clip must leave the
+    // screen in the same frame, not when the effect above gets round to it.
+    // The animated-art switch acts here and only here: off means the still
+    // sleeve draws, while [knownClip] and its menu status stay found.
+    val shown = knownClip?.takeIf { canvasAllowedNow }
+    // Only ever raise the flag here, keyed to this song: the clip can also
+    // arrive through the AutoMix pair (promoted incoming clip) while this
+    // session lookup came back empty, and clearing the flag from here made
+    // the menu say "No animated clip found" over a clip that was playing —
+    // or, with the switch off, over a clip that exists but is hidden. A
+    // new song clears it below.
+    val hasClipNow = knownClip != null
+    LaunchedEffect(hasClipNow, song.videoId) {
+        if (hasClipNow) {
+            CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
+        } else if (WavrCanvasStatus.clipSongId.value != song.videoId) {
+            WavrCanvasStatus.hasClip.value = false
+        }
+    }
+    return shown
 }
 
 /**
@@ -109,14 +196,14 @@ internal fun playerCoverRequest(context: PlatformContext, artworkUrl: String?): 
  * The player's cover: the one request every surface draws it from, whether it
  * has loaded, and the bounded retries after a failure.
  *
- * Everything here is keyed on the cover's [url] — see [rememberPlayerArtwork].
+ * Everything here is keyed on the owning song, then the cover's [url] — see [rememberPlayerArtwork].
  */
 @Stable
 internal class PlayerArtwork(
+    /** Identity of the song this cover belongs to; the sleeve keys on it. */
+    val ownerKey: String,
     val url: String?,
     private val context: PlatformContext,
-    /** The last track's cover, drawn in this one's place until it loads — see [lastCover]. */
-    private val holdOver: MemoryCache.Key? = null,
 ) {
     /**
      * Whether the cover is on screen. Keyed on the artwork rather than on the
@@ -146,29 +233,11 @@ internal class PlayerArtwork(
     /** Latched on an error, and only upwards — cleared by the retry itself. */
     internal var failed by mutableStateOf(false)
 
-    /** This cover's memory-cache entry, once it has been drawn. */
-    private var shown: MemoryCache.Key? = null
     private var decodedCover: DecodedAutoMixCover? = null
     private var decodedDuringMix: Long? = null
 
     fun decodedCoverBefore(generation: Long): DecodedAutoMixCover? =
         decodedCover?.takeIf { decodedDuringMix != generation }
-
-    fun noteDisplayedCover(cover: DecodedAutoMixCover) {
-        shown = cover.cacheKey
-    }
-
-    /**
-     * What the next cover should stand on while it loads: this one, or, if it
-     * never got as far as the screen — a track skipped straight past — the one
-     * it was standing on itself.
-     *
-     * Without it every new cover started from an empty painter, and the
-     * placeholder tile's music note showed between two perfectly good covers
-     * for as long as the decode took. That is longest for local files: a
-     * MediaStore album-art URI has no disk cache to come from.
-     */
-    val lastCover: MemoryCache.Key? get() = shown ?: holdOver
 
     /**
      * The one request for this cover, built once.
@@ -188,8 +257,11 @@ internal class PlayerArtwork(
     val request: ImageRequest by derivedStateOf {
         val attempt = attempt
         playerCoverRequest(context, url)
-            // Not part of the cache key, so the AutoMix prepared cover still shares it.
-            .placeholderMemoryCacheKey(holdOver)
+            // Deliberately NO placeholderMemoryCacheKey(holdOver): drawing the
+            // previous track's cover as this one's placeholder pinned it for
+            // the whole load — and, on a failed load, for the whole song,
+            // because Coil keeps the placeholder in the error state too.
+            // The sleeve's empty tile stands in until this cover arrives.
             // What makes a retry a new request as far as Coil's model comparison
             // is concerned. Only from the second go onwards, so the ordinary
             // request keeps the memory-cache identity of the AutoMix prepared cover
@@ -207,7 +279,6 @@ internal class PlayerArtwork(
         // through Loading.
         if (state is AsyncImagePainter.State.Success) {
             failed = false
-            shown = state.result.memoryCacheKey
             decodedCover = state.result.decodedAutoMixCover()
             decodedDuringMix = PlayerPlatform.host.autoMixVisualState?.value?.takeIf { it.mixActive }?.generation
         }
@@ -221,12 +292,14 @@ internal class PlayerArtwork(
 }
 
 @Composable
-internal fun rememberPlayerArtwork(remoteArt: String?): PlayerArtwork {
+internal fun rememberPlayerArtwork(ownerKey: String, remoteArt: String?): PlayerArtwork {
     val context = LocalPlatformContext.current
     val artUrl = remoteArt?.artworkAt(ART_PX)
-    val last = remember { arrayOfNulls<PlayerArtwork>(1) }
-    val art = remember(artUrl) {
-        PlayerArtwork(artUrl, context, last[0]?.lastCover).also { last[0] = it }
+    // Keyed by the song first, the URL second: a new song always gets its own
+    // artwork state in the same frame, even if its thumbnail URL has not
+    // arrived yet or happens to equal the previous song's.
+    val art = remember(ownerKey, artUrl) {
+        PlayerArtwork(ownerKey, artUrl, context)
     }
     LaunchedEffect(artUrl, art.failed) {
         // A track with no artwork at all fails immediately and would fail

@@ -47,7 +47,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +55,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -196,6 +197,10 @@ fun WavrArtwork(
             // exist answers 404, so fall back to hqdefault instead of a blank tile.
             var loadFailed by remember(resolved) { mutableStateOf(false) }
             val model = if (loadFailed) (com.music.bitchord.data.model.youTubeThumbnailFallback(resolved) ?: resolved) else resolved
+            // Keyed by the resolved url: a new song's painter starts empty
+            // (this song's gradient tile), never holding the previous cover
+            // as Coil's implicit placeholder while the new one loads.
+            key(resolved) {
             AsyncImage(
                 model = model,
                 contentDescription = title,
@@ -203,16 +208,23 @@ fun WavrArtwork(
                 onError = { if (!loadFailed) loadFailed = true },
                 modifier = Modifier.fillMaxSize(),
             )
+            }
         }
     }
 }
 
 
 /**
- * The phone's song-change artwork reveal, same timing and feel as the APK:
- * the outgoing cover stays underneath while the incoming one dissolves over
- * it across 2.6s, sharpening out of a 20dp blur (sharedUi SongChangeReveal).
- * [enabled] off (art transition setting) is a plain cut.
+ * Song-change artwork transition, same rule as the phone (sharedUi
+ * SongChangeSlideBlur): only the NEW cover is ever composed. The previous
+ * cover is not kept underneath and is not Coil's placeholder — zero frames
+ * of old art for a new song, however slow or failed the new load is (the
+ * sleeve shows this song's own gradient tile until its cover lands). The
+ * new cover slides in over 450ms while sharpening out of a 20dp blur,
+ * starting on the change frame; composition is never gated by motion, so
+ * the load starts immediately. [enabled] off is a plain cut. Keyed by
+ * [songKey] when the caller has one, so two songs sharing a cover url
+ * still transition and reset.
  */
 @Composable
 fun WavrArtTransition(
@@ -222,61 +234,47 @@ fun WavrArtTransition(
     shape: Shape = RoundedCornerShape(14.dp),
     sizePx: Int = 544,
     enabled: Boolean = true,
+    songKey: String? = null,
 ) {
-    val key = url ?: title
-    val shown = remember { arrayOfNulls<Pair<String, String>>(1) }
-    val outgoing = remember(key) {
-        val before = shown[0]
-        if (enabled && before != null && before.first != key) before else null
-    }
-    SideEffect { shown[0] = key to title }
-    val reveal = remember(key) { Animatable(if (outgoing == null) 1f else 0f) }
-    var done by remember(key) { mutableStateOf(outgoing == null) }
+    val key = songKey ?: url ?: title
+    // Shown-owner tracked outside key(key) so it survives the reset; the
+    // first show never slides, only a change of song does.
+    val shown = remember { arrayOfNulls<String>(1) }
+    val changed = enabled && shown[0] != null && shown[0] != key
+    SideEffect { shown[0] = key }
+    val reveal = remember(key) { Animatable(if (changed) 0f else 1f) }
     LaunchedEffect(key) {
-        if (outgoing == null) return@LaunchedEffect
-        reveal.animateTo(1f, tween(2_600, easing = LinearEasing))
-        done = true
+        if (reveal.value < 1f) reveal.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
     }
     val density = LocalDensity.current.density
     val blurs = remember(density) { arrayOfNulls<RenderEffect>(65) }
     Box(modifier.clip(shape)) {
-        if (!done && outgoing != null) {
+        key(key) {
             WavrArtwork(
-                url = outgoing.first.takeIf { it != outgoing.second },
-                title = outgoing.second,
+                url = url,
+                title = title,
                 shape = shape,
-                modifier = Modifier.fillMaxSize(),
                 sizePx = sizePx,
-            )
-        }
-        WavrArtwork(
-            url = url,
-            title = title,
-            shape = shape,
-            modifier = Modifier.fillMaxSize().then(
-                if (done) Modifier else Modifier.graphicsLayer {
+                modifier = Modifier.fillMaxSize().graphicsLayer {
                     val p = reveal.value
-                    val eased = p * p * (3f - 2f * p)
-                    val revealed = eased + (p - eased) * 0.25f
-                    alpha = revealed
-                    val scale = 1.045f - 0.045f * eased
-                    scaleX = scale
-                    scaleY = scale
-                    renderEffect = if (revealed >= 0.85f) null else {
-                        val left = 1f - revealed / 0.85f
+                    if (p < 1f) {
+                        alpha = 0.15f + 0.85f * p
+                        translationX = (1f - p) * 0.22f * size.width
+                        val scale = 1.03f - 0.03f * p
+                        scaleX = scale
+                        scaleY = scale
+                        val left = 1f - p
                         val step = Math.round(left * left * 64)
-                        if (step == 0) null else blurs[step] ?: run {
+                        renderEffect = if (step == 0) null else blurs[step] ?: run {
                             val radius = 20f * density * step / 64
                             BlurEffect(radius, radius, TileMode.Clamp).also { blurs[step] = it }
                         }
                     }
                 },
-            ),
-            sizePx = sizePx,
-        )
+            )
+        }
     }
 }
-
 
 @Composable
 fun TopBarCircleButton(

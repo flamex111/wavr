@@ -10,6 +10,7 @@ import com.music.bitchord.platform.ioDispatcher
 import com.music.bitchord.platform.LOSSLESS_USER_AGENT
 import io.ktor.http.encodeURLParameter
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -173,7 +174,15 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         override suspend fun search(query: String, limit: Int): List<LosslessTrack> {
             val params = "query=${query.encodeURLParameter()}&limit=$limit&offset=0"
             val body = runCatching { session.get("/qbz/track/search?$params&app_id=$APP_ID") }
-                .onFailure { if (it is VerificationRequired) throw it; TrackLog.w(TAG, "Qobuz: signed search failed: ${it.message}") }
+                .onFailure {
+                    // Cancellation is the caller giving up (the race was
+                    // lost, the queue moved on), not a search failure:
+                    // swallowing it here sent a cancelled lookup into the
+                    // public-API fallback and logged a phantom failure.
+                    if (it is CancellationException) throw it
+                    if (it is VerificationRequired) throw it
+                    TrackLog.w(TAG, "Qobuz: signed search failed: ${it.message}")
+                }
                 .getOrNull()
                 ?: http("https://www.qobuz.com/api.json/0.2/track/search?$params", headers = mapOf("X-App-Id" to WIDGET_APP_ID)).second?.jsonObject
             val items = body?.get("tracks")?.jsonObject?.get("items")?.jsonArray
@@ -252,10 +261,9 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         private fun slowBroker(label: String, trackId: String, startedAt: Instant, ticketAt: Instant) {
             val now = Clock.System.now()
             val total = (now - startedAt).inWholeMilliseconds
-            if (total < SLOW_BROKER_MS) return
             TrackLog.d(
                 TAG,
-                "  🐢 $label broker took ${total}ms for $trackId " +
+                "  ${if (total >= SLOW_BROKER_MS) "🐢 " else ""}$label broker took ${total}ms for $trackId " +
                     "(ticket ${(ticketAt - startedAt).inWholeMilliseconds}ms, link ${(now - ticketAt).inWholeMilliseconds}ms)",
             )
         }
@@ -276,7 +284,7 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
                     headers = mapOf("Accept" to "application/json", "User-Agent" to userAgent) + headers,
                     body = body?.encodeToByteArray(),
                     contentType = contentType,
-                    callTimeoutMs = 15_000L,
+                    callTimeoutMs = 8_000L,
                 ),
             )
             response.code to if (response.isSuccessful) runCatching { json.parseToJsonElement(response.text()) }.getOrNull() else null

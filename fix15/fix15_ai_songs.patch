@@ -2139,3 +2139,56 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/HandoffHarness.kt b/
 +            if (positionMs > 0) engine.seekTo(positionMs)
 +        }
      }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
+@@ -386,8 +386,9 @@
+                     WavrArtTransition(
+                         url = track?.thumbnailUrl,
+                         title = track?.title ?: "wavr",
+                         shape = RoundedCornerShape(10.dp),
+                         modifier = Modifier.fillMaxSize(),
+                         sizePx = 128,
+                         enabled = artworkPreferences.miniPlayerTransition || artworkPreferences.artTransition,
++                        songKey = track?.let { it.videoId + "|" + (it.queueEntryId ?: "") },
+                     )
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -828,11 +828,28 @@
+-            _ui.update {
+-                it.copy(
+-                    lyrics = LyricsUiState(
+-                        trackId = song.videoId,
+-                        loading = false,
+-                        lines = result?.lines.orEmpty(),
+-                        source = result?.source,
+-                        error = if (result == null || result.lines.isEmpty()) "No synced lyrics found for this track." else null,
++            // One automatic retry on a total miss, as on the phone: a slow
++            // provider race must not leave the track lyric-less until the
++            // listener taps a provider by hand. The repository cache makes
++            // the retry cheap when the first pass did find something late.
++            val finalResult = if (result != null && result.lines.isNotEmpty()) result else {
++                kotlinx.coroutines.delay(2_500L)
++                if (_ui.value.lyrics.trackId != song.videoId) result else runCatching {
++                    LyricsRepository.lyrics(
++                        videoId = song.videoId,
++                        title = song.title,
++                        artist = song.artist,
++                        durationMs = dur,
++                        album = song.albumName,
++                        prioritizeSyllableSync = true,
++                    )
++                }.getOrNull() ?: result
++            }
++            _ui.update {
++                it.copy(
++                    lyrics = LyricsUiState(
++                        trackId = song.videoId,
++                        loading = false,
++                        lines = finalResult?.lines.orEmpty(),
++                        source = finalResult?.source,
++                        error = if (finalResult == null || finalResult.lines.isEmpty()) "No synced lyrics found for this track." else null,
+                     ),
+                 )
+             }

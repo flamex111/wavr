@@ -1075,7 +1075,17 @@ fun NowPlayingScreen(
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
     val artworkGate = autoMixArtworkGate()
     val canvasPair = rememberAutoMixCanvasPair(coverEntry, queue, isPlaying, sideways, fullCanvasWindow, fullBleedArt, artworkGate)
-    val pair = canvasPair.visual?.takeIf { artworkGate.allows(it.generation) && it.contains(coverEntry) }
+    val visualSample = PlayerPlatform.host.autoMixVisualState?.collectAsStateWithLifecycle()?.value
+    // Synchronous gate: manual next/prev cancels the mix, but pair clearing
+    // runs in collectors — without this the outgoing clip stayed pinned
+    // stale, then cut, then the new clip arrived late (reverse feel).
+    val pair = canvasPair.visual?.takeIf { visual ->
+        val sample = visualSample
+        artworkGate.allows(visual.generation) && visual.contains(coverEntry) &&
+            sample != null && sample.generation == visual.generation &&
+            (sample.mixActive || sample.phase == com.music.bitchord.playback.AutoMixVisualPhase.ARMED) &&
+            sample.artworkProgress < 1f
+    }
     val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode }
     // An outgoing Spotify Canvas fades back to its cover as the mix starts, well
     // before the reveal; the reveal then runs cover to cover. See [AutoMixCanvasPair.beginMix].
@@ -1094,6 +1104,14 @@ fun NowPlayingScreen(
     val canvas = if (pair?.started == true) {
         pair.pinnedClip ?: retiringCanvas.takeIf { canvasRetiring }
     } else promotedCanvas?.incomingClip ?: sessionCanvas
+    // The clip actually on screen may come from the AutoMix pair rather
+    // than the session lookup; publish that too, or the menu denies a clip
+    // the listener can see. Existence, not display: see CanvasMenuStatus.
+    LaunchedEffect(canvas?.url, song.videoId) {
+        if (canvas != null) {
+            CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
+        }
+    }
     val staticCanvasMix = pair?.started == true && !pair.liveOutgoing
     // A non-Spotify outgoing clip stops on its frame as the reveal begins.
     val freezeOutgoingCanvas = pair?.liveOutgoing == true && pair.freezeOutgoing
@@ -1602,9 +1620,9 @@ fun NowPlayingScreen(
     // had and never re-emits, so the `onState` that is the sole writer here
     // never fires again. Keyed on the cover there is nothing to reset: the
     // bitmap really is still loaded, so the state stays true.
-    val art = rememberPlayerArtwork(remoteArt)
+    val art = rememberPlayerArtwork(song.videoId + "|" + (song.queueEntryId ?: ""), remoteArt)
     val autoMixCover = rememberAutoMixCover(coverEntry, art, artworkGate)
-    val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate)
+    val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate, visualSample)
     val heroIncomingStill = autoMixFrames?.incoming.takeIf {
         heroMode && pair?.liveOutgoing == true && !pair.liveIncoming
     }
@@ -1632,7 +1650,7 @@ fun NowPlayingScreen(
     LaunchedEffect(art, coverEntry, canvasRenderedState, artworkGate) {
         if (heroSettled) return@LaunchedEffect
         snapshotFlow {
-            autoMixCover.framesFor(coverEntry, artworkGate) != null || art.loaded || canvasRenderedState.value
+            autoMixCover.framesFor(coverEntry, artworkGate, PlayerPlatform.host.autoMixVisualState?.value) != null || art.loaded || canvasRenderedState.value
         }.first { it }
         heroSettled = true
         lastHeroSettled = true
