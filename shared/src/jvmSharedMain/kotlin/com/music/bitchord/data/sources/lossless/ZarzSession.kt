@@ -78,6 +78,9 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     private val key = "zarz_session_" + appVersion.substringBefore('@')
     private val mutex = Mutex()
+
+    /** When a renewal last failed, so a dead network is not retried on every call. */
+    @Volatile private var lastRefreshFailureMs = 0L
     private var record: Record = LosslessStore.read(key)
         ?.let { runCatching { json.decodeFromString(Record.serializer(), it) }.getOrNull() }
         ?: Record()
@@ -220,8 +223,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     }
 
     /**
-     * A signed POST to [path] under [BASE]. Throws [VerificationRequired] when the broker wants
-     * the captcha again — the session is dropped then, so the sources screen shows "Verify".
+     * A signed POST to [path] under [BASE]. Throws [VerificationRequired] when the broker
+     * refuses the held session even after a silent renewal (see [call]).
      */
     suspend fun post(path: String, body: JsonObject, headers: Map<String, String> = emptyMap()): JsonObject =
         call("POST", path, body.toString(), headers)
@@ -232,6 +235,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     private suspend fun call(method: String, path: String, text: String?, headers: Map<String, String>): JsonObject {
         refresh(onlyIfDue = true)
         var providerRetries = 0
+        var refusalRetried = false
         while (true) {
             val current = record
             if (!current.usable(Clock.System.now())) {
@@ -254,6 +258,20 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                     delay(PROVIDER_RETRY_MS)
                 }
                 (response.code == 401 && code == "SESSION_INVALID") || (response.code == 428 && code == "VERIFY_REQUIRED") -> {
+                    // A refusal is not yet a lost session: the broker also
+                    // refuses when the network path changed under a held
+                    // session (airplane mode + Wi-Fi, a new address), and
+                    // dropping the session then demanded the captcha again
+                    // and again. Renew silently once and retry; only a
+                    // session the broker still refuses after a successful
+                    // renewal is genuinely gone. If the renewal itself
+                    // cannot get through, the session is kept until it
+                    // truly expires and this call alone falls back.
+                    if (!refusalRetried) {
+                        refusalRetried = true
+                        if (refresh(onlyIfDue = false, respectBackoff = true)) continue
+                        throw VerificationRequired()
+                    }
                     mutex.withLock { lose(current) }
                     throw VerificationRequired()
                 }
@@ -264,13 +282,21 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         }
     }
 
-    /** Mornye refreshes within the last hour of a session's life; a failure leaves the old one in use. */
-    private suspend fun refresh(onlyIfDue: Boolean): Boolean = mutex.withLock {
+    /**
+     * Mornye refreshes within the last hour of a session's life; a failure leaves the old one in use
+     * and is not retried for [REFRESH_RETRY_MS] (unless [respectBackoff] is off, for a tapped
+     * reminder), so a dead network neither hammers the broker nor stalls every search and stream
+     * behind a renewal timeout. The watcher and later calls retry once the backoff passes.
+     */
+    private suspend fun refresh(onlyIfDue: Boolean, respectBackoff: Boolean = onlyIfDue): Boolean = mutex.withLock {
         val now = Clock.System.now()
-        val expiry = record.expiry() ?: return@withLock false
-        if (!record.usable(now) || (onlyIfDue && expiry - now > 1.hours)) return@withLock false
+        if (respectBackoff && now.toEpochMilliseconds() - lastRefreshFailureMs < REFRESH_RETRY_MS) {
+            return@withLock false
+        }
+        val expiry = record.expiry()
+        if (!record.usable(now) || (onlyIfDue && (expiry == null || expiry - now > 1.hours))) return@withLock false
         val text = buildJsonObject { put("install_id", record.installId) }.toString()
-        runCatching {
+        val renewed = runCatching {
             val signed = signedHeaders(record, "POST", "/v2/session/refresh", text, now.toEpochMilliseconds(), randomHex(12))
             val response = send("POST", "$BASE/session/refresh", text, signed + ("Content-Type" to "application/json"))
             if (response.code in 200..299) {
@@ -279,7 +305,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                     record.copy(
                         sessionId = fields.str("session_id").ifBlank { record.sessionId },
                         sessionSecret = fields.str("session_secret").ifBlank { record.sessionSecret },
-                        expiresAt = fields.str("expires_at").ifBlank { record.expiresAt },
+                        // No end stated for the renewed session means no end
+                        // is known — keeping the old one dropped a session
+                        // the broker had just renewed, at the old end.
+                        expiresAt = fields.str("expires_at"),
                     ),
                 )
                 TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt}")
@@ -289,6 +318,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                 false
             }
         }.onFailure { TrackLog.w(TAG, "$appVersion: session refresh failed: ${it.message}") }.getOrDefault(false)
+        lastRefreshFailureMs = if (renewed) 0L else Clock.System.now().toEpochMilliseconds()
+        renewed
     }
 
     private suspend fun send(method: String, url: String, body: String?, headers: Map<String, String>): HttpResponse =
@@ -322,6 +353,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val WINDOW_SECONDS = 300L
         private const val CALL_TIMEOUT_MS = 30_000L
         private const val PROVIDER_RETRY_MS = 1_500L
+        private const val REFRESH_RETRY_MS = 2 * 60_000L
         private const val TAG = "Wavr"
         private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 

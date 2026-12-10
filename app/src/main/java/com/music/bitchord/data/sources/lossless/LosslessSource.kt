@@ -74,7 +74,15 @@ class LosslessSource(
         // briefly unreachable is retried soon after.
         val cacheKey = "${provider.id}|$limit|${query.lowercase()}"
         cachedSearch(cacheKey)?.let { return it }
-        val found = provider.search(query, limit).map { track ->
+        val found = try {
+            provider.search(query, limit)
+        } catch (e: VerificationRequired) {
+            // The broker refused the held session for now; the session is
+            // kept (see ZarzSession) and this search alone falls back —
+            // no captcha is demanded during playback.
+            TrackLog.w(TAG, "${provider.label}: verification refused for now; keeping the session")
+            return emptyList()
+        }.map { track ->
             Song(
                 videoId = SourceRegistry.trackKey(config.id, track.id),
                 title = track.title,
@@ -148,14 +156,13 @@ class LosslessSource(
         }
 
         /**
-         * The switch is the only control: turning it on always verifies
-         * afresh (the old session is dropped first), turning it off drops
-         * the session. Returns the provider to verify, or null.
+         * The switch is the only control, and the check is one-time:
+         * turning it on verifies only when no usable session is held, and
+         * turning it off keeps the session, so switching back on does not
+         * demand the captcha again. Returns the provider to verify, or null.
          */
-        fun toggled(on: Boolean, provider: LosslessProvider): LosslessProvider? {
-            provider.session.forget()
-            return provider.takeIf { on }
-        }
+        fun toggled(on: Boolean, provider: LosslessProvider): LosslessProvider? =
+            provider.takeIf { on && !provider.session.verified.value }
 
         /** [provider]'s session losses, starting with one already standing when collection begins. */
         fun lossesOf(provider: LosslessProvider): Flow<Unit> =
@@ -190,11 +197,11 @@ class LosslessSource(
             LosslessProvider.all.forEach { provider ->
                 val owed = MutableStateFlow(false)
                 scope.launch { lossesOf(provider).collect { if (switchOff(provider)) owed.value = true } }
-                scope.launch {
-                    provider.session.verified.collect {
-                        if (!it && !provider.session.expired.value) switchOff(provider)
-                    }
-                }
+                // No switch-off merely for being unverified: that collector
+                // also fired on its first emission at startup (and after a
+                // manual toggle), turning an enabled source off and sending
+                // the listener back through verification. A genuinely lost
+                // session is reported through lossesOf above.
                 scope.launch {
                     while (true) {
                         provider.session.renewOrCheck()

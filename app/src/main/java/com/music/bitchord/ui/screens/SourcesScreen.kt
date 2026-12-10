@@ -279,7 +279,18 @@ fun SourcesScreen(
                         // Anything the user configured is theirs to edit or
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
-                        onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
+                        // A lossless row with no usable session verifies on
+                        // tap, here in Sources — the one place the captcha
+                        // is ever asked for.
+                        onClick = when {
+                            config.kind.isLossless &&
+                                !(if (config.kind == SourceKind.QOBUZ) qobuzVerified else tidalVerified) -> ({
+                                SourceRegistry.setEnabled(config.id, true)
+                                verifying = LosslessSource.providerFor(config.kind) to config.id
+                            })
+                            config.kind.needsServer -> ({ onEditSource(config) })
+                            else -> null
+                        },
                         onChooseQuality = { onChooseSourceQuality(config) },
                         // YouTube gets no switch at all — see
                         // [SourceRegistry.setEnabled] for why one would be a lie.
