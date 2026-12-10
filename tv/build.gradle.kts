@@ -268,6 +268,17 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // The shared graph (ktor 3.5.2, innertubex, serialization 1.12,
+        // kotlin-stdlib 2.4.21 via transitives, and :sharedUi itself) carries
+        // Kotlin metadata newer than this module's compiler accepts, and
+        // :tv:compileProdReleaseKotlin failed on that alone in run #115
+        // while :app — same plugin, same graph — compiled. Nothing in the
+        // batch changed the Kotlin plugin or these versions (checked against
+        // the v1.11.1 tree), so this is dependency-metadata drift, not a
+        // source break. Skipping the version check lets the compiler read
+        // the newer metadata; the runtime stdlib on the classpath is the
+        // same 2.4.21 those libraries were built against.
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
 }
 

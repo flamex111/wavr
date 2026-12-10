@@ -570,6 +570,12 @@ private fun LockScreen(
                 )
             },
     ) {
+        // Captured here, in BoxWithConstraintsScope itself: inside the nested
+        // AnimatedVisibility/Box/Column lambdas below the constraints are no
+        // longer reachable through an implicit receiver (the compiler rejects
+        // a bare maxHeight there), so the card and clock read these instead.
+        val screenWidth = maxWidth
+        val screenHeight = maxHeight
         // The cover blurred over the whole screen, as a wallpaper would be,
         // crossfading on a change of song as the player's backdrop does.
         LockBackdrop(model = song?.thumbnailUrl.artworkAt(BACKDROP_PX))
@@ -635,8 +641,8 @@ private fun LockScreen(
             // panel over the blurred cover.
             val cardPadding = 20.dp
             val artSide = minOf(
-                maxWidth - 40.dp - cardPadding * 2,
-                maxHeight - CARD_CHROME - HEADER_BLOCK,
+                screenWidth - 40.dp - cardPadding * 2,
+                screenHeight - CARD_CHROME - HEADER_BLOCK,
             ).coerceAtLeast(96.dp)
             Column(
                 Modifier
@@ -653,7 +659,7 @@ private fun LockScreen(
                     }
                     HeaderClock(
                         ink,
-                        compact = maxHeight < 700.dp,
+                        compact = screenHeight < 700.dp,
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                 }
