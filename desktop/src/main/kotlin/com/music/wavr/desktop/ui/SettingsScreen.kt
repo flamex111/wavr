@@ -27,6 +27,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +42,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.music.bitchord.data.sources.lossless.LosslessProvider
+import com.music.wavr.desktop.WavrDesktopLossless
 import com.music.wavr.desktop.player.MpvStatus
 import com.music.wavr.desktop.storage.DesktopSettings
 import com.music.wavr.desktop.storage.WavrThemeMode
 import com.music.wavr.desktop.theme.WavrFonts
 import com.music.wavr.desktop.theme.WavrThemeTokens
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsScreen(
@@ -210,6 +219,15 @@ fun SettingsScreen(
             }
         }
 
+        // Lossless sources: the broker's one-time browser check, as on Android.
+        // The switch is the session — on means a verified session is held.
+        item {
+            SettingsCard(title = "Lossless Sources") {
+                LosslessSourceRow(provider = LosslessProvider.Tidal)
+                LosslessSourceRow(provider = LosslessProvider.Qobuz)
+            }
+        }
+
         // Keyboard shortcuts
         item {
             SettingsCard(title = "Keyboard Shortcuts") {
@@ -359,3 +377,45 @@ private fun SettingsSwitchRow(
         )
     }
 }
+
+/**
+ * One broker-backed lossless source's switch, mirroring the Android sources
+ * screen: turning it on drops any old session and runs the one-time check in
+ * the listener's real browser (see [WavrDesktopLossless.verify]); the switch
+ * itself reads the session, so it turns back off on its own when no session
+ * was granted or a held one is lost.
+ */
+@Composable
+private fun LosslessSourceRow(provider: LosslessProvider) {
+    val scope = rememberCoroutineScope()
+    val verified by provider.session.verified.collectAsState()
+    val expired by provider.session.expired.collectAsState()
+    val until by provider.session.expiresAtMs.collectAsState()
+    var verifying by remember { mutableStateOf(false) }
+    val status = when {
+        verifying -> "Waiting for the check in your browser…"
+        verified -> until?.let { "Verified · until ${losslessVerifiedUntilText(it)}" } ?: "Verified"
+        expired -> "Verification expired · turn on again"
+        else -> "Verifies when turned on"
+    }
+    SettingsSwitchRow(
+        title = provider.label,
+        subtitle = status,
+        checked = verified || verifying,
+        onCheckedChange = { on ->
+            val target = WavrDesktopLossless.toggled(on, provider)
+            if (target != null) {
+                verifying = true
+                scope.launch {
+                    runCatching { WavrDesktopLossless.verify(target) }
+                    verifying = false
+                }
+            }
+        },
+    )
+}
+
+/** A held lossless session's end, in the same format the Android sources row uses. */
+private fun losslessVerifiedUntilText(epochMs: Long): String =
+    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
+        .format(java.util.Date(epochMs))

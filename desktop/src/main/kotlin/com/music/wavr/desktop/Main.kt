@@ -29,6 +29,16 @@ import java.io.File
 fun main(args: Array<String>) {
     com.music.wavr.desktop.player.DesktopPlayerHost.install()
 
+    // Lossless (Tidal/Qobuz) broker sessions: point them at the desktop store,
+    // reload any saved session, and keep the expiry watcher running for the
+    // life of the app — the desktop twin of BitChordApplication's startup wiring.
+    WavrDesktopLossless.install()
+    WavrDesktopLossless.startExpiryWatcher(
+        kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main,
+        ),
+    )
+
     // Live integration smoke test: YTM search + home + lyrics + StreamResolver + real mpv JSON IPC
     if (args.contains("--smoke-test")) {
         runSmokeTest(args)

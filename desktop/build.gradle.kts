@@ -110,6 +110,7 @@ compose.desktop {
                 "java.prefs",
                 "java.sql",
                 "jdk.crypto.ec",
+                "jdk.httpserver", // WavrDesktopLossless loopback verification server (com.sun.net.httpserver)
                 "jdk.unsupported",
             )
 

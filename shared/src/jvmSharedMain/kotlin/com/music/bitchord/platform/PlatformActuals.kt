@@ -1,0 +1,64 @@
+package com.music.bitchord.platform
+
+import com.music.bitchord.data.Http
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * The JVM-family actuals for the `commonMain` platform seams the lossless
+ * core uses (see `platform/NetHttp.kt`).
+ *
+ * They live in `jvmSharedMain` — the source set both `androidMain` and
+ * `jvmMain` depend on — so one actual serves the Android and desktop
+ * targets. This is how Laya structures the same seams.
+ */
+
+// ---- NetHttp: blocking OkHttp, on Wavr's shared transport ----------------
+
+actual object NetHttp {
+    private val derived = ConcurrentHashMap<Pair<Long?, Long?>, OkHttpClient>()
+
+    private fun clientFor(call: Long?, connect: Long?): OkHttpClient =
+        if (call == null && connect == null) {
+            // Third-party source endpoints (Tidal, Qobuz, the Zarz broker)
+            // must not receive the WebDAV credential, so the transport
+            // client — not Http.client — is the base. See Http.kt.
+            Http.transportClient
+        } else {
+            derived.getOrPut(call to connect) {
+                Http.transportClient.newBuilder().apply {
+                    call?.let { callTimeout(it, TimeUnit.MILLISECONDS) }
+                    connect?.let { connectTimeout(it, TimeUnit.MILLISECONDS) }
+                }.build()
+            }
+        }
+
+    actual fun execute(request: HttpRequest): HttpResponse {
+        try {
+            val body = request.body
+                ?: if (request.method in setOf("POST", "PUT", "PATCH")) ByteArray(0) else null
+            val req = Request.Builder().url(request.url)
+                .method(request.method, body?.toRequestBody(request.contentType?.toMediaTypeOrNull()))
+                .apply { request.headers.forEach { (k, v) -> header(k, v) } }
+                .build()
+            clientFor(request.callTimeoutMs, request.connectTimeoutMs).newCall(req).execute().use { r ->
+                return HttpResponse(r.code, r.headers.toMultimap(), r.body.bytes(), r.request.url.toString())
+            }
+        } catch (e: IOException) {
+            throw HttpException(e.message ?: "http failure", e)
+        } catch (e: IllegalArgumentException) {
+            throw HttpException(e.message ?: "bad request", e)
+        }
+    }
+}
+
+actual val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+actual val LOSSLESS_USER_AGENT: String = "wavr/1.0"
