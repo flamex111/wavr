@@ -51,7 +51,7 @@ object CanvasRepository {
      * it resolves a beat after the track starts. A miss reached without it is
      * therefore provisional; everything else is final.
      */
-    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean)
+    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean, val atMs: Long = System.currentTimeMillis())
 
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
@@ -230,7 +230,14 @@ object CanvasRepository {
      * which is the one case worth spending a second round of requests on.
      */
     private fun Entry.reusable(withAlbum: Boolean): Boolean =
-        artwork != null || this.withAlbum || !withAlbum
+        artwork != null ||
+            // A miss is only settled for a few minutes: providers fail
+            // transiently (token scrape, regional hiccup) and a session-long
+            // negative cache turned one bad minute into "no clip" all day.
+            (System.currentTimeMillis() - atMs < MISS_TTL_MS &&
+                (this.withAlbum || !withAlbum))
+
+    private const val MISS_TTL_MS = 5L * 60 * 1000
 
     /**
      * The first source that answers with something that survives [accept].
