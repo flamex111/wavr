@@ -431,7 +431,7 @@ private fun LockScreen(
                     HeaderClock(ink)
                 }
                 Spacer(Modifier.height(10.dp))
-                LyricLine(
+                SerifLyricLine(
                     text = currentLine,
                     onClick = { if (lines != null) lyricsExpanded = true },
                 )
@@ -556,7 +556,7 @@ private fun HeaderClock(ink: Color) {
  * opens the full-screen lyric view.
  */
 @Composable
-private fun LyricLine(text: String?, onClick: () -> Unit) {
+private fun SerifLyricLine(text: String?, onClick: () -> Unit) {
     Text(
         text = text.orEmpty(),
         color = Color.White,
