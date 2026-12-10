@@ -1,6 +1,7 @@
 package com.music.bitchord.playback
 
 import androidx.media3.common.Player
+import com.music.bitchord.data.extras.BlockedSongs
 import com.music.bitchord.data.listentogether.PartyTrack
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
@@ -32,9 +33,15 @@ object QueueCoordinator {
         newContextSongs: List<Song>,
         selectedIndex: Int,
         contextSource: QueueSource,
-    ): ContextQueueResult = QueueTimeline.buildContextQueue(
-        currentTimeline, currentIndex, newContextSongs, selectedIndex, contextSource,
-    )
+    ): ContextQueueResult {
+        // Blocked songs are skipped in the queue built around the tap;
+        // the tapped song itself always plays. No blocked songs = the
+        // list passes through untouched.
+        val (songs, index) = BlockedSongs.withoutBlocked(newContextSongs, selectedIndex)
+        return QueueTimeline.buildContextQueue(
+            currentTimeline, currentIndex, songs, index, contextSource,
+        )
+    }
 
     /** @see QueueTimeline.buildOneOffQueue */
     fun buildOneOffQueue(

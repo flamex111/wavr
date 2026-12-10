@@ -89,6 +89,28 @@ object LyricsRepository {
     data class Result(val source: LyricsSource, val lines: List<LyricLine>)
 
     /**
+     * The listener's own .lrc for a song, when the app has one stored.
+     * Checked before every provider and before the cache: a file the
+     * listener chose themselves outranks anything fetched. Null (the
+     * default, and desktop) leaves the race exactly as it was.
+     */
+    @Volatile
+    var customLyricsProvider: ((title: String, artist: String) -> List<LyricLine>?)? = null
+
+    /**
+     * Lyrics already in hand for this song — memory or disk cache, plus a
+     * custom .lrc — without contacting any provider. For searching the
+     * cached lines; a miss is simply empty.
+     */
+    fun cachedLyrics(title: String, artist: String): List<LyricLine> {
+        customLyricsProvider?.invoke(title, artist)
+            ?.takeIf { it.isNotEmpty() }?.let { return it }
+        val key = songKey(title, artist)
+        val cached = cachedProviders(key, 0L, LyricsSource.offered)
+        return bestOf(cached.values, LyricsSource.offered)?.lines ?: emptyList()
+    }
+
+    /**
      * [sources] is the user's pick from Settings; anything not in it is not
      * contacted at all. An empty set means no lyrics, which is the same answer
      * as switching the feature off. [order] is tried first-to-last; a source
@@ -127,6 +149,11 @@ object LyricsRepository {
         // existed or however Settings was last rearranged: it is the
         // catalogue the other Apple hosts answer from, asked directly.
         // A source the listener switched off is still never contacted.
+        // The listener's own .lrc wins outright, even with every provider
+        // switched off — it is not a service being contacted.
+        customLyricsProvider?.invoke(title, artist)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { return Result(LyricsSource.CUSTOM_FILE, it) }
         val sequence = (listOf(LyricsSource.LRC_RED) + order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
@@ -378,6 +405,8 @@ object LyricsRepository {
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
             LyricsSource.GENIUS -> Genius.lyrics(title, artist)
+            // Never fetched: answered from the listener's file before the race.
+            LyricsSource.CUSTOM_FILE -> null
         }
         // An instrumental's "pure music, please enjoy" is no lyrics, whoever relays it.
         return found?.takeUnless(KuGou::isInstrumentalNotice)

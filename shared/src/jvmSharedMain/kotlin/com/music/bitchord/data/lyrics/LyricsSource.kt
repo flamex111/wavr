@@ -107,6 +107,14 @@ enum class LyricsSource(
         detail = "Plain text fallback, massive web catalogue",
         wordSynced = false,
     ),
+
+    /** The listener's own .lrc file; never a provider, never in Settings. */
+    CUSTOM_FILE(
+        label = "Your .lrc file",
+        detail = "Loaded by you for this song",
+        wordSynced = false,
+        hidden = true,
+    ),
     ;
 
     companion object {

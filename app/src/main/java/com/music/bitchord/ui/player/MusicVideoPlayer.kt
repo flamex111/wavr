@@ -30,6 +30,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.metrolist.innertubex.extraction.StreamResolveException
@@ -92,7 +93,7 @@ object MusicVideoEngine {
     private const val RELEASE_GRACE_MS = 4_000L
 
     /** How long the convert tap waits on the picture check before letting the load judge. */
-    private const val HAS_PICTURE_TIMEOUT_MS = 2_500L
+    private const val HAS_PICTURE_TIMEOUT_MS = 900L
 
     /** How long a preload waits for its audio swap before giving the decoder back. */
     private const val PRELOAD_EXPIRY_MS = 15_000L
@@ -325,6 +326,15 @@ object MusicVideoEngine {
     }
 
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
+        // First frame fast: the picture is a muted companion to audio that
+        // is already playing, so it should start on half a second of
+        // buffer rather than ExoPlayer's default two and a half. The
+        // deeper max buffer still rides out a bad stretch once running.
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(5_000, 30_000, 500, 1_000)
+                .build(),
+        )
         .build()
         .apply {
             volume = 0f
@@ -443,6 +453,11 @@ object MusicVideoEngine {
      * it. Main thread. Without a surface or a player there is nothing to
      * preload into, and the stream warm is all that happens.
      */
+    /** Drops a preload whose swap was called off (no picture after all). */
+    fun cancelPreload(videoId: String) {
+        if (preloadedId == videoId && wanted()?.videoId != videoId) unload()
+    }
+
     fun preloadPicture(videoId: String, positionMs: Long) {
         if (videoId in noPicture) return
         if (loadedId == videoId) return

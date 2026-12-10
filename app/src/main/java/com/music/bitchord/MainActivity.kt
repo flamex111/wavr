@@ -1557,8 +1557,22 @@ private fun BitChordApp(
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
+            // Start the picture buffering NOW, beside the picture check,
+            // instead of after it: the check and the decoder's first
+            // frames were paid in series on the tap. If the check says
+            // there is no picture, the preload is dropped again below.
+            if (video != null && video.videoId != song.videoId && stillCurrent) {
+                val earlyStart = YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                    ?.map(c.currentPosition)
+                    ?: (c.currentPosition +
+                        (VersionAudioAligner.getCachedOffsetMs(song.videoId, video.videoId) ?: 0L))
+                MusicVideoEngine.preloadPicture(video.videoId, earlyStart)
+            }
             val noPicture = video != null && video.videoId != song.videoId &&
                 !MusicVideoEngine.hasPicture(video.videoId)
+            if (noPicture && video != null) {
+                MusicVideoEngine.cancelPreload(video.videoId)
+            }
             if (video == null || video.videoId == song.videoId || noPicture) {
                 TrackLog.w("Player", "video switch found no distinct video", song.videoId)
                 if (song.videoId !in missingVersions) missingVersions += song.videoId
@@ -1732,7 +1746,7 @@ private fun BitChordApp(
         if (song.isVideo || song.localUri != null || song.videoId.isBlank()) {
             return@LaunchedEffect
         }
-        delay(1_000)
+        delay(350)
         val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
             ?: return@LaunchedEffect
         if (video.videoId != song.videoId) {

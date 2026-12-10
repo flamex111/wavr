@@ -24,8 +24,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.music.bitchord.R
+import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.compactCount
 import com.music.bitchord.data.model.Song
 import androidx.compose.material.icons.Icons
@@ -120,6 +122,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                                 },
                         ) {
                             SongInfoStandardRows(info, song)
+                            SongInfoAudioRows(song)
                             info?.credits?.takeIf { it.isNotEmpty() }?.forEach { credit ->
                                 AlertRule(Modifier.padding(start = 16.dp))
                                 SongInfoCreditRow(role = credit.role, names = credit.text)
@@ -232,5 +235,54 @@ private fun SongInfoCreditRow(role: String, names: String) {
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
             color = onSurface,
         )
+    }
+}
+
+/**
+ * Live audio info for the playing track (Looper-style sheet): codec,
+ * bitrate and sample rate as the decoder reports them right now, from
+ * the same measured snapshot the player's nerd stats draw. Only shown
+ * when this song is the one playing; otherwise one quiet line says so.
+ */
+@Composable
+private fun SongInfoAudioRows(song: Song) {
+    val snapshot by NerdStats.current.collectAsStateWithLifecycle()
+    val live = snapshot?.takeIf { it.mediaId == null || it.mediaId == song.videoId }
+    AlertRule(Modifier.padding(start = 16.dp))
+    if (live == null) {
+        SongInfoRow(label = "Audio", value = "Play this song for live info")
+        return
+    }
+    val codec = NerdStats.codecLabel(live.mimeType) ?: live.container
+    val rows = listOfNotNull(
+        codec?.let { "Codec" to it },
+        live.bitrateKbps?.let { "Bitrate" to "$it kbps" },
+        live.sampleRateHz?.let {
+            "Sample rate" to if (it % 1000 == 0) "${it / 1000} kHz"
+            else "%.1f kHz".format(it / 1000f)
+        },
+        live.bitDepth?.let { "Bit depth" to "$it-bit" },
+        live.channels?.let {
+            "Channels" to when (it) {
+                1 -> "Mono"
+                2 -> "Stereo"
+                else -> it.toString()
+            }
+        },
+        live.sourceName?.takeIf { it.isNotBlank() }?.let { "Source" to it },
+        when {
+            live.isHiRes -> "Quality" to "Hi-Res Lossless"
+            live.isLossless -> "Quality" to "Lossless"
+            live.isDolbyAtmos -> "Quality" to "Dolby Atmos"
+            else -> null
+        },
+    )
+    if (rows.isEmpty()) {
+        SongInfoRow(label = "Audio", value = "Measuring…")
+        return
+    }
+    rows.forEachIndexed { index, (label, value) ->
+        if (index > 0) AlertRule(Modifier.padding(start = 16.dp))
+        SongInfoRow(label = label, value = value)
     }
 }

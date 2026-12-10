@@ -2549,6 +2549,36 @@ fun NowPlayingScreen(
                                             onRenderedChanged = { videoRendered = it },
                                             modifier = Modifier.fillMaxSize(),
                                         )
+                                        // Lyrics on the video itself: the current
+                                        // line over the picture's foot, once a
+                                        // frame is actually showing. The strip
+                                        // below steps aside while this is up.
+                                        if (videoRendered && syncedLyricsEnabled &&
+                                            !hideLyricsPreview &&
+                                            lyricsTranslation.displayedLyrics.isNotEmpty()
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                    .background(
+                                                        Color.Black.copy(alpha = 0.45f),
+                                                        RoundedCornerShape(12.dp),
+                                                    )
+                                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                            ) {
+                                                CurrentLyricStrip(
+                                                    lines = lyricsTranslation.displayedLyrics,
+                                                    trackKey = song.videoId,
+                                                    playhead = lyricsPlayhead,
+                                                    isPlaying = isPlaying && position.advancing,
+                                                    durationMs = durationMs,
+                                                    lyricsUnavailable = lyricsUnavailable,
+                                                    loadingText = lyricsLoadingText,
+                                                    onClick = openLyrics,
+                                                )
+                                            }
+                                        }
                                         if (!panelOpen) {
                                             VideoCornerControls(
                                                 fullscreen = false,
@@ -2597,7 +2627,9 @@ fun NowPlayingScreen(
                                     overlayOpen = { overlayOpen.value },
                                 )
                             },
-                            lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview) {
+                            lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview &&
+                                !(videoMode && videoRendered)
+                            ) {
                                 {
                                     CurrentLyricStrip(
                                         lines = lyricsTranslation.displayedLyrics,
@@ -4169,6 +4201,36 @@ fun NowPlayingScreen(
                                             .fillMaxSize()
                                             .clip(RoundedCornerShape(10.dp)),
                                     )
+                                    // Lyrics on the video itself: the current
+                                    // line over the picture's foot, once a
+                                    // frame is actually showing. The strip
+                                    // below steps aside while this is up.
+                                    if (videoRendered && syncedLyricsEnabled &&
+                                        !hideLyricsPreview &&
+                                        lyricsTranslation.displayedLyrics.isNotEmpty()
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                                .background(
+                                                    Color.Black.copy(alpha = 0.45f),
+                                                    RoundedCornerShape(12.dp),
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                                        ) {
+                                            CurrentLyricStrip(
+                                                lines = lyricsTranslation.displayedLyrics,
+                                                trackKey = song.videoId,
+                                                playhead = lyricsPlayhead,
+                                                isPlaying = isPlaying && position.advancing,
+                                                durationMs = durationMs,
+                                                lyricsUnavailable = lyricsUnavailable,
+                                                loadingText = lyricsLoadingText,
+                                                onClick = openLyrics,
+                                            )
+                                        }
+                                    }
                                     VideoCornerControls(
                                         fullscreen = false,
                                         onToggleFullscreen = enterFullscreen,
@@ -4626,7 +4688,9 @@ fun NowPlayingScreen(
                             .height(lyricSlotHeight),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                    if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview) {
+                    if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview &&
+                        !(videoMode && videoRendered)
+                    ) {
                         CurrentLyricStrip(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,

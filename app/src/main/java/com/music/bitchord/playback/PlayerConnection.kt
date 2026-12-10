@@ -464,6 +464,8 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         var queueChanged = false
         var authoritativeQueueChange = false
 
+        var lastEqSongKey: String? = null
+
         fun sync(
             error: String? = null,
             rebuildQueue: Boolean = false,
@@ -487,8 +489,18 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             // the scrubber (the poll loop only runs on play).
             val playing = player.isPlaying
             position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = playing)
+            // Per-song EQ preset: applied once when a song with a saved
+            // preset becomes current; no saved preset, no change.
+            val currentSong = item?.toSong()
+            val eqKey = currentSong?.let {
+                com.music.bitchord.data.extras.BlockedSongs.keyOf(it)
+            }
+            if (eqKey != null && eqKey != lastEqSongKey) {
+                lastEqSongKey = eqKey
+                com.music.bitchord.data.extras.PerSongEq.applyFor(currentSong)
+            }
             state = state.copy(
-                song = item?.toSong(),
+                song = currentSong,
                 isPlaying = playing,
                 durationMs = player.duration.coerceAtLeast(0L),
                 error = error,

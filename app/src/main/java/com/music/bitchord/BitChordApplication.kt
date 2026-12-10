@@ -223,6 +223,15 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         ListenTogether.init(this)
         SearchHistory.init(this)
         LastPlayed.init(this)
+        // Additive extras: blocked songs, per-song EQ presets, smart
+        // playlists and the listener's own .lrc files. All empty by
+        // default, so a fresh install behaves exactly as before.
+        com.music.bitchord.data.extras.BlockedSongs.init(this)
+        com.music.bitchord.data.extras.PerSongEq.init(this)
+        com.music.bitchord.data.extras.SmartPlaylists.init(this)
+        com.music.bitchord.data.extras.CustomLyrics.init(this)
+        com.music.bitchord.data.lyrics.LyricsRepository.customLyricsProvider =
+            com.music.bitchord.data.extras.CustomLyrics::linesFor
         BoundedContextPersistence.init(this)
         com.music.bitchord.playback.PartyPersonalQueueStash.init(this)
         // Which tracks the listener has reverted to YouTube's own upload. Read

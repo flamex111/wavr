@@ -327,7 +327,7 @@ private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
  * offset cache for the next switch, and in [ServiceLyrics.timing] so the
  * lyrics correct themselves the moment it does.
  */
-private const val ALIGNMENT_WAIT_TIMEOUT_MS = 1_500L
+private const val ALIGNMENT_WAIT_TIMEOUT_MS = 700L
 
 /** How long the standby player may take to buffer before the swap goes direct. */
 private const val STANDBY_READY_TIMEOUT_MS = 4_000L

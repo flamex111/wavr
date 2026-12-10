@@ -30,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -199,12 +200,24 @@ fun SongActionsMenu(
     fromQueue: Boolean = false,
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
+    var showingPerSongEq by remember(song.videoId) { mutableStateOf(false) }
+    var showingLyricsSearch by remember(song.videoId) { mutableStateOf(false) }
+    val menuContext = LocalContext.current
+    LaunchedEffect(Unit) {
+        com.music.bitchord.data.extras.BlockedSongs.init(menuContext)
+        com.music.bitchord.data.extras.PerSongEq.init(menuContext)
+    }
+    val blockedSongs by com.music.bitchord.data.extras.BlockedSongs.blocked
+        .collectAsStateWithLifecycle()
+    val isBlocked = com.music.bitchord.data.extras.BlockedSongs.keyOf(song) in blockedSongs
     var pickingSleepTimer by remember { mutableStateOf(false) }
     var pickingSpeed by remember { mutableStateOf(false) }
     var showingConnect by remember { mutableStateOf(false) }
     if (showingConnect) ConnectSheet { showingConnect = false }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
+    if (showingPerSongEq) PerSongEqDialog(song) { showingPerSongEq = false }
+    if (showingLyricsSearch) LyricsSearchDialog(song) { showingLyricsSearch = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
     // or the player, and an accent pitched against the artwork's tint is not
     // guaranteed to read against the panel.
@@ -478,6 +491,31 @@ fun SongActionsMenu(
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
             showingSongInfo = true
         }
+        // Additive extras, self-contained: they read/write their own
+        // stores and change nothing until the listener uses them.
+        ActionRow(
+            SfIcons.MusicNote,
+            "Search lyrics / load .lrc",
+            accent = palette.accent,
+        ) { showingLyricsSearch = true }
+        ActionRow(
+            SfIcons.GraphicEq,
+            "EQ preset for this song",
+            accent = palette.accent,
+            description = com.music.bitchord.data.extras.PerSongEq.presetFor(song)
+                ?.name?.lowercase()?.replace('_', ' ')
+                ?.replaceFirstChar { it.uppercase() },
+        ) { showingPerSongEq = true }
+        ActionRow(
+            SfIcons.MusicOff,
+            if (isBlocked) "Unblock this song" else "Block this song",
+            accent = palette.accent,
+            description = if (isBlocked) {
+                "Skipped in queues and radio; tap it to play it anyway"
+            } else {
+                null
+            },
+        ) { com.music.bitchord.data.extras.BlockedSongs.toggle(song) }
 
     }
 

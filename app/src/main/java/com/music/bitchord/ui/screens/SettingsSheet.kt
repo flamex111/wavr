@@ -357,6 +357,9 @@ fun SettingsScreen(
     var importStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
     var showPlaylistTransfer by remember { mutableStateOf(false) }
+    var showSmartPlaylists by remember { mutableStateOf(false) }
+    var showPrivacyControls by remember { mutableStateOf(false) }
+    var showLibraryCheck by remember { mutableStateOf(false) }
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
@@ -1768,6 +1771,30 @@ fun SettingsScreen(
                     onClick = { showPlaylistTransfer = true },
                 )
             }
+            row("Smart playlists", "smart", "rule", "genre", "artist", "plays", "liked") {
+                SettingsRow(
+                    icon = SfIcons.FilterAlt,
+                    title = "Smart playlists",
+                    subtitle = "Live rules over artist, genre, play count and liked",
+                    onClick = { showSmartPlaylists = true },
+                )
+            }
+            row("Privacy controls", "privacy", "lyrics", "covers", "metadata", "services") {
+                SettingsRow(
+                    icon = SfIcons.VisibilityOff,
+                    title = "Privacy controls",
+                    subtitle = "Which outside services Wavr may contact",
+                    onClick = { showPrivacyControls = true },
+                )
+            }
+            row("Library check", "library", "duplicate", "cover", "missing", "check") {
+                SettingsRow(
+                    icon = SfIcons.LibraryMusic,
+                    title = "Library check",
+                    subtitle = "Missing cover art and likely duplicates on this device",
+                    onClick = { showLibraryCheck = true },
+                )
+            }
             val driveBackupTitle = stringResource(R.string.drive_backup_title)
             row(driveBackupTitle, "backup", "restore", "google", "drive", "cloud") {
                 DriveBackupSettingsRow(title = driveBackupTitle, onClick = onDriveBackup)
@@ -2128,6 +2155,15 @@ fun SettingsScreen(
     // thrown away, and that is true whichever file gets picked.
     if (showPlaylistTransfer) {
         PlaylistTransferSheet(onDismiss = { showPlaylistTransfer = false })
+    }
+    if (showSmartPlaylists) {
+        SmartPlaylistsSheet(onDismiss = { showSmartPlaylists = false })
+    }
+    if (showPrivacyControls) {
+        PrivacyControlsSheet(onDismiss = { showPrivacyControls = false })
+    }
+    if (showLibraryCheck) {
+        LibraryCheckSheet(onDismiss = { showLibraryCheck = false })
     }
     if (confirmImport) {
         AlertDialog(
