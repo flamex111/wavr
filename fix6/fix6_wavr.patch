@@ -32,13 +32,19 @@ diff --git a/desktop/build.gradle.kts b/desktop/build.gradle.kts
 index b95a1d6a..1ddca4dc 100644
 --- a/desktop/build.gradle.kts
 +++ b/desktop/build.gradle.kts
-@@ -20,6 +20,27 @@ kotlin {
+@@ -20,6 +20,33 @@ kotlin {
      }
  }
  
 +// Bake the app version into the binary so the updater and Settings can read
-+// it at runtime (single source: rootProject's bitchordVersionName).
-+val wavrVersion = (rootProject.extra["bitchordVersionName"] as? String) ?: "0.0.0"
++// it at runtime. CI publishes desktop-build-<run number> prereleases, so
++// the version is 1.0.<run number>: every published build is newer than
++// the last, which is what makes the in-app updater offer it (a fixed
++// version string meant no build ever looked newer than the installed
++// one). Local builds fall back to rootProject's bitchordVersionName.
++val wavrBuildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
++val wavrVersion = if (wavrBuildNumber > 0) "1.0.$wavrBuildNumber"
++    else (rootProject.extra["bitchordVersionName"] as? String) ?: "0.0.0"
 +val wavrVersionDir = layout.buildDirectory.dir("generated/wavr-version")
 +val generateWavrVersion = tasks.register("generateWavrVersion") {
 +    outputs.dir(wavrVersionDir)
@@ -60,7 +66,7 @@ index b95a1d6a..1ddca4dc 100644
  java {
      sourceCompatibility = JavaVersion.VERSION_17
      targetCompatibility = JavaVersion.VERSION_17
-@@ -75,6 +96,16 @@ configurations.all {
+@@ -75,6 +102,16 @@ configurations.all {
      }
  }
  
@@ -77,6 +83,15 @@ index b95a1d6a..1ddca4dc 100644
  compose.desktop {
      application {
          mainClass = "com.music.wavr.desktop.MainKt"
+@@ -93,7 +130,7 @@
+                 TargetFormat.Deb,
+             )
+             packageName = "wavr"
+-            packageVersion = (rootProject.extra["bitchordVersionName"] as? String) ?: "1.10.1"
++            packageVersion = wavrVersion
+             description = "wavr — Your music. Your wave. Open-source desktop music player (GPL-3.0, based on BitChord)."
+             vendor = "wavr (fork of BitChord)"
+             copyright = "GPL-3.0 · Based on BitChord by kushagrasinghx"
 diff --git a/desktop/resources/licenses/mpv-Copyright.txt b/desktop/resources/licenses/mpv-Copyright.txt
 new file mode 100644
 index 00000000..61d3a038
@@ -1788,7 +1803,7 @@ index 00000000..7471c9cb
 +
 +    private val feedUrl: String =
 +        System.getenv("WAVR_UPDATE_FEED_URL")?.takeIf { it.isNotBlank() }
-+            ?: "https://api.github.com/repos/flamex111/wavr/releases?per_page=30"
++            ?: "https://api.github.com/repos/flamex111/wavr/releases?per_page=100"
 +
 +    val runningVersion: String get() = currentVersion
 +
