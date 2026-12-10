@@ -318,6 +318,8 @@ fun WavrPlayerBar(
     onToggleMute: () -> Unit,
     onVolumeChange: (Int) -> Unit,
     onToggleQueue: () -> Unit,
+    lyricsPanelOpen: Boolean = false,
+    onToggleLyricsPanel: () -> Unit = {},
     hazeState: HazeState? = null,
     useHazeBlur: Boolean = false,
     modifier: Modifier = Modifier,
@@ -540,11 +542,11 @@ fun WavrPlayerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
-                IconButton(onClick = onToggleNowPlaying, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onToggleLyricsPanel, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Lyrics,
-                        contentDescription = "Now playing & lyrics",
-                        tint = colors.textSecondary,
+                        contentDescription = "Lyrics panel",
+                        tint = if (lyricsPanelOpen) colors.accent else colors.textSecondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }

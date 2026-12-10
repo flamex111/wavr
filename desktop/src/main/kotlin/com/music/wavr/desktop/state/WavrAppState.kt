@@ -101,6 +101,7 @@ data class WavrUiState(
     val detailLoading: Boolean = false,
     val showNowPlaying: Boolean = false,
     val showQueueDrawer: Boolean = false,
+    val showLyricsPanel: Boolean = false,
     val lyrics: LyricsUiState = LyricsUiState(),
     val spotifyImport: SpotifyImportUiState = SpotifyImportUiState(),
     val toastMessage: String? = null,
@@ -272,11 +273,26 @@ class WavrAppState(
     }
 
     fun toggleQueueDrawer() {
-        _ui.update { it.copy(showQueueDrawer = !it.showQueueDrawer) }
+        // The queue and lyrics drawers share the right edge; one at a time.
+        _ui.update { it.copy(showQueueDrawer = !it.showQueueDrawer, showLyricsPanel = false) }
     }
 
     fun setShowQueueDrawer(show: Boolean) {
         _ui.update { it.copy(showQueueDrawer = show) }
+    }
+
+    fun toggleLyricsPanel() {
+        val opening = !_ui.value.showLyricsPanel
+        _ui.update { it.copy(showLyricsPanel = opening, showQueueDrawer = false) }
+        if (opening) {
+            // Lyrics already load on every track start; this only covers a
+            // panel opened before the first load ever ran.
+            player.state.value.currentTrack?.let { current ->
+                if (_ui.value.lyrics.trackId != current.videoId && !_ui.value.lyrics.loading) {
+                    loadLyricsFor(current)
+                }
+            }
+        }
     }
 
     fun selectCoverflowIndex(index: Int) {

@@ -98,6 +98,7 @@ fun WavrDesktopApp(
         onVolumeChange = appState::setVolume,
         onSetShowNowPlaying = appState::setShowNowPlaying,
         onToggleQueueDrawer = appState::toggleQueueDrawer,
+        onToggleLyricsPanel = appState::toggleLyricsPanel,
         onSelectQueueIndex = appState.player::jumpToQueueIndex,
         onRemoveQueueIndex = appState.player::removeFromQueue,
         onClearQueue = appState.player::clearQueue,
@@ -158,6 +159,7 @@ fun WavrDesktopRoot(
     onVolumeChange: (Int) -> Unit = {},
     onSetShowNowPlaying: (Boolean) -> Unit = {},
     onToggleQueueDrawer: () -> Unit = {},
+    onToggleLyricsPanel: () -> Unit = {},
     onSelectQueueIndex: (Int) -> Unit = {},
     onRemoveQueueIndex: (Int) -> Unit = {},
     onClearQueue: () -> Unit = {},
@@ -305,6 +307,8 @@ fun WavrDesktopRoot(
                     onToggleMute = onToggleMute,
                     onVolumeChange = onVolumeChange,
                     onToggleQueue = onToggleQueueDrawer,
+                    lyricsPanelOpen = ui.showLyricsPanel,
+                    onToggleLyricsPanel = onToggleLyricsPanel,
                     hazeState = hazeState,
                     useHazeBlur = useHazeBlur,
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -343,11 +347,11 @@ fun WavrDesktopRoot(
                 )
             }
 
-            // Dim scrim behind the queue drawer so the panel reads as a
+            // Dim scrim behind the side drawers so the panel reads as a
             // clean overlay and content behind it (rows, theme pill) does
             // not visually collide with the drawer's own header.
             AnimatedVisibility(
-                visible = ui.showQueueDrawer,
+                visible = ui.showQueueDrawer || ui.showLyricsPanel,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
@@ -371,6 +375,22 @@ fun WavrDesktopRoot(
                     onSelectIndex = onSelectQueueIndex,
                     onRemoveIndex = onRemoveQueueIndex,
                     onClearQueue = onClearQueue,
+                )
+            }
+
+            // Lyrics Side Panel
+            AnimatedVisibility(
+                visible = ui.showLyricsPanel,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            ) {
+                LyricsSidePanel(
+                    playback = playback,
+                    playbackPosition = playbackPosition,
+                    lyrics = ui.lyrics,
+                    onClose = onToggleLyricsPanel,
+                    onSeekToLine = onSeek,
                 )
             }
 
