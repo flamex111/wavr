@@ -94,6 +94,9 @@ fun WavrDesktopApp(
         onToggleShuffle = appState.player::toggleShuffle,
         onCycleRepeat = appState.player::cycleRepeatMode,
         onToggleVideoMode = appState.player::toggleVideoMode,
+        convertInProgress = appState.convertInProgress.collectAsState().value,
+        onConvertToVideo = appState::convertCurrentToVideo,
+        onConvertToAudio = appState::convertCurrentToAudio,
         onToggleMute = appState.player::toggleMute,
         onVolumeChange = appState::setVolume,
         onSetShowNowPlaying = appState::setShowNowPlaying,
@@ -155,6 +158,9 @@ fun WavrDesktopRoot(
     onToggleShuffle: () -> Unit = {},
     onCycleRepeat: () -> Unit = {},
     onToggleVideoMode: () -> Unit = {},
+    convertInProgress: Boolean = false,
+    onConvertToVideo: () -> Unit = {},
+    onConvertToAudio: () -> Unit = {},
     onToggleMute: () -> Unit = {},
     onVolumeChange: (Int) -> Unit = {},
     onSetShowNowPlaying: (Boolean) -> Unit = {},
@@ -309,6 +315,14 @@ fun WavrDesktopRoot(
                     onToggleQueue = onToggleQueueDrawer,
                     lyricsPanelOpen = ui.showLyricsPanel,
                     onToggleLyricsPanel = onToggleLyricsPanel,
+                    convertInProgress = convertInProgress,
+                    onConvertToggle = {
+                        if (playback.currentTrack?.isVideo == true) {
+                            onConvertToAudio()
+                        } else {
+                            onConvertToVideo()
+                        }
+                    },
                     hazeState = hazeState,
                     useHazeBlur = useHazeBlur,
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -343,7 +357,10 @@ fun WavrDesktopRoot(
                     onOpenAlbum = onOpenSongAlbum,
                     onOpenArtist = onOpenSongArtist,
                     onToggleVideoMode = onToggleVideoMode,
-                    
+                    convertInProgress = convertInProgress,
+                    onConvertToVideo = onConvertToVideo,
+                    onConvertToAudio = onConvertToAudio,
+
                 )
             }
 

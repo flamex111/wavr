@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +64,9 @@ fun AndroidNowPlayingOverlay(
     onOpenAlbum: (Song) -> Unit = {},
     onOpenArtist: (browseId: String?, name: String) -> Unit = { _, _ -> },
     onToggleVideoMode: () -> Unit = {},
+    convertInProgress: Boolean = false,
+    onConvertToVideo: () -> Unit = {},
+    onConvertToAudio: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val song = playback.currentTrack ?: return
@@ -123,28 +127,65 @@ fun AndroidNowPlayingOverlay(
             )
         }
         // Video / Audio choice, the Android player's own choice hosted on
-        // desktop: only offered on music videos, only where libmpv exists.
-        if (song.isVideo && DesktopPlayerHost.musicVideoSupported) {
-            Row(
-                Modifier.align(Alignment.TopStart).padding(16.dp).height(36.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (playback.videoMode) Color(0x33D8C3A5) else Color(0x66000000))
-                    .clickable(onClick = onToggleVideoMode)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        // desktop, plus convert between the cuts: an audio track offers
+        // "Convert to video", a video track offers the picture toggle and
+        // "Convert to audio" back. Only where libmpv exists to show it.
+        if (DesktopPlayerHost.musicVideoSupported) {
+            Column(
+                Modifier.align(Alignment.TopStart).padding(16.dp),
             ) {
-                Icon(
-                    if (playback.videoMode) Icons.Rounded.Movie else Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    tint = if (playback.videoMode) Color(0xFFD8C3A5) else Color.White,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (playback.videoMode) "Video" else "Audio",
-                    color = if (playback.videoMode) Color(0xFFD8C3A5) else Color.White,
-                    fontSize = 13.sp,
-                )
+                if (song.isVideo) {
+                    Row(
+                        Modifier.height(36.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (playback.videoMode) Color(0x33D8C3A5) else Color(0x66000000))
+                            .clickable(onClick = onToggleVideoMode)
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            if (playback.videoMode) Icons.Rounded.Movie else Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = if (playback.videoMode) Color(0xFFD8C3A5) else Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (playback.videoMode) "Video" else "Audio",
+                            color = if (playback.videoMode) Color(0xFFD8C3A5) else Color.White,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(
+                    Modifier.height(36.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0x66000000))
+                        .clickable(enabled = !convertInProgress) {
+                            if (song.isVideo) onConvertToAudio() else onConvertToVideo()
+                        }
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        if (song.isVideo) Icons.Rounded.MusicNote else Icons.Rounded.Movie,
+                        contentDescription = null,
+                        tint = if (convertInProgress) Color(0xFFD8C3A5) else Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = when {
+                            convertInProgress && song.isVideo -> "Finding audio…"
+                            convertInProgress -> "Finding video…"
+                            song.isVideo -> "Convert to audio"
+                            else -> "Convert to video"
+                        },
+                        color = if (convertInProgress) Color(0xFFD8C3A5) else Color.White,
+                        fontSize = 13.sp,
+                    )
+                }
             }
         }
         Box(

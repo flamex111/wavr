@@ -283,6 +283,49 @@ class MpvPlayerEngine(
         _state.update { it.copy(videoMode = !it.videoMode) }
     }
 
+    fun setVideoMode(on: Boolean) {
+        _state.update { it.copy(videoMode = on) }
+    }
+
+    /**
+     * Convert-to-video / convert-to-audio: replaces the current queue item
+     * with [song] (the other cut of the same recording) and keeps playing
+     * from [positionMs] in the new cut, mirroring Android's version swap.
+     * The reload itself is the ordinary [loadIndex] path — whichever
+     * backend (FFmpeg / mpv / JavaFX) is engaged takes the new stream —
+     * and the seek lands as soon as the new cut is actually playing, so
+     * no backend needs a start-position of its own. A paused listener
+     * stays paused. If the listener moves to another track while the new
+     * cut loads, the pending seek is dropped rather than applied there.
+     */
+    fun swapCurrentTrackVersion(song: Song, positionMs: Long, videoMode: Boolean) {
+        val before = _state.value
+        val index = before.queueIndex
+        if (index !in before.queue.indices) return
+        val wasPlaying = before.isPlaying
+        _state.update { s ->
+            s.copy(
+                queue = s.queue.toMutableList().also { it[index] = song },
+                videoMode = videoMode,
+            )
+        }
+        loadIndex(index)
+        if (positionMs <= 0L && wasPlaying) return
+        scope.launch {
+            val deadline = System.currentTimeMillis() + 20_000L
+            while (System.currentTimeMillis() < deadline) {
+                val now = _state.value
+                if (now.currentTrack?.videoId != song.videoId) return@launch
+                if (now.isPlaying) break
+                if (now.errorMessage != null) return@launch
+                delay(100L)
+            }
+            if (_state.value.currentTrack?.videoId != song.videoId) return@launch
+            if (positionMs > 0L) seekTo(positionMs)
+            if (!wasPlaying && _state.value.isPlaying) togglePlayPause()
+        }
+    }
+
     fun stop() {
         loadJob?.cancel()
         ipc?.sendCommand("stop")

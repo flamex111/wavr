@@ -773,6 +773,181 @@ class WavrAppState(
         }
     }
 
+    // --- Convert to video / convert to audio -------------------------------
+    // Desktop counterpart of the phone's version switch: resolve the other
+    // cut of the playing recording and swap the queue item in place,
+    // keeping the position (mapped through YouTube's own time map when it
+    // paired the two cuts). The picture itself is the existing embedded
+    // libmpv surface; the audio reload is the engine's ordinary load path.
+
+    private val _convertInProgress = MutableStateFlow(false)
+    val convertInProgress: StateFlow<Boolean> = _convertInProgress.asStateFlow()
+
+    private var convertPrefetchJob: Job? = null
+
+    /** The exact rows a conversion came from, so converting back returns to them. */
+    @Volatile private var convertedAudioRow: Song? = null
+    @Volatile private var convertedVideoRow: Song? = null
+
+    /** Swap targets whose start must not re-record history (same recording). */
+    private val swapHistorySkip = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    // Warm the video version a few seconds into an audio track, so the
+    // Convert tap swaps from cache instead of paying search + stream
+    // resolution while the listener waits (the phone does the same).
+    private val convertPrefetchWatcher = scope.launch {
+        var lastTrackId: String? = null
+        player.state.collect { playback ->
+            val track = playback.currentTrack
+            if (track != null && track.videoId != lastTrackId) {
+                lastTrackId = track.videoId
+                prefetchConvertVideo(track)
+            }
+        }
+    }
+
+    private fun prefetchConvertVideo(song: Song) {
+        convertPrefetchJob?.cancel()
+        if (song.isVideo || song.localPath != null || song.videoId.isBlank()) return
+        convertPrefetchJob = scope.launch {
+            kotlinx.coroutines.delay(4_000L)
+            if (player.state.value.currentTrack?.videoId != song.videoId) return@launch
+            val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
+                ?: return@launch
+            if (video.videoId == song.videoId) return@launch
+            // Warm the picture stream too, paused, the way the engine
+            // pre-warms video tracks, so the tap pays only the swap.
+            runCatching {
+                val core = com.music.wavr.desktop.player.MpvVideoCore.shared
+                if (com.music.wavr.desktop.player.MpvVideoCore.supported() &&
+                    !core.isLoaded(video.videoId) &&
+                    player.state.value.currentTrack?.videoId == song.videoId &&
+                    !player.state.value.videoMode
+                ) {
+                    if (core.load(video.videoId, null)) core.setPaused(true)
+                }
+            }
+        }
+    }
+
+    /**
+     * The words do not change with the cut: carry lyrics already found for
+     * [from] across to [to]'s id, instead of a cold lookup against the
+     * video's title and intro-inflated runtime. Called after the swap, so
+     * it also cancels the lookup the track start just launched.
+     */
+    private fun seedLyricsAcrossSwitch(from: Song, to: Song) {
+        val current = _ui.value.lyrics
+        if (current.trackId == from.videoId && current.lines.isNotEmpty()) {
+            lyricsJob?.cancel()
+            _ui.update {
+                it.copy(lyrics = current.copy(trackId = to.videoId, loading = false, error = null))
+            }
+        }
+    }
+
+    /** [resolved] wearing [from]'s queue identity, as the phone's swap does. */
+    private fun versionTarget(resolved: Song, from: Song): Song = resolved.copy(
+        queueTier = from.queueTier,
+        queueEntryId = from.queueEntryId,
+        radioName = from.radioName,
+        playbackSource = from.playbackSource,
+        playbackSourceType = from.playbackSourceType,
+        playbackSourceId = from.playbackSourceId,
+    )
+
+    /**
+     * Where the playhead falls in the other cut. Exact when YouTube paired
+     * the two and stated a time map; a search-found pair has no measured
+     * offset on desktop yet, so it swaps at the same timestamp (the phone
+     * measures the offset from the audio heads — not ported here).
+     */
+    private fun mappedPositionMs(from: Song, to: Song, positionMs: Long): Long {
+        val map = YtMusicRepository.versionTimeMap(from.videoId, to.videoId)
+            ?: YtMusicRepository.versionTimeMap(to.videoId, from.videoId)?.inverted()
+        val mapped = map?.map(positionMs) ?: positionMs
+        val limit = to.durationMillis().takeIf { it > 0L }
+        return if (limit != null) {
+            mapped.coerceIn(0L, (limit - 1_000L).coerceAtLeast(0L))
+        } else {
+            mapped.coerceAtLeast(0L)
+        }
+    }
+
+    fun convertCurrentToVideo() {
+        val current = player.state.value.currentTrack ?: return
+        if (_convertInProgress.value) return
+        if (current.isVideo) {
+            player.setVideoMode(true)
+            setShowNowPlaying(true)
+            return
+        }
+        if (current.localPath != null || current.videoId.isBlank()) {
+            showToast("No video version for this track")
+            return
+        }
+        _convertInProgress.value = true
+        scope.launch {
+            try {
+                val video = runCatching { YtMusicRepository.resolveVideo(current) }.getOrNull()
+                if (player.state.value.currentTrack?.videoId != current.videoId) return@launch
+                if (video == null || video.videoId == current.videoId) {
+                    // Honest, and not permanent: a failed search is not
+                    // remembered as "no video" (see resolveVideo), so the
+                    // button stays live for another try.
+                    showToast("No video version found for this track")
+                    return@launch
+                }
+                convertedAudioRow = current
+                convertedVideoRow = video
+                val target = versionTarget(video.copy(isVideo = true), current)
+                val position = mappedPositionMs(current, target, player.state.value.positionMs)
+                swapHistorySkip += target.videoId
+                player.swapCurrentTrackVersion(target, position, videoMode = true)
+                seedLyricsAcrossSwitch(current, target)
+                setShowNowPlaying(true)
+            } finally {
+                _convertInProgress.value = false
+            }
+        }
+    }
+
+    fun convertCurrentToAudio() {
+        val current = player.state.value.currentTrack ?: return
+        if (_convertInProgress.value) return
+        if (!current.isVideo) {
+            player.setVideoMode(false)
+            return
+        }
+        _convertInProgress.value = true
+        scope.launch {
+            try {
+                val remembered = convertedAudioRow
+                    ?.takeIf { convertedVideoRow?.videoId == current.videoId }
+                val audio = remembered
+                    ?: runCatching { YtMusicRepository.resolveAudio(current) }.getOrNull()
+                if (player.state.value.currentTrack?.videoId != current.videoId) return@launch
+                if (audio == null || audio.videoId == current.videoId) {
+                    showToast("No audio version found for this track")
+                    return@launch
+                }
+                convertedVideoRow = current
+                convertedAudioRow = audio
+                YtMusicRepository.rememberVideoVersion(audio.videoId, current)
+                val target = versionTarget(
+                    audio.copy(isVideo = false, isVideoOrigin = true),
+                    current,
+                )
+                val position = mappedPositionMs(current, target, player.state.value.positionMs)
+                swapHistorySkip += target.videoId
+                player.swapCurrentTrackVersion(target, position, videoMode = false)
+                seedLyricsAcrossSwitch(current, target)
+            } finally {
+                _convertInProgress.value = false
+            }
+        }
+    }
+
     fun showToast(message: String) {
         _ui.update { it.copy(toastMessage = message) }
     }
@@ -782,6 +957,9 @@ class WavrAppState(
     }
 
     private fun recordHistory(song: Song) {
+        // A convert swap restarts the same recording in its other cut;
+        // that is not a new play and must not duplicate the history row.
+        if (swapHistorySkip.remove(song.videoId)) return
         _ui.update { s ->
             val updated = (listOf(song) + s.history.filterNot { it.videoId == song.videoId }).take(50)
             s.copy(history = updated)

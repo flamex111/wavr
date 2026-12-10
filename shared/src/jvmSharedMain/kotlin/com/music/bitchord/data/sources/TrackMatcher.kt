@@ -171,6 +171,16 @@ object TrackMatcher {
     }
 
     /**
+     * The music-video counterpart for a catalogue track selected explicitly
+     * by the listener — [bestOfficialAudioForVideo] in the other direction.
+     * A video's runtime includes its visual intro/outro and can run well
+     * past [best]'s drift window, so exact title/version plus a shared
+     * artist establishes the relationship and duration only ranks.
+     */
+    fun bestOfficialVideoForAudio(candidates: List<Song>, target: Target): Song? =
+        bestOfficialAudioForVideo(candidates, target)
+
+    /**
      * Every candidate that really is [target], most confident first.
      *
      * The whole list rather than the winner, because identity is not the only

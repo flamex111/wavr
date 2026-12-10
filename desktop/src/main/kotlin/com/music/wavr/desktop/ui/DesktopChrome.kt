@@ -46,6 +46,8 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -320,6 +322,8 @@ fun WavrPlayerBar(
     onToggleQueue: () -> Unit,
     lyricsPanelOpen: Boolean = false,
     onToggleLyricsPanel: () -> Unit = {},
+    convertInProgress: Boolean = false,
+    onConvertToggle: () -> Unit = {},
     hazeState: HazeState? = null,
     useHazeBlur: Boolean = false,
     modifier: Modifier = Modifier,
@@ -536,12 +540,36 @@ fun WavrPlayerBar(
                 }
             }
 
-            // Right: lyrics, queue, volume
+            // Right: convert, lyrics, queue, volume
             Row(
-                modifier = Modifier.width(232.dp),
+                modifier = Modifier.width(266.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
             ) {
+                IconButton(
+                    onClick = onConvertToggle,
+                    enabled = track != null && !convertInProgress,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = if (track?.isVideo == true) {
+                            Icons.Rounded.MusicNote
+                        } else {
+                            Icons.Rounded.Movie
+                        },
+                        contentDescription = if (track?.isVideo == true) {
+                            "Convert to audio"
+                        } else {
+                            "Convert to video"
+                        },
+                        tint = if (convertInProgress || playback.videoMode) {
+                            colors.accent
+                        } else {
+                            colors.textSecondary
+                        },
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
                 IconButton(onClick = onToggleLyricsPanel, modifier = Modifier.size(34.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.Lyrics,
