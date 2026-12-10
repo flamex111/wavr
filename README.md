@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.4/wavr-mobile-v1.11.4.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.4) | Android 8.0+, about 81 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.4/wavr-tv-v1.11.4.apk) | [1.11.4](https://github.com/flamex111/wavr/releases/tag/v1.11.4) | Sideload on Android TV / Google TV, about 69 MB |
-| 🪟 **Windows** | [**wavr-1.0.54.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-54/wavr-1.0.54.msi) · [wavr-1.0.54.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-54/wavr-1.0.54.exe) | [1.0.54](https://github.com/flamex111/wavr/releases/tag/desktop-build-54) | About 309 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.5.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.5/wavr-mobile-v1.11.5.apk) | [1.11.5](https://github.com/flamex111/wavr/releases/tag/v1.11.5) | Android 8.0+, about 81 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.5.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.5/wavr-tv-v1.11.5.apk) | [1.11.5](https://github.com/flamex111/wavr/releases/tag/v1.11.5) | Sideload on Android TV / Google TV, about 69 MB |
+| 🪟 **Windows** | [**wavr-1.0.55.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-55/wavr-1.0.55.msi) · [wavr-1.0.55.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-55/wavr-1.0.55.exe) | [1.0.55](https://github.com/flamex111/wavr/releases/tag/desktop-build-55) | About 309 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -131,6 +131,20 @@ Real captures straight off the phone — nothing here is a mock-up.
 
 ## 🆕 What's new
 
+### Android / TV 1.11.5
+- **Album art, Laya-style** — next swaps artwork instantly with a slide/blur; the old cover never lingers.
+- **Lossless that lands** — Direct Source Stream now asks Tidal/Qobuz directly (turn it on in Settings), hard deadlines, next-track prefetch; no more whole-song "Upgrading quality".
+- **Lyrics, lrc.red first** — pinned first, persistent cache, replaying a song brings its lyrics straight back.
+- **Dynamic Island player** — glass pill at the top with artwork, EQ bars and controls; tap to expand. On/off in Settings.
+- Animated-clip status fixed: showing album art no longer claims "no animated clip found".
+
+### Windows 1.0.55
+- Same art/lyrics/lossless-cap fixes on desktop, in wavr's own Obsidian theme.
+- Everything from 1.0.54: animated Spotify Wrapped, premium wavr glass, Wavr Connect, frosted-glass menus.
+
+<details>
+<summary><b>1.11.4 / Windows 1.0.54</b></summary>
+
 ### Android / TV 1.11.4
 - **Spotify Wrapped, fully animated** — ripple-wave story, count-up minutes, trading-card top artists, countdown; Apple Music Replay reel and the premium wavr glass/SF style alongside.
 - **Album art transition fixed** — tapping next with animated art playing swaps instantly, no stale or late-reversed artwork.
@@ -141,6 +155,8 @@ Real captures straight off the phone — nothing here is a mock-up.
 ### Windows 1.0.54
 - **Animated Spotify Wrapped** on desktop too, with the premium wavr glass style.
 - Everything from 1.0.53: Wrapped in 3 styles, Wavr Connect receiver, frosted-glass menus, sleep timer, Best Part, story share, local import, block, backup, AutoEq profiles.
+
+</details>
 
 <details>
 <summary><b>1.11.3 / Windows 1.0.53</b></summary>
