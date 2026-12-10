@@ -25,6 +25,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import android.media.AudioManager
+import com.music.bitchord.ui.player.PlayerPlatform
 import com.music.bitchord.ui.player.ThinSlider
 import com.music.bitchord.ui.player.rememberAudioOutputName
 import kotlin.math.roundToInt
@@ -811,10 +812,21 @@ private fun LockVolumeRow() {
 @Composable
 private fun OutputPill() {
     val name = rememberAudioOutputName(null)
+    val outputs = PlayerPlatform.host.rememberAudioOutputs()
     Row(
         Modifier
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.14f))
+            // Tapping moves the music to the next output — buds to phone
+            // speaker and back, as the reference's pill behaves. It makes the
+            // same selection the in-app output drawer makes, so the name
+            // drawn here and the sound can never disagree. With a single
+            // output there is nowhere to move to, so the pill stays a label.
+            .clickable(enabled = outputs.size > 1) {
+                val active = outputs.indexOfFirst { it.isActive }
+                val next = outputs[(active + 1).mod(outputs.size)]
+                PlayerPlatform.host.selectAudioOutput(next.id)
+            }
             .padding(horizontal = 16.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
