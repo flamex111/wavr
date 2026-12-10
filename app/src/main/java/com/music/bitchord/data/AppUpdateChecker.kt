@@ -113,14 +113,14 @@ object AppUpdateChecker {
 
     /**
      * One release carries the phone app and the TV app, each as a universal
-     * APK plus per-ABI splits:
+     * APK (the release workflow uploads exactly these two files):
      *
-     *     BitChord-v1.8.apk     BitChord-v1.8_arm64-v8a.apk     ...
-     *     BitChordTV-v1.8.apk   BitChordTV-v1.8_arm64-v8a.apk   ...
+     *     wavr-mobile-v1.11.1.apk
+     *     wavr-tv-v1.11.1.apk
      *
-     * so this app's APKs are the ones named with its own
-     * [BuildConfig.UPDATE_APK_PREFIX] — "BitChord-" never matches a TV file,
-     * since the prefix ends at the hyphen. The universal build (no `_ABI`
+     * so this app's APK is the one named with its own
+     * [BuildConfig.UPDATE_APK_PREFIX] — "wavr-mobile-" never matches a TV
+     * file, and vice versa. The universal build (no `_ABI`
      * suffix) is taken first, as it installs anywhere; failing that, the split
      * for this device's ABI. A release with neither leaves
      * [UpdateInfo.apkUrl] null and the UI falls back to opening the releases
