@@ -1,405 +1,457 @@
 --------- beginning of system
-12-10 06:46:02.989   507   596 D SystemServerTiming: finishUserUnlocking-0
-12-10 06:46:02.989   507   596 W ActivityManager: UserLifecycleEvent 5 received without an active userJourneySession.
-12-10 06:46:02.989   507   596 V SystemServerTiming: finishUserUnlocking-0 took to complete: 0ms
-12-10 06:46:03.044   507   596 D LockSettingsService: unlockUser finished
-12-10 06:46:03.045   507   596 I LockSettingsService: Disabling escrow token on user 0
+12-10 07:06:06.670   509   585 D ActivityTaskManager: Top Process State changed to PROCESS_STATE_TOP_SLEEPING
+12-10 07:06:06.675   509   529 D OomAdjuster: Not killing cached processes
 --------- beginning of main
-12-10 06:46:03.080  1796  2308 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
-12-10 06:46:03.080  1796  2308 I A       : Using proto config with mendel
-12-10 06:46:03.083  1796  2308 I A       : Using proto config with mendel
-12-10 06:46:03.096   816   816 I LatencyTracker: ACTION_CHECK_CREDENTIAL_UNLOCKED latency=203
-12-10 06:46:03.097  1072  1072 D MainContentCaptureSession: Flushing 2 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARING
-12-10 06:46:03.098  1072  1072 D MainContentCaptureSession: Flushing 10 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARED
-12-10 06:46:03.117   816  3289 D KeyguardService: setOccluded(false)
-12-10 06:46:03.117   816  3289 D KeyguardViewMediator: setOccluded(false)
-12-10 06:46:03.120   816   816 D KeyguardViewMediator: handleSetOccluded(false)
-12-10 06:46:03.120   816   816 D KeyguardViewMediator: handleStartKeyguardExitAnimation startTime=0 fadeoutDuration=0
-12-10 06:46:03.120   816   816 I LatencyTracker: ACTION_LOCKSCREEN_UNLOCK latency=207
-12-10 06:46:03.120   816   816 D KeyguardUnlock: playCannedUnlockAnimation
-12-10 06:46:03.120   816   816 D KeyguardUnlock: playCannedUnlockAnimation, unlockToLauncherWithInWindowAnimations
-12-10 06:46:03.121   816   816 D ProxSensor: [FalsingCollector] unregistering sensor listener
-12-10 06:46:03.121   816   816 D KeyguardViewMediator: #handleCancelKeyguardExitAnimation: keyguard exit animation cancelled. No pending lock, we should end up unlocked with the app/launcher visible.
-12-10 06:46:03.121   816   816 D KeyguardViewMediator: onKeyguardExitRemoteAnimationFinished
-12-10 06:46:03.141  1072  1072 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARING
-12-10 06:46:03.141  1072  1072 D MainContentCaptureSession: Flushing 24 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARED
-12-10 06:46:03.158  1072  1072 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
-12-10 06:46:03.202   816   816 D KeyguardViewMediator: onKeyguardExitRemoteAnimationFinished#hideKeyguardViewAfterRemoteAnimation
-12-10 06:46:03.204   816   816 D CentralSurfaces: Received new disable state: Old: enaihbcRso.qingr | New: enaihbcrso.qingr (changed: r.)
-12-10 06:46:03.207   368  5590 W AudioFlinger: createTrack_l(): mismatch between requested flags (00000004) and output flags (00000002)
-12-10 06:46:03.215   816   816 D SbStateController: setState: requested state SHADE!= upcomingState: KEYGUARD. This usually means the status bar state transition was interrupted before the upcoming state could be applied.
-12-10 06:46:03.216   816   816 D CentralSurfaces: updateQsExpansionEnabled - QS Expand enabled: true
-12-10 06:46:03.224   368  5590 D AF::TrackHandle: OpPlayAudio: track:61 usage:13 not muted
-12-10 06:46:03.227   816   816 D CentralSurfaces: Received new disable state: enaihbcrso.qingr (unchanged)
-12-10 06:46:03.228   816   816 D CentralSurfaces: updateQsExpansionEnabled - QS Expand enabled: true
-12-10 06:46:03.272   507   507 D BiometricService: Sensor ID(0), oemStrength: 15, updatedStrength: 15, modality 2, state: 0, cookie: 0, sensorId 0, hasEnrollments: false cannot participate in Keystore operations
-12-10 06:46:03.272   173  9218 I keystore2: keystore2::authorization: on_lock_screen_event(LockScreenEvent(0), user_id=0, password.is_some()=false, unlocking_sids=Some([]))
-12-10 06:46:03.275   507   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.USER_PRESENT flg=0x24200010 } to com.android.chrome/org.chromium.chrome.browser.sharing.click_to_call.ClickToCallMessageHandler$PhoneUnlockedReceiver
-12-10 06:46:03.275   507   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.USER_PRESENT flg=0x24200010 } to com.google.android.gms/.auth.setup.devicesignals.LockScreenReceiver
-12-10 06:46:03.275   507   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.USER_PRESENT flg=0x24200010 } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
-12-10 06:46:03.276  1703  1703 I GsaVoiceInteractionSrv: O received Intent { act=android.intent.action.USER_PRESENT flg=0x24200010 }
-12-10 06:46:03.286  6470  6548 I NearbySharing: Screen is unlocked [CONTEXT service_id=194 ]
-12-10 06:46:03.286  1703  2195 I A       : Disconnecting from SysUi, flag disabled [IVR]
-12-10 06:46:03.286  1703  2195 I A       : Disconnecting from SysUi, eligibilityNotifier absent [IVR]
-12-10 06:46:03.286  1703  2195 I A       : Disconnecting from SysUi, VM not enabled [IVR]
-12-10 06:46:03.287  6470  6548 I NearbySharing: Stopping scanning because Nearby Sharing is disabled. [CONTEXT service_id=194 ]
-12-10 06:46:03.287  6470  6548 I NearbySharing: Failed to stop scanning because we're not scanning. [CONTEXT service_id=194 ]
-12-10 06:46:03.287  1703  2195 I A       : No binding to unbind [IVR]
-12-10 06:46:03.287  1703  2195 I A       : Disconnected from SysUi [IVR]
-12-10 06:46:03.293  6470  6548 I NearbySharing: Can't stop advertising FastInitiation. Not advertising. [CONTEXT service_id=194 ]
-12-10 06:46:03.293  6470  6548 I NearbySharing: Stopping Fast Init advertisement because we're not scanning in the foreground. [CONTEXT service_id=194 ]
-12-10 06:46:03.293  6470  6548 I NearbySharing: Stopping advertising because Nearby Sharing is disabled. [CONTEXT service_id=194 ]
-12-10 06:46:03.301   368   469 D AudioFlinger: mixer(0x766af47509a0) throttle end: throttle time(5)
-12-10 06:46:03.321  6470  6470 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.cast.firstparty.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentApiService }
-12-10 06:46:03.321  6470  6470 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.cast.firstparty.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentApiService }
-12-10 06:46:03.339  6551  6551 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.auth.cryptauth.cryptauthservice.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
-12-10 06:46:03.341  6551  6551 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.auth.cryptauth.cryptauthservice.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
-12-10 06:46:03.345  6470  6548 I NearbySharing: Starting scanning for Fast Initiation. [CONTEXT service_id=194 ]
-12-10 06:46:03.348  1072  1072 D MainContentCaptureSession: Flushing 0 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_ROOT
-12-10 06:46:03.349  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.onFinishInput():3227 
-12-10 06:46:03.351  1672  1672 W ContentCaptureService: handleSendEvents() received empty list of events
-12-10 06:46:03.353  1580  1871 I EmojifyExtensionImpl: EmojifyExtensionImpl.onCreate():651 Creating Emojify extension crj@16f61a4.
-12-10 06:46:03.354  1580  1870 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in csi
-12-10 06:46:03.354  1580  1870 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in csi
-12-10 06:46:03.358  1580  1580 I ClipboardDataHandler: ClipboardDataHandler.updateScreenshotsContentObserver():269 Disable the feature of handling screenshots in the clipboard.
-12-10 06:46:03.358  1580  1870 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214033 -> 0_resource_name_obfuscated : WaitTime = 4 ms : RunTime = 1 ms
-12-10 06:46:03.359  1580  1870 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in een
-12-10 06:46:03.359  1580  1870 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in een
-12-10 06:46:03.359  1580  1870 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214034 -> 0_resource_name_obfuscated : WaitTime = 0 ms : RunTime = 0 ms
-12-10 06:46:03.360  1580  1824 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in ebn
-12-10 06:46:03.360  1580  1824 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in ebn
-12-10 06:46:03.361  1580  1870 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214024 -> 0_resource_name_obfuscated : WaitTime = 0 ms : RunTime = 0 ms
-12-10 06:46:03.361   368   469 D AudioFlinger: mixer(0x766af47509a0) throttle end: throttle time(24)
-12-10 06:46:03.366  6470  6548 D BluetoothAdapter: isLeEnabled(): ON
-12-10 06:46:03.382  6470  6529 I NearbyMediums: BluetoothAdapter's name was not set by Nearby Connections, ignoring call to restore default scan mode. [CONTEXT service_id=54 ]
-12-10 06:46:03.388  6470  6529 I NearbyMediums: BluetoothAdapter's name was not set by Nearby Connections, ignoring call to restore device name [CONTEXT service_id=54 ]
-12-10 06:46:03.389  1027  1093 D BtGatt.GattService: registerScanner() - UUID=940db3b3-b533-4cd0-915a-ba6c95a0c4a8
-12-10 06:46:03.389  1027  1093 I bt_stack: [INFO:le_scanning_manager.cc(141)] RegisterScanner in shim layer
-12-10 06:46:03.389  1027  1319 D BtGatt.GattService: onScannerRegistered() - UUID=940db3b3-b533-4cd0-915a-ba6c95a0c4a8, scannerId=3, status=0
-12-10 06:46:03.389  6470  7203 D BluetoothLeScanner: onScannerRegistered() - status=0 scannerId=3 mScannerId=0
-12-10 06:46:03.389  1027  1093 D BtGatt.GattService: start scan with filters
-12-10 06:46:03.401  1027  1093 D BtGatt.GattService: enforcePrivilegedPermissionIfNeeded([BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=null, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=0000fe2c-0000-1000-8000-00805f9b34fb, mServiceData=[-4, 18, -114], mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=-1, mAdvertisingData=null, mAdvertisingDataMask=null], BluetoothLeScanFilter [mDeviceName=null, mDeviceAddress=null, mUuid=0000fe2c-0000-1000-8000-00805f9b34fb, mUuidMask=null, mServiceSolicitationUuid=null, mServiceSolicitationUuidMask=null, mServiceDataUuid=null, mServiceData=null, mServiceDataMask=null, mManufacturerId=-1, mManufacturerData=null, mManufacturerDataMask=null, mAdvertisingDataType=9, mAdvertisingData=[95, 66, 75, 79, 0], mAdvertisingDataMask=[-1, -1, -1, -1, 0]]])
-12-10 06:46:03.402  1027  1093 D BtGatt.ScanManager: startScan()  [ScanClient scanModeApp -1 scanModeUsed -1 [appScanStats com.google.uid.shared:10120]]
-12-10 06:46:03.402  1027  1093 D ActivityAttributionService: notifyActivityAttributionInfo UID=1002 packageName=com.google.android.bluetooth deviceAddress=no_active_device_address
-12-10 06:46:03.402  1027  1093 I bt_btif : packages/modules/Bluetooth/system/btif/src/bluetooth.cc:465 get_profile_interface: get_profile_interface: id = activity_attribution
-12-10 06:46:03.402  1027  1338 D BtGatt.ScanManager: handling starting scan
-12-10 06:46:03.404  6470  6548 I NearbySharing: Started scanning for FastInitiation with mode: SCAN_MODE_OPPORTUNISTIC [CONTEXT service_id=194 ]
-12-10 06:46:03.404  6470  6548 I NearbySharing: Fast Initiation Scanning has started [CONTEXT service_id=194 ]
-12-10 06:46:03.404  6470  6548 I NearbySharing: Dismissing HUN as there's no device nearby. [CONTEXT service_id=194 ]
-12-10 06:46:03.404  6470  6548 I NearbySharing: Cancelling in use notification [CONTEXT service_id=194 ]
-12-10 06:46:03.428   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6e730
-12-10 06:46:03.456  1580  1871 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214023 -> 0_resource_name_obfuscated : WaitTime = 0 ms : RunTime = 0 ms
-12-10 06:46:03.457  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 0, unlocked = true
-12-10 06:46:03.457  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.google.android.apps.nexuslauncher fieldId=-1 fieldName=null extras=null}, false)
-12-10 06:46:03.457  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
-12-10 06:46:03.466  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
-12-10 06:46:03.466  1580  1580 I Delight5Facilitator: Delight5Facilitator.maybeReloadModelsOnDeviceLockStateChanged():696 Reload or unload user history for lock state change.
-12-10 06:46:03.466  1580  1580 I Delight5Facilitator: Delight5Facilitator.maybeReloadModelsOnDeviceLockStateChanged():702 Reload or unload contacts and personal LM for lock state change.
-12-10 06:46:03.467  1580  2058 I Delight5Facilitator: UserHistoryLanguageModelLoader.call():82 Running user history language model loader
-12-10 06:46:03.467  1580  2058 I Delight5Facilitator: ContactsLanguageModelLoader.call():35 Running contacts language model loader
-12-10 06:46:03.467  1580  2058 I Delight5Facilitator: PersonalLanguageModelLoader.call():44 Running personal language model loader
-12-10 06:46:03.467  1580  2058 I Delight5Facilitator: EmailLanguageModelLoader.call():30 Running email language model loader
-12-10 06:46:03.558   816   911 D EGL_emulation: app_time_stats: avg=6309.75ms min=6309.75ms max=6309.75ms count=1
-12-10 06:46:03.563   816   816 D CentralSurfaces: Received new disable state: enaihbcrso.qingr (unchanged)
-12-10 06:46:03.569   507  3057 D SystemServerTiming: getUserSwitchability-0
-12-10 06:46:03.570   507  3057 D SystemServerTiming: TM.isInCall
-12-10 06:46:03.570   507  3057 V SystemServerTiming: TM.isInCall took to complete: 0ms
-12-10 06:46:03.570   507  3057 D SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH
-12-10 06:46:03.570   507  3057 V SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH took to complete: 0ms
-12-10 06:46:03.570   507  3057 D SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED
-12-10 06:46:03.570   507  3057 V SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED took to complete: 0ms
-12-10 06:46:03.570   507  3057 D SystemServerTiming: isUserUnlocked-USER_SYSTEM
-12-10 06:46:03.570   507  3057 V SystemServerTiming: isUserUnlocked-USER_SYSTEM took to complete: 0ms
-12-10 06:46:03.570   507  3057 V SystemServerTiming: getUserSwitchability-0 took to complete: 0ms
-12-10 06:46:03.782   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa700b0
-12-10 06:46:03.782   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa700b0
-12-10 06:46:03.785   816   828 I ndroid.systemui: NativeAlloc concurrent copying GC freed 380065(17MB) AllocSpace objects, 32(640KB) LOS objects, 49% free, 19MB/39MB, paused 60us,28us total 463.592ms
-12-10 06:46:03.802   816   910 D ControlsListingControllerImpl: Unsubscribing callback
-12-10 06:46:03.802   816   910 D ControlsListingControllerImpl: Unsubscribing callback
-12-10 06:46:03.802   816   910 D ControlsListingControllerImpl: Unsubscribing callback
-12-10 06:46:03.805   507   530 I DropBoxManagerService: add tag=system_app_strictmode isTagEnabled=true flags=0x2
-12-10 06:46:05.094   507  9342 D KeySyncTask: Key sync not needed.
-12-10 06:46:05.142   507   747 I system_server: Explicit concurrent copying GC freed 276106(9803KB) AllocSpace objects, 18(392KB) LOS objects, 49% free, 19MB/38MB, paused 22us,41us total 39.312ms
-12-10 06:46:05.175   507   747 I system_server: Explicit concurrent copying GC freed 3290(164KB) AllocSpace objects, 0(0B) LOS objects, 49% free, 19MB/38MB, paused 14us,23us total 30.737ms
-12-10 06:46:05.808   507   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.DROPBOX_ENTRY_ADDED flg=0x10 (has extras) } to com.google.android.gms/.stats.service.DropBoxEntryAddedReceiver
-12-10 06:46:05.808   507   539 W BroadcastQueue: Background execution not allowed: receiving Intent { act=android.intent.action.DROPBOX_ENTRY_ADDED flg=0x10 (has extras) } to com.google.android.gms/.chimera.GmsIntentOperationService$PersistentTrustedReceiver
-12-10 06:46:07.939   816  9432 I ndroid.systemui: Explicit concurrent copying GC freed 88435(3922KB) AllocSpace objects, 4(80KB) LOS objects, 49% free, 16MB/33MB, paused 36us,19us total 26.201ms
-12-10 06:46:07.963   816  9432 I ndroid.systemui: Explicit concurrent copying GC freed 4792(216KB) AllocSpace objects, 0(0B) LOS objects, 50% free, 16MB/32MB, paused 10us,14us total 21.906ms
-12-10 06:46:08.339   507   526 D OomAdjuster: Not killing cached processes
-12-10 06:46:09.405  6470  6548 I NearbySharing: FastInitiation warming period has ended [CONTEXT service_id=194 ]
-12-10 06:46:10.952   507   526 I ActivityTaskManager: START u0 {flg=0x10000000 cmp=com.music.bitchord/.MainActivity} from uid 2000
-12-10 06:46:10.955   507   526 D CompatibilityChangeReporter: Compat change id reported: 205907456; UID 10174; state: ENABLED
-12-10 06:46:10.958   507   526 W ActivityTaskManager: Tried to set launchTime (0) < mLastActivityLaunchTime (169702)
-12-10 06:46:10.958   507   526 D CompatibilityChangeReporter: Compat change id reported: 168419799; UID 10174; state: DISABLED
-12-10 06:46:10.958   507   526 D CompatibilityChangeReporter: Compat change id reported: 273564678; UID 10174; state: DISABLED
-12-10 06:46:10.960   816   905 D SplashScreenView: Build android.window.SplashScreenView{888772e V.E...... ......ID 0,0-0,0}
-12-10 06:46:10.960   816   905 D SplashScreenView: Icon: view: android.widget.ImageView{1fef2cf V.ED..... ......I. 0,0-0,0 #10204dd android:id/splashscreen_icon_view} drawable: com.android.wm.shell.startingsurface.SplashscreenIconDrawableFactory$ImmobileIconDrawable@2a2a45c size: 440
-12-10 06:46:10.960   816   905 D SplashScreenView: Branding: view: android.view.View{87c3365 G.ED..... ......I. 0,0-0,0 #10204dc android:id/splashscreen_branding_view} drawable: null size w: 0 h: 0
-12-10 06:46:10.972  1072  1072 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
-12-10 06:46:10.972   816   911 W Parcel  : Expecting binder but got null!
-12-10 06:46:10.977   507  2895 D CoreBackPreview: Window{7acd13c u0 Splash Screen com.music.bitchord}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f94001a, mPriority=0}
-12-10 06:46:11.004  1072  1873 D EGL_emulation: app_time_stats: avg=1961.27ms min=21.07ms max=7446.10ms count=4
-12-10 06:46:11.011  9123  9123 W .music.bitchord: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (unsupported, reflection, allowed)
-12-10 06:46:11.032   507   869 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.076   507   869 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.077   507   869 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.085   507   596 I ActivityTaskManager: START u0 {act=android.settings.action.MANAGE_OVERLAY_PERMISSION dat=package: cmp=com.android.settings/.Settings$OverlaySettingsActivity} from uid 10174
-12-10 06:46:11.085   507   596 D CompatibilityChangeReporter: Compat change id reported: 265464455; UID 1000; state: DISABLED
-12-10 06:46:11.085   507   596 D CompatibilityChangeReporter: Compat change id reported: 265452344; UID 1000; state: DISABLED
-12-10 06:46:11.085   507   596 D CompatibilityChangeReporter: Compat change id reported: 266124927; UID 1000; state: DISABLED
-12-10 06:46:11.085   507   596 D CompatibilityChangeReporter: Compat change id reported: 265451093; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 265456536; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 255940284; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 236283604; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 263959004; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 264304459; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 264301586; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 254631730; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 273509367; UID 1000; state: DISABLED
-12-10 06:46:11.086   507   596 D CompatibilityChangeReporter: Compat change id reported: 263259275; UID 1000; state: DISABLED
-12-10 06:46:11.088   507   596 D CompatibilityChangeReporter: Compat change id reported: 194480991; UID 1000; state: ENABLED
-12-10 06:46:11.088   507   596 D CompatibilityChangeReporter: Compat change id reported: 174042980; UID 1000; state: DISABLED
-12-10 06:46:11.093  9123  9180 W Parcel  : Expecting binder but got null!
-12-10 06:46:11.096   507  2523 D CoreBackPreview: Window{bf3272b u0 com.music.bitchord/com.music.bitchord.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@f5d0521, mPriority=0}
-12-10 06:46:11.107  9123  9123 D AutofillManager: Fill dialog is enabled:false, hints=[password, passwordAuto, creditCardNumber, creditCardSecurityCode, creditCardExpirationDate]
-12-10 06:46:11.117   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6f150
-12-10 06:46:11.117   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa711f0
-12-10 06:46:11.117   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa711f0
-12-10 06:46:11.117   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6f150
-12-10 06:46:11.150  1072  1072 D MainContentCaptureSession: Flushing 2 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARING
-12-10 06:46:11.151  1072  1072 D MainContentCaptureSession: Flushing 2 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARED
-12-10 06:46:11.309   507  2895 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.309   507  2895 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.310   507  2895 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.320   507  2523 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.321   507  2895 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.321   507  2523 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.321   507  2523 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.321   507  2523 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.321   507  2523 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
-12-10 06:46:11.327   307  9474 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10174 0}
-12-10 06:46:11.328   307  9477 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
-12-10 06:46:11.329   307  9479 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10174 0}
-12-10 06:46:11.329   307  9480 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
-12-10 06:46:11.333   307  9481 I resolv  : res_nmkquery: (QUERY, IN, A)
-12-10 06:46:11.336   307  9482 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10174 0}
-12-10 06:46:11.336   307  9483 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
-12-10 06:46:11.336   307  9483 I resolv  : resolv_cache_lookup: Waiting for previous request
-12-10 06:46:11.336   307  9484 I resolv  : res_nmkquery: (QUERY, IN, A)
-12-10 06:46:11.346   307  9478 I resolv  : res_nmkquery: (QUERY, IN, A)
-12-10 06:46:11.346   307  9478 I resolv  : resolv_cache_lookup: Waiting for previous request
-12-10 06:46:11.349   307  9485 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10174 0}
-12-10 06:46:11.350   307  9487 I resolv  : res_nmkquery: (QUERY, IN, A)
-12-10 06:46:11.350   307  9487 I resolv  : resolv_cache_lookup: Waiting for previous request
-12-10 06:46:11.350   307  9486 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
-12-10 06:46:11.350   307  9486 I resolv  : resolv_cache_lookup: Waiting for previous request
-12-10 06:46:11.378   307  9480 I resolv  : res_tls_send: TLS query result: 0
-12-10 06:46:11.378   307  9480 I resolv  : doQuery: rcode=0, ancount=0, return value=468
-12-10 06:46:11.389   307  9481 I resolv  : res_tls_send: TLS query result: 0
-12-10 06:46:11.389   307  9481 I resolv  : doQuery: rcode=0, ancount=1, return value=468
-12-10 06:46:11.390   307  9477 I resolv  : res_tls_send: TLS query result: 0
-12-10 06:46:11.390   307  9477 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.390   307  9483 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x753ef0892930
-12-10 06:46:11.390   307  9483 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.390   307  9486 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x753ef0892930
-12-10 06:46:11.390   307  9486 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.391   307  9484 I resolv  : res_tls_send: TLS query result: 0
-12-10 06:46:11.391   307  9484 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.391   307  9478 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x753ef08983d0
-12-10 06:46:11.391   307  9478 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.391   307  9487 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x753ef08983d0
-12-10 06:46:11.391   307  9487 I resolv  : doQuery: rcode=0, ancount=8, return value=468
-12-10 06:46:11.395  9123  9215 D TrafficStats: tagSocket(6) with statsTag=0xffffffff, statsUid=-1
-12-10 06:46:11.548   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6f3f0
-12-10 06:46:11.581  9123  9123 I MediaController: Init 1641624 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
-12-10 06:46:11.591   507   531 W ActivityTaskManager: Activity top resumed state loss timeout for ActivityRecord{aa44b09 u0 com.music.bitchord/.MainActivity} t17}
-12-10 06:46:11.591   507   531 W ActivityTaskManager: Activity pause timeout for ActivityRecord{aa44b09 u0 com.music.bitchord/.MainActivity} t17}
-12-10 06:46:11.592   507   531 W ActivityTaskManager: Tried to set launchTime (0) < mLastActivityLaunchTime (23632)
-12-10 06:46:11.598   507   531 D CompatibilityChangeReporter: Compat change id reported: 181136395; UID 1000; state: DISABLED
-12-10 06:46:11.598   507   531 D CompatibilityChangeReporter: Compat change id reported: 174042936; UID 1000; state: DISABLED
-12-10 06:46:11.604  1072  2218 D OneSearchSuggestProvider: Shut down the binder channel
-12-10 06:46:11.604  1072  6082 I s.nexuslauncher: oneway function results for code 2 on binder at 0x7339306c5730 will be dropped but finished with status UNKNOWN_TRANSACTION
-12-10 06:46:11.608  1796  2362 I PBSessionCacheImpl: Deleted sessionId[7900688418919519] from persistence.
-12-10 06:46:11.609  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode 1
-12-10 06:46:11.609  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:11.609  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:11.611  1796  2308 W SearchServiceCore: Abort, client detached.
-12-10 06:46:11.617  1183  1183 D ActivityEmbeddingUtils: isFlagEnabled = true
-12-10 06:46:11.617  1183  1183 D ActivityEmbeddingUtils: isSplitSupported = true
-12-10 06:46:11.630   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6dd70
-12-10 06:46:11.630   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6b910
-12-10 06:46:11.661  1183  1183 D SettingsActivity: Starting onCreate
-12-10 06:46:11.669  1183  1183 D SettingsActivity: Starting to set activity title
-12-10 06:46:11.669  1183  1183 D SettingsActivity: Done setting title
-12-10 06:46:11.669  1183  1183 D SettingsActivity: Switching to fragment com.android.settings.applications.manageapplications.ManageApplications
-12-10 06:46:11.681   507  2895 D CompatibilityChangeReporter: Compat change id reported: 135920175; UID 10174; state: LOGGED
-12-10 06:46:11.682  1183  1183 D SettingsActivity: Executed frag manager pendingTransactions
-12-10 06:46:11.686  9123  9473 D BitChord: home:FEmusic_new_releases ok
-12-10 06:46:11.701  9123  9473 D BitChord: home ok
-12-10 06:46:11.704  1183  1183 D ManageApplications: Enabling filter Apps with permission
-12-10 06:46:11.704  1183  1183 D ManageApplications: Auto selecting filter com.android.settings.applications.manageapplications.AppFilterItem@fcdc5c7 Apps with permission
-12-10 06:46:11.704  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:11.704  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:11.704  1183  1183 D ManageApplications: Selecting filter Apps with permission
-12-10 06:46:11.704  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:11.704  1183  1183 I ManageApplications: Resume!  mResumed=false
-12-10 06:46:11.708  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:11.712  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode 1
-12-10 06:46:11.712  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:11.712  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:11.728  1183  1183 D CategoryMixin: Skip categories update
-12-10 06:46:11.729  1183  1270 W Parcel  : Expecting binder but got null!
-12-10 06:46:11.736   507   869 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.736   507   869 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.737   507  2523 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.737   507  2523 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.738   507  2523 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.738   507  2523 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.738   507  2523 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.738   507  2523 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.738   507  2523 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.738   507  2523 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.739  9123  9123 I Choreographer: Skipped 37 frames!  The application may be doing too much work on its main thread.
-12-10 06:46:11.741   507   869 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.741   507   869 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.742   507  1337 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.742   507  1337 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.743   507   869 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
-12-10 06:46:11.743   507   869 D PackageManager: Clear ephemeral installer activity
-12-10 06:46:11.744  1183  1272 D SettingsActivity: Enabled state changed for some tiles, reloading all categories {com.android.settings/com.android.settings.Settings$WifiSettingsActivity},{com.android.settings/com.android.settings.Settings$BluetoothSettingsActivity},{com.android.settings/com.android.settings.Settings$DataUsageSummaryActivity},{com.android.settings/com.android.settings.Settings$ConnectedDeviceDashboardActivity},{com.android.settings/com.android.settings.Settings$PowerUsageSummaryActivity},{com.android.settings/com.android.settings.Settings$UserSettingsActivity},{com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity},{com.android.settings/com.android.settings.Settings$WifiDisplaySettingsActivity},
-12-10 06:46:11.767   507  2523 D CompatibilityChangeReporter: Compat change id reported: 161145287; UID 10174; state: DISABLED
-12-10 06:46:11.767  9123  9123 D BluetoothA2dp: Binding service...
-12-10 06:46:11.773   507   596 D CoreBackPreview: Window{808447e u0 com.android.settings/com.android.settings.Settings$OverlaySettingsActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@487e730, mPriority=-1}
-12-10 06:46:11.773  9123  9123 I ExoPlayerImpl: Init a2894e7 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
-12-10 06:46:11.777  9123  9123 I ExoPlayerImpl: Init 24ff894 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
-12-10 06:46:11.790  1183  9490 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
-12-10 06:46:11.804  9123  9123 I MediaSessionImpl: Init 57e0a00 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
-12-10 06:46:11.805   507  2523 I MediaSessionStack: addSession to bottom of stack | record: com.music.bitchord/androidx.media3.session.id.BitChordPlayback (userId=0)
-12-10 06:46:11.806  9123  9199 E ActivityThread: Failed to find provider info for androidx.car.app.connection
-12-10 06:46:11.812  1027  1027 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 2
-12-10 06:46:11.813  1027  1027 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
-12-10 06:46:11.813  1027  1027 D MediaPlayerList: Already have a controller for the player: com.google.android.googlequicksearchbox, updating instead
-12-10 06:46:11.813  1027  1027 D MediaPlayerList: sendMediaUpdate
-12-10 06:46:11.813  1027  1027 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
-12-10 06:46:11.813  1027  1027 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=29852, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
-12-10 06:46:11.813  1027  1027 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=false queue=false
-12-10 06:46:11.813  1027  1027 D AvrcpTargetJni: sendMediaUpdateNative
-12-10 06:46:11.813  1027  1027 I bt_stack: [INFO:avrcp_service.cc(423)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
-12-10 06:46:11.816  1027  1027 D MediaPlayerList: onActiveSessionsChanged: controller: com.music.bitchord
-12-10 06:46:11.816  1027  1027 D MediaPlayerList: Already have a controller for the player: com.music.bitchord, updating instead
-12-10 06:46:11.845  9123  9469 D BitChord: history:recent ok
-12-10 06:46:11.845  9123  9473 D BitChord: mixedForYou ok
-12-10 06:46:11.870  9123  9138 D BluetoothA2dp: Proxy object connected
-12-10 06:46:11.879  9123  9123 D BitChord: topPicks: history=0 artists=[] mixes=[]
-12-10 06:46:11.887  9123  9468 D BitChord: home:FEmusic_explore ok
-12-10 06:46:11.898  9123  9123 I MediaController: Init c81d6e1 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
-12-10 06:46:12.040   507   528 I ActivityTaskManager: Displayed com.android.settings/.Settings$OverlaySettingsActivity: +1s58ms
-12-10 06:46:12.044  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=false !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:12.044  1183  1183 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=false !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
-12-10 06:46:12.047  1062  1062 D TelephonyManager: requestModemActivityInfo: Sending result to app: ModemActivityInfo{ mTimestamp=224189 mSleepTimeMs=0 mIdleTimeMs=224148 mActivityStatsTechSpecificInfo=[{mRat=UNKNOWN,mFrequencyRange=UNKNOWN,mTxTimeMs[]=[0, 0, 0, 0, 0],mRxTimeMs=0}]}
-12-10 06:46:12.052   507   596 D CompatibilityChangeReporter: Compat change id reported: 214016041; UID 1000; state: ENABLED
-12-10 06:46:12.054  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.onFinishInput():3227 
-12-10 06:46:12.054  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 0, unlocked = true
-12-10 06:46:12.054  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.android.settings fieldId=-1 fieldName=null extras=null}, false)
-12-10 06:46:12.054  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.shouldHideHeaderOnInitialState():4008 ShouldHideHeaderOnInitialState = false
-12-10 06:46:12.054  1580  1580 I GoogleInputMethodService: GoogleInputMethodService.updateDeviceLockedStatus():2087 repeatCheckTimes = 2, unlocked = true
-12-10 06:46:12.055   507  1337 W InputManager-JNI: Input channel object '7acd13c Splash Screen com.music.bitchord (client)' was disposed without first being removed with the input manager!
-12-10 06:46:12.056   507   596 D CoreBackPreview: Window{7acd13c u0 Splash Screen com.music.bitchord EXITING}: Setting back callback null
-12-10 06:46:12.060  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.calendar of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.060  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.inputmethod.latin of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.079   507   507 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.google.android.dialer: DDC.oR@Aio
-12-10 06:46:12.079  1027  1027 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
-12-10 06:46:12.079  1027  1027 D MediaPlayerList: Name of package changed: com.music.bitchord
-12-10 06:46:12.079  1027  1027 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
-12-10 06:46:12.079  1027  1027 D MediaPlayerList: Name of package changed: com.android.settings
-12-10 06:46:12.079   507   507 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.google.android.dialer: DDC.oR@Ais
+12-10 07:06:06.686   819  1362 D KeyguardViewMediator: UnoccludeAnimator#onAnimationStart. Set occluded = false.
+12-10 07:06:06.688  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode -1
+12-10 07:06:06.688  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode 1
+12-10 07:06:06.692   819  1362 D KeyguardViewMediator: setOccluded(false)
+12-10 07:06:06.693   819   819 D KeyguardViewMediator: handleSetOccluded(false)
+12-10 07:06:06.700   819  1012 D KeyguardViewMediator: Unocclude animation cancelled.
+12-10 07:06:06.707  1697  1996 I AiAiEcho: Predicting[0]: 
+12-10 07:06:06.707  1697  1996 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-10 07:06:06.707  1697  1996 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0
+12-10 07:06:06.708  1697  1996 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface home with targets# 0
+12-10 07:06:06.713   819  1362 D KeyguardService: setOccluded(false)
+12-10 07:06:06.713   819  1362 D KeyguardViewMediator: setOccluded(false)
+12-10 07:06:06.719   819   819 D SbStateController: setState: requested state KEYGUARD!= upcomingState: SHADE. This usually means the status bar state transition was interrupted before the upcoming state could be applied.
+12-10 07:06:06.722   819   819 D CentralSurfaces: updateQsExpansionEnabled - QS Expand enabled: true
+12-10 07:06:06.726   819   819 W OnBackInvokedCallback: OnBackInvokedCallback is not enabled for the application.
+12-10 07:06:06.726   819   819 W OnBackInvokedCallback: Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-10 07:06:06.726   819   819 D CentralSurfaces: Received new disable state: enaihbcrso.qingr (unchanged)
+12-10 07:06:06.726   819   819 D CentralSurfaces: Received new disable state: enaihbcrso.qingr (unchanged)
+12-10 07:06:06.830   819   819 D CentralSurfaces: Received new disable state: Old: enaihbcrso.qingr | New: enaihbcRso.qingr (changed: R.)
+12-10 07:06:06.831   819   819 W View    : requestLayout() improperly called by com.android.systemui.util.AutoMarqueeTextView{7d636a8 V.ED..... ..S...ID 0,39-150,92 #7f0a0587 app:id/qs_carrier_text} during layout: running second layout pass
+12-10 07:06:06.831   819   819 W View    : requestLayout() improperly called by com.android.keyguard.CarrierText{8cca5c1 V.ED..... ..S...ID 136,0-726,145 #7f0a037f app:id/keyguard_carrier_text} during layout: running second layout pass
+12-10 07:06:06.840  1070  1070 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
+12-10 07:06:06.841  1070  1070 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
+12-10 07:06:06.869  9396  9450 D EGL_emulation: app_time_stats: avg=6809.56ms min=6809.56ms max=6809.56ms count=1
+12-10 07:06:06.906  1070  2106 D OneSearchSuggestProvider: Shut down the binder channel
+12-10 07:06:06.906  1070  1070 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
+12-10 07:06:06.907  1872  2509 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+12-10 07:06:06.912  1070  1070 D MainContentCaptureSession: Flushing 2 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARING
+12-10 07:06:06.912  1070  1070 D MainContentCaptureSession: Flushing 32 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARED
+12-10 07:06:06.913  1070  1070 D MainContentCaptureSession: Flushing 1 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=FULL
+12-10 07:06:06.914  1070  1070 D MainContentCaptureSession: Flushing 3 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARING
+12-10 07:06:06.914  1070  1070 D MainContentCaptureSession: Flushing 2 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=VIEW_TREE_APPEARED
+12-10 07:06:06.956  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: Invalid input from icing corpus JSON flag.
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: android.util.MalformedJsonException: Use JsonReader.setLenient(true) to accept malformed JSON at line 123 column 2
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at android.util.JsonReader.syntaxError(JsonReader.java:1162)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at android.util.JsonReader.checkLenient(JsonReader.java:840)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at android.util.JsonReader.nextInArray(JsonReader.java:615)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at android.util.JsonReader.peek(JsonReader.java:345)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at android.util.JsonReader.hasNext(JsonReader.java:321)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.k.c(PG:7)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.k.<init>(PG:5)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.features.n.a.c.<init>(PG:16)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.b.a(PG:14)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.x.<init>(PG:7)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.akd.b(PG:15)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at dagger.a.e.b(PG:1)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.staticplugins.searchboxroot.a.a.a(PG:3)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.f(Unknown Source:2541)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.b(PG:1)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.apps.gsa.search.core.service.g.a.c.a(PG:2)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.libraries.gsa.k.a.f.a(PG:2)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.common.util.concurrent.dx.a(PG:1)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.common.util.concurrent.cv.run(PG:4)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.common.util.concurrent.dz.run(PG:1)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.libraries.i.ae.run(PG:1)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1137)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:637)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.libraries.i.k.run(PG:2)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at com.google.android.libraries.i.p.run(PG:4)
+12-10 07:06:06.957  1872  2509 W CorpusConfigHelper: 	at java.lang.Thread.run(Thread.java:1012)
+12-10 07:06:06.965  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:06.976   819   909 D EGL_emulation: app_time_stats: avg=6961.22ms min=6961.22ms max=6961.22ms count=1
+12-10 07:06:06.984  9396  9396 I MediaController: Release c67aa48 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33] [media3.common, media3.database, media3.session, media3.exoplayer, media3.decoder]
+12-10 07:06:06.985   819   819 D KeyguardViewMediator: handleSetOccluded(false)
+12-10 07:06:06.988   509   585 D CoreBackPreview: Window{dd1de92 u0 com.music.bitchord/com.music.bitchord.LockScreenActivity}: Setting back callback null
+12-10 07:06:06.989  1872  3085 I PBSessionCacheImpl: Deleted sessionId[8234939954928690] from persistence.
+12-10 07:06:06.990   509  2381 W InputManager-JNI: Input channel object 'dd1de92 com.music.bitchord/com.music.bitchord.LockScreenActivity (client)' was disposed without first being removed with the input manager!
+12-10 07:06:06.992  1872  2552 W SearchServiceCore: Abort, client detached.
+12-10 07:06:07.007  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.009   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8debf0
+12-10 07:06:07.009   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8e04b0
+12-10 07:06:07.009   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8ddf30
+12-10 07:06:07.009   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8dd5d0
+12-10 07:06:07.013  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.021  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.022  1872  2552 I A       : Merging legacy hotword config map with new proto.
+12-10 07:06:07.022  1872  2552 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-10 07:06:07.022  1872  2552 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-10 07:06:07.022  1872  2552 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-10 07:06:07.022  1872  2552 I A       : Skipping. Expected model: 2 Found: 1
+12-10 07:06:07.022  1872  2552 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-10 07:06:07.022  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.023  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.023  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.023  1872  2552 E AttachedClient: Dropping clientEvent = 100 coming from client[8234939954928681]
+12-10 07:06:07.023  9396  9396 D BluetoothA2dp: Unbinding service...
+12-10 07:06:07.023  1872  2552 E AttachedClient: Dropping clientEvent = 100 coming from client[8234939954928681]
+12-10 07:06:07.024  9396  9414 D BluetoothA2dp: Proxy object disconnected
+12-10 07:06:07.027  9396  9396 I MediaSessionImpl: Release cbb7a8e [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33] [media3.common, media3.database, media3.session, media3.exoplayer, media3.decoder]
+12-10 07:06:07.030   509  2363 I MediaSessionStack: removeSession | record: com.music.bitchord/androidx.media3.session.id.BitChordPlayback (userId=0)
+12-10 07:06:07.030  1023  1023 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-10 07:06:07.030  1023  1023 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-10 07:06:07.030  1023  1023 D MediaPlayerList: Already have a controller for the player: com.google.android.googlequicksearchbox, updating instead
+12-10 07:06:07.031  1023  1023 D MediaPlayerList: sendMediaUpdate
+12-10 07:06:07.031  1023  1023 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-10 07:06:07.031  1023  1023 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=41223, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-10 07:06:07.031  1023  1023 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=false queue=false
+12-10 07:06:07.031  1023  1023 D AvrcpTargetJni: sendMediaUpdateNative
+12-10 07:06:07.031  1023  1023 I bt_stack: [INFO:avrcp_service.cc(423)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
+12-10 07:06:07.031  9396  9396 I MediaController: Release c51b9e0 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33] [media3.common, media3.database, media3.session, media3.exoplayer, media3.decoder]
+12-10 07:06:07.038  1872  2552 E AttachedClient: Dropping clientEvent = 100 coming from client[8234939954928681]
+12-10 07:06:07.038  1872  2552 E AttachedClient: Dropping clientEvent = 114 coming from client[8234939954928681]
+12-10 07:06:07.038  1872  2552 E AttachedClient: Dropping clientEvent = 297 coming from client[8234939954928681]
+12-10 07:06:07.038  1872  2552 E AttachedClient: Dropping clientEvent = 100 coming from client[8234939954928681]
+12-10 07:06:07.038  1872  2552 E AttachedClient: Dropping clientEvent = 114 coming from client[8234939954928681]
+12-10 07:06:07.039  1872  2552 E AttachedClient: Dropping clientEvent = 114 coming from client[8234939954928681]
+12-10 07:06:07.039  1872  2552 E AttachedClient: Dropping clientEvent = 114 coming from client[8234939954928681]
+12-10 07:06:07.045  9396  9396 I ExoPlayerImpl: Release 74228d [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33] [media3.common, media3.database, media3.session, media3.exoplayer, media3.decoder]
+12-10 07:06:07.048  1872  2552 I MicroDetectionState: Should stop hotword detection immediately - true
+12-10 07:06:07.049  1872  2552 I MicroDetectionState: Should stop hotword detection immediately - true
+12-10 07:06:07.049  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.049  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.049  1872  2552 I MicroDetectionState: Should stop hotword detection immediately - true
+12-10 07:06:07.050  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.050  1872  2552 I A       : Using proto config with mendel
+12-10 07:06:07.057  9396  9396 I ExoPlayerImpl: Release a07dc42 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33] [media3.common, media3.database, media3.session, media3.exoplayer, media3.decoder]
+12-10 07:06:07.083   819   877 W Looper  : Slow dispatch took 48ms wmshell.main h=android.os.Handler c=android.media.session.MediaSessionManager$SessionsChangedWrapper$1$$ExternalSyntheticLambda0@bf78500 m=0
+12-10 07:06:07.102   509  2380 D SystemServerTiming: getUserSwitchability-0
+12-10 07:06:07.102   509  2380 D SystemServerTiming: TM.isInCall
+12-10 07:06:07.102   509  2380 V SystemServerTiming: TM.isInCall took to complete: 1ms
+12-10 07:06:07.102   509  2380 D SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH
+12-10 07:06:07.103   509  2380 V SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH took to complete: 0ms
+12-10 07:06:07.103   509  2380 D SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED
+12-10 07:06:07.103   509  2380 V SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED took to complete: 0ms
+12-10 07:06:07.103   509  2380 D SystemServerTiming: isUserUnlocked-USER_SYSTEM
+12-10 07:06:07.103   509  2380 V SystemServerTiming: isUserUnlocked-USER_SYSTEM took to complete: 0ms
+12-10 07:06:07.103   509  2380 V SystemServerTiming: getUserSwitchability-0 took to complete: 1ms
+12-10 07:06:07.103   509   872 D SystemServerTiming: getUserSwitchability-0
+12-10 07:06:07.103   509   872 D SystemServerTiming: TM.isInCall
+12-10 07:06:07.103   509   872 V SystemServerTiming: TM.isInCall took to complete: 0ms
+12-10 07:06:07.103   509   872 D SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH
+12-10 07:06:07.103   509   872 V SystemServerTiming: hasUserRestriction-DISALLOW_USER_SWITCH took to complete: 0ms
+12-10 07:06:07.103   509   872 D SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED
+12-10 07:06:07.103   509   872 V SystemServerTiming: getInt-ALLOW_USER_SWITCHING_WHEN_SYSTEM_USER_LOCKED took to complete: 0ms
+12-10 07:06:07.103   509   872 D SystemServerTiming: isUserUnlocked-USER_SYSTEM
+12-10 07:06:07.103   509   872 V SystemServerTiming: isUserUnlocked-USER_SYSTEM took to complete: 0ms
+12-10 07:06:07.103   509   872 V SystemServerTiming: getUserSwitchability-0 took to complete: 0ms
+12-10 07:06:07.145   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8db7d0
+12-10 07:06:07.190   819   912 E QuickAccessWalletKeyguardQuickAffordanceConfig: Wallet card retrieval error, message: "null"
+12-10 07:06:07.190   819   912 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-10 07:06:07.201   819   912 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-10 07:06:07.202   819   912 E QuickAccessWalletKeyguardQuickAffordanceConfig: Wallet card retrieval error, message: "null"
+12-10 07:06:07.206   819   912 E QuickAccessWalletKeyguardQuickAffordanceConfig: Wallet card retrieval error, message: "null"
+12-10 07:06:07.206   819   912 D ControlsListingControllerImpl: Subscribing callback, service count: 0
+12-10 07:06:07.639   509  2380 D WifiNl80211Manager: Scan result ready event
+12-10 07:06:07.639   509  2380 D WifiNative: Scan result ready event
+12-10 07:06:09.716   819   909 D EGL_emulation: app_time_stats: avg=551.71ms min=71.42ms max=2370.38ms count=5
+12-10 07:06:11.991   509  2380 D OomAdjuster: Not killing cached processes
+12-10 07:06:12.312   509  2380 D ConnectivityService: requestNetwork for uid/pid:10111/1545 activeRequest: null callbackRequest: 234 [NetworkRequest [ REQUEST id=235, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10111 RequestorUid: 10111 RequestorPkg: com.google.android.dialer UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-10 07:06:12.313   509   755 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=235, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10111 RequestorUid: 10111 RequestorPkg: com.google.android.dialer UnderlyingNetworks: Null] ]
+12-10 07:06:12.313   509   755 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=235, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10111 RequestorUid: 10111 RequestorPkg: com.google.android.dialer UnderlyingNetworks: Null] ]
+12-10 07:06:12.313   509   755 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=235, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10111 RequestorUid: 10111 RequestorPkg: com.google.android.dialer UnderlyingNetworks: Null] ]
+12-10 07:06:12.313   509   762 D ConnectivityService: NetReassign [235 : null → 101] [c 1] [a 0] [i 0]
+12-10 07:06:12.314   509   755 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=235, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10111 RequestorUid: 10111 RequestorPkg: com.google.android.dialer UnderlyingNetworks: Null] ]
+12-10 07:06:12.317  1545  1545 I DialerConstellationSyncWorker: com.android.dialer.businessvoice.control.worker.ConstellationSyncWorker.startWork:66 starting work
+12-10 07:06:12.318  1545  1574 I DialerCountryCodeProvider: com.android.dialer.businessvoice.verifiedcall.impl.i18n.CountryCodeProvider.getSimCountryCodeInternal:85 returning Redacted-2-chars
+12-10 07:06:12.319  1545  1573 I DialerCachedVerifiedNumberProvider: com.android.dialer.businessvoice.verifiedcall.impl.constellation.CachedVerifiedNumberProvider.refreshConstellationInfo:190 Retrieving constellation info and refreshing the cache.
+12-10 07:06:12.333  6948  6948 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-10 07:06:12.333  6948  6948 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-10 07:06:12.334  6948  6948 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.common.BIND_SHARED_PREFS pkg=com.google.android.gms }
+12-10 07:06:12.334  6948  8648 E constellation: [api_verify_phone_operation] Failed to generate Client Signature
+12-10 07:06:12.334  6948  8648 E constellation: acwp: Stored private key deleted
+12-10 07:06:12.334  6948  8648 E constellation: 	at acos.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-10 07:06:12.334  6948  8648 E constellation: 	at acos.d(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-10 07:06:12.334  6948  8648 E constellation: 	at acoa.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):22)
+12-10 07:06:12.334  6948  8648 E constellation: 	at acoa.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):12)
+12-10 07:06:12.334  6948  8648 E constellation: 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-10 07:06:12.334  6948  8648 E constellation: 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-10 07:06:12.334  6948  8648 E constellation: 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-10 07:06:12.334  6948  8648 E constellation: 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-10 07:06:12.334  6948  8648 E constellation: 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):7)
+12-10 07:06:12.334  6948  8648 E constellation: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1137)
+12-10 07:06:12.334  6948  8648 E constellation: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:637)
+12-10 07:06:12.334  6948  8648 E constellation: 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-10 07:06:12.334  6948  8648 E constellation: 	at java.lang.Thread.run(Thread.java:1012)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: com.android.dialer.businessvoice.verifiedcall.impl.constellation.VerifiedNumberProvider.lambda$getConstellationResponse$1:155 Failed to get constellation token.
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: nkq: 5004: 
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at nov.au(PG:1)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at nnf.g(PG:2)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at npo.a(Unknown Source:2)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at npy.dm(PG:9)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at ncz.onTransact(PG:4)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at android.os.Binder.execTransactInternal(Binder.java:1285)
+12-10 07:06:12.335  1545  1574 W DialerVerifiedNumberProvider: 	at android.os.Binder.execTransact(Binder.java:1244)
+12-10 07:06:12.337  1545  1574 W DialerConstellationSyncWorker: com.android.dialer.businessvoice.control.worker.ConstellationSyncWorker.lambda$syncConstellation$2:110 Constellation api request failed, status code: 5004
+12-10 07:06:12.337  1545  1566 I WM-WorkerWrapper: Worker result RETRY for Work [ id=1f2af845-dc85-439f-9cf6-e060de3d6d32, tags={ com.google.apps.tiktok.contrib.work.TikTokListenableWorker, TikTokWorker#com.android.dialer.businessvoice.control.worker.ConstellationSyncWorker } ]
+12-10 07:06:14.601   509   554 V DisplayPowerController[0]: Brightness [0.05] reason changing to: 'manual [ dim ]', previous reason: 'manual'.
+12-10 07:06:14.601   509   554 I DisplayPowerController[0]: BrightnessEvent: disp=0, physDisp=local:4619827259835644672, brt=0.05, initBrt=0.39763778, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, rbcStrength=0, powerFactor=1.0, thrmMax=1.0, wasShortTermModelActive=false, flags=, reason=manual [ dim ], autoBrightness=false
+12-10 07:06:14.608   509   554 I DisplayPowerController[0]: BrightnessEvent: disp=0, physDisp=local:4619827259835644672, brt=0.05, initBrt=0.05, rcmdBrt=NaN, preBrt=NaN, lux=0.0, preLux=0.0, hbmMax=1.0, hbmMode=off, rbcStrength=0, powerFactor=1.0, thrmMax=1.0, wasShortTermModelActive=false, flags=, reason=manual [ dim ], autoBrightness=false
+12-10 07:06:14.609   509   805 E DisplayDeviceConfig: requesting nits when no mapping exists.
+12-10 07:06:14.609   509   805 E DisplayDeviceConfig: requesting nits when no mapping exists.
+12-10 07:06:16.311  6948  9723 I ChimeraConfigurator: Starting update, reason: 4 urgentFeatures: vision.ocr:-1
+12-10 07:06:16.319  6948  9723 I ChimeraConfigurator: Detected pending changes for urgent request: [vision.ocr]. Pending module sets: container:2318189190800+mlkit.ocr.common,tflite_dynamite:2640104055100800+tflite_dynamite,vision_ocr:2316024025100000+vision.ocr
+12-10 07:06:16.323  6948  9723 I GmsDebugLogger: [73] 1801
+12-10 07:06:16.326  6948  9723 W ZappDownloader: No successful module downloads for requested features [vision.ocr].
+12-10 07:06:16.327  6948  9723 I GmsDebugLogger: [30] [VisionOcrDynamite.integ:231602402100000],[TfliteDynamiteDynamite.integ:264010405100800],[MlkitOcrCommon.optional:231818100800]
+12-10 07:06:16.329  6948  9723 W ChimeraConfigService: Retry attempt was throttled. [CONTEXT service_id=264 ]
+12-10 07:06:16.329  6948  9723 I GmsDebugLogger: [83] 1 [vision.ocr]
+12-10 07:06:16.329  6948  9722 W Vision  : Request for optional module download of ocr failed. Request again.
+12-10 07:06:16.330  6948  9722 W Vision  : Would have logged:
+12-10 07:06:16.330  6948  9722 W Vision  : # dsae@37884fe7
+12-10 07:06:16.330  6948  9722 I Vision  : Schedule retrying download ocr at 272521 with backoff 80 seconds
+12-10 07:06:17.050   509  1202 D OomAdjuster: Not killing cached processes
+12-10 07:06:17.695   338   338 E android.hardware.power.stats@1.0-service-mock: Failed to getEnergyData
+12-10 07:06:20.791  9733  9733 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-10 07:06:20.794  9733  9733 I AndroidRuntime: Using default boot image
+12-10 07:06:20.794  9733  9733 I AndroidRuntime: Leaving lock profiling enabled
+12-10 07:06:20.795  9733  9733 I app_process: Core platform API reporting enabled, enforcing=false
+12-10 07:06:20.795  9733  9733 I app_process: Using CollectorTypeCC GC.
+12-10 07:06:20.856  9733  9733 D app_process: Time zone APEX ICU file found: /apex/com.android.tzdata/etc/icu/icu_tzdata.dat
+12-10 07:06:20.856  9733  9733 D app_process: I18n APEX ICU file found: /apex/com.android.i18n/etc/icu/icudt70l.dat
+12-10 07:06:20.859  9733  9733 W app_process: Unexpected CPU variant for x86: x86_64.
+12-10 07:06:20.859  9733  9733 W app_process: Known variants: atom, sandybridge, silvermont, kabylake, default
+12-10 07:06:20.872  9733  9733 D AndroidRuntime: Calling main entry com.android.commands.monkey.Monkey
+12-10 07:06:20.872  9733  9733 W Monkey  : args: [-p, com.music.bitchord, -c, android.intent.category.LAUNCHER, 1]
+12-10 07:06:20.873  9733  9733 W Monkey  :  arg: "-p"
+12-10 07:06:20.873  9733  9733 W Monkey  :  arg: "com.music.bitchord"
+12-10 07:06:20.873  9733  9733 W Monkey  :  arg: "-c"
+12-10 07:06:20.873  9733  9733 W Monkey  :  arg: "android.intent.category.LAUNCHER"
+12-10 07:06:20.873  9733  9733 W Monkey  :  arg: "1"
+12-10 07:06:20.873  9733  9733 W Monkey  : data="com.music.bitchord"
+12-10 07:06:20.873  9733  9733 W Monkey  : data="android.intent.category.LAUNCHER"
+12-10 07:06:20.891   509   998 D CompatibilityChangeReporter: Compat change id reported: 161145287; UID 2000; state: DISABLED
+12-10 07:06:20.892   509   537 W BroadcastQueue: Skipping deliver [background] BroadcastRecord{954ab72 u-1 android.net.conn.CONNECTIVITY_CHANGE} to ReceiverList{175ebc3 9733 (unknown name)/2000/u-1 remote:8d846d4}: process gone or crashing
+12-10 07:06:20.895   509   998 I ActivityTaskManager: START u0 {act=android.intent.action.MAIN cat=[android.intent.category.LAUNCHER] flg=0x10200000 cmp=com.music.bitchord/.LauncherDefault} from uid 2000
+12-10 07:06:20.898   509   998 D ActivityTaskManager: Temporarily retain top process state for launching app
+12-10 07:06:20.898   509   998 W ActivityTaskManager: Tried to set launchTime (0) < mLastActivityLaunchTime (251810)
+12-10 07:06:20.900   509   998 D CompatibilityChangeReporter: Compat change id reported: 194833441; UID 10174; state: ENABLED
+12-10 07:06:20.901  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode -1
+12-10 07:06:20.901  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode 1
+12-10 07:06:20.904   819   900 D SplashScreenView: Build android.window.SplashScreenView{381e4d5 V.E...... ......ID 0,0-0,0}
+12-10 07:06:20.904   819   900 D SplashScreenView: Icon: view: android.widget.ImageView{3c584ea V.ED..... ......I. 0,0-0,0 #10204dd android:id/splashscreen_icon_view} drawable: com.android.wm.shell.startingsurface.SplashscreenIconDrawableFactory$ImmobileIconDrawable@9513db size: 440
+12-10 07:06:20.904   819   900 D SplashScreenView: Branding: view: android.view.View{1e85e78 G.ED..... ......I. 0,0-0,0 #10204dc android:id/splashscreen_branding_view} drawable: null size w: 0 h: 0
+12-10 07:06:20.909   819   909 W Parcel  : Expecting binder but got null!
+12-10 07:06:20.915   509   998 D CoreBackPreview: Window{1ca36ca u0 Splash Screen com.music.bitchord}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@4961358, mPriority=0}
+12-10 07:06:20.918  9733  9733 I Monkey  : Events injected: 1
+12-10 07:06:20.935  9733  9733 I Monkey  : ## Network stats: elapsed time=39ms (0ms mobile, 0ms wifi, 39ms not connected)
+12-10 07:06:20.937  9733  9733 I app_process: System.exit called, status: 0
+12-10 07:06:20.937  9733  9733 I AndroidRuntime: VM exiting with result code 0.
+12-10 07:06:20.966   509  1202 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:20.974   509   998 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:20.974   509   998 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.009  9396  9396 W .music.bitchord: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (unsupported, reflection, allowed)
+12-10 07:06:21.021   509   998 I ActivityTaskManager: START u0 {act=android.settings.action.MANAGE_OVERLAY_PERMISSION dat=package: cmp=com.android.settings/.Settings$OverlaySettingsActivity} from uid 10174
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 265464455; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 265452344; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 266124927; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 265451093; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 265456536; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 255940284; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 236283604; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 263959004; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 264304459; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 264301586; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 254631730; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 273509367; UID 1000; state: DISABLED
+12-10 07:06:21.022   509   998 D CompatibilityChangeReporter: Compat change id reported: 263259275; UID 1000; state: DISABLED
+12-10 07:06:21.034   509   998 D CompatibilityChangeReporter: Compat change id reported: 194480991; UID 1000; state: ENABLED
+12-10 07:06:21.035   509   998 D CompatibilityChangeReporter: Compat change id reported: 174042980; UID 1000; state: DISABLED
+12-10 07:06:21.036   509   998 D ActivityTaskManager: Temporarily retain top process state for launching app
+12-10 07:06:21.038   509   529 W ProcessStats: Tracking association SourceState{2c5e67a com.music.bitchord/10174 Top #18306} whose proc state 1 is better than process ProcessState{d9fca0e com.google.android.gms.persistent/10119 pkg=com.google.android.gms} proc state 4 (0 skipped)
+12-10 07:06:21.039  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode -1
+12-10 07:06:21.039  1023  1343 D BtGatt.ScanManager: uid 10119 isForeground true scanMode 1
+12-10 07:06:21.047  9396  9450 W Parcel  : Expecting binder but got null!
+12-10 07:06:21.050   509   998 D CoreBackPreview: Window{5bbf046 u0 com.music.bitchord/com.music.bitchord.LauncherDefault}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@4c7bf34, mPriority=0}
+12-10 07:06:21.051   509  1147 W ActivityTaskManager: Tried to set launchTime (0) < mLastActivityLaunchTime (30518)
+12-10 07:06:21.064  9396  9396 D AutofillManager: Fill dialog is enabled:false, hints=[password, passwordAuto, creditCardNumber, creditCardSecurityCode, creditCardExpirationDate]
+12-10 07:06:21.090  1220  1220 D ActivityEmbeddingUtils: isFlagEnabled = true
+12-10 07:06:21.090  1220  1220 D ActivityEmbeddingUtils: isSplitSupported = true
+12-10 07:06:21.175  1220  1220 D SettingsActivity: Starting onCreate
+12-10 07:06:21.200  1220  1220 D SettingsActivity: Starting to set activity title
+12-10 07:06:21.200  1220  1220 D SettingsActivity: Done setting title
+12-10 07:06:21.200  1220  1220 D SettingsActivity: Switching to fragment com.android.settings.applications.manageapplications.ManageApplications
+12-10 07:06:21.206  9396  9396 W .music.bitchord: Verification of void com.music.bitchord.MainActivityKt.BitChordApp-o3XDK20(boolean, float, float, com.music.bitchord.ui.components.backdrop.backdrops.LayerBackdrop, com.music.bitchord.ui.MainViewModel, androidx.compose.runtime.Composer, int, int) took 116.877ms (large method) (274988.73 bytecodes/s) (1718232B approximate peak alloc)
+12-10 07:06:21.214   509   998 D CompatibilityChangeReporter: Compat change id reported: 135920175; UID 10174; state: LOGGED
+12-10 07:06:21.215  1220  1220 D SettingsActivity: Executed frag manager pendingTransactions
+12-10 07:06:21.236  1220  1220 D ManageApplications: Enabling filter Apps with permission
+12-10 07:06:21.237  1220  1220 D ManageApplications: Auto selecting filter com.android.settings.applications.manageapplications.AppFilterItem@5a26a130 Apps with permission
+12-10 07:06:21.237  1220  1220 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
+12-10 07:06:21.237  1220  1220 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
+12-10 07:06:21.237  1220  1220 D ManageApplications: Selecting filter Apps with permission
+12-10 07:06:21.237  1220  1220 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
+12-10 07:06:21.237  1220  1220 I ManageApplications: Resume!  mResumed=false
+12-10 07:06:21.242  1220  1220 D ManageApplications: Not rebuilding until all the app entries loaded. !mHasReceivedLoadEntries=true !mExtraInfoBridgeNull=true !mHasReceivedBridgeCallback=true
+12-10 07:06:21.245   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.245   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.245   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.245   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.246   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.246   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.246   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.246   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.246   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.246   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.246   509  1147 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.246   509  1147 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.248   509   998 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.248   509   998 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.248   509   998 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-10 07:06:21.248   509   998 D PackageManager: Clear ephemeral installer activity
+12-10 07:06:21.249  1220  1317 D SettingsActivity: Enabled state changed for some tiles, reloading all categories {com.android.settings/com.android.settings.Settings$WifiSettingsActivity},{com.android.settings/com.android.settings.Settings$BluetoothSettingsActivity},{com.android.settings/com.android.settings.Settings$DataUsageSummaryActivity},{com.android.settings/com.android.settings.Settings$ConnectedDeviceDashboardActivity},{com.android.settings/com.android.settings.Settings$PowerUsageSummaryActivity},{com.android.settings/com.android.settings.Settings$UserSettingsActivity},{com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity},{com.android.settings/com.android.settings.Settings$WifiDisplaySettingsActivity},
+12-10 07:06:21.255  1220  9754 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
+12-10 07:06:21.258   509   998 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.258   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.259  1220  1220 D CategoryMixin: Skip categories update
+12-10 07:06:21.260   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.261  1220  1309 W Parcel  : Expecting binder but got null!
+12-10 07:06:21.261   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.261   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.261   509   998 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.262   509   998 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.263   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.263   509  1147 W PackageConfigPersister: App-specific configuration not found for packageName: com.music.bitchord and userId: 0
+12-10 07:06:21.271   307  9756 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10174 0}
+12-10 07:06:21.272   307  9757 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-10 07:06:21.273   307  9758 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-10 07:06:21.283   307  9761 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10174 0}
+12-10 07:06:21.283   307  9764 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-10 07:06:21.283   307  9762 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10174 0}
+12-10 07:06:21.283   307  9764 I resolv  : resolv_cache_lookup: Waiting for previous request
+12-10 07:06:21.283   307  9763 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-10 07:06:21.284   307  9763 I resolv  : resolv_cache_lookup: Waiting for previous request
+12-10 07:06:21.284   307  9766 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-10 07:06:21.284   307  9766 I resolv  : resolv_cache_lookup: Waiting for previous request
+12-10 07:06:21.285   307  9765 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-10 07:06:21.285   307  9765 I resolv  : resolv_cache_lookup: Waiting for previous request
+12-10 07:06:21.286   509  1147 D CoreBackPreview: Window{a5e9383 u0 com.android.settings/com.android.settings.Settings$OverlaySettingsActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@8496539, mPriority=-1}
+12-10 07:06:21.286   307  9758 I resolv  : res_nsend: used send_dg 163 terrno: 0
+12-10 07:06:21.287   307  9758 I resolv  : doQuery: rcode=0, ancount=8, return value=163
+12-10 07:06:21.287   307  9764 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x758a9412df30
+12-10 07:06:21.287   307  9764 I resolv  : doQuery: rcode=0, ancount=8, return value=163
+12-10 07:06:21.287   307  9757 I resolv  : res_nsend: used send_dg 259 terrno: 0
+12-10 07:06:21.287   307  9757 I resolv  : doQuery: rcode=0, ancount=8, return value=259
+12-10 07:06:21.287   307  9765 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x758aa412ced0
+12-10 07:06:21.287   307  9765 I resolv  : doQuery: rcode=0, ancount=8, return value=259
+12-10 07:06:21.287   307  9763 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x758aa412ced0
+12-10 07:06:21.287   307  9763 I resolv  : doQuery: rcode=0, ancount=8, return value=259
+12-10 07:06:21.293   307  9766 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x758a9412df30
+12-10 07:06:21.293   307  9766 I resolv  : doQuery: rcode=0, ancount=8, return value=163
+12-10 07:06:21.583  9396  9396 I MediaController: Init 8215192 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
+12-10 07:06:21.673   509   998 W ActivityTaskManager: Request to remove task ignored for non-existent task 18
+12-10 07:06:21.679   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8db650
+12-10 07:06:21.751  9396  9446 D BitChord: home:FEmusic_new_releases ok
+12-10 07:06:21.811  9396  9488 D BitChord: home ok
+12-10 07:06:21.824  9396  9417 D BitChord: home:FEmusic_explore ok
 --------- beginning of kernel
-12-10 06:46:12.291     0     0 I init    : starting service 'idmap2d'...
-12-10 06:46:12.297     0     0 I init    : Control message: Processed ctl.start for 'idmap2d' from pid: 507 (system_server)
-12-10 06:46:12.101   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa6c810
-12-10 06:46:12.101   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa71010
-12-10 06:46:12.101   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa71250
-12-10 06:46:12.101   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa71250
-12-10 06:46:12.101   381   396 W TransactionTracing: Could not find layer handle 0x7d95dfa71010
-12-10 06:46:12.109   507   607 I RoleService: Granting default roles...
-12-10 06:46:12.110   816   816 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
-12-10 06:46:12.110   816   816 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
-12-10 06:46:12.113  2999  3690 I Bugle   : BroadcastReceiverAsyncWorkTracker: Acknowledging broadcast of atsi@d630682
-12-10 06:46:12.117  1062  1062 D CarrierSvcBindHelper: onPackageModified: com.music.bitchord
-12-10 06:46:12.118   507   597 D CompatibilityChangeReporter: Compat change id reported: 218533173; UID 10174; state: ENABLED
-12-10 06:46:12.118  1062  1062 D CarrierSvcBindHelper: No carrier app for: 0
-12-10 06:46:12.120  1062  1062 D CarrierSvcBindHelper: onPackageModified: com.android.settings
-12-10 06:46:12.120  1062  1062 D CarrierSvcBindHelper: No carrier app for: 0
-12-10 06:46:12.126   507   616 I InputReader: Reconfiguring input devices, changes=KEYBOARD_LAYOUTS | 
-12-10 06:46:12.132  4821  4841 I PermissionControllerServiceImpl: Updating user sensitive for uid 10174
-12-10 06:46:12.133  4821  4841 I PermissionControllerServiceImpl: Updating user sensitive for uid 1000
-12-10 06:46:12.138  3896  9500 I ProvidersCache: Provider returned no roots. Possibly naughty: com.google.android.apps.docs.storage
-12-10 06:46:12.145  4821  9504 W Role    : Default holder doesn't have required signing certificate: com.google.android.apps.work.clouddpc:23962F4B43B9857638EA66F4D419518EAE282491ACDA4B94707BD59003C45E58
-12-10 06:46:12.167  9496  9496 I idmap2d : Starting
-12-10 06:46:12.226  6470  9442 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
-12-10 06:46:12.232  6470  9442 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
-12-10 06:46:12.234  3896  9498 W oid.documentsui: Long monitor contention with owner pool-62-thread-4 (9500) at void com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.handleDocumentsProvider(android.content.pm.ProviderInfo, com.android.documentsui.base.UserId)(ProvidersCache.java:646) waiters=2 in void com.android.documentsui.roots.ProvidersCache$MultiProviderUpdateTask.handleDocumentsProvider(android.content.pm.ProviderInfo, com.android.documentsui.base.UserId) for 128ms
-12-10 06:46:12.244  1062  1062 D ImsResolver: maybeAddedImsService, packageName: com.music.bitchord
-12-10 06:46:12.246  1062  1062 D ImsResolver: maybeAddedImsService, packageName: com.android.settings
-12-10 06:46:12.250  6470  9503 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
-12-10 06:46:12.257   507  2115 W ActivityTaskManager: Request to remove task ignored for non-existent task 16
-12-10 06:46:12.260  1183  1183 D ManageApplications: onRebuildComplete size=7
-12-10 06:46:12.267  6470  6529 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
-12-10 06:46:12.267  6470  6529 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
-12-10 06:46:12.269  6470  9507 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
-12-10 06:46:12.278  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.calendar of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.278  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.inputmethod.latin of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.282  1183  9490 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
-12-10 06:46:12.293  6551  6691 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f0203e2.
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f0418b2.
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f0203e1.
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f0407ea.
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f0203e0.
-12-10 06:46:12.296   507   538 E system_server: No package ID 7f found for ID 0x7f04105d.
-12-10 06:46:12.305   507   538 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetSquare} won't be persisted.
-12-10 06:46:12.305   507   538 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetWide} won't be persisted.
-12-10 06:46:12.305   507   538 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetPill} won't be persisted.
-12-10 06:46:12.315  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.calendar of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.315  1183  4977 W AppStateAppOpsBridge: AppOp permission exists for package com.google.android.inputmethod.latin of user 0 but package doesn't exist or did not request [android.permission.SYSTEM_ALERT_WINDOW] access
-12-10 06:46:12.316  6551  6551 D BoundBrokerSvc: onBind: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
-12-10 06:46:12.316  6551  6551 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.gms.feedback.internal.IFeedbackService dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
-12-10 06:46:12.322  1183  1183 D ManageApplications: onRebuildComplete size=8
-12-10 06:46:12.340  6551  6917 I Icing   : Usage reports ok 2, Failed Usage reports 0, indexed 0, rejected 0
-12-10 06:46:12.343  6551  6748 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
-12-10 06:46:12.353  6551  6917 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
-12-10 06:46:12.363  6470  6548 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
-12-10 06:46:12.363  6470  6548 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
-12-10 06:46:12.390  1183  1272 W TileUtils: Found com.google.android.gms.auth.proximity.multidevice.SettingsMaterialNextActivity for intent Intent { act=com.android.settings.action.IA_SETTINGS } missing metadata 
-12-10 06:46:12.394  6551  6917 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
-12-10 06:46:12.399  6551  6917 I Icing   : Indexing done com.google.android.gms-apps
-12-10 06:46:12.405  6551  6917 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
-12-10 06:46:12.405  6551  6917 I Icing   : Indexing done com.google.android.gms-apps
-12-10 06:46:12.425  1183  1183 D ManageApplications: onRebuildComplete size=8
-12-10 06:46:12.434  1183  1183 D ManageApplications: onRebuildComplete size=8
-12-10 06:46:13.274   173  9431 I keystore2: keystore2::watchdog: Watchdog thread idle -> terminating. Have a great day.
-12-10 06:46:13.453  1072  1072 D MainContentCaptureSession: Flushing 40 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=TEXT_CHANGE
-12-10 06:46:13.849  1183  1270 D EGL_emulation: app_time_stats: avg=201.36ms min=12.98ms max=1306.35ms count=9
-12-10 06:46:16.846  1531  3810 I DialerOmtpVvmCarrierConfigHelper: com.android.voicemail.impl.OmtpVvmCarrierConfigHelper.handleEvent:527 OmtpEvent:CONFIG_STATUS_SMS_TIME_OUT PhoneAccountHandle: [ComponentName: com.android.phone/com.android.services.telephony.TelephonyConnectionService subId: 1] [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.847  1531  1531 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCompleted:118 discarding deferred status [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.847  1531  1531 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.prepareStop:371 no more tasks, stopping service if no task are added in 5000 millis [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.848   507   539 D OomAdjuster: Not killing cached processes
-12-10 06:46:16.848  1531  1531 I DialerLogcatLoggingBindings: com.android.dialer.logging.logcat.LogcatLoggingBindings.logImpression:41 Impression: VVM_AUTO_RETRY_ACTIVATION
-12-10 06:46:16.848  1531  1531 I DialerTaskReceiver: com.android.voicemail.impl.scheduling.TaskReceiver.onReceive:68 task received [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.848  1531  1531 I DialerTaskReceiver: com.android.voicemail.impl.scheduling.TaskReceiver.onReceive:73 TaskExecutor already running [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.848  1531  1531 I DialerTasks: com.android.voicemail.impl.scheduling.Tasks.createTask:59 Task.createTask create task:com.android.voicemail.impl.ActivationTask [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.848  1531  1531 I DialerRetryPolicy: com.android.voicemail.impl.scheduling.RetryPolicy.onCreate:81 retry #3 for com.android.voicemail.impl.ActivationTask@99fa609 queued, executing in 5000 [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.850  1531  1531 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.addTask:299 com.android.voicemail.impl.ActivationTask@99fa609 added [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.850  1531  1531 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.runNextTask:345 minimal wait time:4999 [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:16.850  1531  1531 I DialerTaskExecutor: com.android.voicemail.impl.scheduling.TaskExecutor.sleep:355 sleep for 4999 millis [CONTEXT enable_persistent_logger=true ]
-12-10 06:46:17.653   507  2409 D WifiNl80211Manager: Scan result ready event
-12-10 06:46:17.654   507  2409 D WifiNative: Scan result ready event
-12-10 06:46:17.729  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode 1
-12-10 06:46:17.729  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:17.729  1027  1338 D BtGatt.ScanManager: uid 10120 isForeground true scanMode -1
-12-10 06:46:18.398  6551  6551 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.auth.cryptauth.cryptauthservice.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.GmsBoundBrokerService }
-12-10 06:46:18.403  6470  6470 D BoundBrokerSvc: onUnbind: Intent { act=com.google.android.gms.cast.firstparty.START dat=chimera-action:/... cmp=com.google.android.gms/.chimera.PersistentApiService }
-12-10 06:46:21.014  9528  9528 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
-12-10 06:46:21.022   154   154 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
-12-10 06:46:21.023  9528  9529 I Gralloc4: mapper 4.x is not supported
-12-10 06:46:21.058  9528  9529 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_multi_configs ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
+12-10 07:06:22.186     0     0 I init    : starting service 'idmap2d'...
+12-10 07:06:22.192     0     0 I init    : Control message: Processed ctl.start for 'idmap2d' from pid: 509 (system_server)
+12-10 07:06:21.981  1023  1023 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+12-10 07:06:21.981  1023  1023 D MediaPlayerList: Name of package changed: com.music.bitchord
+12-10 07:06:21.982   509   509 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.google.android.dialer: DDC.oR@AjQ
+12-10 07:06:21.982   509   509 I Telecom : DefaultDialerCache: Refreshing default dialer for user 0: now com.google.android.dialer: DDC.oR@AjU
+12-10 07:06:21.982  1023  1023 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+12-10 07:06:21.982  1023  1023 D MediaPlayerList: Name of package changed: com.android.settings
+12-10 07:06:21.987   819   819 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
+12-10 07:06:21.990   509   615 I InputReader: Reconfiguring input devices, changes=KEYBOARD_LAYOUTS | 
+12-10 07:06:21.993   509   595 D CompatibilityChangeReporter: Compat change id reported: 218533173; UID 10174; state: ENABLED
+12-10 07:06:22.005   819   819 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
+12-10 07:06:22.019  9770  9770 I idmap2d : Starting
+12-10 07:06:22.019  2872  3306 I Bugle   : BroadcastReceiverAsyncWorkTracker: Acknowledging broadcast of atsi@f661c53
+12-10 07:06:22.023  4774  6318 I PermissionControllerServiceImpl: Updating user sensitive for uid 10174
+12-10 07:06:22.023  4774  6318 I PermissionControllerServiceImpl: Updating user sensitive for uid 1000
+12-10 07:06:22.027   509   605 I RoleService: Granting default roles...
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f0203e2.
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f0418b2.
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f0203e1.
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f0407ea.
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f0203e0.
+12-10 07:06:22.030   509   536 E system_server: No package ID 7f found for ID 0x7f04105d.
+12-10 07:06:22.036  3960  9776 I ProvidersCache: Provider returned no roots. Possibly naughty: com.google.android.apps.docs.storage
+12-10 07:06:22.038   509   536 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetSquare} won't be persisted.
+12-10 07:06:22.038   509   536 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetWide} won't be persisted.
+12-10 07:06:22.038   509   536 D AppWidgetServiceImpl: Provider info from ComponentInfo{com.music.bitchord/com.music.bitchord.widget.MediaWidgetPill} won't be persisted.
+12-10 07:06:22.060  1058  1058 D CarrierSvcBindHelper: onPackageModified: com.music.bitchord
+12-10 07:06:22.064  1058  1058 D CarrierSvcBindHelper: No carrier app for: 0
+12-10 07:06:22.078  1058  1058 D CarrierSvcBindHelper: onPackageModified: com.android.settings
+12-10 07:06:22.078  1058  1058 D CarrierSvcBindHelper: No carrier app for: 0
+12-10 07:06:22.080  1058  1058 D ImsResolver: maybeAddedImsService, packageName: com.music.bitchord
+12-10 07:06:22.083   509  2381 D OomAdjuster: Not killing cached processes
+12-10 07:06:22.083  1058  1058 D ImsResolver: maybeAddedImsService, packageName: com.android.settings
+12-10 07:06:22.086  6894  9781 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-10 07:06:22.102  6894  9781 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
+12-10 07:06:22.103  4774  9782 W Role    : Default holder doesn't have required signing certificate: com.google.android.apps.work.clouddpc:23962F4B43B9857638EA66F4D419518EAE282491ACDA4B94707BD59003C45E58
+12-10 07:06:22.107  6894  7130 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-10 07:06:22.126  6894  7130 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-10 07:06:22.132  6894  9783 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-10 07:06:22.143  6894  9780 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
+12-10 07:06:22.157  6948  7059 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
+12-10 07:06:22.177  6894  6934 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-10 07:06:22.182  6894  6934 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-10 07:06:22.197   509   519 I system_server: NativeAlloc concurrent copying GC freed 550368(20MB) AllocSpace objects, 26(520KB) LOS objects, 49% free, 20MB/41MB, paused 43us,124us total 187.824ms
+12-10 07:06:22.220  6948  7168 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=null serviceId=30
+12-10 07:06:22.222  6948  7684 I Icing   : Usage reports ok 2, Failed Usage reports 0, indexed 0, rejected 0
+12-10 07:06:22.240  6948  7684 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-10 07:06:22.262  6948  7684 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
+12-10 07:06:22.269  6948  7684 I Icing   : Indexing done com.google.android.gms-apps
+12-10 07:06:22.270  6948  7684 I Icing   : Indexing com.google.android.gms-apps from com.google.android.gms
+12-10 07:06:22.270  6948  7684 I Icing   : Indexing done com.google.android.gms-apps
+12-10 07:06:23.294  1070  1070 D MainContentCaptureSession: Flushing 41 event(s) for act:com.google.android.apps.nexuslauncher/.NexusLauncherActivity [state=2 (ACTIVE), disabled=false], reason=TEXT_CHANGE
+12-10 07:06:23.312  9396  9411 I OpenGLRenderer: Davey! duration=2284ms; Flags=1, FrameTimelineVsyncId=21497, IntendedVsync=277199487881, Vsync=277232821213, InputEventId=0, HandleInputStart=277247129025, AnimationStart=277247130687, PerformTraversalsStart=277247131578, DrawStart=278118441673, FrameDeadline=277216154547, FrameInterval=277247116396, FrameStartTime=16666666, SyncQueued=278143373170, SyncStart=278143570323, IssueDrawCommandsStart=278143742998, SwapBuffers=279408173438, FrameCompleted=279483946309, DequeueBufferDuration=2454, QueueBufferDuration=937478, GpuCompleted=279483946309, SwapBuffersCompleted=279478822683, DisplayPresentTime=288234774265332736, CommandSubmissionCompleted=279408173438, 
+12-10 07:06:23.335  9396  9396 I Choreographer: Skipped 135 frames!  The application may be doing too much work on its main thread.
+12-10 07:06:23.355   307  9802 I resolv  : GetAddrInfoHandler::run: {101 101 101 983141 10174 0}
+12-10 07:06:23.356   307  9803 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-10 07:06:23.356   307  9804 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-10 07:06:23.357  9396  9396 D BluetoothA2dp: Binding service...
+12-10 07:06:23.359  9396  9396 I ExoPlayerImpl: Init 93c6375 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
+12-10 07:06:23.360  9396  9396 I ExoPlayerImpl: Init 6822f0a [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
+12-10 07:06:23.363  9396  9396 I MediaSessionImpl: Init 9c31d6 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
+12-10 07:06:23.364   509  2381 I MediaSessionStack: addSession to bottom of stack | record: com.music.bitchord/androidx.media3.session.id.BitChordPlayback (userId=0)
+12-10 07:06:23.365  1023  1023 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 1
+12-10 07:06:23.365  1023  1023 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-10 07:06:23.365  1023  1023 D MediaPlayerList: Already have a controller for the player: com.google.android.googlequicksearchbox, updating instead
+12-10 07:06:23.366  1023  1023 D MediaPlayerList: sendMediaUpdate
+12-10 07:06:23.366  1023  1023 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-10 07:06:23.366  1023  1023 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=41223, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-10 07:06:23.366  1023  1023 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=false queue=false
+12-10 07:06:23.366  1023  1023 D AvrcpTargetJni: sendMediaUpdateNative
+12-10 07:06:23.366  1023  1023 I bt_stack: [INFO:avrcp_service.cc(423)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
+12-10 07:06:23.366  9396  9471 E ActivityThread: Failed to find provider info for androidx.car.app.connection
+12-10 07:06:23.367  1023  1023 V MediaPlayerList: onActiveSessionsChanged: number of controllers: 2
+12-10 07:06:23.367  1023  1023 D MediaPlayerList: onActiveSessionsChanged: controller: com.google.android.googlequicksearchbox
+12-10 07:06:23.367  1023  1023 D MediaPlayerList: Already have a controller for the player: com.google.android.googlequicksearchbox, updating instead
+12-10 07:06:23.368  1023  1023 D MediaPlayerList: sendMediaUpdate
+12-10 07:06:23.368  1023  1023 I MediaPlayerList: sendMediaUpdate: Creating a one item queue for a player with no queue
+12-10 07:06:23.368  1023  1023 D MediaPlayerList: sendMediaUpdate state=PlaybackState {state=0, position=0, buffered position=0, speed=0.0, updated=41223, actions=2409991, custom actions=[Action:mName='Rewind 10 seconds, mIcon=2131234345, mExtras=null, Action:mName='Fast forward 30 second, mIcon=2131234125, mExtras=null, Action:mName='Skip to next episode, mIcon=2131234405, mExtras=null], active item id=-1, error=null}
+12-10 07:06:23.368  1023  1023 D AvrcpNativeInterface: sendMediaUpdate: metadata=false playStatus=false queue=false
+12-10 07:06:23.368  1023  1023 D AvrcpTargetJni: sendMediaUpdateNative
+12-10 07:06:23.368  1023  1023 I bt_stack: [INFO:avrcp_service.cc(423)] virtual void bluetooth::avrcp::AvrcpService::SendMediaUpdate(bool, bool, bool) track_changed=0 :  play_state=0 :  queue=0
+12-10 07:06:23.368  1023  1023 D MediaPlayerList: onActiveSessionsChanged: controller: com.music.bitchord
+12-10 07:06:23.368  1023  1023 D MediaPlayerList: Already have a controller for the player: com.music.bitchord, updating instead
+12-10 07:06:23.370   307  9803 I resolv  : res_nsend: used send_dg 116 terrno: 0
+12-10 07:06:23.370   307  9803 I resolv  : doQuery: rcode=0, ancount=0, return value=116
+12-10 07:06:23.376   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8ddf30
+12-10 07:06:23.380  9396  9431 D BitChord: history:recent ok
+12-10 07:06:23.380  9396  9416 D BitChord: mixedForYou ok
+12-10 07:06:23.388   509   871 D CoreBackPreview: Window{1ca36ca u0 Splash Screen com.music.bitchord}: Setting back callback null
+12-10 07:06:23.388   509  2365 W InputManager-JNI: Input channel object '1ca36ca Splash Screen com.music.bitchord (client)' was disposed without first being removed with the input manager!
+12-10 07:06:23.390   307  9804 I resolv  : res_nsend: used send_dg 48 terrno: 0
+12-10 07:06:23.390   307  9804 I resolv  : doQuery: rcode=0, ancount=1, return value=48
+12-10 07:06:23.391  9396  9396 I MediaController: Init d0204e0 [AndroidXMedia3/1.11.0] [emu64x, sdk_gphone64_x86_64, Google, 33]
+12-10 07:06:23.393  9396  9485 D TrafficStats: tagSocket(90) with statsTag=0xffffffff, statsUid=-1
+12-10 07:06:23.395  9396  9396 D BitChord: topPicks: history=0 artists=[] mixes=[]
+12-10 07:06:23.400   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8dfdf0
+12-10 07:06:23.400   383   397 W TransactionTracing: Could not find layer handle 0x72c31d8dd810
+12-10 07:06:23.458  9396  9411 D BluetoothA2dp: Proxy object connected
+12-10 07:06:27.056  1872  2552 I WorkerManager: dispose()
+12-10 07:06:27.056  1872  2552 W A       : Queue length for executor EventBus is now 11. Perhaps some tasks are too long, or the pool is too small.
+12-10 07:06:27.276   509   536 D OomAdjuster: Not killing cached processes
+12-10 07:06:31.056  9814  9814 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-10 07:06:31.063   150   150 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-10 07:06:31.063  9814  9815 I Gralloc4: mapper 4.x is not supported
+12-10 07:06:31.093  9814  9815 D HostConnection: HostComposition ext ANDROID_EMU_CHECKSUM_HELPER_v1 ANDROID_EMU_native_sync_v2 ANDROID_EMU_dma_v1 ANDROID_EMU_direct_mem ANDROID_EMU_host_composition_v1 ANDROID_EMU_host_composition_v2 ANDROID_EMU_vulkan ANDROID_EMU_deferred_vulkan_commands ANDROID_EMU_vulkan_null_optional_strings ANDROID_EMU_vulkan_create_resources_with_requirements ANDROID_EMU_YUV_Cache ANDROID_EMU_vulkan_ignored_handles ANDROID_EMU_has_shared_slots_host_memory_allocator ANDROID_EMU_vulkan_free_memory_sync ANDROID_EMU_vulkan_shader_float16_int8 ANDROID_EMU_vulkan_async_queue_submit ANDROID_EMU_vulkan_queue_submit_with_commands ANDROID_EMU_sync_buffer_data ANDROID_EMU_vulkan_async_qsri ANDROID_EMU_read_color_buffer_dma ANDROID_EMU_hwc_multi_configs ANDROID_EMU_hwc_color_transform ANDROID_EMU_hwc_display_power_mode GL_OES_EGL_image_external_essl3 GL_OES_vertex_array_object GL_KHR_texture_compression_astc_ldr ANDROID_EMU_host_side_tracing ANDROID_EMU_gles_max_version_3_0 
