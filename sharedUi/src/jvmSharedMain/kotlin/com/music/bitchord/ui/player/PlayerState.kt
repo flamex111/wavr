@@ -304,14 +304,24 @@ internal class PlayerArtwork(
 @Composable
 internal fun PrefetchNextArtwork(queue: List<Song>, queueIndex: Int) {
     val context = LocalPlatformContext.current
-    val next = queue.getOrNull(queueIndex + 1)
-    val nextUrl = next?.thumbnailUrl?.artworkAt(ART_PX)
-    LaunchedEffect(next?.videoId, next?.queueEntryId, nextUrl) {
-        if (nextUrl == null) return@LaunchedEffect
-        runCatching {
-            SingletonImageLoader.get(context).enqueue(
-                playerCoverRequest(context, nextUrl).build(),
-            )
+    // Next two tracks, not just the next one: a skip (or a short track) used
+    // to land on a cover nobody had warmed, and the sleeve sat stale/empty
+    // while it fetched. Prefetching is still not showing — each song's art
+    // state is keyed by its own identity, so a warmed cover can only ever
+    // appear on its own track, in the same frame the track changes.
+    val upcoming = listOf(queue.getOrNull(queueIndex + 1), queue.getOrNull(queueIndex + 2))
+    val upcomingUrls = upcoming.map { it?.thumbnailUrl?.artworkAt(ART_PX) }
+    LaunchedEffect(
+        upcoming[0]?.videoId, upcoming[0]?.queueEntryId, upcomingUrls[0],
+        upcoming[1]?.videoId, upcoming[1]?.queueEntryId, upcomingUrls[1],
+    ) {
+        upcomingUrls.forEach { url ->
+            if (url == null) return@forEach
+            runCatching {
+                SingletonImageLoader.get(context).enqueue(
+                    playerCoverRequest(context, url).build(),
+                )
+            }
         }
     }
 }

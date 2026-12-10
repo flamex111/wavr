@@ -39,6 +39,8 @@ import com.music.bitchord.data.settings.PlayerTheme
 import com.music.bitchord.data.settings.SmartAnalysis
 import com.music.bitchord.data.settings.TransitionWindow
 import com.music.bitchord.ui.player.AudioOutputDevice
+import com.music.bitchord.ui.player.AutoMixArtworkPreferences
+import com.music.wavr.desktop.storage.DesktopEchoPreferences
 import com.music.bitchord.ui.player.CanvasVideoSpec
 import com.music.bitchord.ui.player.LyricsRomanizationResult
 import com.music.bitchord.ui.player.LyricsTranslationResult
@@ -93,6 +95,10 @@ object DesktopPlayerHost : PlayerHost {
         override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
         override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
         override val smartFadeEnabled: StateFlow<Boolean> = MutableStateFlow(false)
+        // Art / mini-player art transitions: listener's persisted choice,
+        // both ON by default (Settings → Crossmix & Art).
+        override val autoMixArtwork: StateFlow<AutoMixArtworkPreferences> =
+            DesktopEchoPreferences.artwork
         override val smartMixInProgress: StateFlow<Boolean> = MutableStateFlow(false)
         override val smartMixBlend: StateFlow<MixBlend?> = MutableStateFlow(null)
         override val smartMixView: StateFlow<MixTransitionView?> = MutableStateFlow(null)

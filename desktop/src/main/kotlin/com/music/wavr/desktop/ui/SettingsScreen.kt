@@ -27,6 +27,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import com.music.bitchord.data.sources.lossless.LosslessProvider
 import com.music.wavr.desktop.WavrDesktopLossless
 import com.music.wavr.desktop.storage.DesktopPlayerEngine
+import com.music.wavr.desktop.storage.DesktopEchoPreferences
 import com.music.wavr.desktop.storage.PlayerEnginePreference
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -225,6 +228,15 @@ fun SettingsScreen(
             SettingsCard(title = "Lossless Sources") {
                 LosslessSourceRow(provider = LosslessProvider.Tidal)
                 LosslessSourceRow(provider = LosslessProvider.Qobuz)
+                // Monochrome: third lossless source, no verification, independent
+                // of the Tidal/Qobuz sessions above.
+                val monochromeEnabled by DesktopEchoPreferences.monochromeEnabled.collectAsState()
+                SettingsSwitchRow(
+                    title = "Monochrome",
+                    subtitle = "Lossless FLAC · no verification needed",
+                    checked = monochromeEnabled,
+                    onCheckedChange = DesktopEchoPreferences::setMonochromeEnabled,
+                )
             }
         }
 
@@ -289,6 +301,58 @@ fun SettingsScreen(
                     text = "Applies from the next track. If the picked player cannot start, wavr falls back to the others instead of going silent.",
                     fontSize = 11.sp,
                     color = colors.textSecondary,
+                )
+            }
+        }
+
+        // Smart Crossmix + art transitions (Player Settings, as on phone).
+        item {
+            SettingsCard(title = "Crossmix & Art") {
+                val crossmixStyle by DesktopEchoPreferences.crossmixStyle.collectAsState()
+                val crossmixLength by DesktopEchoPreferences.crossmixLength.collectAsState()
+                val crossmixStunts by DesktopEchoPreferences.crossmixStunts.collectAsState()
+                val artwork by DesktopEchoPreferences.artwork.collectAsState()
+                // Tap-to-cycle choice rows, same shape as the switch rows.
+                listOf(
+                    Triple("Crossmix transition style", crossmixStyle.subtitle, crossmixStyle.label) to
+                        { DesktopEchoPreferences.setCrossmixStyle(crossmixStyle.next()) },
+                    Triple(
+                        "Crossmix length",
+                        "How long the transition overlaps the two tracks",
+                        crossmixLength.label,
+                    ) to { DesktopEchoPreferences.setCrossmixLength(crossmixLength.next()) },
+                ).forEach { (row, onCycle) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { onCycle() }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(row.first, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                            Text(row.second, fontSize = 11.sp, color = colors.textSecondary)
+                        }
+                        Text(row.third, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent)
+                    }
+                }
+                SettingsSwitchRow(
+                    title = "Crossmix DJ stunts",
+                    subtitle = "Allow energy lifts, filter sweeps, echo and tape-stop transitions",
+                    checked = crossmixStunts,
+                    onCheckedChange = DesktopEchoPreferences::setCrossmixStunts,
+                )
+                SettingsSwitchRow(
+                    title = "Art transition",
+                    subtitle = "Smoothly blends cover art between tracks during AutoMix",
+                    checked = artwork.artTransition,
+                    onCheckedChange = DesktopEchoPreferences::setArtTransition,
+                )
+                SettingsSwitchRow(
+                    title = "Mini-player art transition",
+                    subtitle = "Shows artwork transitions in the mini-player during AutoMix",
+                    checked = artwork.miniPlayerTransition,
+                    onCheckedChange = DesktopEchoPreferences::setMiniPlayerTransition,
                 )
             }
         }

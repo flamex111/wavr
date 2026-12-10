@@ -6,9 +6,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Saved choices plus in-memory fences for mixes interrupted by a preference change. */
 data class AutoMixArtworkPreferences(
-    // Both off until the listener turns them on: AutoMix audio does not depend on them.
-    val artTransition: Boolean = false,
-    val miniPlayerTransition: Boolean = false,
+    // Both ON by default: the art blend is part of the Automix look, and the
+    // Settings switches exist to turn it off. AutoMix audio does not depend on them.
+    val artTransition: Boolean = true,
+    val miniPlayerTransition: Boolean = true,
     val skipArtworkThrough: Long = 0L,
     val skipMiniThrough: Long = 0L,
 ) {
