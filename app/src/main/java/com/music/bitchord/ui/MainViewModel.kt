@@ -111,6 +111,7 @@ import com.music.bitchord.playback.BoundedContextRequests
 import com.music.bitchord.playback.DirectSourceGate
 import com.music.bitchord.playback.contextEntryKey
 import com.music.bitchord.playback.StreamChoice
+import com.music.bitchord.playback.ServiceLyrics
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
@@ -454,7 +455,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // not which of the eight services they came from months ago.
                     _lyricsSource.value = null
                     _lyricsChecked.value = true
-                    if (EmbeddedLyrics.isSynced(embedded)) return@launch
+                    if (EmbeddedLyrics.isSynced(embedded)) {
+                        ServiceLyrics.cache[videoId] = embedded
+                        return@launch
+                    }
                     embeddedPlain = embedded
                 }
             }
@@ -483,6 +487,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } else {
                 _lyrics.value = selected?.lines
                 _lyricsSource.value = selected?.source
+            }
+            // Hand the lock screen the same answer: it reads this cache
+            // before racing the providers itself, so lyrics found in-app
+            // are already there when the phone is locked.
+            _lyrics.value?.takeIf { it.isNotEmpty() }?.let { lines ->
+                ServiceLyrics.cache[videoId] = lines
+                if (ServiceLyrics.lines.value == null) ServiceLyrics.lines.value = lines
             }
             _lyricsChecked.value = true
         }

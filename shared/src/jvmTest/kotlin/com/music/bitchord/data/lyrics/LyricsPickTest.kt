@@ -1,6 +1,8 @@
 package com.music.bitchord.data.lyrics
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlin.test.assertEquals
 import kotlin.test.Test
 
@@ -18,6 +20,24 @@ class LyricsPickTest {
             ),
             prioritizeSyllableSync = true,
         )
+
+        assertEquals(LyricsSource.LRCLIB, picked?.source)
+    }
+
+    @Test
+    fun `a hanging first source does not hold a synced answer hostage`() = runBlocking {
+        val picked = withTimeout(5_000) {
+            LyricsRepository.pick(
+                listOf(
+                    LyricsSource.BETTER_LYRICS to suspend {
+                        delay(Long.MAX_VALUE)
+                        result(LyricsSource.BETTER_LYRICS, 1_000L)
+                    },
+                    LyricsSource.LRCLIB to suspend { result(LyricsSource.LRCLIB, 1_000L) },
+                ),
+                prioritizeSyllableSync = false,
+            )
+        }
 
         assertEquals(LyricsSource.LRCLIB, picked?.source)
     }

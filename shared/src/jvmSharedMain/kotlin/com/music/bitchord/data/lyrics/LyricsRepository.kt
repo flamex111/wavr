@@ -6,6 +6,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -29,14 +30,14 @@ import java.util.concurrent.ConcurrentHashMap
  *  - [LrcLib], [KuGou] — line-synced only, but between them
  *    almost always up, and [KuGou] carries a lot that the others don't.
  *
- * Every enabled source is asked *at the same time*, but their answers are
- * taken in [order]: the loop awaits them one at a time in that sequence, so a
- * lower-priority source finishing first never preempts one still pending
- * ahead of it. Asked one after another instead, a miss on each source would
- * cost its own round trip before the next was even tried, and a track with no
- * lyrics anywhere would spend the best part of a minute finding that out with
- * eight of them. Run together, a miss costs whatever the slowest one needed
- * to still be waited on took.
+ * Every enabled source is asked *at the same time*, and answers are taken
+ * as they land: the first good synced result is shown at once rather than
+ * held hostage behind a slower source ahead of it in [order] (awaiting in
+ * priority sequence meant one hanging provider ate the whole cap while
+ * sources behind it had already answered — the sheet sat on "Checking for
+ * lyrics" for 10-15s). [order] still breaks ties among answers in hand,
+ * and a short grace window lets a better class of result (word-synced over
+ * line-synced over plain) arrive before a lesser one is settled for.
  *
  * A word-timed answer wins outright. Failing that, a line-timed one is taken
  * from the highest-priority source that had it — better a whole line lighting
@@ -107,6 +108,18 @@ object LyricsRepository {
         val sequence = (order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
+        if (sequence.isEmpty()) return@coroutineScope null
+
+        // One cache for every surface: the sheet, the panel and the lock
+        // screen all ask here, so lyrics found in-app are already in hand
+        // when the lock screen opens instead of being raced for again from
+        // scratch (which left the lock line absent for a track whose lyrics
+        // the sheet had already shown).
+        val cacheKey = cacheKey(videoId, sequence, prioritizeSyllableSync)
+        results[cacheKey]?.let { cached ->
+            onSourceResult?.invoke(cached.source, cached)
+            return@coroutineScope cached
+        }
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -158,6 +171,7 @@ object LyricsRepository {
 
         try {
             pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
+                ?.also { if (it.lines.isNotEmpty()) results[cacheKey] = it }
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
@@ -167,51 +181,93 @@ object LyricsRepository {
     }
 
     /**
-     * The first word-synced result in [racing] order; failing that, the first
-     * line-synced one; failing that, the first plain one. Without
-     * [prioritizeSyllableSync], the first timed result wins outright.
+     * The first good answer as it lands, not the first in priority order:
+     * providers race concurrently and completions are taken in arrival
+     * order, so a slow or hanging source ahead in the order cannot hold a
+     * result another source already produced hostage.
      *
-     * Plain and line-synced are kept apart: a plain result that happened to
-     * arrive first must not shadow a line-synced one further down the order.
+     * A word-synced result wins the moment it arrives. A line-synced one
+     * does too, unless [prioritizeSyllableSync] asks to keep looking for
+     * word timing — then it is held as the fallback for a short grace
+     * window ([GRACE_MS]), not for the whole race. A plain result is held
+     * the same way while synced sources are still out. Among answers in
+     * hand when the grace ends, priority order breaks the tie. Genius is
+     * the lazy last resort: started only when nothing else produced
+     * anything, and bounded by the same overall deadline.
      */
     internal suspend fun pick(
         racing: List<Pair<LyricsSource, suspend () -> Result?>>,
         prioritizeSyllableSync: Boolean,
-    ): Result? {
+    ): Result? = coroutineScope {
+        val startedAt = System.nanoTime()
+        fun elapsedMs() = (System.nanoTime() - startedAt) / 1_000_000
+
+        val genius = racing.firstOrNull { it.first == LyricsSource.GENIUS }
+        val priority = racing.mapIndexed { index, (source, _) -> source to index }.toMap()
+        val pending = racing
+            .filter { it.first != LyricsSource.GENIUS }
+            .map { (source, await) ->
+                source to async {
+                        try { await() } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
+                    }
+            }
+            .toMutableList()
+
         var lineSynced: Result? = null
         var plain: Result? = null
-        // Answers are taken in priority order, but no single source may hold
-        // the panel hostage: some providers ride transports with no call
-        // deadline of their own (the Innertube-backed YouTube sources), and
-        // one of those hanging ahead in the order left the lock screen with
-        // no lyric line minutes into a track while sources behind it had
-        // already answered. Past the cap, whatever has completed behind it
-        // is the better answer. Genius starts lazily at the end, so its cap
-        // runs from when it is reached rather than from the race start.
-        val startedAt = System.nanoTime()
-        for ((source, await) in racing) {
-            // If we already found a line-synced or better result, skip Genius completely
-            if ((lineSynced ?: plain) != null && source == LyricsSource.GENIUS) continue
+        // Once something usable is in hand, only this long is spent hoping
+        // for a better class of answer before showing what we have.
+        var graceEndsAtMs: Long? = null
 
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-            val capMs = if (source == LyricsSource.GENIUS) {
-                GENIUS_CAP_MS
-            } else {
-                (PICK_SOURCE_CAP_MS - elapsedMs).coerceAtLeast(0)
+        fun better(candidate: Result, current: Result?): Result =
+            if (current == null ||
+                (priority[candidate.source] ?: Int.MAX_VALUE) <
+                (priority[current.source] ?: Int.MAX_VALUE)
+            ) candidate else current
+
+        try {
+            while (pending.isNotEmpty()) {
+                val waitMs = minOf(PICK_DEADLINE_MS, graceEndsAtMs ?: PICK_DEADLINE_MS) - elapsedMs()
+                if (waitMs <= 0) break
+                val (source, found) = withTimeoutOrNull(waitMs) {
+                    select {
+                        pending.forEach { (pendingSource, job) ->
+                            job.onAwait { pendingSource to it }
+                        }
+                    }
+                } ?: break
+                pending.removeAll { it.first == source }
+                if (found == null || found.lines.isEmpty()) continue
+                when {
+                    found.lines.any { it.isWordSynced } -> return@coroutineScope found
+                    found.lines.any { it.timeMs > 0 } -> {
+                        if (!prioritizeSyllableSync) return@coroutineScope found
+                        lineSynced = better(found, lineSynced)
+                        if (graceEndsAtMs == null) graceEndsAtMs = elapsedMs() + GRACE_MS
+                    }
+                    else -> {
+                        plain = better(found, plain)
+                        if (graceEndsAtMs == null) graceEndsAtMs = elapsedMs() + GRACE_MS
+                    }
+                }
             }
-            if (capMs <= 0) continue
-            val found = withTimeoutOrNull(capMs) {
-                runCatching { await() }.getOrNull()
-            } ?: continue
-            if (found.lines.any { it.isWordSynced }) return found
-            if (found.lines.any { it.timeMs > 0 }) {
-                if (!prioritizeSyllableSync) return found
-                if (lineSynced == null) lineSynced = found
-            } else if (plain == null) {
-                plain = found
+        } finally {
+            // Losers are no longer worth waiting on, and coroutineScope
+            // will not return while they are still running. Cancelling a
+            // wrapper only stops waiting on the provider job; the caller's
+            // own finally cancels the jobs themselves.
+            pending.forEach { it.second.cancel() }
+        }
+
+        lineSynced ?: plain ?: genius?.let { (_, await) ->
+            val waitMs = minOf(GENIUS_CAP_MS, PICK_DEADLINE_MS + GENIUS_CAP_MS - elapsedMs())
+            if (waitMs <= 0) null
+            else withTimeoutOrNull(waitMs) {
+                try { await() } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
             }
         }
-        return lineSynced ?: plain
     }
 
     private suspend fun fetch(
@@ -268,13 +324,48 @@ object LyricsRepository {
      * lyrics panel sitting empty because one host is having a slow morning is a
      * worse failure than a fuzzy match.
      */
-    private const val IDENTIFY_TIMEOUT_MS = 2_500L
+    private const val IDENTIFY_TIMEOUT_MS = 1_200L
 
-    /** Longest [pick] waits on the synced sources, from the race start. */
-    private const val PICK_SOURCE_CAP_MS = 10_000L
+    /** Hard deadline for the synced-source race, from the race start. */
+    private const val PICK_DEADLINE_MS = 6_000L
+
+    /**
+     * How long a usable-but-lesser answer waits for a better class of one
+     * (word-synced over line-synced, synced over plain) before it is shown.
+     */
+    private const val GRACE_MS = 2_500L
 
     /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
-    private const val GENIUS_CAP_MS = 8_000L
+    private const val GENIUS_CAP_MS = 4_000L
+
+    /** How many tracks' lyrics to keep in hand; see [results]. */
+    private const val REMEMBERED_RESULTS = 50
+
+    /**
+     * Lyrics already found, by track and the settings that chose them, so
+     * every surface — sheet, panel, lock screen — shares one answer instead
+     * of each racing the providers again. In memory only, like [isrcs]:
+     * losing it costs one lookup, keeping it on disk would keep a wrong
+     * answer on disk too. Only non-empty results are kept; a miss is
+     * retried next time.
+     */
+    private val results: MutableMap<String, Result> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, Result>(REMEMBERED_RESULTS, 0.75f, true) {
+            override fun removeEldestEntry(eldest: Map.Entry<String, Result>) =
+                size > REMEMBERED_RESULTS
+        },
+    )
+
+    private fun cacheKey(
+        videoId: String,
+        sequence: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+    ): String = buildString {
+        append(videoId)
+        append('|')
+        sequence.forEach { append(it.name).append(',') }
+        append('|').append(prioritizeSyllableSync)
+    }
 
     /**
      * The one request made before the race: which recording is this?
