@@ -1116,6 +1116,14 @@ fun NowPlayingScreen(
     val canvas = if (pair?.started == true) {
         pair.pinnedClip ?: retiringCanvas.takeIf { canvasRetiring }
     } else promotedCanvas?.incomingClip ?: sessionCanvas
+    // The clip actually on screen may come from the AutoMix pair rather
+    // than the session lookup; publish that too, or the menu denies a clip
+    // the listener can see. (In tree now; tools/wavr_ui56.py skips this.)
+    LaunchedEffect(canvas?.url, song.videoId) {
+        if (canvas != null) {
+            CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
+        }
+    }
     val staticCanvasMix = pair?.started == true && !pair.liveOutgoing
     // A non-Spotify outgoing clip stops on its frame as the reveal begins.
     val freezeOutgoingCanvas = pair?.liveOutgoing == true && pair.freezeOutgoing

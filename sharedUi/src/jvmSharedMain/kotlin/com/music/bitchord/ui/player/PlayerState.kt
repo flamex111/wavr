@@ -43,7 +43,25 @@ object CanvasMenuStatus {
     data class State(val videoId: String = "", val hasClip: Boolean = false, val searching: Boolean = false)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
-    fun publish(videoId: String, hasClip: Boolean, searching: Boolean) { _state.value = State(videoId, hasClip, searching) }
+    fun publish(videoId: String, hasClip: Boolean, searching: Boolean) {
+        _state.value = State(videoId, hasClip, searching)
+        // Keep the legacy flows below in step: tools/wavr_ui56.py used to
+        // inject them at CI time, and surfaces still read them.
+        WavrCanvasStatus.clipSongId.value = videoId
+        WavrCanvasStatus.hasClip.value = hasClip
+        WavrCanvasStatus.searching.value = searching
+    }
+}
+
+/**
+ * wavr: whether the track on the player has an animated clip right now, for
+ * the player's menu. Defined in tree (was injected by tools/wavr_ui56.py in
+ * CI; that patch now sees this and skips, so there is exactly one copy).
+ */
+object WavrCanvasStatus {
+    val hasClip = MutableStateFlow(false)
+    val searching = MutableStateFlow(false)
+    val clipSongId = MutableStateFlow<String?>(null)
 }
 
 /**
@@ -105,10 +123,24 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
 
     // Synchronous owner guard: on next/prev the previous clip must leave the
     // screen in the same frame, not when the effect above gets round to it.
-    return canvas?.takeIf {
+    val shown = canvas?.takeIf {
         canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
             it.matches(song.title, song.artist, song.albumName)
     }
+    // Only ever raise the flag here, keyed to this song: the clip on screen
+    // can also arrive through the AutoMix pair (promoted incoming clip)
+    // while this session lookup came back empty, and clearing the flag from
+    // here made the menu say "No animated clip found" over a clip that was
+    // playing. A new song clears it below.
+    val hasClipNow = shown != null
+    LaunchedEffect(hasClipNow, song.videoId) {
+        if (hasClipNow) {
+            CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
+        } else if (WavrCanvasStatus.clipSongId.value != song.videoId) {
+            WavrCanvasStatus.hasClip.value = false
+        }
+    }
+    return shown
 }
 
 /**
