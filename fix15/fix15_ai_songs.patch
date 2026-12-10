@@ -1739,3 +1739,376 @@ index 5cb99ac..b8cf7a2 100644
                  Spacer(Modifier.height(6.dp))
                  Box(
                      modifier = Modifier
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReplayScreen.kt
+@@ -71,10 +71,24 @@
+     WAVR("wavr"),
+ }
+ 
+-private val Champagne = Color(0xFFD8C3A5)
+-private val Obsidian = Color(0xFF09090B)
+-
+-private data class ReplayData(
++internal val Champagne = Color(0xFFD8C3A5)
++internal val Obsidian = Color(0xFF09090B)
++
++internal data class ReplayEntry(
++    val name: String,
++    val detail: String?,
++    val plays: Int,
++    val videoId: String?,
++)
++
++internal data class MonthTop(
++    val label: String,
++    val artist: String,
++    val plays: Int,
++    val videoId: String?,
++)
++
++internal data class ReplayData(
+     val plays: Int,
+     val approxMinutes: Long,
+     val distinctSongs: Int,
+@@ -88,6 +102,13 @@
+     val busiestDay: String?,
+     val busiestDayPlays: Int,
+     val sinceLabel: String?,
++    val topSongEntries: List<ReplayEntry>,
++    val topArtistEntries: List<ReplayEntry>,
++    val topAlbumEntries: List<ReplayEntry>,
++    val monthlyTopArtists: List<MonthTop>,
++    val minutesByYear: Map<Int, Long>,
++    val playsByYear: Map<Int, Int>,
++    val topArtistShare: Float,
+ )
+ 
+ private fun parseDurationSeconds(text: String?): Long {
+@@ -100,22 +121,60 @@
+     }
+ }
+ 
+-private fun aggregate(entries: List<PlayEntry>): ReplayData {
++internal fun aggregate(entries: List<PlayEntry>): ReplayData {
+     val zone = ZoneId.systemDefault()
+     fun top(key: (PlayEntry) -> String?): List<Pair<String, Int>> =
+         entries.mapNotNull(key).filter { it.isNotBlank() }
+             .groupingBy { it }.eachCount().entries
+             .sortedByDescending { it.value }.take(5).map { it.key to it.value }
++    fun richTop(
++        key: (PlayEntry) -> String?,
++        detail: (PlayEntry) -> String?,
++    ): List<ReplayEntry> = top(key).map { (name, plays) ->
++        val sample = entries.firstOrNull { key(it) == name }
++        ReplayEntry(
++            name = name,
++            detail = sample?.let(detail)?.takeIf { it.isNotBlank() },
++            plays = plays,
++            videoId = sample?.videoId?.takeIf { it.isNotBlank() },
++        )
++    }
+     val hours = IntArray(24)
+     val days = HashMap<String, Int>()
++    val monthArtists = HashMap<String, HashMap<String, Int>>()
++    val minutesByYear = HashMap<Int, Long>()
++    val playsByYear = HashMap<Int, Int>()
+     entries.forEach { entry ->
+         val at = Instant.ofEpochSecond(entry.at).atZone(zone)
+         hours[at.hour]++
+         val day = at.toLocalDate().toString()
+         days[day] = (days[day] ?: 0) + 1
++        if (entry.artist.isNotBlank()) {
++            val month = "%04d-%02d".format(at.year, at.monthValue)
++            val bucket = monthArtists.getOrPut(month) { HashMap() }
++            bucket[entry.artist] = (bucket[entry.artist] ?: 0) + 1
++        }
++        minutesByYear[at.year] =
++            (minutesByYear[at.year] ?: 0L) + parseDurationSeconds(entry.durationText) / 60
++        playsByYear[at.year] = (playsByYear[at.year] ?: 0) + 1
+     }
+     val busiest = days.entries.maxByOrNull { it.value }
+     val topSongs = top { it.title }
++    val topArtists = top { it.artist }
++    val monthFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
++    val monthly = monthArtists.entries.sortedBy { it.key }.takeLast(12).mapNotNull { (month, bucket) ->
++        val best = bucket.entries.maxByOrNull { it.value } ?: return@mapNotNull null
++        val label = runCatching {
++            java.time.YearMonth.parse(month).atDay(1).format(monthFormatter)
++        }.getOrDefault(month)
++        MonthTop(
++            label = label,
++            artist = best.key,
++            plays = best.value,
++            videoId = entries.firstOrNull { it.artist == best.key }?.videoId
++                ?.takeIf { it.isNotBlank() },
++        )
++    }
+     return ReplayData(
+         plays = entries.size,
+         approxMinutes = entries.sumOf { parseDurationSeconds(it.durationText) } / 60,
+@@ -126,7 +185,7 @@
+         topSongArtist = topSongs.firstOrNull()?.let { title ->
+             entries.firstOrNull { it.title == title.first }?.artist
+         },
+-        topArtists = top { it.artist },
++        topArtists = topArtists,
+         topAlbums = top { it.album },
+         peakHour = hours.withIndex().filter { it.value > 0 }.maxByOrNull { it.value }?.index,
+         busiestDay = busiest?.key,
+@@ -135,12 +194,23 @@
+             Instant.ofEpochSecond(it).atZone(zone)
+                 .format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US))
+         },
++        topSongEntries = richTop({ it.title }, { it.artist }),
++        topArtistEntries = richTop({ it.artist }, { it.album }),
++        topAlbumEntries = richTop({ it.album }, { it.artist }),
++        monthlyTopArtists = monthly,
++        minutesByYear = minutesByYear,
++        playsByYear = playsByYear,
++        topArtistShare = if (entries.isEmpty()) {
++            0f
++        } else {
++            (topArtists.firstOrNull()?.second ?: 0).toFloat() / entries.size.toFloat()
++        },
+     )
+ }
+ 
+-private fun grouped(value: Long): String = String.format(Locale.US, "%,d", value)
+-
+-private fun milestone(minutes: Long): Pair<Long, Float> {
++internal fun grouped(value: Long): String = String.format(Locale.US, "%,d", value)
++
++internal fun milestone(minutes: Long): Pair<Long, Float> {
+     val steps = listOf(100L, 500L, 1_000L, 2_500L, 5_000L, 10_000L, 25_000L, 50_000L, 100_000L)
+     val next = steps.firstOrNull { it > minutes } ?: (minutes / 50_000L + 1L) * 50_000L
+     val previous = steps.lastOrNull { it <= minutes } ?: 0L
+@@ -166,6 +236,7 @@
+         )
+     }
+     var savedPath by remember { mutableStateOf<String?>(null) }
++    var storyOpen by remember { mutableStateOf(false) }
+ 
+     LaunchedEffect(Unit) {
+         val app = ExtrasHost.app
+@@ -175,102 +246,126 @@
+     }
+ 
+     val d = data
+-    LazyColumn(
+-        Modifier.fillMaxSize(),
+-        contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 8.dp, bottom = 110.dp),
+-        horizontalAlignment = Alignment.CenterHorizontally,
+-        verticalArrangement = Arrangement.spacedBy(14.dp),
+-    ) {
+-        item {
+-            Column(Modifier.widthIn(max = 860.dp).fillMaxWidth()) {
+-                Text(
+-                    "Replay",
+-                    fontSize = 34.sp,
+-                    fontWeight = FontWeight.ExtraBold,
+-                    color = colors.textPrimary,
+-                )
+-                Text(
+-                    "Your listening on this PC, three ways.",
+-                    fontSize = 13.sp,
+-                    color = colors.textSecondary,
+-                )
+-                Spacer(Modifier.height(14.dp))
+-                StylePicker(style) { picked ->
+-                    style = picked
+-                    runCatching {
+-                        styleFile().parentFile?.mkdirs()
+-                        styleFile().writeText(picked.name)
+-                    }
+-                }
+-            }
+-        }
+-        when {
+-            d == null -> item {
+-                Text("Reading your plays…", color = colors.textSecondary)
+-            }
+-            d.plays == 0 -> item {
+-                Column(
+-                    Modifier.widthIn(max = 860.dp).fillMaxWidth()
+-                        .clip(RoundedCornerShape(24.dp))
+-                        .background(colors.surface)
+-                        .border(1.dp, colors.glassBorder, RoundedCornerShape(24.dp))
+-                        .padding(28.dp),
+-                    horizontalAlignment = Alignment.CenterHorizontally,
+-                ) {
++    Box(Modifier.fillMaxSize()) {
++        LazyColumn(
++            Modifier.fillMaxSize(),
++            contentPadding = PaddingValues(start = 36.dp, end = 36.dp, top = 8.dp, bottom = 110.dp),
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.spacedBy(14.dp),
++        ) {
++            item {
++                Column(Modifier.widthIn(max = 860.dp).fillMaxWidth()) {
+                     Text(
+-                        "Not enough listening yet",
+-                        fontSize = 20.sp,
+-                        fontWeight = FontWeight.Bold,
++                        "Replay",
++                        fontSize = 34.sp,
++                        fontWeight = FontWeight.ExtraBold,
+                         color = colors.textPrimary,
+                     )
+-                    Spacer(Modifier.height(6.dp))
+                     Text(
+-                        "Play a few songs and your Replay will grow here — " +
+-                            "top songs, top artists and your minutes, in the style you pick above.",
++                        "Your listening on this PC, three ways.",
+                         fontSize = 13.sp,
+                         color = colors.textSecondary,
+-                        textAlign = TextAlign.Center,
+                     )
+-                }
+-            }
+-            else -> {
+-                item {
+-                    Column(Modifier.widthIn(max = 860.dp).fillMaxWidth()) {
+-                        when (style) {
+-                            DesktopReplayStyle.APPLE -> AppleReplay(d)
+-                            DesktopReplayStyle.SPOTIFY -> SpotifyReplay(d)
+-                            DesktopReplayStyle.WAVR -> WavrReplay(d)
+-                        }
+-                        Spacer(Modifier.height(16.dp))
+-                        Row(verticalAlignment = Alignment.CenterVertically) {
+-                            Box(
+-                                Modifier.clip(RoundedCornerShape(999.dp))
+-                                    .background(colors.accent)
+-                                    .clickable {
+-                                        savedPath = runCatching {
+-                                            saveReplayCard(d, style).absolutePath
+-                                        }.getOrNull()
+-                                    }
+-                                    .padding(horizontal = 18.dp, vertical = 10.dp),
+-                            ) {
+-                                Text(
+-                                    "Save card image",
+-                                    fontSize = 13.sp,
+-                                    fontWeight = FontWeight.Bold,
+-                                    color = colors.onAccent,
+-                                )
+-                            }
+-                            Spacer(Modifier.width(12.dp))
+-                            Text(
+-                                savedPath?.let { "Saved to $it" }
+-                                    ?: "Minutes are approximate, from track lengths in your play log.",
+-                                fontSize = 12.sp,
+-                                color = colors.textTertiary,
+-                            )
++                    Spacer(Modifier.height(14.dp))
++                    StylePicker(style) { picked ->
++                        style = picked
++                        runCatching {
++                            styleFile().parentFile?.mkdirs()
++                            styleFile().writeText(picked.name)
+                         }
+                     }
+                 }
+             }
++            when {
++                d == null -> item {
++                    Text("Reading your plays…", color = colors.textSecondary)
++                }
++                d.plays == 0 -> item {
++                    Column(
++                        Modifier.widthIn(max = 860.dp).fillMaxWidth()
++                            .clip(RoundedCornerShape(24.dp))
++                            .background(colors.surface)
++                            .border(1.dp, colors.glassBorder, RoundedCornerShape(24.dp))
++                            .padding(28.dp),
++                        horizontalAlignment = Alignment.CenterHorizontally,
++                    ) {
++                        Text(
++                            "Not enough listening yet",
++                            fontSize = 20.sp,
++                            fontWeight = FontWeight.Bold,
++                            color = colors.textPrimary,
++                        )
++                        Spacer(Modifier.height(6.dp))
++                        Text(
++                            "Play a few songs and your Replay will grow here — " +
++                                "top songs, top artists and your minutes, in the style you pick above.",
++                            fontSize = 13.sp,
++                            color = colors.textSecondary,
++                            textAlign = TextAlign.Center,
++                        )
++                    }
++                }
++                else -> {
++                    item {
++                        Column(Modifier.widthIn(max = 860.dp).fillMaxWidth()) {
++                            when (style) {
++                                DesktopReplayStyle.APPLE -> AppleReplayPage(
++                                    d = d,
++                                    onPlayReel = { storyOpen = true },
++                                    onSaved = { savedPath = it },
++                                )
++                                DesktopReplayStyle.SPOTIFY -> SpotifyReplayPage(
++                                    d = d,
++                                    onPlayStory = { storyOpen = true },
++                                )
++                                DesktopReplayStyle.WAVR -> WavrReplayPage(
++                                    d = d,
++                                    onPlayStory = { storyOpen = true },
++                                )
++                            }
++                            Spacer(Modifier.height(16.dp))
++                            Row(verticalAlignment = Alignment.CenterVertically) {
++                                Box(
++                                    Modifier.clip(RoundedCornerShape(999.dp))
++                                        .background(colors.accent)
++                                        .clickable {
++                                            savedPath = runCatching {
++                                                saveReplayCard(d, style).absolutePath
++                                            }.getOrNull()
++                                        }
++                                        .padding(horizontal = 18.dp, vertical = 10.dp),
++                                ) {
++                                    Text(
++                                        "Save card image",
++                                        fontSize = 13.sp,
++                                        fontWeight = FontWeight.Bold,
++                                        color = colors.onAccent,
++                                    )
++                                }
++                                Spacer(Modifier.width(12.dp))
++                                Text(
++                                    savedPath?.let { "Saved to $it" }
++                                        ?: "Minutes are approximate, from track lengths in your play log.",
++                                    fontSize = 12.sp,
++                                    color = colors.textTertiary,
++                                )
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        if (storyOpen && d != null && d.plays > 0) {
++            ReplayStoryOverlay(
++                d = d,
++                style = style,
++                onClose = { storyOpen = false },
++                onSave = {
++                    savedPath = runCatching {
++                        saveReplayCard(d, style).absolutePath
++                    }.getOrNull()
++                },
++            )
+         }
+     }
+ }
+@@ -825,7 +920,7 @@
+ }
+ 
+ /** Renders a shareable PNG card in the chosen style into the data dir. */
+-private fun saveReplayCard(d: ReplayData, style: DesktopReplayStyle): File {
++internal fun saveReplayCard(d: ReplayData, style: DesktopReplayStyle): File {
+     val width = 1080
+     val height = 1350
+     val image = java.awt.image.BufferedImage(
