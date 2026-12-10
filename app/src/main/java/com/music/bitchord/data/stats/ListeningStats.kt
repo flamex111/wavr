@@ -415,6 +415,22 @@ object ListeningStats {
         ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong)
     }
 
+    /**
+     * The top artist of each month of [year] that has any listening, oldest
+     * first. Ranked by the same merge as [year], one month at a time; months
+     * with nothing in them are absent rather than shown empty.
+     */
+    suspend fun monthTopArtists(year: Int): List<Pair<YearMonth, RankedEntry>> =
+        withContext(Dispatchers.IO) {
+            flushAndAwait()
+            val today = LocalDate.now()
+            allMonths().filter { it.year == year }.mapNotNull { month ->
+                val single = MergedBucket().apply { bucketsOf(month).forEach(::add) }
+                single.toSummary(ReplayPeriod.THIS_YEAR, today).artists.firstOrNull()
+                    ?.let { month to it }
+            }
+        }
+
     /** This device's copy of [month], then every other device's. See [summary]. */
     private fun bucketsOf(month: YearMonth): List<StoredBucket> =
         listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
