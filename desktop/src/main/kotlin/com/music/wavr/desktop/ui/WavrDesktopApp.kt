@@ -343,6 +343,21 @@ fun WavrDesktopRoot(
                 )
             }
 
+            // Dim scrim behind the queue drawer so the panel reads as a
+            // clean overlay and content behind it (rows, theme pill) does
+            // not visually collide with the drawer's own header.
+            AnimatedVisibility(
+                visible = ui.showQueueDrawer,
+                enter = fadeIn(),
+                exit = fadeOut(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f)),
+                )
+            }
+
             // Queue Side Drawer
             AnimatedVisibility(
                 visible = ui.showQueueDrawer,

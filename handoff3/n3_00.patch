@@ -1512,7 +1512,7 @@ index 4e2d6051..477b10f0 100644
              .width(340.dp)
              .fillMaxHeight()
 -            .background(colors.surface)
-+            .glassFill()
++            .background(colors.surfaceElevated)
              .border(1.dp, colors.divider)
              .padding(20.dp),
      ) {
