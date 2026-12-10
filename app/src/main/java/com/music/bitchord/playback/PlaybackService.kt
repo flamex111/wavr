@@ -5402,6 +5402,16 @@ class PlaybackService : MediaLibraryService() {
     private var swapCutAt: Long? = null
 
     /**
+     * Earliest re-offer of a shelved upgrade that lost its swap to a blend.
+     * Without this, every progress sample re-ran the full audition (a third
+     * hi-res decoder + warmRange competing with the two blend decks — the
+     * mix audibly tearing, "phatna") only to shelve again, with the
+     * "Upgrading quality" badge up the whole song.
+     */
+    private var shelvedRetryFor: String? = null
+    private var shelvedRetryAtMs: Long = 0L
+
+    /**
      * The track [ExoPlayer.getAudioFormat] is currently describing.
      *
      * `audioFormat` is a property of the *renderer*, not of the queue item, and
@@ -5472,6 +5482,11 @@ class PlaybackService : MediaLibraryService() {
             // on disk — so this goes straight to the swap and skips the ten
             // seconds of catalogue searching it would otherwise repeat.
             if (shelved != null) {
+                if (shelvedRetryFor == mediaId &&
+                    SystemClock.elapsedRealtime() < shelvedRetryAtMs
+                ) {
+                    return@launch
+                }
                 TrackLog.d("BitChord", "re-offering the upgrade already proved for $mediaId")
                 NerdStats.onLosslessRaceStart(mediaId)
                 try {
@@ -5737,6 +5752,25 @@ class PlaybackService : MediaLibraryService() {
             TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
             return
         }
+        // Never even audition into a blend. The audition is a third decoder
+        // pulling hi-res bytes beside the two blend decks; starting it while
+        // Automix is arming/fading (or about to, per the planned transition)
+        // starved the mix and the swap then shelved anyway — badge stuck,
+        // song torn. Shelve now, re-offer once after the blend settles.
+        val blendBusy = withContext(Dispatchers.Main) {
+            val transitioning = crossfade?.isTransitioning() == true
+            val planned = crossfade?.plannedTransitionFor(mediaId)
+            val position = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
+                ?.currentPosition ?: 0L
+            transitioning || (planned != null && planned - position < UPGRADE_BLEND_GUARD_MS)
+        }
+        if (blendBusy) {
+            QualityUpgrade.shelve(mediaId, stream)
+            shelvedRetryFor = mediaId
+            shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+            TrackLog.d("BitChord", "upgrade for $mediaId shelved before audition: blend busy/imminent")
+            return
+        }
         val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
         if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
             TrackLog.d("BitChord", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
@@ -5850,6 +5884,8 @@ class PlaybackService : MediaLibraryService() {
                     TrackLog.d("BitChord", "upgrade for $mediaId dropped: crossfade still running on re-offer (code=CROSSFADE_STUCK)")
                 } else {
                     QualityUpgrade.shelve(mediaId, stream)
+                    shelvedRetryFor = mediaId
+                    shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
                     TrackLog.d("BitChord", "upgrade for $mediaId shelved: a crossfade was still running")
                 }
                 return@withContext
@@ -5924,7 +5960,13 @@ class PlaybackService : MediaLibraryService() {
                     now.position * stream.durationSec * 1_000L / now.duration
                 else -> now.position
             }
-            player.seekTo(player.currentMediaItemIndex, alignedPosition)
+            player.seekTo(
+                player.currentMediaItemIndex,
+                alignedPosition.coerceIn(
+                    0L,
+                    if (now.duration > 1_000L) now.duration - 1_000L else alignedPosition.coerceAtLeast(0L),
+                ),
+            )
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
@@ -5997,7 +6039,14 @@ class PlaybackService : MediaLibraryService() {
             TrackLog.d("BitChord", "no swap for $mediaId: it is held on the original", about = mediaId)
             return null
         }
-        return SwapPoint(item, uri, player.currentPosition, player.duration)
+        // A position past the track's own end belongs to the other deck
+        // (mid-blend role confusion / same-mediaId neighbour): swapping on
+        // it seeked the incoming song to the outgoing one's clock
+        // (0:08 -> 3:03). No swap point is better than a wrong one.
+        val position = player.currentPosition
+        val duration = player.duration
+        if (duration > 0 && position > duration + 2_000L) return null
+        return SwapPoint(item, uri, position.coerceAtLeast(0L), duration)
     }
 
     /**
@@ -6102,7 +6151,7 @@ class PlaybackService : MediaLibraryService() {
             warmedThrough = withTimeoutOrNull(UPGRADE_AUDITION_MS) {
                 while (true) {
                     val verdict = withContext(Dispatchers.Main) {
-                        auditionVerdict(audition, at.duration, stream, meter.bytes.get())
+                        auditionVerdict(audition, at.duration, stream, meter.bytes.get(), mediaId, at.position)
                     }
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
@@ -6183,6 +6232,8 @@ class PlaybackService : MediaLibraryService() {
         previousDuration: Long,
         stream: SourceStream,
         bytesLoaded: Long,
+        mediaId: String,
+        auditionFromMs: Long,
     ): Audition {
         audition.playerError?.let {
             return Audition.Rejected("${it.errorCodeName} opening ${stream.format.summary}")
@@ -6219,7 +6270,13 @@ class PlaybackService : MediaLibraryService() {
         // upgrading over, buffering outruns playback and this converges in a
         // couple of seconds; on one where it doesn't, the swap would have
         // stalled anyway and the timeout is the right answer.
-        val wantedThrough = (player?.currentPosition ?: 0L) + UPGRADE_PREBUFFER_MS
+        // Only this track's own clock: mid-blend the session player can be
+        // the outgoing deck at 3:03 while this audition is for the incoming
+        // song at 0:08, and aiming the proof at the wrong clock made it
+        // buffer (and wait) against a position this song had not reached.
+        val livePosition = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
+            ?.currentPosition
+        val wantedThrough = (livePosition ?: auditionFromMs) + UPGRADE_PREBUFFER_MS
         // The only reason to settle for less: there is no more track to buffer.
         //
         // `isLoading` was tried here as a second escape — "the loader has
@@ -6364,7 +6421,14 @@ class PlaybackService : MediaLibraryService() {
                     .setMimeType(null)
                     .build(),
             )
-            player.seekTo(player.currentMediaItemIndex, position)
+            // Where the listener is NOW, not where the swap landed: seeking
+            // back to the swap-time position replayed seconds-to-minutes
+            // already heard (the position jump), and mid-blend that seek's
+            // discontinuity bailed the mix.
+            player.seekTo(
+                player.currentMediaItemIndex,
+                player.currentPosition.coerceAtLeast(position),
+            )
             player.prepare()
             // Whatever the replacement wrote is a prefix of a file nothing will
             // ever finish, under a key the *next* upgrade of this track would
@@ -10858,6 +10922,10 @@ class PlaybackService : MediaLibraryService() {
          * expected to bind in the ordinary case.
          */
         const val UPGRADE_CROSSFADE_WAIT_TIMEOUT_MS = 6_000L
+        /** No upgrade audition this close to a planned Automix transition. */
+        const val UPGRADE_BLEND_GUARD_MS = 20_000L
+        /** Cooldown before a blend-shelved upgrade is re-offered (one audition, after settle). */
+        const val UPGRADE_SHELVED_RETRY_MS = 10_000L
 
         /**
          * How long a transition has to have been over before an upgrade may cut

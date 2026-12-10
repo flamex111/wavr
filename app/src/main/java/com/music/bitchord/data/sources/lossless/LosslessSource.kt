@@ -217,7 +217,18 @@ class LosslessSource(
                 scope.launch {
                     while (true) {
                         provider.session.renewOrCheck()
-                        delay(CHECK_EVERY_MS)
+                        // Wake before the stated end, not on a fixed 5-minute
+                        // tick: a short-lived session verified just after a
+                        // tick was found expired at the next one, renewal
+                        // never attempted in between — the "Qobuz expires in
+                        // 5 minutes" report. Long sessions keep the 5-minute
+                        // cadence; short ones renew ~a minute before the end.
+                        val untilEnd = provider.session.expiresAtMs.value
+                            ?.minus(System.currentTimeMillis())
+                        delay(
+                            if (untilEnd == null) CHECK_EVERY_MS
+                            else (untilEnd - 60_000L).coerceIn(15_000L, CHECK_EVERY_MS),
+                        )
                     }
                 }
                 scope.launch {
