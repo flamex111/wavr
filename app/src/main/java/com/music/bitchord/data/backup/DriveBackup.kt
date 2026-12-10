@@ -128,7 +128,7 @@ object DriveBackup {
     internal const val KEY_PUSH = "push"
 
     /** How stale other devices' listening may be when the app comes to the front. */
-    private val CATCH_UP_MILLIS = TimeUnit.HOURS.toMillis(12)
+    private val CATCH_UP_MILLIS = TimeUnit.HOURS.toMillis(6)
 
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -150,7 +150,8 @@ object DriveBackup {
      * Reads the settings and keeps the schedule in step with them. Off — no
      * account, no device, or no frequency — this never touches WorkManager on
      * launch. Also pulls other devices' listening when the app comes to the
-     * front and it is more than half a day old.
+     * front and it is more than a few hours old — pushing too, so a day's
+     * listening is in Drive long before any reinstall could lose it.
      */
     fun init(app: Application) {
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -176,10 +177,11 @@ object DriveBackup {
             override fun onStart(owner: LifecycleOwner) {
                 val s = _settings.value
                 if (s.account == null || s.needsDevice || s.needsSignIn) return
-                if (System.currentTimeMillis() - prefs.getLong(KEY_LAST_PULL, 0L) < CATCH_UP_MILLIS) return
+                val last = maxOf(prefs.getLong(KEY_LAST_PULL, 0L), _settings.value.lastSyncAt)
+                if (System.currentTimeMillis() - last < CATCH_UP_MILLIS) return
                 val request = OneTimeWorkRequestBuilder<DriveBackupWorker>()
                     .setConstraints(constraints(s.overCellular))
-                    .setInputData(workDataOf(KEY_PUSH to false))
+                    .setInputData(workDataOf(KEY_PUSH to true))
                     .build()
                 WorkManager.getInstance(app).enqueueUniqueWork(CATCH_UP_WORK, ExistingWorkPolicy.KEEP, request)
             }

@@ -1,6 +1,10 @@
 package com.music.bitchord.ui.onboarding
 
+import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -50,6 +54,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -69,7 +75,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
+import com.music.bitchord.data.backup.DriveAuth
+import com.music.bitchord.data.backup.DriveBackup
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_google_g
 import com.music.bitchord.sharedui.resources.ic_logo
@@ -80,9 +89,12 @@ import com.music.bitchord.ui.player.MESH_CYCLE_MILLIS
 import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.WelcomeMeshPalettes
 import com.music.bitchord.ui.player.cyclingMeshPalette
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 /**
- * The two welcome pages: a name for Listen Together, then the YouTube sign-in.
+ * The welcome pages: a name for Listen Together, the YouTube sign-in, then
+ * Google Drive backup — so a reinstall restores Wrapped instead of zeroing it.
  *
  * Shown once — to new installs and, because the flag it sets is new, to anyone
  * updating from a build without it. The second page is skipped for an account
@@ -107,11 +119,15 @@ fun OnboardingScreen(
     var name by rememberSaveable { mutableStateOf(initialName) }
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = page == PAGE_CONNECT) { page = PAGE_NAME }
+    BackHandler(enabled = page > PAGE_NAME) { page -= 1 }
+    // Drive already connected and set up (an update, not a reinstall): the
+    // backup page would only ask for what is done, so it is skipped.
+    val driveReady = DriveBackup.settings.value.let { it.account != null && !it.needsDevice }
+    val afterAccount: () -> Unit = { if (driveReady) onFinish() else page = PAGE_BACKUP }
     // "Sign in with Google" goes through the app's own sign-in WebView, raised
     // over this page; the account landing is what ends the welcome.
     LaunchedEffect(signedIn, page) {
-        if (signedIn && page == PAGE_CONNECT) onFinish()
+        if (signedIn && page == PAGE_CONNECT) afterAccount()
     }
 
     // The mesh never settles on one palette: each crossfade is as long as the
@@ -174,13 +190,17 @@ fun OnboardingScreen(
                             if (chosen.isEmpty()) return@next
                             focusManager.clearFocus()
                             onNameChosen(chosen)
-                            if (signedIn) onFinish() else page = PAGE_CONNECT
+                            if (signedIn) afterAccount() else page = PAGE_CONNECT
                         },
                     )
-                    else -> ConnectPage(
+                    PAGE_CONNECT -> ConnectPage(
                         onBack = { page = PAGE_NAME },
                         onSignIn = onSignIn,
-                        onSkip = onFinish,
+                        onSkip = afterAccount,
+                    )
+                    else -> BackupPage(
+                        onBack = { page = if (signedIn) PAGE_NAME else PAGE_CONNECT },
+                        onDone = onFinish,
                     )
                 }
             }
@@ -295,6 +315,150 @@ private fun ColumnScope.ConnectPage(
         label = stringResource(R.string.onboarding_skip_sign_in),
         onClick = onSkip,
         primary = false,
+    )
+    Spacer(Modifier.height(16.dp))
+}
+
+
+/**
+ * Google Drive backup, offered while the phone is still new: connecting here
+ * is what makes a later reinstall restore Wrapped, liked settings and
+ * listening instead of starting from zero. One backup in Drive restores
+ * itself; several ask which phone this is. Skipping stays one tap, and
+ * Settings -> Backup and Restore can connect any time later.
+ */
+@Composable
+private fun ColumnScope.BackupPage(
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings by DriveBackup.settings.collectAsStateWithLifecycle()
+    val devices by DriveBackup.devices.collectAsStateWithLifecycle()
+    val progress by DriveBackup.progress.collectAsStateWithLifecycle()
+    val result by DriveBackup.result.collectAsStateWithLifecycle()
+    var error by remember { mutableStateOf<String?>(null) }
+    var autoRestoreStarted by rememberSaveable { mutableStateOf(false) }
+    val available = remember { DriveAuth.available(context) }
+    val running = progress != DriveBackup.Progress.Idle
+    val connected = settings.account != null
+    val ready = connected && !settings.needsDevice
+    val found = (devices as? DriveBackup.Devices.Loaded)?.list.orEmpty()
+
+    // A single backup in Drive can only be this phone's old self: restore it
+    // without making the listener pick from a list of one.
+    LaunchedEffect(connected, settings.needsDevice, devices) {
+        if (connected && settings.needsDevice && !autoRestoreStarted && found.size == 1) {
+            autoRestoreStarted = true
+            DriveBackup.restoreAs(context, found.single())
+        }
+    }
+
+    val consent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { answer ->
+        if (answer.resultCode != Activity.RESULT_OK && answer.data == null) {
+            return@rememberLauncherForActivityResult
+        }
+        scope.launch {
+            try {
+                DriveBackup.finishSignIn(context, answer.data)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: context.getString(R.string.unknown_error)
+            }
+        }
+    }
+
+    fun connect() {
+        error = null
+        scope.launch {
+            try {
+                when (val outcome = DriveBackup.beginSignIn(context)) {
+                    is DriveAuth.Outcome.Granted -> DriveBackup.signedIn(context, outcome.accessToken)
+                    is DriveAuth.Outcome.NeedsConsent ->
+                        consent.launch(IntentSenderRequest.Builder(outcome.intent.intentSender).build())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: context.getString(R.string.unknown_error)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+    BackButton(onBack)
+    Spacer(Modifier.height(20.dp))
+    Title(stringResource(R.string.onboarding_backup_title))
+    Spacer(Modifier.height(14.dp))
+    Text(
+        text = stringResource(R.string.onboarding_backup_body),
+        style = MaterialTheme.typography.bodyLarge,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        color = Color.White.copy(alpha = 0.72f),
+    )
+    val status = when {
+        !available -> stringResource(R.string.drive_backup_unavailable)
+        running -> stringResource(R.string.onboarding_backup_restoring)
+        result is DriveBackup.Result.Restored -> stringResource(R.string.onboarding_backup_restored)
+        ready -> stringResource(R.string.onboarding_backup_on, settings.account.orEmpty())
+        connected && found.size > 1 -> stringResource(R.string.onboarding_backup_choose)
+        error != null -> error.orEmpty()
+        else -> null
+    }
+    if (status != null) {
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.85f),
+        )
+    }
+
+    Spacer(Modifier.weight(1f))
+
+    if (connected && settings.needsDevice && found.size > 1 && !running) {
+        found.forEach { device ->
+            PillButton(
+                label = stringResource(R.string.onboarding_backup_restore_as, device.name),
+                onClick = { DriveBackup.restoreAs(context, device) },
+                primary = true,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        PillButton(
+            label = stringResource(R.string.onboarding_backup_new_phone),
+            onClick = { DriveBackup.chooseNewDevice(context) },
+            primary = false,
+        )
+        Spacer(Modifier.height(12.dp))
+    } else if (!ready) {
+        PillButton(
+            label = stringResource(R.string.onboarding_backup_connect),
+            onClick = { connect() },
+            primary = true,
+            enabled = available && !running,
+            leading = {
+                Image(
+                    painter = painterResource(Res.drawable.ic_google_g),
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    PillButton(
+        label = stringResource(
+            if (ready) R.string.onboarding_backup_continue else R.string.onboarding_backup_skip,
+        ),
+        onClick = onDone,
+        primary = ready,
+        enabled = !running,
     )
     Spacer(Modifier.height(16.dp))
 }
@@ -435,6 +599,7 @@ private fun BackButton(onClick: () -> Unit) {
 
 private const val PAGE_NAME = 0
 private const val PAGE_CONNECT = 1
+private const val PAGE_BACKUP = 2
 
 /** Long enough for a full name; the party server keeps the first 80. */
 private const val NAME_LIMIT = 40

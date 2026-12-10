@@ -1319,6 +1319,17 @@
     <string name="onboarding_sign_in_google">Sign in with Google</string>
     <string name="onboarding_skip_sign_in">Skip sign in</string>
     <string name="onboarding_back">Back</string>
+    <string name="onboarding_backup_title">Keep your Wrapped safe</string>
+    <string name="onboarding_backup_body">Back up your listening, Wrapped stats and settings to your Google Drive automatically. Reinstall the app or change phones and everything comes back — nothing resets to zero.</string>
+    <string name="onboarding_backup_connect">Connect Google Drive</string>
+    <string name="onboarding_backup_skip">Not now</string>
+    <string name="onboarding_backup_continue">Continue</string>
+    <string name="onboarding_backup_restoring">Restoring your backup…</string>
+    <string name="onboarding_backup_restored">Backup restored. Your Wrapped is back.</string>
+    <string name="onboarding_backup_on">Backup is on for %1$s</string>
+    <string name="onboarding_backup_choose">Found more than one backup. Which phone is this?</string>
+    <string name="onboarding_backup_restore_as">Restore %1$s</string>
+    <string name="onboarding_backup_new_phone">This is a new phone</string>
     <string name="song_info">Song Info</string>
     <string name="song_info_album">Album</string>
     <string name="song_info_release_date">Release date</string>
