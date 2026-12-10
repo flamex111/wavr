@@ -42,6 +42,6 @@ enum class CrossmixLength(val label: String, val multiplier: Double) {
  */
 fun CrossmixStyle.effective(stunts: Boolean): CrossmixStyle = when {
     stunts || !isStunt -> this
-    this == ENERGY_LIFT -> FILTER_SWEEP
-    else -> SMOOTH_BLEND
+    this == CrossmixStyle.ENERGY_LIFT -> CrossmixStyle.FILTER_SWEEP
+    else -> CrossmixStyle.SMOOTH_BLEND
 }
