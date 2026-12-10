@@ -227,6 +227,9 @@ fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    /** Bar thickness: the player's own bar rests at 7 dp; the lock screen asks for a heavier capsule. */
+    idleHeight: Dp = 7.dp,
+    activeHeight: Dp = 12.dp,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
@@ -254,6 +257,8 @@ fun PlayerScrubber(
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
             markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
+            idleHeight = idleHeight,
+            activeHeight = activeHeight,
         )
         Box(
             modifier = Modifier

@@ -521,6 +521,10 @@ private fun LockScreen(
                                 scrub?.let { controller?.seekTo((it * durationMs).toLong()) }
                                 scrub = null
                             },
+                            // A medium-weight capsule, as on the reference —
+                            // never a hairline.
+                            idleHeight = 8.dp,
+                            activeHeight = 13.dp,
                         )
                         Spacer(Modifier.height(4.dp))
                     }
@@ -667,8 +671,8 @@ private fun LockVolumeRow() {
                 }
             },
             onValueChangeFinished = { },
-            idleHeight = 7.dp,
-            activeHeight = 12.dp,
+            idleHeight = 8.dp,
+            activeHeight = 13.dp,
             modifier = Modifier.weight(1f),
             activeColor = Color.White.copy(alpha = 0.92f),
             inactiveColor = Color.White.copy(alpha = 0.26f),
@@ -706,7 +710,7 @@ private fun OutputPill() {
 }
 
 /** The height the card's chrome and the header take, so the cover can be sized to fit. */
-private val CARD_CHROME = 226.dp
+private val CARD_CHROME = 246.dp
 private val HEADER_BLOCK = 190.dp
 
 @Composable
