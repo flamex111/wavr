@@ -297,7 +297,6 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     // over the cover — so the lock screen follows it in both themes instead of
     // inventing one.
     val ink = Color.White
-    val showProgress = preview || showProgressSetting
     var scrub by remember { mutableStateOf<Float?>(null) }
 
     Box(
