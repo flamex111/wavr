@@ -40,6 +40,8 @@ import com.music.bitchord.data.lyrics.EmbeddedLyrics
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.lyrics.artistForLyricsSearch
+import com.music.bitchord.data.lyrics.forLyricsSearch
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
 import com.music.bitchord.data.innertube.Innertube
@@ -117,6 +119,7 @@ import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
 import com.music.bitchord.data.matchesSearch
+import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -361,6 +364,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Completed hits are retained for the playing track so choosing one is instant. */
     private val lyricsProviderResults = ConcurrentHashMap<LyricsSource, LyricsRepository.Result>()
 
+    /**
+     * Provider hits retained per song across plays, keyed on cleaned
+     * title + artist (not video id: a lossless substitution swaps the id
+     * under the same song). The playing track's map above used to be
+     * cleared on every [loadLyrics], so a replay started from
+     * NOT_FETCHED everywhere and a provider that then missed reported
+     * "not found" for lyrics it had already delivered. Seeding from here
+     * (and from the repository's disk cache behind it) keeps FOUND true.
+     */
+    private val retainedLyricsBySong:
+        MutableMap<String, MutableMap<LyricsSource, LyricsRepository.Result>> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, MutableMap<LyricsSource, LyricsRepository.Result>>(
+                50, 0.75f, true,
+            ) {
+                override fun removeEldestEntry(
+                    eldest: Map.Entry<String, MutableMap<LyricsSource, LyricsRepository.Result>>,
+                ) = size > 50
+            },
+        )
+
+    private fun lyricsSongKey(title: String, artist: String): String =
+        (title.forLyricsSearch().lowercase() + "|" +
+            artist.artistForLyricsSearch().lowercase())
+
     private data class LyricsRequest(
         val videoId: String,
         val title: String,
@@ -423,11 +451,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         selectedLyricsSource = null
         manualLyricsJobs.values.forEach(Job::cancel)
         manualLyricsJobs.clear()
+        // Seed from what this song already produced on an earlier play
+        // instead of resetting every provider to NOT_FETCHED: FOUND is a
+        // fact about the song, not about this play of it.
+        val retained = synchronized(retainedLyricsBySong) {
+            retainedLyricsBySong[lyricsSongKey(title, artist)]?.toMap()
+        }.orEmpty().filterKeys { it in sources }
         lyricsProviderResults.clear()
-        _lyricsProviderStates.value =
-            LyricsSource.entries.associateWith { LyricsProviderState.NOT_FETCHED }
-        _lyrics.value = null
-        _lyricsSource.value = null
+        lyricsProviderResults.putAll(retained)
+        _lyricsProviderStates.value = LyricsSource.entries.associateWith { source ->
+            if (source in retained) LyricsProviderState.FOUND
+            else LyricsProviderState.NOT_FETCHED
+        }
+        // Show the best retained answer at once — synced first, lrc.red
+        // ahead of equals — so a replay never sits on "Getting the
+        // lyrics" for words already in hand. The race below still runs
+        // (the repository answers instantly from its own cache when the
+        // best class is already held) and may upgrade this.
+        val retainedBest = bestRetainedLyrics()
+        _lyrics.value = retainedBest?.lines
+        _lyricsSource.value = retainedBest?.source
+        if (retainedBest != null) {
+            ServiceLyrics.cache[videoId] = retainedBest.lines
+            ServiceLyrics.lines.value = retainedBest.lines
+        }
         lyricsJob?.cancel()
         if (sources.isEmpty()) {
             // Switched off, or every source unticked. Nothing to look up, and
@@ -436,7 +483,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _lyricsChecked.value = true
             return
         }
-        _lyricsChecked.value = false
+        _lyricsChecked.value = retainedBest != null
         lyricsJob = viewModelScope.launch {
             // The file first, and without the duration gate below: a length is
             // only needed to *match* a track against a stranger's database, and
@@ -472,23 +519,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // track marked checked with no lyrics until it was replayed,
             // even though tapping a provider by hand then found them.
             var found: LyricsRepository.Result? = null
-            for (attempt in 0..1) {
-                if (attempt > 0) {
-                    if (generation != lyricsGeneration) return@launch
-                    delay(2_500L)
-                    if (generation != lyricsGeneration) return@launch
+            // Hard cap on the whole lookup: two full races back to back
+            // could hold "Getting the lyrics" for ~28s even with a usable
+            // answer already reported by a provider. On timeout the best
+            // retained hit is applied below instead of nothing.
+            withTimeoutOrNull(LYRICS_LOOKUP_CAP_MS) {
+                for (attempt in 0..1) {
+                    if (attempt > 0) {
+                        if (generation != lyricsGeneration) return@withTimeoutOrNull
+                        delay(2_500L)
+                        if (generation != lyricsGeneration) return@withTimeoutOrNull
+                    }
+                    found = LyricsRepository.lyrics(
+                        videoId, title, artist, durationMs, album, sources,
+                        AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                        onSourceStarted = { source -> providerStarted(generation, source) },
+                        onSourceResult = { source, result ->
+                            providerFinished(generation, source, result)
+                        },
+                        onSourceCancelled = { source -> providerCancelled(generation, source) },
+                    )
+                    // Something found (by the race, the cache, or a late
+                    // provider) is enough: a retry re-races providers and
+                    // used to overwrite FOUND with a fresh miss.
+                    if (found != null || lyricsProviderResults.isNotEmpty()) break
                 }
-                found = LyricsRepository.lyrics(
-                    videoId, title, artist, durationMs, album, sources,
-                    AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
-                    onSourceStarted = { source -> providerStarted(generation, source) },
-                    onSourceResult = { source, result ->
-                        providerFinished(generation, source, result)
-                    },
-                    onSourceCancelled = { source -> providerCancelled(generation, source) },
-                )
-                if (found != null || selectedLyricsSource != null) break
             }
+            if (generation != lyricsGeneration) return@launch
+            if (found == null) found = bestRetainedLyrics()
             if (found == null && selectedLyricsSource == null &&
                 generation == lyricsGeneration
             ) {
@@ -496,6 +554,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Clearing the claim lets the next trigger ask afresh
                 // instead of being dropped as a duplicate.
                 lyricsFor = null
+            }
+            // A selection whose provider missed must not block the answer
+            // another provider already gave.
+            if (selectedLyricsSource != null &&
+                selectedLyricsSource !in lyricsProviderResults
+            ) {
+                selectedLyricsSource = null
             }
             val picked = selectedLyricsSource?.let(lyricsProviderResults::get)
             // The file's own words beat a stranger's untimed copy; only timing,
@@ -553,7 +618,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 selectedLyricsSource = source
                 fetchLyricsProvider(request, lyricsGeneration, source)
             }
-            LyricsProviderState.NOT_FOUND -> Unit
+            LyricsProviderState.NOT_FOUND -> {
+                // A miss is not a fact worth keeping: tapping retries just
+                // this provider (the repository cache answers instantly if
+                // it has since found the song).
+                selectedLyricsSource = source
+                fetchLyricsProvider(request, lyricsGeneration, source)
+            }
         }
     }
 
@@ -584,7 +655,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun providerStarted(generation: Long, source: LyricsSource) {
         if (generation != lyricsGeneration) return
-        _lyricsProviderStates.update { it + (source to LyricsProviderState.FETCHING) }
+        // A re-race (retry, replay, upgrade hunt) must not demote a
+        // provider that already found this song back to FETCHING — and
+        // then to NOT_FOUND when the second attempt happens to miss.
+        _lyricsProviderStates.update { states ->
+            if (states[source] == LyricsProviderState.FOUND) states
+            else states + (source to LyricsProviderState.FETCHING)
+        }
+    }
+
+    /** Best hit in hand: word-synced, then line-synced, then plain; lrc.red wins ties. */
+    private fun bestRetainedLyrics(): LyricsRepository.Result? {
+        fun rank(result: LyricsRepository.Result) = when {
+            result.lines.any { it.isWordSynced } -> 2
+            result.lines.any { it.timeMs > 0 } -> 1
+            else -> 0
+        }
+        return lyricsProviderResults.values
+            .filter { it.lines.isNotEmpty() }
+            .maxWithOrNull(
+                compareBy<LyricsRepository.Result> { rank(it) }
+                    .thenBy { if (it.source == LyricsSource.LRC_RED) 1 else 0 },
+            )
     }
 
     private fun providerFinished(
@@ -593,13 +685,54 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         result: LyricsRepository.Result?,
     ) {
         if (generation != lyricsGeneration) return
-        if (result == null) {
-            _lyricsProviderStates.update { it + (source to LyricsProviderState.NOT_FOUND) }
+        if (result == null || result.lines.isEmpty()) {
+            // A miss never overwrites an earlier hit for this song.
+            if (source !in lyricsProviderResults) {
+                _lyricsProviderStates.update { it + (source to LyricsProviderState.NOT_FOUND) }
+            }
+            if (selectedLyricsSource == source) {
+                // The picked provider missed: release the selection and
+                // apply the best answer another provider already gave,
+                // instead of leaving found lyrics unapplied behind a
+                // dead pick.
+                selectedLyricsSource = null
+                if (_lyrics.value.isNullOrEmpty()) {
+                    bestRetainedLyrics()?.let {
+                        showLyricsResult(it)
+                        publishToLockScreen(it)
+                    }
+                }
+            }
             return
         }
         lyricsProviderResults[source] = result
+        currentLyricsRequest?.let { request ->
+            synchronized(retainedLyricsBySong) {
+                retainedLyricsBySong.getOrPut(
+                    lyricsSongKey(request.title, request.artist),
+                ) { ConcurrentHashMap() }[source] = result
+            }
+        }
         _lyricsProviderStates.update { it + (source to LyricsProviderState.FOUND) }
+        // A selection that already ended in a miss no longer blocks
+        // auto-apply of a found answer.
+        if (selectedLyricsSource != null &&
+            _lyricsProviderStates.value[selectedLyricsSource] ==
+            LyricsProviderState.NOT_FOUND
+        ) {
+            selectedLyricsSource = null
+        }
         if (selectedLyricsSource == source) {
+            showLyricsResult(result)
+            publishToLockScreen(result)
+        } else if (selectedLyricsSource == null && result.lines.none { it.timeMs > 0 } &&
+            _lyrics.value.isNullOrEmpty()
+        ) {
+            // Plain words in hand beat "Getting the lyrics": show them
+            // now; a synced answer arriving later still upgrades via the
+            // branch below. (Plain hits used to never auto-apply, so a
+            // song only LRCLIB/YouTube Music had sat loading with its
+            // lyrics already found.)
             showLyricsResult(result)
             publishToLockScreen(result)
         } else if (selectedLyricsSource == null && result.lines.any { it.timeMs > 0 }) {
@@ -629,7 +762,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun providerCancelled(generation: Long, source: LyricsSource) {
         if (generation != lyricsGeneration) return
         _lyricsProviderStates.update { states ->
-            if (states[source] == LyricsProviderState.FETCHING) {
+            if (states[source] == LyricsProviderState.FETCHING &&
+                source !in lyricsProviderResults
+            ) {
                 states + (source to LyricsProviderState.NOT_FETCHED)
             } else {
                 states
@@ -1669,6 +1804,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Lyrics found once must survive replay and restart: point the
+        // repository's persistent per-provider cache at app storage
+        // before any track asks it for words.
+        LyricsRepository.installCacheDir(
+            File(getApplication<Application>().filesDir, "lyrics-cache"),
+        )
         startSearchPipeline()
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
@@ -2837,6 +2978,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
+
+        /** Hard cap on one automatic lyrics lookup, retries included. */
+        private const val LYRICS_LOOKUP_CAP_MS = 14_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */

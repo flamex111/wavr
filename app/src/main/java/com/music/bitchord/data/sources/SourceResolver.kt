@@ -322,20 +322,41 @@ object SourceResolver {
      * plain entry is the mixed-file corruption [StreamChoice][com.music.bitchord.playback.StreamChoice]
      * exists to prevent.
      */
-    fun directAddons(): List<MusicSource> {
+    fun directAddons(): List<MusicSource> =
+        directSources().filter { it.kind == SourceKind.ADDON }
+
+    /**
+     * Every source Direct Source Stream may play from: enabled, inside the
+     * connection's ceiling, and ranked above YouTube — in rank order.
+     *
+     * This is Laya's list, and it deliberately includes the built-in lossless
+     * sources (Tidal/Qobuz) and JioSaavn, not addons alone: with addons only,
+     * turning Direct Source Stream on still started every track on YouTube
+     * (or an addon) and swapped lossless in mid-song, which is the exact
+     * seam the setting exists to remove. Ranked above YouTube is also what
+     * keys a YouTube id's cache entry apart from YouTube's own Opus (`#alt`
+     * — see [canSubstituteForYouTube]); a source below YouTube writing into
+     * the plain entry is the mixed-file corruption
+     * [StreamChoice][com.music.bitchord.playback.StreamChoice] exists to
+     * prevent, so nothing below YouTube is ever asked here.
+     */
+    fun directSources(): List<MusicSource> {
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
-        return rankedAbove(youtube.configId, active).filter { it.kind == SourceKind.ADDON }
+        return rankedAbove(youtube.configId, active)
     }
 
     /**
-     * The addon copy of a YouTube-queued track, for Direct Source Stream — or
-     * null when no addon has it.
+     * The higher-ranked copy of a YouTube-queued track, for Direct Source
+     * Stream — or null when none of [directSources] has it.
      *
-     * [substituteForYouTube] without the race: only addons are asked, and the
-     * caller waits for them instead of starting on YouTube and swapping up.
-     * The first acceptable answer still wins (see [bestAcross]), so two addons
-     * cost the quicker one's time, not the slower one's.
+     * [substituteForYouTube] without the race: the caller waits for the
+     * sources instead of starting on YouTube and swapping up. A lossless
+     * answer in hand ends the wait at once ([bestAcross]'s stopOnLossless);
+     * a quicker lossy answer is held for [DIRECT_LOSSLESS_GRACE_MS] while a
+     * lossless source is still looking, so a fast JioSaavn 320 cannot cancel
+     * a Tidal/Qobuz search mid-flight — Laya's rank-order wait, bounded by
+     * [DIRECT_BUDGET_MS] overall so playback is never held past it.
      *
      * ### Held to the upgrade path's bar
      *
@@ -361,8 +382,8 @@ object SourceResolver {
         lengthOf: (suspend () -> Int?)? = null,
     ): SourceStream? = coroutineScope {
         if (target.title.isBlank() || target.isVideo) return@coroutineScope null
-        val addons = directAddons()
-        if (addons.isEmpty()) return@coroutineScope null
+        val sources = directSources()
+        if (sources.isEmpty()) return@coroutineScope null
         // Never allowed to fail: a child of this scope that throws takes the
         // addon search down with it, and a missing runtime is not worth that.
         val length = lengthOf?.takeIf { target.durationSec == null }?.let { fetch ->
@@ -378,7 +399,7 @@ object SourceResolver {
         }
         val found = try {
             bestAcross(
-                addons,
+                sources,
                 target,
                 requestForNow(),
                 // Strict whenever a runtime is known, by the time the rows are
@@ -388,6 +409,9 @@ object SourceResolver {
                 driftSec = upgradeSlackSec(),
                 lengthLater = length?.let { pending -> { pending.await() } },
                 checkFileLength = true,
+                timeoutMs = DIRECT_BUDGET_MS,
+                losslessGraceMs = DIRECT_LOSSLESS_GRACE_MS,
+                stopOnLossless = true,
             )
         } finally {
             length?.cancel()
@@ -1602,6 +1626,12 @@ object SourceResolver {
 
     /** How long prefetch holds a lossy pin open for a lossless source beside it. */
     private const val PREFETCH_LOSSLESS_GRACE_MS = 4_000L
+
+    /** Laya's direct-stream budget: playback waits this long, no longer. */
+    private const val DIRECT_BUDGET_MS = 12_000L
+
+    /** How long a lossy direct answer waits on a still-looking lossless source. */
+    private const val DIRECT_LOSSLESS_GRACE_MS = 10_000L
 
     /**
      * How many of the matching rows are worth actually opening.

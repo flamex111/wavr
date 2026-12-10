@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -304,10 +307,21 @@ fun rememberMiniAutoMixArtwork(
     AutoMixRevealClockEffect()
 
     return { model, modifier ->
+        // Whether this surface has already shown a different song, read
+        // outside the key below (the key resets everything inside it).
+        val shown = remember { ShownCoverOwner() }
+        val slideIn = remember(occurrence) {
+            shown.owner != null && shown.owner != occurrence
+        }
+        SideEffect { if (occurrence != null) shown.owner = occurrence }
         // Keyed by the playing occurrence: a new song gets a fresh painter,
         // never the previous song's pixels held over while it loads.
         androidx.compose.runtime.key(occurrence ?: model) {
-            AutoMixCover(cover.framesFor(occurrence, gate, feed?.value), modifier, blur = false) { artworkModifier ->
+            AutoMixCover(
+                cover.framesFor(occurrence, gate, feed?.value), modifier,
+                blur = false, slideIn = slideIn,
+                slideKey = occurrence?.hashCode()?.toLong() ?: 0L,
+            ) { artworkModifier ->
                 AsyncImage(
                     model = model,
                     contentDescription = null,
@@ -337,17 +351,43 @@ internal fun AutoMixCover(
     frames: AutoMixCoverFrames?,
     modifier: Modifier,
     blur: Boolean,
+    /** The song changed under an already-shown cover: slide/blur the new one in. */
+    slideIn: Boolean = false,
+    slideKey: Long = 0L,
     fallback: @Composable (Modifier) -> Unit,
 ) {
-    // Upstream behaviour, restored: outside an AutoMix blend the live request
-    // draws directly. The wavr-added SongChangeReveal kept the previous cover
-    // mounted underneath and faded the new one in over it on a fixed clock,
-    // regardless of whether the new cover had loaded; combined with Coil's
-    // hold-over placeholder that pinned the previous artwork for as long as
-    // the new load took — the whole song when it failed. No layer here may
-    // draw a cover that does not belong to the current song.
+    // Outside an AutoMix blend the live request draws directly. The old
+    // SongChangeReveal kept the previous cover mounted underneath and faded
+    // the new one in over it on a fixed clock, regardless of whether the new
+    // cover had loaded; combined with Coil's hold-over placeholder that
+    // pinned the previous artwork for as long as the new load took — the
+    // whole song when it failed. No layer here may draw a cover that does
+    // not belong to the current song: on a song change the previous cover is
+    // gone in the same frame, and only the NEW cover slides in, sharpening
+    // out of a blur (Laya's feel, without its outgoing underlay). The slide
+    // starts on the change frame and never gates the load: the fallback is
+    // composed at once, so Coil starts fetching immediately and whatever
+    // pixels exist ride the same motion.
+    // Owned here, above the frames toggle: if a live AutoMix pair covers the
+    // change and the fallback only returns after it, the slide has already
+    // run and must not replay mid-song.
+    val appReduced = PlayerSettings.reduceAnimation.collectAsState()
+    val systemMotion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val reduced = appReduced.value || systemMotion?.scaleFactor == 0f
+    val slideProgress = remember(slideKey, slideIn) {
+        Animatable(if (slideIn && !reduced) 0f else 1f)
+    }
+    LaunchedEffect(slideKey, slideIn) {
+        if (slideIn && slideProgress.value < 1f) {
+            slideProgress.animateTo(1f, tween(SONG_CHANGE_SLIDE_MS, easing = FastOutSlowInEasing))
+        }
+    }
     if (frames == null) {
-        fallback(modifier)
+        if (!slideIn) {
+            fallback(modifier)
+        } else {
+            SongChangeSlideBlur(modifier, blur, slideKey, slideProgress, fallback)
+        }
         return
     }
     val base = frames.base
@@ -417,13 +457,24 @@ internal fun DecodedCover(result: DecodedAutoMixCover, modifier: Modifier) {
 
 @Composable
 internal fun AutoMixPlayerCover(art: PlayerArtwork, frames: AutoMixCoverFrames?, modifier: Modifier) {
+    // Whether the sleeve has already shown a different song, read outside
+    // the key below (the key resets everything inside it). The first cover
+    // a fresh player shows does not slide; every change after it does.
+    val shown = remember { ShownCoverOwner() }
+    val slideIn = remember(art.ownerKey) {
+        shown.owner != null && shown.owner != art.ownerKey
+    }
+    SideEffect { shown.owner = art.ownerKey }
     // Strictly keyed by the owning song: on a track change the painter is
     // recreated for the new song in the same frame, so the previous cover
     // cannot survive as a placeholder, a crossfade source or a stale state.
-    // Until the new cover loads the sleeve's empty tile shows — honest, and
-    // only ever for the load itself.
+    // Until the new cover loads the sleeve's empty tile shows under the
+    // incoming slide — honest, and only ever for the load itself.
     androidx.compose.runtime.key(art.ownerKey) {
-        AutoMixCover(frames, modifier, blur = true) { artworkModifier ->
+        AutoMixCover(
+            frames, modifier, blur = true, slideIn = slideIn,
+            slideKey = art.ownerKey.hashCode().toLong(),
+        ) { artworkModifier ->
             AsyncImage(
                 model = art.request,
                 contentDescription = null,
@@ -435,3 +486,50 @@ internal fun AutoMixPlayerCover(art: PlayerArtwork, frames: AutoMixCoverFrames?,
     }
 }
 
+/** The last cover owner a surface showed, so a change can slide and a first show cannot. */
+private class ShownCoverOwner {
+    var owner: Any? = null
+}
+
+/**
+ * The new song's cover arriving: it slides in from the trailing side while
+ * sharpening out of a blur, starting on the very frame the song changes.
+ * The previous cover is never composed here — zero frames of it — and the
+ * content is composed immediately, so its load is never delayed by the
+ * motion. Reduce-animation (app or system) makes it a cut.
+ */
+@Composable
+private fun SongChangeSlideBlur(
+    modifier: Modifier,
+    blur: Boolean,
+    slideKey: Long,
+    progress: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val appReduced = PlayerSettings.reduceAnimation.collectAsState()
+    val systemMotion = rememberCoroutineScope().coroutineContext[MotionDurationScale]
+    val reduced = appReduced.value || systemMotion?.scaleFactor == 0f
+    // A floor under the reveal so the incoming cover is visible — blurred
+    // and offset — from its first frame, not a fade out of nothing.
+    val reveal = { 0.15f + 0.85f * progress.value }
+    val reducedMotion = { reduced }
+    val blurReveal = PlayerPlatform.host.autoMixIncomingReveal(
+        reveal, reducedMotion, slideKey, blur,
+    )
+    Box(modifier) {
+        content(
+            Modifier.fillMaxSize()
+                .graphicsLayer {
+                    val remaining = 1f - progress.value
+                    translationX = remaining * size.width * SONG_CHANGE_SLIDE_FRACTION
+                    scaleX = 1f + remaining * 0.04f
+                    scaleY = 1f + remaining * 0.04f
+                }
+                .then(blurReveal),
+        )
+    }
+}
+
+/** Long enough to read as a slide, short enough to never feel like waiting. */
+private const val SONG_CHANGE_SLIDE_MS = 450
+private const val SONG_CHANGE_SLIDE_FRACTION = 0.22f

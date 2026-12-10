@@ -74,10 +74,19 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
     val prioritizeSpotifyCanvas by PlayerSettings.prioritizeSpotifyCanvas.collectAsStateWithLifecycle()
     val meteredConnection by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
-    // The switch turns the feature off outright; this is the narrower "not
-    // over cellular" case — see [PlayerSettings.canvasOverCellular] for why a
-    // clip's own loop makes that worth guarding separately from a still image.
-    val canvasAllowedNow = canvasEnabled && (meteredConnection != true || canvasOverCellular)
+    // Existence and display are different questions, and the menu asks the
+    // first: "is there an animated clip for this song?" The animated-art
+    // switch only answers the second — it hides the clip behind the still
+    // sleeve. It must not erase a clip that was found, nor stop the lookup
+    // that decides whether one exists; conflating the two made the menu say
+    // "No animated clip found for this song" (row disabled) the moment the
+    // listener switched to album art over a clip that was playing, leaving
+    // no way back. So the lookup below is gated only by the narrower "not
+    // over cellular" case — see [PlayerSettings.canvasOverCellular] for why
+    // a clip's own loop makes that worth guarding separately from a still
+    // image — and [canvasAllowedNow] gates only what is shown.
+    val searchAllowedNow = meteredConnection != true || canvasOverCellular
+    val canvasAllowedNow = canvasEnabled && searchAllowedNow
     // Keyed on the song's identity rather than its videoId: a version switch
     // swaps the videoId for another cut of the *same* song, and a canvas is
     // searched for by title and artist — resetting here threw the clip out
@@ -86,10 +95,32 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // clean; the same-titled-impostor case is guarded where the clip is
     // adopted, by [CanvasArtwork.matches].
     var canvas by remember(song.title, song.artist) { mutableStateOf<CanvasArtwork?>(null) }
-    LaunchedEffect(song.videoId, song.albumName, canvasAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
-        if (!canvasAllowedNow) {
-            canvas = null
-            CanvasMenuStatus.publish(song.videoId, hasClip = false, searching = false)
+    // Whether a lookup for this song has actually completed under the
+    // current source settings. "No animated clip found" may only be
+    // published once this is true and nothing was found; before that the
+    // honest status is still searching (or waiting for an unmetered
+    // connection), never a miss that was never looked for.
+    var searched by remember(song.title, song.artist, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+        mutableStateOf(false)
+    }
+    // Keyed on [searchAllowedNow], not [canvasAllowedNow]: toggling the
+    // animated-art switch neither re-runs nor cancels the lookup, and the
+    // found clip stays in [canvas] so switching back shows it in the same
+    // frame instead of searching again.
+    LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+        if (!searchAllowedNow) {
+            // Metered and not allowed over cellular: no network lookup, but
+            // also no amnesia. Keep whatever was already found (in state or
+            // in the settled cache, neither of which costs data) and report
+            // exactly that; an unsearched song reports searching, so the
+            // menu waits instead of claiming there is no clip.
+            canvas = canvas?.takeIf {
+                (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+                    it.matches(song.title, song.artist, song.albumName)
+            } ?: PlayerPlatform.host.cachedCanvas(song)?.takeIf {
+                it.matches(song.title, song.artist, song.albumName)
+            }
+            CanvasMenuStatus.publish(song.videoId, hasClip = canvas != null, searching = !searched)
             return@LaunchedEffect
         }
         // Anything already settled for this track paints immediately: a
@@ -117,21 +148,28 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // than pulling a playing clip out from under itself.
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        searched = true
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = false)
     }
 
-    // Synchronous owner guard: on next/prev the previous clip must leave the
-    // screen in the same frame, not when the effect above gets round to it.
-    val shown = canvas?.takeIf {
-        canvasAllowedNow && (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
+    // The clip known to exist for this song, whether or not it is being
+    // shown: this, not [shown], is what the menu status describes.
+    val knownClip = canvas?.takeIf {
+        (!disableSpotifyCanvas || it.source != CanvasSource.SPOTIFY) &&
             it.matches(song.title, song.artist, song.albumName)
     }
-    // Only ever raise the flag here, keyed to this song: the clip on screen
-    // can also arrive through the AutoMix pair (promoted incoming clip)
-    // while this session lookup came back empty, and clearing the flag from
-    // here made the menu say "No animated clip found" over a clip that was
-    // playing. A new song clears it below.
-    val hasClipNow = shown != null
+    // Synchronous owner guard: on next/prev the previous clip must leave the
+    // screen in the same frame, not when the effect above gets round to it.
+    // The animated-art switch acts here and only here: off means the still
+    // sleeve draws, while [knownClip] and its menu status stay found.
+    val shown = knownClip?.takeIf { canvasAllowedNow }
+    // Only ever raise the flag here, keyed to this song: the clip can also
+    // arrive through the AutoMix pair (promoted incoming clip) while this
+    // session lookup came back empty, and clearing the flag from here made
+    // the menu say "No animated clip found" over a clip that was playing —
+    // or, with the switch off, over a clip that exists but is hidden. A
+    // new song clears it below.
+    val hasClipNow = knownClip != null
     LaunchedEffect(hasClipNow, song.videoId) {
         if (hasClipNow) {
             CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)

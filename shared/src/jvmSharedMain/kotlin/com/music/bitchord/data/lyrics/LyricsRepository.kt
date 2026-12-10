@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+
 package com.music.bitchord.data.lyrics
 
 import kotlinx.coroutines.CancellationException
@@ -7,8 +9,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
+import java.security.MessageDigest
+import kotlin.io.encoding.Base64
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
@@ -130,11 +137,36 @@ object LyricsRepository {
         // when the lock screen opens instead of being raced for again from
         // scratch (which left the lock line absent for a track whose lyrics
         // the sheet had already shown).
-        val cacheKey = cacheKey(videoId, sequence, prioritizeSyllableSync)
-        results[cacheKey]?.let { cached ->
-            onSourceResult?.invoke(cached.source, cached)
-            return cached
+        //
+        // The cache is keyed on the *song* (cleaned title + artist, with the
+        // duration checked on read), not the video id and not the settings
+        // that chose the answer. The old key — videoId|sequence|prioritize,
+        // in memory only, holding just the race winner — missed on replay
+        // after a restart, after a lossless substitution swapped the id
+        // under the same song, after any Settings reorder, and for every
+        // manual single-provider fetch (a different sequence). Each miss
+        // re-raced every provider, and a provider having a bad minute then
+        // reported "not found" for lyrics it had already handed over once.
+        // Now every provider's hit is kept, in memory and on disk, and a
+        // replay is answered from it before anyone is asked again.
+        val songKey = songKey(title, artist)
+        val cached = withContext(Dispatchers.IO) { cachedProviders(songKey, durationMs, sequence) }
+        cached.values.forEach { onSourceResult?.invoke(it.source, it) }
+        val cachedBest = bestOf(cached.values, sequence)
+        if (cachedBest != null && cachedBest.lines.any { it.timeMs > 0 } &&
+            (cachedBest.lines.any { it.isWordSynced } ||
+                LyricsSource.LRC_RED !in sequence ||
+                LyricsSource.LRC_RED in cached)
+        ) {
+            // Synced lyrics already in hand and no better class left to
+            // hope for from the pinned first source: answer now, no race,
+            // no "Getting the lyrics" on a song already known.
+            return cachedBest
         }
+        // A lesser cached answer (plain, or line-synced with lrc.red still
+        // untried) has already been reported above so the caller can show
+        // it at once; the race below is only an upgrade hunt, and its
+        // result is merged with the cache before returning.
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -182,6 +214,9 @@ object LyricsRepository {
                         hit,
                         documents::get,
                     )?.let { result(source, it) }
+                    if (found != null && found.lines.isNotEmpty()) {
+                        rememberProvider(songKey, durationMs, found)
+                    }
                     onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
@@ -195,8 +230,21 @@ object LyricsRepository {
         }
 
         return try {
-            pick(racing.map { (source, job) -> source to suspend { job.await() } }, prioritizeSyllableSync)
-                ?.also { if (it.lines.isNotEmpty()) results[cacheKey] = it }
+            val picked = pick(
+                racing.map { (source, job) -> source to suspend { job.await() } },
+                prioritizeSyllableSync,
+            )
+            // Never settle for less than the cache already held: a race
+            // that timed out or came back plain must not displace a synced
+            // answer found on an earlier play.
+            val merged = bestOf(
+                listOfNotNull(picked, cachedBest) +
+                    withContext(Dispatchers.IO) {
+                        cachedProviders(songKey, durationMs, sequence)
+                    }.values,
+                sequence,
+            )
+            merged
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.
@@ -379,33 +427,242 @@ object LyricsRepository {
     /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
     private const val GENIUS_CAP_MS = 3_000L
 
-    /** How many tracks' lyrics to keep in hand; see [results]. */
-    private const val REMEMBERED_RESULTS = 50
+    /** How many songs' provider hits to keep in hand; see [providerCache]. */
+    private const val REMEMBERED_SONGS = 100
 
     /**
-     * Lyrics already found, by track and the settings that chose them, so
-     * every surface — sheet, panel, lock screen — shares one answer instead
-     * of each racing the providers again. In memory only, like [isrcs]:
-     * losing it costs one lookup, keeping it on disk would keep a wrong
-     * answer on disk too. Only non-empty results are kept; a miss is
-     * retried next time.
+     * Every provider hit for a song, by [songKey] then source. In memory
+     * for speed, mirrored to disk (see [installCacheDir]) so a replay
+     * after a restart is still answered without a race. Only hits are
+     * kept — a miss is retried next time, never remembered as fact.
      */
-    private val results: MutableMap<String, Result> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, Result>(REMEMBERED_RESULTS, 0.75f, true) {
-            override fun removeEldestEntry(eldest: Map.Entry<String, Result>) =
-                size > REMEMBERED_RESULTS
-        },
-    )
+    private val providerCache: MutableMap<String, MutableMap<LyricsSource, Result>> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, MutableMap<LyricsSource, Result>>(
+                REMEMBERED_SONGS, 0.75f, true,
+            ) {
+                override fun removeEldestEntry(
+                    eldest: Map.Entry<String, MutableMap<LyricsSource, Result>>,
+                ) = size > REMEMBERED_SONGS
+            },
+        )
 
-    private fun cacheKey(
-        videoId: String,
+    /** Where provider hits persist; set by the app, see [installCacheDir]. */
+    @Volatile
+    private var diskDir: File? = null
+
+    /**
+     * Points the persistent lyrics cache at [dir] (the app's files dir on
+     * Android). Until this is called — desktop, tests — the cache falls
+     * back to `~/.wavr/lyrics-cache` when a home directory exists, and to
+     * memory-only when it does not. Safe to call repeatedly.
+     */
+    fun installCacheDir(dir: File) {
+        diskDir = dir
+    }
+
+    private fun cacheDir(): File? {
+        diskDir?.let { return it }
+        val home = System.getProperty("user.home")?.takeIf { it.isNotBlank() }
+            ?: return null
+        return File(home, ".wavr/lyrics-cache").also { diskDir = it }
+    }
+
+    /**
+     * The song, not the upload: cleaned title + artist, case- and
+     * punctuation-folded. The same recording reached through a different
+     * video id (lossless substitution, a re-upload, search vs library)
+     * lands on the same key; the duration stored beside the lyrics is
+     * checked on read so a different edit of the same name is refused.
+     */
+    private fun songKey(title: String, artist: String): String {
+        fun fold(value: String) = value.lowercase()
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+        val raw = fold(title.forLyricsSearch()) + "|" + fold(artist.artistForLyricsSearch())
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    /** Best of [candidates]: word-synced, then line-synced, then plain; ties by [sequence]. */
+    private fun bestOf(candidates: Collection<Result>, sequence: List<LyricsSource>): Result? {
+        fun rank(result: Result) = when {
+            result.lines.any { it.isWordSynced } -> 2
+            result.lines.any { it.timeMs > 0 } -> 1
+            else -> 0
+        }
+        return candidates.filter { it.lines.isNotEmpty() }
+            .maxWithOrNull(
+                compareBy<Result> { rank(it) }
+                    .thenBy { -(sequence.indexOf(it.source).takeIf { i -> i >= 0 } ?: sequence.size) },
+            )
+    }
+
+    /**
+     * Provider hits already held for [songKey] among [sequence], loading
+     * any that are only on disk. A stored hit whose duration disagrees
+     * with [durationMs] by more than a few seconds is a different edit
+     * and is left out (but not deleted: another play may match it).
+     */
+    private fun cachedProviders(
+        songKey: String,
+        durationMs: Long,
         sequence: List<LyricsSource>,
-        prioritizeSyllableSync: Boolean,
-    ): String = buildString {
-        append(videoId)
-        append('|')
-        sequence.forEach { append(it.name).append(',') }
-        append('|').append(prioritizeSyllableSync)
+    ): Map<LyricsSource, Result> {
+        val held = synchronized(providerCache) {
+            providerCache.getOrPut(songKey) { ConcurrentHashMap() }
+        }
+        val found = mutableMapOf<LyricsSource, Result>()
+        for (source in sequence) {
+            held[source]?.let { found[source] = it; continue }
+            val fromDisk = readDisk(songKey, source, durationMs) ?: continue
+            held[source] = fromDisk
+            found[source] = fromDisk
+        }
+        return found
+    }
+
+    private fun rememberProvider(songKey: String, durationMs: Long, result: Result) {
+        synchronized(providerCache) {
+            providerCache.getOrPut(songKey) { ConcurrentHashMap() }[result.source] = result
+        }
+        // Disk write off the provider's path: the answer is already in
+        // hand and must not wait on the filesystem to be shown.
+        raceScope.launch { writeDisk(songKey, durationMs, result) }
+    }
+
+    private fun diskFile(songKey: String, source: LyricsSource): File? =
+        cacheDir()?.let { File(it, "$songKey-${source.name}.lyr") }
+
+    private fun readDisk(songKey: String, source: LyricsSource, durationMs: Long): Result? {
+        val file = diskFile(songKey, source) ?: return null
+        return try {
+            if (!file.isFile) return null
+            val lines = file.readLines(Charsets.UTF_8)
+            if (lines.size < 3 || lines[0] != CACHE_FORMAT) return null
+            val storedDuration = lines[1].toLongOrNull() ?: return null
+            if (durationMs > 0 && storedDuration > 0 &&
+                kotlin.math.abs(storedDuration - durationMs) > DURATION_TOLERANCE_MS
+            ) {
+                return null
+            }
+            if (lines[2] != source.name) return null
+            val decoded = lines.drop(3).mapNotNull { decodeLine(it) }
+            decoded.takeIf { it.isNotEmpty() }?.let { Result(source, it) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeDisk(songKey: String, durationMs: Long, result: Result) {
+        try {
+            val file = diskFile(songKey, result.source) ?: return
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(
+                buildString {
+                    appendLine(CACHE_FORMAT)
+                    appendLine(durationMs)
+                    appendLine(result.source.name)
+                    result.lines.forEach { appendLine(encodeLine(it)) }
+                },
+                Charsets.UTF_8,
+            )
+            if (!tmp.renameTo(file)) {
+                tmp.copyTo(file, overwrite = true)
+                tmp.delete()
+            }
+            pruneDisk(file.parentFile)
+        } catch (_: Exception) {
+            // A cache that cannot write is still a cache in memory.
+        }
+    }
+
+    /** Keeps the disk cache bounded; oldest provider files go first. */
+    private fun pruneDisk(dir: File?) {
+        val files = dir?.listFiles { f -> f.name.endsWith(".lyr") } ?: return
+        if (files.size <= MAX_DISK_FILES) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - MAX_DISK_FILES)
+            .forEach { it.delete() }
+    }
+
+    private const val CACHE_FORMAT = "wavr-lyrics-cache-v1"
+    private const val DURATION_TOLERANCE_MS = 4_000L
+    private const val MAX_DISK_FILES = 400
+
+    // One line per lyric line, tab-separated, text Base64 so no lyric can
+    // break the framing: timeMs, sungUntilMs (-1 = none), alignment,
+    // text, words, background. A word is start,end,syllables,text with
+    // syllables as start:end:startChar:endChar joined by ';', words
+    // joined by ','. Background is a nested line encoding after a '|'
+    // (backgrounds never nest further). timingSource is display-only
+    // translation state and is deliberately not persisted.
+    private fun encodeText(text: String): String =
+        Base64.UrlSafe.encode(text.toByteArray(Charsets.UTF_8))
+
+    private fun decodeText(text: String): String =
+        Base64.UrlSafe.decode(text).decodeToString()
+
+    private fun encodeLine(line: LyricLine): String {
+        val words = line.words.joinToString(",") { word ->
+            val syllables = word.syllables.joinToString(";") {
+                "${it.startMs}:${it.endMs}:${it.startChar}:${it.endChar}"
+            }
+            "${word.startMs},${word.endMs},$syllables,${encodeText(word.text)}"
+        }
+        val head = listOf(
+            line.timeMs.toString(),
+            (line.sungUntilMs ?: -1L).toString(),
+            line.alignment.name,
+            encodeText(line.text),
+            words,
+        ).joinToString("\t")
+        val background = line.background ?: return head
+        return head + "|" + encodeLine(background.copy(background = null))
+    }
+
+    private fun decodeLine(raw: String): LyricLine? = try {
+        val (head, backgroundRaw) = raw.split("|", limit = 2)
+            .let { it[0] to it.getOrNull(1) }
+        val fields = head.split("\t")
+        if (fields.size < 5) {
+            null
+        } else {
+            val words = fields[4].takeIf { it.isNotEmpty() }
+                ?.split(",")
+                ?.chunked(4)
+                ?.mapNotNull { parts ->
+                    if (parts.size < 4) return@mapNotNull null
+                    val syllables = parts[2].takeIf { it.isNotEmpty() }
+                        ?.split(";")
+                        ?.mapNotNull { syllable ->
+                            val nums = syllable.split(":").mapNotNull { it.toLongOrNull() }
+                            if (nums.size < 4) null else LyricSyllable(
+                                nums[0], nums[1], nums[2].toInt(), nums[3].toInt(),
+                            )
+                        }
+                        ?: emptyList()
+                    LyricWord(
+                        startMs = parts[0].toLong(),
+                        endMs = parts[1].toLong(),
+                        text = decodeText(parts[3]),
+                        syllables = syllables,
+                    )
+                }
+                ?: emptyList()
+            LyricLine(
+                timeMs = fields[0].toLong(),
+                text = decodeText(fields[3]),
+                words = words,
+                sungUntilMs = fields[1].toLong().takeIf { it >= 0 },
+                background = backgroundRaw?.let { decodeLine(it) },
+                alignment = runCatching { LyricAlignment.valueOf(fields[2]) }
+                    .getOrDefault(LyricAlignment.Start),
+            )
+        }
+    } catch (_: Exception) {
+        null
     }
 
     /**

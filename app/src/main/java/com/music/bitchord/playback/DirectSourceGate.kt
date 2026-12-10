@@ -83,7 +83,7 @@ object DirectSourceGate {
      */
     fun isActive(): Boolean =
         AppSettings.directSourceStream.value && !ListenTogether.state.value.inParty &&
-            SourceResolver.directAddons().isNotEmpty()
+            SourceResolver.directSources().isNotEmpty()
 
     private data class Open(val playing: Set<String>, val next: String?)
 
