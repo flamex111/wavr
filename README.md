@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.3/wavr-mobile-v1.11.3.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.3) | Android 8.0+, about 81 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.3/wavr-tv-v1.11.3.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.3) | Sideload on Android TV / Google TV, about 69 MB |
-| 🪟 **Windows** | [**wavr-1.0.53.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-53/wavr-1.0.53.msi) · [wavr-1.0.53.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-53/wavr-1.0.53.exe) | [1.0.53](https://github.com/flamex111/wavr/releases/tag/desktop-build-53) | About 309 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.4/wavr-mobile-v1.11.4.apk) | [1.11.3](https://github.com/flamex111/wavr/releases/tag/v1.11.4) | Android 8.0+, about 81 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.3.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.4/wavr-tv-v1.11.4.apk) | [1.11.4](https://github.com/flamex111/wavr/releases/tag/v1.11.4) | Sideload on Android TV / Google TV, about 69 MB |
+| 🪟 **Windows** | [**wavr-1.0.54.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-54/wavr-1.0.54.msi) · [wavr-1.0.54.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-54/wavr-1.0.54.exe) | [1.0.54](https://github.com/flamex111/wavr/releases/tag/desktop-build-54) | About 309 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -131,6 +131,20 @@ Real captures straight off the phone — nothing here is a mock-up.
 
 ## 🆕 What's new
 
+### Android / TV 1.11.4
+- **Spotify Wrapped, fully animated** — ripple-wave story, count-up minutes, trading-card top artists, countdown; Apple Music Replay reel and the premium wavr glass/SF style alongside.
+- **Album art transition fixed** — tapping next with animated art playing swaps instantly, no stale or late-reversed artwork.
+- **Lossless honesty** — if a Tidal/Qobuz session truly expires, wavr says "verify again" instead of sitting on "Upgrading quality"; single-version matches accepted.
+- **Menu back in original order**, animated-clip status always shown ("No animated clip found for this song" when there is none).
+- **Backup onboarding** — "Keep your Wrapped safe" Drive backup step, auto-restore on reinstall, exports named `wavr-backup-…`.
+
+### Windows 1.0.54
+- **Animated Spotify Wrapped** on desktop too, with the premium wavr glass style.
+- Everything from 1.0.53: Wrapped in 3 styles, Wavr Connect receiver, frosted-glass menus, sleep timer, Best Part, story share, local import, block, backup, AutoEq profiles.
+
+<details>
+<summary><b>1.11.3 / Windows 1.0.53</b></summary>
+
 ### Android / TV 1.11.3
 - **Lossless in seconds** — Tidal/Qobuz sessions renew properly, no more repeated verification, quality upgrade no longer takes half the song.
 - **Lyrics instantly** — the first good answer applies right away instead of waiting on slow providers.
@@ -143,6 +157,8 @@ Real captures straight off the phone — nothing here is a mock-up.
 - **Wavr Connect** receiver + remote control, frosted-glass menus, phone-style art transitions.
 - Sleep timer, Best Part, lyrics story share, liked auto-download, lyrics translation/romanization, local files import, block artist/song, backup export/import, AutoEq earbud profiles.
 - Everything from 1.0.50: pause fixed, robust model/update downloads, landscape convert-to-video, side lyrics, glass finish, player-engine choice.
+
+</details>
 
 <details>
 <summary><b>Older releases (1.0.15 – 1.11.2 / Windows 1.0.50)</b></summary>
