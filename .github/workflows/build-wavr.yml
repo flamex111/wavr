@@ -26,6 +26,10 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { java-version: '17', distribution: 'temurin' }
+      # No dependency cache meant every release pulled the whole graph from
+      # Maven Central cold, which started answering 429 and failing the build
+      # before compilation. The setup action caches and retries.
+      - uses: gradle/actions/setup-gradle@v4
       - name: Apply wavr rebrand
         run: |
           # wavr rebrand of BitChord (GPL-3.0). Run at repo root. Keeps Kotlin package/namespace.
