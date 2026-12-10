@@ -1591,3 +1591,151 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt 
                      if (automixEnabled && artworkPreferences.miniPlayerTransition && miniArtworkModel != null) {
                          miniArtwork(miniArtworkModel, Modifier.fillMaxSize())
                      }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt
+index 934f59b..60d6cce 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/party/HandoffReceiver.kt
+@@ -48,6 +48,11 @@ class HandoffReceiver(
+         fun probe(): Triple<Boolean, Long, String?>
+ 
+         fun pause()
++        fun resume()
++        fun next()
++        fun previous()
++        fun setVolume(percent: Int)
++        fun loadQueue(songs: List<Song>, index: Int, positionMs: Long)
+     }
+ 
+     data class UiState(
+@@ -67,6 +72,9 @@ class HandoffReceiver(
+     private var handoffJob: Job? = null
+     private var debounceJob: Job? = null
+     private var lastSeq: Long = -1
++    private var handedOver = false
++    private var partyQueue: List<PartyTrack> = emptyList()
++    private var lastTrackId: String? = null
+ 
+     fun start() {
+         if (_state.value.running) return
+@@ -102,7 +110,17 @@ class HandoffReceiver(
+             if (playback.seq <= lastSeq) return // stale
+             lastSeq = playback.seq
+             val track = playback.track ?: return
+-            if (!playback.isPlaying) return // the phone only hands over what it's playing
++            if (!playback.isPlaying) {
++                if (handedOver) { performer.pause(); _state.update { it.copy(status = "Paused from phone") } }
++                return
++            }
++            if (handedOver && track.videoId == lastTrackId) {
++                // Same song: a seek (or resume) from the phone.
++                val (_, pos, _) = performer.probe()
++                val want = playback.effectivePositionMs.takeIf { it > 0 } ?: playback.positionMs
++                if (kotlin.math.abs(pos - want) > 4_000) performer.seek(want) else performer.resume()
++                return
++            }
+             // setTrack, seek and play arrive as three frames a moment apart;
+             // settle on the last one before touching the player.
+             debounceJob?.cancel()
+@@ -112,7 +130,7 @@ class HandoffReceiver(
+             }
+         }
+ 
+-        override fun onQueue(queue: PartyQueue) = Unit
++        override fun onQueue(queue: PartyQueue) { partyQueue = queue.items }
+ 
+         override fun onMembers(members: List<PartyMember>, maxMembers: Int, hostOnlyControl: Boolean) {
+             val count = members.count { it.connected }
+@@ -122,6 +140,12 @@ class HandoffReceiver(
+ 
+         override fun onRelay(from: String?, name: String?, data: kotlinx.serialization.json.JsonObject?) {
+             log("relay '${name ?: "?"}' from ${from ?: "?"}")
++            if (name == "connect.volume") {
++                val pct = data?.get("percent")?.toString()?.toIntOrNull() ?: return
++                performer.setVolume(pct)
++            }
++            if (name == "connect.next") performer.next()
++            if (name == "connect.previous") performer.previous()
+         }
+ 
+         override fun onClosed(reason: String) {
+@@ -147,7 +171,13 @@ class HandoffReceiver(
+                 thumbnailUrl = track.thumbnailUrl,
+                 durationText = track.durationMs?.let(::formatDuration) ?: "",
+             )
+-            performer.load(song, requestedMs)
++            lastTrackId = track.videoId
++            val qIndex = partyQueue.indexOfFirst { it.videoId == track.videoId }
++            if (qIndex >= 0 && partyQueue.size > 1) {
++                performer.loadQueue(partyQueue.map { t -> Song(videoId = t.videoId, title = t.title, artist = t.artist, thumbnailUrl = t.thumbnailUrl, durationText = t.durationMs?.let(::formatDuration) ?: "") }, qIndex, requestedMs)
++            } else {
++                performer.load(song, requestedMs)
++            }
+ 
+             val startedAt = System.currentTimeMillis()
+             var lastPlayingPos: Long? = null
+@@ -183,6 +213,7 @@ class HandoffReceiver(
+     }
+ 
+     private fun ack(track: PartyTrack, positionMs: Long) {
++        handedOver = true
+         client.sendRelay("handoff.ack", buildJsonObject { put("positionMs", positionMs) })
+         _state.update { it.copy(status = "Playing '${track.title}' (handed over)") }
+         log("ACK sent: '${track.title}' playing at ${positionMs}ms")
+@@ -205,7 +236,7 @@ class HandoffReceiver(
+     }
+ 
+     companion object {
+-        const val DEFAULT_SERVER = "https://wavr-party.onrender.com"
++        const val DEFAULT_SERVER = "https://bitchord-listen-together.onrender.com"
+ 
+         /** How long after a handoff request we keep trying before answering with handoff.error. */
+         const val ACK_WINDOW_MS = 25_000L
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+index c32cda4..3bf234f 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
+@@ -209,6 +209,17 @@ class WavrAppState(
+                 override fun pause() {
+                     if (player.state.value.isPlaying) player.togglePlayPause()
+                 }
++
++                override fun resume() {
++                    if (!player.state.value.isPlaying) player.togglePlayPause()
++                }
++
++                override fun next() = player.next()
++                override fun previous() = player.previous()
++                override fun setVolume(percent: Int) = player.setVolume(percent)
++                override fun loadQueue(songs: List<com.music.bitchord.data.model.Song>, index: Int, positionMs: Long) {
++                    player.playTracks(songs, index)
++                }
+             },
+         )
+     }
+diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+index 5cb99ac..b8cf7a2 100644
+--- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
++++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
+@@ -49,10 +49,10 @@ fun ReceiveScreen(receiver: HandoffReceiver) {
+             .padding(horizontal = 28.dp, vertical = 12.dp),
+         horizontalAlignment = Alignment.CenterHorizontally,
+     ) {
+-        ReceiveCard(title = "Receive from phone") {
++        ReceiveCard(title = "Wavr Connect") {
+             Text(
+-                "Start listening here, then choose \"Send to desktop\" on your phone and enter this code. " +
+-                    "Your phone keeps playing until this computer takes over the song.",
++                "Start listening here, then on your phone open the player menu → Wavr Connect and enter this code. " +
++                    "Playback moves to this computer; your phone becomes the remote.",
+                 color = colors.textSecondary,
+                 fontSize = 13.sp,
+             )
+@@ -89,7 +89,7 @@ fun ReceiveScreen(receiver: HandoffReceiver) {
+ 
+             if (state.code != null) {
+                 Spacer(Modifier.height(22.dp))
+-                Text("Party code", color = colors.textSecondary, fontSize = 12.sp)
++                Text("Connect code", color = colors.textSecondary, fontSize = 12.sp)
+                 Spacer(Modifier.height(6.dp))
+                 Box(
+                     modifier = Modifier
