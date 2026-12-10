@@ -248,7 +248,7 @@ object AppSettings {
     val wifiOnlyDownloads = MutableStateFlow(true)
 
     /** Lock-screen player (ported from Laya): off until set up in Settings. */
-    val lockScreenPlayer = MutableStateFlow(true)
+    val lockScreenPlayer = MutableStateFlow(false)
     val lockScreenLyricsInteractive = MutableStateFlow(false)
     val lockScreenProgress = MutableStateFlow(true)
     val hideAiSongs = MutableStateFlow(true)
@@ -1057,7 +1057,7 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
-        lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, true)
+        lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, false)
         lockScreenLyricsInteractive.value = prefs.getBoolean(KEY_LOCK_SCREEN_LYRICS_INTERACTIVE, false)
         lockScreenProgress.value = prefs.getBoolean(KEY_LOCK_SCREEN_PROGRESS, true)
         hideAiSongs.value = prefs.getBoolean(KEY_HIDE_AI_SONGS, true)
