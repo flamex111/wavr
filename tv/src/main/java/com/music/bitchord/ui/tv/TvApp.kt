@@ -59,6 +59,8 @@ import androidx.compose.ui.zIndex
 import androidx.media3.session.MediaController
 import com.music.bitchord.R
 import com.music.bitchord.data.model.BrowseType
+import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.TvSettings
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.ui.MainViewModel
@@ -182,6 +184,32 @@ fun TvApp(
     LaunchedEffect(signedIn) {
         if (!signedIn) {
             TvSettings.wipeAllPins()
+        }
+    }
+
+    // Lyrics follow whatever is playing, fetched app-wide the moment the
+    // track changes — the same trigger the phone uses. This used to live
+    // only in the Now Playing screen, so the lookup did not even start
+    // until that screen opened and lyrics always felt late; it also passed
+    // no catalogue duration, so a track whose player duration had not
+    // landed yet was turned away and never retried.
+    val syncedLyricsEnabled by AppSettings.syncedLyrics.collectAsState()
+    val lyricsSources by AppSettings.lyricsSources.collectAsState()
+    val lyricsSourceOrder by AppSettings.lyricsSourceOrder.collectAsState()
+    val prioritizeSyllableSync by AppSettings.prioritizeSyllableSync.collectAsState()
+    LaunchedEffect(
+        playerState.song?.videoId, playerState.durationMs, syncedLyricsEnabled,
+        lyricsSources, lyricsSourceOrder, prioritizeSyllableSync,
+    ) {
+        playerState.song?.let { song ->
+            viewModel.loadLyrics(
+                videoId = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                durationMs = playerState.durationMs.takeIf { it > 0L } ?: song.durationMillis(),
+                album = song.albumName,
+                localUri = song.localUri,
+            )
         }
     }
 
@@ -561,7 +589,7 @@ private fun TvTopBar(
         // The mark only, as the phone's Home heading shows it.
         Icon(
             painter = painterResource(R.drawable.ic_logo),
-            contentDescription = "BitChord",
+            contentDescription = "wavr",
             tint = TvGlass.TextPrimary,
             modifier = Modifier
                 .align(Alignment.CenterStart)
@@ -654,7 +682,8 @@ private fun TvAvatarButton(
     }
 }
 
-/** The BitChord mark, for the few places that show the app itself. */
+/** The wavr mark, for the few places that show the app itself. Brand tile:
+ *  the phone launcher's violet-to-cyan gradient, white wave-w on top. */
 @Composable
 fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp = 96.dp) {
     Box(
@@ -662,15 +691,17 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
             .size(size)
             .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.225f))
             .background(
-                Brush.linearGradient(listOf(Color(0xFFFF5468), Color(0xFFE3173A))),
+                Brush.linearGradient(listOf(Color(0xFF8250FF), Color(0xFF00D6FF))),
             ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_logo),
-            contentDescription = "BitChord",
+            contentDescription = "wavr",
             tint = Color.White,
-            modifier = Modifier.size(size * 0.52f),
+            modifier = Modifier
+                .height(size * 0.38f)
+                .aspectRatio(730f / 484f),
         )
     }
 }

@@ -335,6 +335,9 @@ internal fun TvTransport(
     onScrub: (Long) -> Unit,
     onSelectOnScrubber: () -> Unit,
     onOpenUpNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
     onToggleLike: () -> Unit,
     onToggleLyrics: () -> Unit,
     onToggleUpNext: () -> Unit,
@@ -366,7 +369,34 @@ internal fun TvTransport(
                 )
                 TvQualityLine(showStats = showStats, modifier = Modifier.padding(top = 6.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Visible transport: previous / play-pause / next. These used
+                // to exist only as hidden gestures (D-pad left/right with the
+                // controls down, media keys), so there was no button to find.
+                TvTransportButton(
+                    icon = null,
+                    painter = painterResource(Res.drawable.ic_player_previous),
+                    contentDescription = "Previous",
+                    onClick = onPrevious,
+                )
+                TvTransportButton(
+                    icon = null,
+                    painter = painterResource(
+                        if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
+                    ),
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    size = 46.dp,
+                    onClick = onTogglePlay,
+                )
+                TvTransportButton(
+                    icon = null,
+                    painter = painterResource(Res.drawable.ic_player_next),
+                    contentDescription = "Next",
+                    onClick = onNext,
+                )
                 TvTransportButton(
                     icon = if (isLiked) BitChordIcons.StarFilled else BitChordIcons.Star,
                     contentDescription = if (isLiked) "Unfavorite" else "Favorite",
@@ -427,6 +457,7 @@ private fun TvTransportButton(
     enabled: Boolean = true,
     size: androidx.compose.ui.unit.Dp = 37.dp,
     badge: String? = null,
+    painter: androidx.compose.ui.graphics.painter.Painter? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -439,7 +470,14 @@ private fun TvTransportButton(
             .tvClick(interaction, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) {
+        if (painter != null) {
+            Icon(
+                painter = painter,
+                contentDescription = contentDescription,
+                tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
+                modifier = Modifier.size(size * 0.46f),
+            )
+        } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
