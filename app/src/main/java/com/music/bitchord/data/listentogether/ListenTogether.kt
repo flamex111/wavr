@@ -254,6 +254,19 @@ object ListenTogether {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private val _activity = MutableStateFlow<List<PartyActivity>>(emptyList())
+
+    /** Wavr Connect: this device is a remote for another device, not a party player. */
+    private val _connectMode = MutableStateFlow(false)
+    val connectMode: StateFlow<Boolean> = _connectMode.asStateFlow()
+    fun setConnectMode(on: Boolean) { _connectMode.value = on }
+
+    data class RelayFrame(val name: String, val data: JsonObject?)
+    private val _relay = kotlinx.coroutines.flow.MutableSharedFlow<RelayFrame>(extraBufferCapacity = 16)
+    val relay: kotlinx.coroutines.flow.SharedFlow<RelayFrame> = _relay
+
+    fun sendRelay(name: String, data: JsonObject) {
+        send(buildJsonObject { put("type", "relay"); put("name", name); put("data", data) })
+    }
     /** Last 100 actions for this app session only. */
     val activity: StateFlow<List<PartyActivity>> = _activity.asStateFlow()
 
@@ -1432,6 +1445,11 @@ object ListenTogether {
                             ?: current.you,
                     )
                 }
+            }
+
+            "relay" -> {
+                val name = frame["name"]?.jsonPrimitive?.content ?: return
+                _relay.tryEmit(RelayFrame(name, frame["data"] as? JsonObject))
             }
 
             "activity" -> {

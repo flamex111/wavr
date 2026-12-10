@@ -198,6 +198,8 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    var showingConnect by remember { mutableStateOf(false) }
+    if (showingConnect) ConnectSheet { showingConnect = false }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
@@ -439,6 +441,9 @@ fun SongActionsMenu(
             }
             onListenTogether?.let {
                 ActionRow(icon = SfIcons.Radio, label = "Listen Together", accent = palette.accent, onClick = it)
+            }
+            ActionRow(icon = SfIcons.Radio, label = "Wavr Connect — play on Windows", accent = palette.accent) {
+                showingConnect = true
             }
             // Local files and completed downloads use the same player lyric
             // clock (including embedded synced lyrics), so they need this

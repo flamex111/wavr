@@ -191,6 +191,7 @@ class PartySync(
     private var lastPartyCode: String? = null
 
     fun start() {
+        WavrConnect.registerPlayer(player)
         jobs += scope.launch {
             ListenTogether.state
                 // A new state, or leaving/joining. Not every field: this exists
@@ -470,6 +471,7 @@ class PartySync(
     // ------------------------------------------------------------ inbound --
 
     private fun reconcile() {
+        if (ListenTogether.connectMode.value) return // Wavr Connect: phone is the remote
         val party = ListenTogether.state.value
         if (!party.inParty) {
             loadingVideoId = null
@@ -719,6 +721,7 @@ class PartySync(
     // ----------------------------------------------------------- outbound --
 
     private fun publish() {
+        if (ListenTogether.connectMode.value) return
         val party = ListenTogether.state.value
         if (!party.inParty) return
         // Coming back from having lost the audio. This device is behind, and
