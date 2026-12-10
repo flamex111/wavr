@@ -764,7 +764,7 @@ internal fun AndroidMusicVideo(
 
     val alpha by animateFloatAsState(
         targetValue = if (rendered) 1f else 0f,
-        animationSpec = tween(durationMillis = 320),
+        animationSpec = tween(durationMillis = 0),
         label = "musicVideoAlpha",
     )
 
