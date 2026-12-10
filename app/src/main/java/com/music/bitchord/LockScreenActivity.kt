@@ -17,7 +17,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
-import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import android.media.AudioManager
+import com.music.bitchord.ui.player.ThinSlider
+import com.music.bitchord.ui.player.rememberAudioOutputName
+import kotlin.math.roundToInt
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.width
@@ -27,7 +33,9 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.clickable
@@ -39,12 +47,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Pause
@@ -72,7 +82,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -146,6 +157,7 @@ class LockScreenActivity : ComponentActivity() {
             BitChordTheme(darkTheme = isSystemInDarkTheme(), font = appFont) {
                 LockScreen(
                     preview = intent.getBooleanExtra("wavr_lock_preview", false),
+                    previewLyrics = intent.getBooleanExtra("wavr_lock_preview_lyrics", false),
                     onClose = ::close,
                 )
             }
@@ -242,7 +254,12 @@ private const val COVER_PX = 1080
 private const val BACKDROP_PX = 240
 
 @Composable
-private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
+private fun LockScreen(
+    preview: Boolean = false,
+    /** Preview only: draw the expanded lyric view, which a tap opens on device. */
+    previewLyrics: Boolean = false,
+    onClose: () -> Unit,
+) {
     val controller = rememberMediaController()
     val state = rememberPlayerState(controller)
     // A preview run (adb: --ez wavr_lock_preview true) draws this same screen
@@ -303,6 +320,28 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
     val ink = Color.White
     var scrub by remember { mutableStateOf<Float?>(null) }
 
+    // The lyric is a mode of its own: the resting line sits small at the top
+    // right, a tap takes it full screen, and back collapses it before it can
+    // close the overlay.
+    var lyricsExpanded by remember { mutableStateOf(previewLyrics) }
+    BackHandler(enabled = lyricsExpanded) { lyricsExpanded = false }
+
+    val lines = if (preview) PREVIEW_LYRICS else lyrics
+    val playheadMs = if (preview) PREVIEW_POSITION_MS else positionMs
+    val currentLine = lines
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { all -> all.lastOrNull { it.timeMs <= playheadMs } ?: all.first() }
+        ?.text
+    // The lyric panel runs a playhead of its own, and a preview run has no
+    // player behind it: the real position stays at zero, so every line would
+    // be drawn as still unsung. The fixed preview position marks the sung line.
+    val previewPlayhead = remember(preview) {
+        PlaybackPosition().apply {
+            seeks++
+            report(PREVIEW_POSITION_MS, isPlaying = true)
+        }
+    }
+
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -341,202 +380,293 @@ private fun LockScreen(preview: Boolean = false, onClose: () -> Unit) {
                     ),
                 ),
         )
-        // The sleeve runs edge to edge and under the status bar, the way the
-        // player draws it on a phone, and dissolves into the blurred cover at
-        // its foot instead of ending on a hard line across the screen.
-        AsyncImage(
-            model = song?.thumbnailUrl.artworkAt(COVER_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .align(Alignment.TopCenter)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .sleeveBottomFade(),
-        )
-        // The clock sits over the sleeve, as it sits over a wallpaper.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .safeDrawingPadding()
-                .padding(horizontal = gutter, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Clock(ink)
-        }
-        // Everything under the sleeve keeps the player's gutter and its rhythm:
-        // credits, lyric, scrubber, transport.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .safeDrawingPadding()
-                .padding(horizontal = gutter, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            if (song != null) {
+
+        if (lyricsExpanded && lines != null) {
+            SyncedLyricsPanel(
+                lines = lines,
+                trackKey = song?.videoId.orEmpty(),
+                position = if (preview) previewPlayhead else state.position,
+                looking = false,
+                isPlaying = playing,
+                onSeekToLine = { },
+                centerFocus = true,
+                ink = ink,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 24.dp, vertical = 32.dp),
+            )
+            // Any tap puts the small line back, so the panel under this never
+            // takes the touch and the expanded view is never a dead end.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { lyricsExpanded = false },
+            )
+        } else {
+            // One card, as the reference draws it: the cover, the credits, the
+            // scrubber, the transport, the volume and the output, on a frosted
+            // panel over the blurred cover.
+            val cardPadding = 14.dp
+            val artSide = minOf(
+                maxWidth - 40.dp - cardPadding * 2,
+                maxHeight - CARD_CHROME - HEADER_BLOCK,
+            ).coerceAtLeast(96.dp)
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Row(
-                    Modifier.fillMaxWidth().height(60.dp),
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            song.title,
-                            color = ink,
-                            fontSize = 20.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            song.artist,
-                            color = ink.copy(alpha = 0.55f),
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.W500,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (signedIn && song.localUri == null) {
-                        Spacer(Modifier.width(10.dp))
-                        val liked = likes[song.videoId] == LikeStatus.LIKE
-                        CircleGlyph(
-                            icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
-                            contentDescription = stringResource(R.string.lock_screen_like),
-                            onClick = { controller?.toggleFavorite() },
-                            active = liked,
-                        )
-                    }
+                    DismissButton(onClose)
+                    Spacer(Modifier.weight(1f))
+                    HeaderClock(ink)
                 }
-            }
-            val lines = if (preview) PREVIEW_LYRICS else lyrics
-            // The lyric panel runs a playhead of its own, and a preview run has no
-            // player behind it: the real position stays at zero, so every line
-            // would be drawn as still unsung. The fixed preview position is what
-            // marks the sung line as the current one.
-            val previewPlayhead = remember(preview) {
-                PlaybackPosition().apply {
-                    seeks++
-                    report(PREVIEW_POSITION_MS, isPlaying = true)
-                }
-            }
-            if (song != null && lines != null && lines.any { it.timeMs > 0 }) {
-                // The block is a line shorter than the panel draws, so the line
-                // above the sung one would be cut through the middle of its glyphs
-                // at the top edge and read as half a word. This fades the top of
-                // the block out instead, so a line on its way out dissolves rather
-                // than getting chopped.
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(116.dp)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    1f to Color.Black,
-                                    startY = 0f,
-                                    endY = 30.dp.toPx(),
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        },
-                ) {
-                    SyncedLyricsPanel(
-                        lines = lines,
-                        trackKey = song.videoId,
-                        position = if (preview) previewPlayhead else state.position,
-                        looking = false,
-                        isPlaying = state.isPlaying,
-                        onSeekToLine = { if (lyricsInteractive) controller?.seekTo(it) },
-                        centerFocus = true,
-                        ink = ink,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // Read-only unless the setting says otherwise: this takes the
-                    // touches so the lines can be neither tapped nor scrolled,
-                    // and leaves them unconsumed for the swipe-up behind.
-                    if (!lyricsInteractive) {
-                        Box(
-                            Modifier.fillMaxSize().pointerInput(Unit) {
-                                awaitPointerEventScope { while (true) awaitPointerEvent() }
-                            },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-            Spacer(Modifier.height(18.dp))
-            if (showProgress && durationMs > 0L) {
-                // The player's own scrubber, so the bar, the hairline track and
-                // the two times under it are the same ones the app draws.
-                PlayerScrubber(
-                    shown = { scrub ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
-                    durationMs = durationMs,
-                    loading = false,
-                    mixing = false,
-                    transitionWindow = null,
-                    onScrub = { scrub = it },
-                    onScrubFinished = {
-                        scrub?.let { controller?.seekTo((it * durationMs).toLong()) }
-                        scrub = null
-                    },
+                Spacer(Modifier.height(10.dp))
+                LyricLine(
+                    text = currentLine,
+                    onClick = { if (lines != null) lyricsExpanded = true },
                 )
                 Spacer(Modifier.height(14.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(cardPadding),
+                ) {
+                    AsyncImage(
+                        model = song?.thumbnailUrl.artworkAt(COVER_PX),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(artSide)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.06f)),
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                song?.title.orEmpty(),
+                                color = ink,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                song?.artist.orEmpty(),
+                                color = ink.copy(alpha = 0.6f),
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        WaveformGlyph()
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    if (showProgress && durationMs > 0L) {
+                        PlayerScrubber(
+                            shown = { scrub ?: (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) },
+                            durationMs = durationMs,
+                            loading = false,
+                            mixing = false,
+                            transitionWindow = null,
+                            onScrub = { scrub = it },
+                            onScrubFinished = {
+                                scrub?.let { controller?.seekTo((it * durationMs).toLong()) }
+                                scrub = null
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    TransportRow(
+                        isPlaying = playing,
+                        isLoading = false,
+                        previousEnabled = true,
+                        nextEnabled = true,
+                        onPrevious = { controller?.seekToPrevious() },
+                        onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
+                        onNext = { controller?.seekToNext() },
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LockVolumeRow()
+                    Spacer(Modifier.height(10.dp))
+                    OutputPill()
+                }
             }
-            // The player's transport row: same glyphs, same sizes, same spread.
-            TransportRow(
-                isPlaying = playing,
-                isLoading = false,
-                previousEnabled = true,
-                nextEnabled = true,
-                onPrevious = { controller?.seekToPrevious() },
-                onPlayPause = { controller?.run { if (isPlaying) pause() else play() } },
-                onNext = { controller?.seekToNext() },
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                stringResource(R.string.lock_screen_unlock),
-                color = ink.copy(alpha = 0.5f),
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(onClick = onClose)
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+        }
+    }
+}
+
+/** The chevron that closes the overlay, in the reference's rounded square. */
+@Composable
+private fun DismissButton(onClose: () -> Unit) {
+    Box(
+        Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White.copy(alpha = 0.14f))
+            .clickable(onClick = onClose),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Rounded.KeyboardArrowDown,
+            contentDescription = stringResource(R.string.lock_screen_unlock),
+            tint = Color.White,
+            modifier = Modifier.size(26.dp),
+        )
+    }
+}
+
+/** The time and date, small, where the reference puts the lyric's block. */
+@Composable
+private fun HeaderClock(ink: Color) {
+    val context = LocalContext.current
+    val now by produceState(Date()) {
+        while (true) {
+            value = Date()
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+        }
+    }
+    val locale = Locale.getDefault()
+    val time = DateFormat.format(if (DateFormat.is24HourFormat(context)) "HH:mm" else "h:mm", now).toString()
+    val date = DateFormat.format(DateFormat.getBestDateTimePattern(locale, "EEEMMMd"), now).toString()
+    Column(horizontalAlignment = Alignment.End) {
+        Text(time, color = ink, fontSize = 30.sp, fontWeight = FontWeight.SemiBold)
+        Text(date, color = ink.copy(alpha = 0.65f), fontSize = 13.sp)
+    }
+}
+
+/**
+ * The resting lyric: one serif line, right aligned, above the card. Tapping it
+ * opens the full-screen lyric view.
+ */
+@Composable
+private fun LyricLine(text: String?, onClick: () -> Unit) {
+    Text(
+        text = text.orEmpty(),
+        color = Color.White,
+        fontFamily = FontFamily.Serif,
+        fontSize = 19.sp,
+        lineHeight = 26.sp,
+        textAlign = TextAlign.End,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 26.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 2.dp),
+    )
+}
+
+/** The four-bar mark the reference puts at the end of the credits row. */
+@Composable
+private fun WaveformGlyph() {
+    Canvas(Modifier.size(width = 18.dp, height = 14.dp)) {
+        val barWidth = size.width / 7f
+        val heights = floatArrayOf(0.45f, 0.85f, 0.6f, 1f)
+        heights.forEachIndexed { index, share ->
+            val left = index * (size.width / 4f)
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.55f),
+                topLeft = Offset(left, size.height * (1f - share) / 2f),
+                size = Size(barWidth, size.height * share),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
             )
         }
     }
 }
 
-/** How much of the sleeve's foot dissolves into the backdrop, as in the player. */
-private const val SLEEVE_FADE_FRACTION = 0.42f
-
-/**
- * The player's own fade at the foot of a full-bleed sleeve: the cover dissolves
- * into the blurred backdrop rather than ending on a hard line across the screen.
- * The stops follow the player's smootherstep curve.
- */
-private fun Modifier.sleeveBottomFade(): Modifier = drawWithContent {
-    drawContent()
-    drawRect(
-        brush = Brush.verticalGradient(
-            colorStops = arrayOf(
-                0.00f to Color.Black,
-                0.20f to Color.Black.copy(alpha = 0.94f),
-                0.40f to Color.Black.copy(alpha = 0.68f),
-                0.60f to Color.Black.copy(alpha = 0.32f),
-                0.80f to Color.Black.copy(alpha = 0.06f),
-                1.00f to Color.Transparent,
-            ),
-            startY = size.height * (1f - SLEEVE_FADE_FRACTION),
-            endY = size.height,
-        ),
-        blendMode = BlendMode.DstIn,
-    )
+/** The volume bar, with a speaker at each end, as the reference draws it. */
+@Composable
+private fun LockVolumeRow() {
+    val context = LocalContext.current
+    val audio = remember { context.getSystemService(AudioManager::class.java) }
+    var level by remember {
+        mutableStateOf(
+            runCatching {
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                if (max > 0) audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max else 0.7f
+            }.getOrDefault(0.7f),
+        )
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.AutoMirrored.Rounded.VolumeDown,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        ThinSlider(
+            value = level,
+            onValueChange = { next ->
+                level = next
+                runCatching {
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (next * max).roundToInt(), 0)
+                }
+            },
+            onValueChangeFinished = { },
+            idleHeight = 5.dp,
+            activeHeight = 9.dp,
+            modifier = Modifier.weight(1f),
+            activeColor = Color.White.copy(alpha = 0.92f),
+            inactiveColor = Color.White.copy(alpha = 0.26f),
+        )
+        Spacer(Modifier.width(10.dp))
+        Icon(
+            Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
 }
+
+/** Where the sound is going, in a pill, as the reference ends its card. */
+@Composable
+private fun OutputPill() {
+    val name = rememberAudioOutputName(null)
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f))
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.85f),
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(name, color = Color.White.copy(alpha = 0.9f), fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+/** The height the card's chrome and the header take, so the cover can be sized to fit. */
+private val CARD_CHROME = 210.dp
+private val HEADER_BLOCK = 190.dp
 
 @Composable
 private fun Clock(ink: Color) {
