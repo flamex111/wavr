@@ -328,7 +328,7 @@ fun SettingsScreen(
             }
         }
 
-        // About, GPL-3.0 & BitChord Credit
+        // About & GPL-3.0 licence
         item {
             SettingsCard(title = "About & License") {
                 Row(
@@ -340,14 +340,14 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "wavr is a free, open-source music player released under the GNU General Public License v3.0 (GPL-3.0). It is a fork of BitChord by kushagrasinghx — all upstream credit for the YouTube Music client, 27-provider synced lyrics engine, Spotify playlist matcher, and playback architecture belongs to BitChord and its contributors.",
+                    text = "wavr is a free, open-source music player released under the GNU General Public License v3.0 (GPL-3.0).",
                     fontSize = 12.sp,
                     lineHeight = 18.sp,
                     color = colors.textSecondary,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Repo: github.com/flamex111/wavr  ·  Upstream: github.com/kushagrasinghx/BitChord  ·  Discord: discord.gg/s6CJGHwfEP",
+                    text = "Repo: github.com/flamex111/wavr  ·  Discord: discord.gg/s6CJGHwfEP",
                     fontSize = 11.sp,
                     color = colors.accent,
                 )

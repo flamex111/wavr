@@ -1367,7 +1367,7 @@ index 53c94e53..17328af7 100644
 +            }
 +        }
 +
-         // About, GPL-3.0 & BitChord Credit
+         // About & GPL-3.0 licence
          item {
              SettingsCard(title = "About & License") {
 @@ -253,7 +304,7 @@ fun SettingsScreen(
