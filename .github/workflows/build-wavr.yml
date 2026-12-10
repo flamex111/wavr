@@ -3509,6 +3509,9 @@ jobs:
     needs: build
     if: ${{ always() && inputs.screenshots }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -3582,6 +3585,9 @@ jobs:
     needs: build
     if: ${{ always() && (inputs.run_id != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -3603,6 +3609,7 @@ jobs:
     if: ${{ always() && inputs.release_tag != '' && (inputs.run_id != '' || needs.build.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/download-artifact@v4
