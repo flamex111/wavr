@@ -5,6 +5,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -847,7 +855,6 @@ private fun shareOf(partMs: Long, totalMs: Long): Int =
  * champagne gold, glass cards, the circular-rings motif and the serif
  * wordmark. Everything else on the page defers to it.
  */
-@Composable
 @Composable
 private fun WavrHero(summary: ReplaySummary, holder: String) {
     val (next, fraction) = milestone(summary.minutes)
@@ -1856,36 +1863,92 @@ private fun WrappedTopFive(summary: ReplaySummary, holder: String) {
 
 // ── Story shell (shared by the Spotify-style story and the Apple reel) ──────
 
-/** Psychedelic ripple-wave backdrop: sine rings in purple/green, per-page seed. */
+/** Animated psychedelic ripple waves: morphing filled bands, purple/green/pink. */
 @Composable
 private fun RippleWaves(seed: Int, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "ripple")
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "phase",
+    )
+    val drift by transition.animateFloat(
+        initialValue = -1f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(7_000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "drift",
+    )
     Canvas(modifier) {
-        val cx = size.width * (0.25f + 0.12f * (seed % 5))
-        val cy = size.height * (0.30f + 0.10f * (seed % 4))
+        val cx = size.width * (0.30f + 0.10f * (seed % 5)) + drift * size.width * 0.06f
+        val cy = size.height * (0.32f + 0.09f * (seed % 4)) + kotlin.math.cos(phase) * size.height * 0.03f
         val hues = listOf(
             Color(0xFF7B2FF7), Color(0xFF1DB954), Color(0xFFFF5DA2),
-            Color(0xFF2D46B9), Color(0xFF7CFFB2), Color(0xFFFFD02F),
+            Color(0xFF00C2A8), Color(0xFFB388FF), Color(0xFFFFD02F), Color(0xFFFA2C55),
         )
-        for (ring in 0 until 16) {
-            val base = (ring + 1) * size.minDimension * 0.085f
+        // filled morphing bands, outermost first
+        for (ring in 17 downTo 0) {
+            val pulse = 1f + 0.05f * sin(phase * 2f + ring * 0.55f)
+            val base = (ring + 1) * size.minDimension * 0.082f * pulse
             val path = Path()
-            val steps = 72
+            val steps = 96
             for (i in 0..steps) {
                 val angle = i.toFloat() / steps * 2f * PI.toFloat()
-                val wobble = sin(angle * 3f + seed + ring * 0.7f) * size.minDimension * 0.028f
+                val wobble = sin(angle * 3f + phase + seed + ring * 0.7f) * size.minDimension * 0.034f +
+                    sin(angle * 5f - phase * 1.4f + ring) * size.minDimension * 0.016f
                 val r = base + wobble
                 val x = cx + kotlin.math.cos(angle) * r
-                val y = cy + kotlin.math.sin(angle) * r * 1.25f
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                val y = cy + kotlin.math.sin(angle) * r * 1.28f
+                if (i == 0) path.moveTo(x.toFloat(), y.toFloat()) else path.lineTo(x.toFloat(), y.toFloat())
             }
             path.close()
-            drawPath(
-                path = path,
-                color = hues[(ring + seed) % hues.size].copy(alpha = 0.20f),
-                style = Stroke(width = size.minDimension * 0.045f),
-            )
+            val hue = hues[(ring + seed + (phase / (PI / 3)).toInt()) % hues.size]
+            drawPath(path, hue.copy(alpha = 0.30f))
+            drawPath(path, hue.copy(alpha = 0.55f), style = Stroke(width = size.minDimension * 0.012f))
         }
     }
+}
+
+/** Rotating starburst sticker, Spotify-story style. */
+@Composable
+private fun Sticker(text: String, color: Color, modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "sticker")
+    val rot by transition.animateFloat(
+        -10f, 10f,
+        infiniteRepeatable(tween(2_600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "stickerRot",
+    )
+    val pop by transition.animateFloat(
+        0.94f, 1.06f,
+        infiniteRepeatable(tween(1_300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "stickerPop",
+    )
+    Box(modifier.graphicsLayer(rotationZ = rot, scaleX = pop, scaleY = pop), Alignment.Center) {
+        Canvas(Modifier.size(118.dp)) {
+            val path = Path(); val spikes = 14
+            for (i in 0 until spikes * 2) {
+                val angle = i.toFloat() / (spikes * 2) * 2f * PI.toFloat()
+                val r = size.minDimension / 2f * if (i % 2 == 0) 1f else 0.78f
+                val x = center.x + kotlin.math.cos(angle) * r
+                val y = center.y + kotlin.math.sin(angle) * r
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close(); drawPath(path, color)
+        }
+        Text(text, fontWeight = FontWeight.W900, fontSize = 17.sp, color = Color.Black,
+            textAlign = TextAlign.Center, modifier = Modifier.width(86.dp))
+    }
+}
+
+/** Staggered entrance: fade + rise + scale when page becomes active. */
+@Composable
+private fun Reveal(active: Boolean, delayMs: Int = 0, content: @Composable () -> Unit) {
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(active) {
+        if (active) { anim.snapTo(0f); delay(delayMs.toLong())
+            anim.animateTo(1f, tween(620, easing = CubicBezierEasing(0.2f, 0.9f, 0.25f, 1f))) }
+        else anim.snapTo(0f)
+    }
+    Box(Modifier.graphicsLayer(alpha = anim.value, translationY = (1f - anim.value) * 56f,
+        scaleX = 0.92f + 0.08f * anim.value, scaleY = 0.92f + 0.08f * anim.value)) { content() }
 }
 
 /**
@@ -1912,7 +1975,7 @@ private fun StoryShell(
         val next = target.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         scope.launch {
             progress.snapTo(0f)
-            if (animate) pagerState.animateScrollToPage(next) else pagerState.scrollToPage(next)
+            if (animate) pagerState.animateScrollToPage(next, animationSpec = tween(520, easing = FastOutSlowInEasing)) else pagerState.scrollToPage(next)
         }
     }
     fun step(forward: Boolean) {
@@ -1921,7 +1984,7 @@ private fun StoryShell(
             onClose()
             return
         }
-        goTo(page + if (forward) 1 else -1, animate = false)
+        goTo(page + if (forward) 1 else -1, animate = true)
     }
 
     LaunchedEffect(current) { progress.snapTo(0f) }
@@ -1955,7 +2018,13 @@ private fun StoryShell(
             },
     ) {
         HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { index ->
-            pageContent(index, index == current)
+            val offset = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
+            Box(Modifier.fillMaxSize().graphicsLayer(
+                alpha = 1f - kotlin.math.abs(offset).coerceIn(0f, 1f) * 0.55f,
+                scaleX = 1f - kotlin.math.abs(offset).coerceIn(0f, 1f) * 0.10f,
+                scaleY = 1f - kotlin.math.abs(offset).coerceIn(0f, 1f) * 0.10f,
+                rotationZ = offset * 2.2f,
+            )) { pageContent(index, index == current) }
         }
         Column(
             Modifier
@@ -2020,10 +2089,12 @@ private fun CountUp(target: Long, active: Boolean, fontSize: Int, color: Color) 
     LaunchedEffect(active, target) {
         if (active) {
             anim.snapTo(0f)
-            anim.animateTo(target.toFloat(), tween(1_400, easing = LinearEasing))
+            anim.animateTo(target.toFloat(), tween(1_900, easing = CubicBezierEasing(0.12f, 0.8f, 0.18f, 1f)))
         }
     }
+    val pop = 1f + 0.10f * sin((anim.value / target.coerceAtLeast(1).toFloat()).coerceIn(0f,1f) * PI.toFloat())
     Text(
+        modifier = Modifier.graphicsLayer(scaleX = pop, scaleY = pop),
         text = grouped(anim.value.toLong()),
         fontSize = fontSize.sp,
         lineHeight = (fontSize + 4).sp,
@@ -2035,15 +2106,15 @@ private fun CountUp(target: Long, active: Boolean, fontSize: Int, color: Color) 
 @Composable
 private fun StoryArtwork(url: String?, title: String, sizeDp: Int, circular: Boolean, zoom: Boolean) {
     val scale by animateFloatAsState(
-        targetValue = if (zoom) 1.08f else 1f,
-        animationSpec = tween(2_400),
+        targetValue = if (zoom) 1.20f else 1f,
+        animationSpec = tween(3_200, easing = FastOutSlowInEasing),
         label = "artZoom",
     )
     val shape = if (circular) CircleShape else RoundedCornerShape(18.dp)
     Box(
         Modifier
             .size(sizeDp.dp)
-            .graphicsLayer(scaleX = scale, scaleY = scale)
+            .graphicsLayer(scaleX = scale, scaleY = scale, rotationZ = (scale - 1f) * 14f)
             .clip(shape),
     ) {
         if (url != null) {
@@ -2121,9 +2192,9 @@ private fun WrappedStory(
 
 private val WrappedGradients = listOf(
     listOf(Color(0xFF2A0A4A), Color(0xFF0E5A2E)),
-    listOf(Color(0xFF0E5A2E), Color(0xFF123B8F)),
+    listOf(Color(0xFF0E5A2E), Color(0xFF5B1B9E)),
     listOf(Color(0xFF3B1163), Color(0xFF8F1245)),
-    listOf(Color(0xFF101E5A), Color(0xFF0E5A2E)),
+    listOf(Color(0xFF8F1245), Color(0xFF0E5A2E)),
     listOf(Color(0xFF4A0A2A), Color(0xFF2A0A4A)),
     listOf(Color(0xFF0A3B2E), Color(0xFF3B1163)),
 )
@@ -2173,7 +2244,9 @@ private fun WrappedPageContent(
                         fontWeight = FontWeight.W900,
                         color = Color.White,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Sticker("LET'S\nGO!", Color(0xFFFFD02F))
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         "Your year in music is ready. Tap to begin.",
                         fontSize = 20.sp,
@@ -2198,7 +2271,7 @@ private fun WrappedPageContent(
                         fontWeight = FontWeight.W800,
                         color = Color.White.copy(alpha = 0.9f),
                     )
-                    CountUp(summary.minutes, active, 92, Color(0xFF7CFFB2))
+                    Reveal(active, 120) { CountUp(summary.minutes, active, 92, Color(0xFF7CFFB2)) }
                     Text(
                         "minutes",
                         fontSize = 34.sp,
@@ -2651,7 +2724,7 @@ private fun TradingCard(
     var flipped by remember(title) { mutableStateOf(false) }
     val rotation by animateFloatAsState(
         targetValue = if (flipped) 180f else 0f,
-        animationSpec = tween(450),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "cardFlip",
     )
     val palettes = listOf(
