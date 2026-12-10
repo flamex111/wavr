@@ -64,7 +64,26 @@ object YtMusicRepository {
     // [videoVersionMisses]: a ConcurrentHashMap cannot hold the null this
     // cache used to store, and putting one threw instead of remembering.
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
-    private val videoVersionMisses = ConcurrentHashMap.newKeySet<String>()
+    private val videoVersionMisses = ConcurrentHashMap<String, Long>()
+
+    /**
+     * A "no video" verdict expires. It used to live for the whole session:
+     * the automatic prefetch a moment into the track searched once, the
+     * strict matcher said no (or the official pairing was unavailable
+     * signed-out), and every later Convert tap answered "not available"
+     * instantly without ever asking again — even when the official video
+     * plainly exists. Ten minutes, and an explicit tap retries at once.
+     */
+    private const val VIDEO_MISS_TTL_MS = 10 * 60 * 1000L
+
+    private fun videoMissFresh(videoId: String): Boolean {
+        val at = videoVersionMisses[videoId] ?: return false
+        if (System.currentTimeMillis() - at > VIDEO_MISS_TTL_MS) {
+            videoVersionMisses.remove(videoId)
+            return false
+        }
+        return true
+    }
 
     // Version lookups already running, by source id. The convert prefetch
     // starts one a second into the track and the tap that asks for the video
@@ -516,10 +535,13 @@ object YtMusicRepository {
      * This is the inverse of [resolveAudio] - it finds the music video
      * for a catalogue track. Returns null when no video version is found.
      */
-    suspend fun resolveVideo(song: Song): Song? {
+    suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
         if (song.isVideo) return null
+        // An explicit Convert tap is the listener saying "look again":
+        // a remembered miss from the silent prefetch must not answer it.
+        if (forceRetry) videoVersionMisses.remove(song.videoId)
         videoVersionCache[song.videoId]?.let { return it }
-        if (song.videoId in videoVersionMisses) return null
+        if (videoMissFresh(song.videoId)) return null
         val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
             versionScope.async { resolveVideoUncached(song) }
         }
@@ -529,11 +551,7 @@ object YtMusicRepository {
 
     private suspend fun resolveVideoUncached(song: Song): Song? {
         videoVersionCache[song.videoId]?.let { return it }
-        if (song.videoId in videoVersionMisses) return null
-        officialVersion(song, wantAudio = false)?.let { video ->
-            videoVersionCache[song.videoId] = video
-            return video
-        }
+        if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
         // A video can run far past the ordinary drift window on its
         // visual intro alone; the official-video match (exact title and
@@ -542,11 +560,22 @@ object YtMusicRepository {
         // Strict official-video matching only: the loose matcher let a
         // third-party cover win on an exact runtime / blank credit while
         // the official video existed (Starboy). Official query first.
-        val (match, searchFailed) = searchVersionMatch(
-            videoQueries(target),
-            SearchFilter.VIDEOS,
-        ) { candidates ->
-            TrackMatcher.bestStrictVideo(candidates, target)?.copy(isVideo = true)
+        // Official pairing and search race in parallel: pairing first in
+        // series cost its full bound before a search even started, which
+        // is most of the tap-to-video wait on a cold track. The pairing
+        // still wins when it lands within a short grace of a search hit.
+        val (match, searchFailed) = coroutineScope {
+            val official = async { officialVersion(song, wantAudio = false) }
+            val searched = async {
+                searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
+                    TrackMatcher.bestStrictVideo(candidates, target)?.copy(isVideo = true)
+                }
+            }
+            val found = searched.await()
+            val paired = withTimeoutOrNull(if (found.first != null) 400L else OFFICIAL_PAIR_TIMEOUT_MS) {
+                official.await()
+            }
+            if (paired != null) paired to false else found
         }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
@@ -557,7 +586,7 @@ object YtMusicRepository {
         // "Nothing turned up" is only remembered when the searches actually
         // answered, as in [resolveAudio]: a failed search says nothing
         // about the song and must not grey the switch out for the session.
-        if (!searchFailed) videoVersionMisses += song.videoId
+        if (!searchFailed) videoVersionMisses[song.videoId] = System.currentTimeMillis()
         return null
     }
 

@@ -203,7 +203,17 @@ object TrackMatcher {
             .mapNotNull { candidate ->
                 val got = parseTitle(candidate.title, candidate.artist)
                 if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
-                if (!sharesArtistStrict(target.artist, candidate.artist) &&
+                // Video-shelf rows often carry no artist field at all (the
+                // channel is the credit, and it is dropped): "Starboy
+                // (Official Video)" then failed the shared-artist gate and
+                // convert said no video version exists. A blank credit is
+                // admitted only when the listing itself says official and
+                // the core title already matched exactly above.
+                val blankCreditOfficial = candidate.artist.isBlank() &&
+                    "official" in normalize(candidate.title).split(WORD_SPLIT)
+                        .map { it.replace(NON_ALNUM, "") }
+                if (!blankCreditOfficial &&
+                    !sharesArtistStrict(target.artist, candidate.artist) &&
                     !sharesArtistStrict(target.artist, candidate.title)
                 ) return@mapNotNull null
                 val listing = normalize(candidate.title + " " + candidate.artist)

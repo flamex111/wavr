@@ -703,7 +703,7 @@ object MusicVideoEngine {
 
     /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
     private const val AUTO_HEIGHT = 1080
-    private const val METERED_HEIGHT = 480
+    private const val METERED_HEIGHT = 720 // 480 read as broken on a phone screen; held quality still wins
     private const val KEY_QUALITY = "quality"
 
     /** The same as the audio's: googlevideo's ways of refusing a URL. */

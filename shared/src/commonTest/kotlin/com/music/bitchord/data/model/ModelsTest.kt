@@ -81,10 +81,16 @@ class ModelsTest {
     }
 
     @Test
-    fun aLargeYouTubeCoverFallsBackToTheOneEveryVideoHas() {
+    fun aLargeYouTubeCoverFallsBackOneRungAtATime() {
+        // Not straight to hqdefault: a video with no maxres usually still
+        // has hq720/sddefault, and the largest covers keep that resolution.
         assertEquals(
-            "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
+            "https://i.ytimg.com/vi/jNQXAC9IVRw/hq720.jpg",
             youTubeThumbnailFallback("https://i.ytimg.com/vi/jNQXAC9IVRw/maxresdefault.jpg"),
+        )
+        assertEquals(
+            "https://i.ytimg.com/vi/jNQXAC9IVRw/sddefault.jpg",
+            youTubeThumbnailFallback("https://i.ytimg.com/vi/jNQXAC9IVRw/hq720.jpg"),
         )
         assertEquals(
             "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
@@ -92,6 +98,21 @@ class ModelsTest {
         )
         assertEquals(null, youTubeThumbnailFallback("https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg"))
         assertEquals(null, youTubeThumbnailFallback("https://lh3.googleusercontent.com/x=w544-h544"))
+    }
+
+    @Test
+    fun aSignedCropDoesNotPinACoverToRowSize() {
+        // Already maxres, but signed for a small crop: at cover size the
+        // bare path serves the full frame.
+        assertEquals(
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg?sqp=-oaymwEj&rs=AOn4CL".artworkAt(1200),
+        )
+        // Numbered stills upgrade like named renditions.
+        assertEquals(
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/0.jpg".artworkAt(1200),
+        )
     }
 
     private fun album(id: String) = ShelfItem(id, "", null, null, id)

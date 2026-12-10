@@ -1350,18 +1350,21 @@ fun SettingsScreen(
             // Carries the keywords of the rows that only appear once it is on,
             // so searching "spotify" with animated covers switched off turns up
             // the switch that brings the Spotify row back rather than nothing.
-            row(animatedCoverArtTitle, "canvas", "video", "spotify") {
+            row(animatedCoverArtTitle, "canvas", "video", "spotify", "animated", "simple") {
                 SettingsRow(
                     icon = SfIcons.Animation,
                     title = animatedCoverArtTitle,
-                    subtitle = stringResource(R.string.animated_cover_art_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = animatedCanvas,
-                            onCheckedChange = AppSettings::setAnimatedCanvas,
-                        )
+                    subtitle = if (animatedCanvas) {
+                        "Animated: 5-second looping artwork, Apple Music style"
+                    } else {
+                        "Simple: still album artwork"
                     },
-                    onClick = { AppSettings.setAnimatedCanvas(!animatedCanvas) },
+                )
+                SegmentedControl(
+                    options = listOf("Animated", "Simple"),
+                    selectedIndex = if (animatedCanvas) 0 else 1,
+                    onSelect = { AppSettings.setAnimatedCanvas(it == 0) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
             // Reads as part of the Animated cover art option above it, not
@@ -2946,6 +2949,7 @@ internal fun SettingsRow(
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (badge != null) {
                     Spacer(Modifier.width(8.dp))

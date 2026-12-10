@@ -587,7 +587,7 @@ fun DetailScreen(
                     modifier = Modifier.fillMaxSize(),
                     // The artist photo runs edge-to-edge up under the glass bar;
                     // a release header clears the bar itself, see [ReleaseHeader].
-                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+                    contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 88.dp), // clear the mini-player
                 ) {
             item(key = "header") {
                 if (isArtist) {

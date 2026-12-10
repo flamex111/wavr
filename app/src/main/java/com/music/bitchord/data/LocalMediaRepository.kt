@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import com.music.bitchord.data.DebugLog as Log
 import androidx.core.content.ContextCompat
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.remote.EmbeddedArt
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.Downloads
@@ -550,9 +551,16 @@ object LocalMediaRepository {
                 // The cover is in the file; nothing else will say so for a file
                 // MediaStore doesn't index. Media3 reads it for the notification,
                 // and only this makes the player show it too (#1352).
-                if (scanned?.artworkUrl == null) {
-                    embeddedArt = cachedEmbeddedArt(File(context.cacheDir, EMBEDDED_ART_DIR), uriStr, retriever.embeddedPicture)
-                }
+                // The file's own picture wins over the scanned album-art URI:
+                // that endpoint can hand back a folder/album cover shared by
+                // every untagged track beside it, which is not this track's
+                // cover. And when the retriever finds nothing (it misses
+                // FLAC/Opus pictures on plenty of devices), the tag parser
+                // the remote library uses reads the same file directly.
+                embeddedArt = cachedEmbeddedArt(
+                    File(context.cacheDir, EMBEDDED_ART_DIR), uriStr,
+                    retriever.embeddedPicture ?: embeddedPictureViaTags(context, uriStr),
+                )
             } finally {
                 retriever.release()
             }
@@ -562,7 +570,7 @@ object LocalMediaRepository {
             videoId = uriStr,
             title = title,
             artist = artist,
-            thumbnailUrl = scanned?.artworkUrl ?: embeddedArt,
+            thumbnailUrl = embeddedArt ?: scanned?.artworkUrl,
             durationText = durationText,
             albumName = albumName ?: scanned?.albumName,
             localUri = uriStr,
@@ -584,6 +592,56 @@ object LocalMediaRepository {
     }
 
     /**
+     * The embedded picture read straight from the tags, for containers
+     * [MediaMetadataRetriever] returns nothing for. Bounded ranged reads
+     * over a file descriptor, exactly as the remote-library extractor does
+     * over HTTP/SMB; null on any failure.
+     */
+    private fun embeddedPictureViaTags(context: Context, uriStr: String): ByteArray? =
+        runCatching {
+            val uri = Uri.parse(uriStr)
+            val descriptor = if (uri.scheme == "file") {
+                uri.path?.let { java.io.RandomAccessFile(it, "r") }
+            } else {
+                null
+            }
+            if (descriptor != null) {
+                descriptor.use { raf ->
+                    EmbeddedArt.extract(object : EmbeddedArt.Reader {
+                        override val size: Long = raf.length()
+                        override fun read(offset: Long, length: Int): ByteArray {
+                            if (offset >= raf.length()) return ByteArray(0)
+                            val wanted = minOf(length.toLong(), raf.length() - offset).toInt()
+                            val bytes = ByteArray(wanted)
+                            raf.seek(offset)
+                            raf.readFully(bytes)
+                            return bytes
+                        }
+                    })?.bytes
+                }
+            } else {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                    val channel = java.io.FileInputStream(pfd.fileDescriptor).channel
+                    EmbeddedArt.extract(object : EmbeddedArt.Reader {
+                        override val size: Long = channel.size()
+                        override fun read(offset: Long, length: Int): ByteArray {
+                            if (offset >= channel.size()) return ByteArray(0)
+                            val wanted = minOf(length.toLong(), channel.size() - offset).toInt()
+                            val buffer = java.nio.ByteBuffer.allocate(wanted)
+                            var read = 0
+                            while (read < wanted) {
+                                val n = channel.read(buffer, offset + read)
+                                if (n < 0) break
+                                read += n
+                            }
+                            return buffer.array().copyOf(read)
+                        }
+                    })?.bytes
+                }
+            }
+        }.getOrNull()
+
+    /**
      * [picture] kept as a file under [dir], one per source [key], for Coil to
      * load like any other cover. Null when there is no picture, or it can't be
      * written. Written once: the same file opened again reuses it.
@@ -595,7 +653,7 @@ object LocalMediaRepository {
         if (picture == null || picture.isEmpty()) return null
         return runCatching {
             dir.mkdirs()
-            val file = File(dir, "${key.hashCode().toUInt()}-${picture.size}.img")
+            val file = File(dir, "${key.hashCode().toUInt()}-${picture.size}-${picture.contentHashCode().toUInt()}.img")
             if (!file.exists()) file.writeBytes(picture)
             "file://${file.absolutePath}"
         }.getOrNull()

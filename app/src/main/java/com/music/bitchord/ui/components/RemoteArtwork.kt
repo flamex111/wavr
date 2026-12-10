@@ -33,10 +33,17 @@ fun rememberRemoteArtworkUrl(song: Song?): String? {
     val key = song?.let { it.videoId to it.thumbnailUrl }
     var resolved by remember(key) { mutableStateOf(song?.thumbnailUrl) }
     LaunchedEffect(key) {
-        if (song != null && song.thumbnailUrl == null &&
-            (song.videoId.startsWith("webdav:") || song.videoId.startsWith("smb:"))
-        ) {
-            resolved = RemoteArtworkStore.resolveArt(context, song)
+        if (song != null && song.thumbnailUrl == null) {
+            resolved = when {
+                song.videoId.startsWith("webdav:") || song.videoId.startsWith("smb:") ->
+                    RemoteArtworkStore.resolveArt(context, song)
+                // A YouTube id names its own poster; addon/JioSaavn rows
+                // that arrived coverless otherwise showed the purple
+                // placeholder on backdrop, card and mini-player at once.
+                song.videoId.matches(Regex("[A-Za-z0-9_-]{11}")) ->
+                    "https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg"
+                else -> null
+            }
         }
     }
     return resolved

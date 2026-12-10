@@ -122,7 +122,12 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * makes one, and the sources screen would go on saying "Verified" for a session that no longer works.
      */
     fun check() {
-        if (!record.usable(Clock.System.now())) lose(record)
+        // Minutes past the stated end may still renew (see refreshResult);
+        // only a long-dead session is reported lost here.
+        val expiry = record.expiry()
+        val longDead = expiry == null ||
+            Clock.System.now().toEpochMilliseconds() - expiry.toEpochMilliseconds() > JUST_EXPIRED_MS
+        if (!record.usable(Clock.System.now()) && longDead) lose(record)
     }
 
     /**
@@ -130,8 +135,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * is extended even when nothing streams through it; requests alone would leave an idle one to run out.
      */
     suspend fun renewOrCheck() {
-        refresh(onlyIfDue = true)
-        check()
+        // Only a broker refusal loses the session. A transient renewal
+        // failure (network down at the wake) used to fall into check(),
+        // which dropped a still-renewable session and toasted "expired"
+        // minutes after verifying; keep it and let the next wake retry.
+        if (refreshResult(onlyIfDue = true) == RefreshResult.Refused) check()
     }
 
     /**
@@ -159,7 +167,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             ?: record
         _verified.value = record.usable(Clock.System.now())
         _expiresAt.value = record.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
-        if (!_verified.value) lose(record)
+        // Do NOT lose() here: a session found past its end at launch may
+        // still renew silently, and losing it first cleared the record,
+        // made renewal impossible and toasted "session expired" at 0s.
+        // The expiry watcher's renewOrCheck decides, after asking.
     }
 
     private fun save(next: Record) {

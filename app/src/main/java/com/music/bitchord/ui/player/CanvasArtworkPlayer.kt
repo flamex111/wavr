@@ -225,6 +225,7 @@ internal fun AndroidCanvasArtworkPlayer(
     onStillCaptured: (ImageBitmap?, Long) -> Unit = { _, _ -> },
     onResumed: () -> Unit = {},
     nowPlaying: Boolean = false,
+    loopWindowMs: Long = 5_000L,
 ) {
     val context = LocalContext.current
 
@@ -471,6 +472,21 @@ internal fun AndroidCanvasArtworkPlayer(
             val view = textureView ?: continue
             view.captureAt(frameCapturePx, clipAspect, contentMode, alignPortraitTop)
                 ?.let { reportFrame(it.asImageBitmap()) }
+        }
+    }
+
+    // Apple-style 5-second animated loop: a longer clip (some providers
+    // hand over 15-30s) loops only its opening five seconds instead of
+    // playing through like a video. Clips already ~5s keep their native
+    // seamless repeat; the seek only fires past the window.
+    LaunchedEffect(rendered, isPlaying, pausedForTransition, loopWindowMs, url) {
+        if (!rendered || !isPlaying || pausedForTransition || loopWindowMs <= 0L) return@LaunchedEffect
+        while (isActive) {
+            delay(200L)
+            val duration = player.duration
+            if (duration > loopWindowMs + 500L && player.currentPosition >= loopWindowMs) {
+                player.seekTo(0L)
+            }
         }
     }
 
@@ -1172,6 +1188,7 @@ private fun AndroidCanvasVideoContents(spec: CanvasVideoSpec, modifier: Modifier
         onStillCaptured = spec.onStillCaptured,
         onResumed = spec.onResumed,
         nowPlaying = spec.nowPlaying,
+        loopWindowMs = spec.loopWindowMs,
     )
 }
 

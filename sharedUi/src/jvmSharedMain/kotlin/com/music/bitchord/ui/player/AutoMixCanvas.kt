@@ -271,7 +271,8 @@ internal fun rememberAutoMixCanvasPair(
                             throw e
                         } catch (_: Exception) {
                             null
-                        }?.takeUnless { spotifyDisabled && it.source == CanvasSource.SPOTIFY }
+                        }?.takeIf { it.matches(song.title, song.artist, song.albumName) }
+                            ?.takeUnless { spotifyDisabled && it.source == CanvasSource.SPOTIFY }
                             // An incoming Spotify Canvas reveals as its cover; the ordinary
                             // selected-track path brings the clip in once the mix has promoted.
                             ?.takeUnless { it.retiresBeforeAutoMix }
