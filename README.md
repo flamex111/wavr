@@ -11,9 +11,8 @@ A free, open-source music app for Android and Windows. Sign in with Spotify, bri
 <a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=RELEASE" alt="Latest release" /></a>
 <a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=DOWNLOADS" alt="Downloads" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-8a8578?style=for-the-badge&labelColor=0a0a0a" alt="GPL-3.0" /></a>
-<a href="https://discord.gg/s6CJGHwfEP"><img src="https://img.shields.io/badge/DISCORD-JOIN-d6c39a?style=for-the-badge&labelColor=0a0a0a" alt="Join the Discord" /></a>
 
-<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="#credits">Credits</a>
+<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="#licence">Licence</a>
 
 </div>
 
@@ -39,13 +38,13 @@ Builds are compiled by CI. Older entries were written before on-device testing a
 
 **Android**
 - **1.0.15**: fixes the in-app updater (unverified).
-- **1.0.16**: leftover "BitChord" names renamed to wavr. Speaker loudness matching is now off by default. The notification art is loaded ahead of time (unverified).
+- **1.0.16**: leftover old names renamed to wavr. Speaker loudness matching is now off by default. The notification art is loaded ahead of time (unverified).
 - **1.0.17 and 1.0.18**: the music video picture for the next Song to Video switch is prepared early, and the switch is logged (unverified).
 - **1.0.19**: if a video picture is unavailable, the player drops back to the artwork instead of a black box with a spinner (unverified).
 - **1.0.20**: logging only. Writes the loudness figure for each stream to the log.
 - **1.0.21 to 1.0.23**: the video box starts at 16:9 on every load, so a square art clip no longer leaves it square. The video twin lookup is looser and logged. If YouTube refuses every InnerTubeX client for a picture, NewPipe is asked for an MP4 picture. This is an attempt, **unverified**, and YouTube may refuse it too. Real music videos may still fail on some songs.
 - **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
-- **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. The lock screen player is ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0). CI build, **unverified** on a phone.
+- **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. CI build, **unverified** on a phone.
 - **1.0.26**: the lock screen player is now on by default for a fresh install, and the app asks for the overlay, full-screen and battery permissions it needs when it first runs; if they are refused the Settings row says the player is on but not working instead of pretending. Settings has a new "Hide AI songs" switch, on by default: songs from AI uploaders on the [AiSList](https://github.com/Override92/AiSList) community list are kept out of search, quick picks and the radio tracks added at the end of the queue, and ones that still appear carry an AI badge. The list is fetched at runtime, never bundled (CC BY-NC 4.0, credited in NOTICE). On a direct song change the artwork now dissolves into the next song's art. CI build, **unverified** on a phone.
 - **1.11.0**: lossless playback from Tidal and Qobuz (Settings > Sources, off by default): turn a source on and finish a one-time verification in the app; the session is saved and renews on its own, and tracks are matched to the lossless catalogues with YouTube as the fallback. The lock screen player is restyled after Apple Music, with tap-to-expand synced lyrics, and the album art now changes with a smooth transition when the song changes. Released and verified on the owner's phone: Tidal and Qobuz show Verified, and the player reports Hi-Res Lossless while playing.
 - **1.11.1**: the Liquid Glass circular bottom bar is on by default again. Lossless tracks arrive faster and on their own when Tidal or Qobuz is on, and lyrics load faster in the app and on the lock screen. Smart Radio keeps similar songs playing from any song's menu, with lossless substitution. Spotify playlists now queue properly. Convert to video switches fast and the lock screen shows the video's lyrics too. The lock screen output pill (for example your earbuds) can be tapped to switch output, and the in-app update checker points at this repository and downloads the right files. The custom lock screen player is off by default now; turn it on in Settings if you want it.
@@ -133,19 +132,19 @@ cd wavr
 ./gradlew assembleProdRelease
 ```
 
-The wavr look is applied by the `Build wavr APK` workflow (`.github/workflows/build-wavr.yml`) on top of the source in this repository before it builds. Debug builds from the plain source keep the upstream look.
+The wavr look is applied by the `Build wavr APK` workflow (`.github/workflows/build-wavr.yml`) on top of the source in this repository before it builds. Debug builds from the plain source keep the plain look.
 
 <a id="support"></a>
 
 ## Support
 
-Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped, or ask in the [Discord](https://discord.gg/s6CJGHwfEP).
+Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped.
 
-<a id="credits"></a>
+<a id="licence"></a>
 
-## Credits and licence
+## Licence
 
-wavr is free software under the **GNU General Public License v3.0** and is based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
+wavr is free software under the **GNU General Public License v3.0**. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
 
 wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discretion and follow the terms of the services you sign in to.
 
@@ -153,6 +152,6 @@ wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discr
 
 ## Disclaimer
 
-wavr is an independent, non-commercial project made by its contributors. It is a modified version of [BitChord](https://github.com/kushagrasinghx/BitChord) and keeps its GPL-3.0 licence. It is not made, endorsed or sponsored by BitChord's author, YouTube, YouTube Music, Google, Spotify, Last.fm or any music label or artist, and all names and logos belong to their owners.
+wavr is an independent, non-commercial project made by its contributors, under the GPL-3.0 licence. It is not made, endorsed or sponsored by YouTube, YouTube Music, Google, Spotify, Last.fm or any music label or artist, and all names and logos belong to their owners.
 
 wavr does not host, store or sell any music. Songs, album art and lyrics come from third-party services at the moment you play them, and what you can hear depends on those services and on your own account and country. You are responsible for following the terms of every service you sign in to and the copyright rules where you live. The software comes with no warranty, as the GPL says, and the contributors are not liable for how it is used.
