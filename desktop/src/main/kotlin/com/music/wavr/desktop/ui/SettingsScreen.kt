@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.music.bitchord.data.sources.lossless.LosslessProvider
 import com.music.wavr.desktop.WavrDesktopLossless
+import com.music.wavr.desktop.storage.DesktopPlayerEngine
+import com.music.wavr.desktop.storage.PlayerEnginePreference
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -223,6 +225,71 @@ fun SettingsScreen(
             SettingsCard(title = "Lossless Sources") {
                 LosslessSourceRow(provider = LosslessProvider.Tidal)
                 LosslessSourceRow(provider = LosslessProvider.Qobuz)
+            }
+        }
+
+        // Player engine: FFmpeg in-process by default (as in BitChord Desktop
+        // Revived); mpv and JavaFX stay available. Applies from the next
+        // track; a picked engine that cannot start falls through to the rest.
+        item {
+            SettingsCard(title = "Player") {
+                var pickedEngine by remember { mutableStateOf(PlayerEnginePreference.current) }
+                DesktopPlayerEngine.entries.forEach { engine ->
+                    val selected = pickedEngine == engine
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (selected) colors.accentMuted else colors.backgroundElevated)
+                            .border(
+                                1.dp,
+                                if (selected) colors.accent else colors.divider,
+                                RoundedCornerShape(14.dp),
+                            )
+                            .clickable {
+                                pickedEngine = engine
+                                PlayerEnginePreference.select(engine)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, if (selected) colors.accent else colors.divider, CircleShape)
+                                .background(if (selected) colors.accent else Color.Transparent),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = engine.label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                            )
+                            Text(
+                                text = engine.subtitle,
+                                fontSize = 11.sp,
+                                color = colors.textSecondary,
+                            )
+                        }
+                        if (selected) {
+                            Text(
+                                text = "Next track",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.accent,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Text(
+                    text = "Applies from the next track. If the picked player cannot start, wavr falls back to the others instead of going silent.",
+                    fontSize = 11.sp,
+                    color = colors.textSecondary,
+                )
             }
         }
 

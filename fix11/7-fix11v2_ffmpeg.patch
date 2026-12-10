@@ -2731,14 +2731,28 @@ index 43af9634..5dd658e2 100644
          ipc?.sendCommand("stop")
          _state.update {
              it.copy(
-@@ -540,6 +620,26 @@ class MpvPlayerEngine(
+@@ -540,6 +620,40 @@ class MpvPlayerEngine(
              }
  
              currentStreamUrl = resolvedUrl
 +            prewarmVideo(song)
 +            prefetchNextStream(index)
-+            // fix11: FFmpeg (in-process, no IPC) is the primary backend.
-+            if (!ffmpegRecentlyFailed()) {
++            // fix11: FFmpeg (in-process, no IPC) is the primary backend and the
++            // default player (Settings -> Player). The picked engine goes first;
++            // if it cannot start, the rest still take over in tier order.
++            val pickedEngine = com.music.wavr.desktop.storage.PlayerEnginePreference.current
++            if (pickedEngine == com.music.wavr.desktop.storage.DesktopPlayerEngine.JAVAFX) {
++                com.music.wavr.desktop.CrashLog.log("play: JavaFX player picked in Settings")
++                if (engageFallback(song, localFile)) {
++                    if (ffmpegActive) {
++                        ffmpegActive = false
++                        ffmpegEngine?.releaseDecks()
++                    }
++                    return@launch
++                }
++                com.music.wavr.desktop.CrashLog.log("play: JavaFX player could not start, falling through")
++            }
++            if (pickedEngine != com.music.wavr.desktop.storage.DesktopPlayerEngine.MPV && !ffmpegRecentlyFailed()) {
 +                if (engageFfmpeg(song, index, resolvedUrl, localFile)) {
 +                    if (fallbackActive) {
 +                        fallbackActive = false
@@ -2747,7 +2761,7 @@ index 43af9634..5dd658e2 100644
 +                    return@launch
 +                }
 +            } else {
-+                com.music.wavr.desktop.CrashLog.log("play: ffmpeg blacklisted after a recent failure, using mpv")
++                com.music.wavr.desktop.CrashLog.log("play: ffmpeg skipped (picked player or recent failure), using mpv")
 +            }
 +            if (ffmpegActive) {
 +                // mpv is taking over: hand playback off and drop the ffmpeg decks.
@@ -2758,7 +2772,7 @@ index 43af9634..5dd658e2 100644
              com.music.wavr.desktop.CrashLog.log("play: stream resolved, starting mpv")
              if (mpvRecentlyFailed() || !ensureMpvRunning()) {
                  com.music.wavr.desktop.CrashLog.log("play: mpv unavailable, trying fallback backend")
-@@ -601,6 +701,51 @@ class MpvPlayerEngine(
+@@ -601,6 +715,51 @@ class MpvPlayerEngine(
          }
      }
  
@@ -2810,7 +2824,7 @@ index 43af9634..5dd658e2 100644
      private fun prefetchRadio(seed: Song) {
          radioJob?.cancel()
          radioJob = scope.launch {
-@@ -1021,6 +1166,7 @@ class MpvPlayerEngine(
+@@ -1021,6 +1180,7 @@ class MpvPlayerEngine(
          loadJob?.cancel()
          radioJob?.cancel()
          runCatching { fallback?.close() }
