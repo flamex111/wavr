@@ -65,7 +65,7 @@ object DesktopPlayerHost : PlayerHost {
     private val volumeLevelFlow = MutableStateFlow(0.85f)
 
     override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
-        override val animatedCanvas: StateFlow<Boolean> = MutableStateFlow(true)
+        override val animatedCanvas: StateFlow<Boolean> = DesktopEchoPreferences.animatedArtwork
         override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val audioQualityWifi: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
         override val canvasOverCellular: StateFlow<Boolean> = MutableStateFlow(false)
@@ -128,7 +128,20 @@ object DesktopPlayerHost : PlayerHost {
     override fun CanvasVideo(spec: CanvasVideoSpec, modifier: Modifier) = Unit
 
     @Composable
-    override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl
+    override fun rememberRemoteArtworkUrl(song: Song?): String? {
+        // Local tracks imported before embedded covers were extracted (or
+        // opened by any other route) carry no thumbnail; resolve the
+        // file's own cover here so the player/queue/mini all show it.
+        // Cache hits are an exists() check; a miss walks the tag once.
+        val localPath = song?.localPath
+        val resolved = remember(song?.videoId, song?.thumbnailUrl, localPath) {
+            song?.thumbnailUrl ?: localPath?.let { path ->
+                runCatching { com.music.wavr.desktop.LocalEmbeddedArt.coverUriFor(java.io.File(path)) }
+                    .getOrNull()
+            }
+        }
+        return resolved
+    }
 
     /** Toast sink for sharedUi notices (lyrics translate/romanize feedback); set by the app state. */
     var messageHandler: ((String) -> Unit)? = null

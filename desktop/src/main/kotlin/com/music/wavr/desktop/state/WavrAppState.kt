@@ -983,7 +983,7 @@ class WavrAppState(
         convertPrefetchJob?.cancel()
         if (song.isVideo || song.localPath != null || song.videoId.isBlank()) return
         convertPrefetchJob = scope.launch {
-            kotlinx.coroutines.delay(4_000L)
+            kotlinx.coroutines.delay(350L)
             if (player.state.value.currentTrack?.videoId != song.videoId) return@launch
             val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
                 ?: return@launch
@@ -1074,7 +1074,7 @@ class WavrAppState(
         _convertInProgress.value = true
         scope.launch {
             try {
-                val video = runCatching { YtMusicRepository.resolveVideo(current) }.getOrNull()
+                val video = runCatching { YtMusicRepository.resolveVideo(current, forceRetry = true) }.getOrNull()
                 if (player.state.value.currentTrack?.videoId != current.videoId) return@launch
                 if (video == null || video.videoId == current.videoId) {
                     // Honest, and not permanent: a failed search is not

@@ -343,6 +343,27 @@ fun SettingsScreen(
                     checked = crossmixStunts,
                     onCheckedChange = DesktopEchoPreferences::setCrossmixStunts,
                 )
+                val animatedArtwork by DesktopEchoPreferences.animatedArtwork.collectAsState()
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { DesktopEchoPreferences.setAnimatedArtwork(!animatedArtwork) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Artwork style", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+                        Text(
+                            if (animatedArtwork) "Animated: 5-second looping artwork, Apple Music style"
+                            else "Simple: still album artwork",
+                            fontSize = 11.sp, color = colors.textSecondary,
+                        )
+                    }
+                    Text(
+                        if (animatedArtwork) "Animated" else "Simple",
+                        fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.accent,
+                    )
+                }
                 SettingsSwitchRow(
                     title = "Full-screen album art",
                     subtitle = "Album art and animated clips fill the player, fading into the background",

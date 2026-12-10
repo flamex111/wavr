@@ -54,6 +54,11 @@ data class CanvasArtwork(
         // artist line or nowhere, and editions ride along as suffixes.
         // Exact equality rejected most real clips — "No animated clip
         // found" on songs whose clip Apple/Tidal had just returned.
+        // A clip carrying no metadata at all cannot be checked against
+        // this song; trusting it pinned the previous song's clip (Starboy)
+        // over the next (Die For You). Spotify clips are fetched by exact
+        // track id, so theirs may stay metadata-less.
+        if (title == null && artist == null && source != CanvasSource.SPOTIFY) return false
         val titleOk = title == null || wantTitle.isBlank() ||
             coreTitleForMatch(title) == coreTitleForMatch(wantTitle)
 

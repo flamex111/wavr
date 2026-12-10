@@ -227,7 +227,7 @@ private fun RankedPortraitCard(
             title = item.title,
             shape = shape,
             modifier = Modifier.fillMaxSize(),
-            sizePx = 400,
+            sizePx = 544,
         )
 
         // Subtle dark legibility gradient top & bottom
@@ -412,7 +412,7 @@ private fun HomeShelfRow(
                         title = item.title,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.size(156.dp).wavrGlassFrame(RoundedCornerShape(14.dp), shadowElevation = 10.dp),
-                        sizePx = 360,
+                        sizePx = 544,
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(

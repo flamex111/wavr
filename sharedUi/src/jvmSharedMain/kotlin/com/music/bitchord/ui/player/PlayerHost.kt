@@ -434,6 +434,8 @@ class CanvasVideoSpec(
     val onResumed: () -> Unit,
     val nowPlaying: Boolean = false,
     val organicReveal: CanvasOrganicReveal? = null,
+    /** Apple-style motion artwork: loop only the first ~5 seconds. */
+    val loopWindowMs: Long = CANVAS_LOOP_WINDOW_MS,
 )
 
 /** Audio-clock coverage, independent of the video slot's presentation alpha. */
@@ -495,6 +497,7 @@ fun CanvasArtworkPlayer(
     nowPlaying: Boolean = false,
     /** Optional spatial reveal for a compatible incoming slot. */
     organicReveal: CanvasOrganicReveal? = null,
+    loopWindowMs: Long = CANVAS_LOOP_WINDOW_MS,
 ) {
     PlayerPlatform.host.CanvasVideo(
         CanvasVideoSpec(
@@ -521,6 +524,7 @@ fun CanvasArtworkPlayer(
             onResumed = onResumed,
             nowPlaying = nowPlaying,
             organicReveal = organicReveal,
+            loopWindowMs = loopWindowMs,
         ),
         modifier,
     )
@@ -528,6 +532,9 @@ fun CanvasArtworkPlayer(
 
 /** The longest edge of a frame handed to [CanvasArtworkPlayer]'s onFrameCaptured. */
 const val CANVAS_FRAME_CAPTURE_PX = 128
+
+/** Animated artwork loops its first five seconds, Apple Music style. */
+const val CANVAS_LOOP_WINDOW_MS = 5_000L
 
 /** Media3's repeat modes, by value, so the transport can speak them without Media3. */
 object RepeatModes {

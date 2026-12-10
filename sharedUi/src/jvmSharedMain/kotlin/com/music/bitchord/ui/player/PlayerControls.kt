@@ -1906,7 +1906,7 @@ internal fun MarqueeText(
                     .offset { IntOffset(offsetX.value.roundToInt(), 0) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MarqueeLine(text = text, style = style, color = color)
+                MarqueeLine(text = text, style = style, color = color, ellipsis = !crawls)
                 if (crawls) {
                     Spacer(Modifier.width(MARQUEE_GAP))
                     MarqueeLine(text = text, style = style, color = color)
@@ -1945,14 +1945,16 @@ private fun Modifier.marqueeFade(overflows: Boolean, travelPx: Int, offset: () -
 
 /** One copy of a marquee's line, laid out at its full width rather than clipped. */
 @Composable
-private fun MarqueeLine(text: String, style: TextStyle, color: Color) {
+private fun MarqueeLine(text: String, style: TextStyle, color: Color, ellipsis: Boolean = false) {
     Text(
         text = text,
         style = style,
         color = color,
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Clip,
+        // Not crawling (panels open / collapse): a hard clip mid-word
+        // ("h House Mafia") reads as garbled overflow; ellipsize instead.
+        overflow = if (ellipsis) TextOverflow.Ellipsis else TextOverflow.Clip,
     )
 }
 

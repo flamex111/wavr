@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.PLAYER_ART_MEMORY_CACHE_KEY_EXTRA
@@ -86,8 +87,11 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // over cellular" case — see [PlayerSettings.canvasOverCellular] for why
     // a clip's own loop makes that worth guarding separately from a still
     // image — and [canvasAllowedNow] gates only what is shown.
-    val searchAllowedNow = meteredConnection != true || canvasOverCellular
-    val canvasAllowedNow = canvasEnabled && searchAllowedNow
+    // The lookup is a few KB of metadata; only streaming the loop costs
+    // real data. Gating the search on metered made every song on cellular
+    // report "Looking for an animated clip..." forever, then no clip.
+    val searchAllowedNow = true
+    val canvasAllowedNow = canvasEnabled && (meteredConnection != true || canvasOverCellular)
     // Keyed on the song's identity rather than its videoId: a version switch
     // swaps the videoId for another cut of the *same* song, and a canvas is
     // searched for by title and artist — resetting here threw the clip out
@@ -192,6 +196,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
 internal fun playerCoverRequest(context: PlatformContext, artworkUrl: String?): ImageRequest.Builder =
     ImageRequest.Builder(context).data(artworkUrl).size(ART_PX)
         .memoryCacheKeyExtra(PLAYER_ART_MEMORY_CACHE_KEY_EXTRA, ART_PX.toString())
+        // No Coil crossfade (covers staging): it fades from the empty tile
+        // and stacks on the Apple-style settle — flicker. Cover lands whole.
+        .crossfade(false)
 
 /**
  * The player's cover: the one request every surface draws it from, whether it
@@ -309,11 +316,12 @@ internal fun PrefetchNextArtwork(queue: List<Song>, queueIndex: Int) {
     // while it fetched. Prefetching is still not showing — each song's art
     // state is keyed by its own identity, so a warmed cover can only ever
     // appear on its own track, in the same frame the track changes.
-    val upcoming = listOf(queue.getOrNull(queueIndex + 1), queue.getOrNull(queueIndex + 2))
+    val upcoming = listOf(queue.getOrNull(queueIndex + 1), queue.getOrNull(queueIndex + 2), queue.getOrNull(queueIndex - 1))
     val upcomingUrls = upcoming.map { it?.thumbnailUrl?.artworkAt(ART_PX) }
     LaunchedEffect(
         upcoming[0]?.videoId, upcoming[0]?.queueEntryId, upcomingUrls[0],
         upcoming[1]?.videoId, upcoming[1]?.queueEntryId, upcomingUrls[1],
+        upcoming[2]?.videoId, upcoming[2]?.queueEntryId, upcomingUrls[2],
     ) {
         upcomingUrls.forEach { url ->
             if (url == null) return@forEach

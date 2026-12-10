@@ -104,6 +104,8 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.QueueTier
+import com.music.bitchord.data.model.ROW_ART_PX
+import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.autoplaySectionStart
 import com.music.bitchord.ui.AppUi
@@ -1217,7 +1219,11 @@ private fun InlineQueueRow(
             handle()
         }
         AsyncImage(
-            model = rememberRemoteArtworkUrl(song),
+            // Sized like every other row: the raw URL is a signed
+            // row-crop for video tracks (soft at 44dp on a 3x screen) and
+            // a different cache entry from the rows that led here, so the
+            // queue refetched covers the app already had.
+            model = rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier

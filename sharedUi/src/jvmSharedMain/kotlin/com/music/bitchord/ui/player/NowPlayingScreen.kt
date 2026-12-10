@@ -1087,7 +1087,10 @@ fun NowPlayingScreen(
             (sample.mixActive || sample.phase == com.music.bitchord.playback.AutoMixVisualPhase.ARMED) &&
             sample.artworkProgress < 1f
     }
-    val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode }
+    val promotedCanvas = canvasPair.promoted?.takeIf {
+        it.incoming == coverEntry && !videoMode &&
+            (it.incomingClip?.matches(song.title, song.artist, song.albumName) ?: true)
+    }
     // An outgoing Spotify Canvas fades back to its cover as the mix starts, well
     // before the reveal; the reveal then runs cover to cover. See [AutoMixCanvasPair.beginMix].
     val retiringCanvas = pair?.retiringClip?.takeIf { pair.started }

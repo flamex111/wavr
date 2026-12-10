@@ -395,7 +395,7 @@ private fun TightAlbumGridTile(
             title = album.title,
             shape = shape,
             modifier = Modifier.fillMaxSize(),
-            sizePx = 400,
+            sizePx = 544,
         )
 
         // Pure edge-to-edge art by default (like Screenshots 1 & 4); hover reveals title + quick play
@@ -506,7 +506,7 @@ private fun PlaylistGridTile(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .wavrGlassFrame(shape, shadowElevation = 10.dp),
-            sizePx = 400,
+            sizePx = 544,
         )
         Spacer(Modifier.height(8.dp))
         Text(

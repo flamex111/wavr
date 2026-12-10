@@ -29,7 +29,9 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.compose.asPainter
 import coil3.memory.MemoryCache
+import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.crossfade
 import com.music.bitchord.data.model.QueueEntryIdentity
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.playback.AutoMixArtworkTuning
@@ -322,8 +324,15 @@ fun rememberMiniAutoMixArtwork(
                 blur = false, slideIn = slideIn,
                 slideKey = occurrence?.hashCode()?.toLong() ?: 0L,
             ) { artworkModifier ->
+                // No loader crossfade: keyed to the new song, the painter
+                // has nothing to fade from but the empty tile, and that
+                // fade stacked on the slide-in is the mini player's flicker.
+                val context = LocalPlatformContext.current
+                val request = remember(model) {
+                    ImageRequest.Builder(context).data(model).crossfade(false).build()
+                }
                 AsyncImage(
-                    model = model,
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     onSuccess = { state ->
@@ -492,8 +501,8 @@ private class ShownCoverOwner {
 }
 
 /**
- * The new song's cover arriving: it slides in from the trailing side while
- * sharpening out of a blur, starting on the very frame the song changes.
+ * The new song's cover arriving, Apple Music style: it settles from a
+ * slight overscale while sharpening out of a blur, starting on the very frame the song changes.
  * The previous cover is never composed here — zero frames of it — and the
  * content is composed immediately, so its load is never delayed by the
  * motion. Reduce-animation (app or system) makes it a cut.
@@ -520,10 +529,14 @@ private fun SongChangeSlideBlur(
         content(
             Modifier.fillMaxSize()
                 .graphicsLayer {
+                    // Apple Music style: no sideways slide. The new sleeve
+                    // settles from a slight overscale while sharpening out
+                    // of blur (blurReveal) and fading up — centred, calm,
+                    // and the old cover is still never composed under it.
                     val remaining = 1f - progress.value
-                    translationX = remaining * size.width * SONG_CHANGE_SLIDE_FRACTION
-                    scaleX = 1f + remaining * 0.04f
-                    scaleY = 1f + remaining * 0.04f
+                    alpha = 0.35f + 0.65f * progress.value
+                    scaleX = 1f + remaining * 0.08f
+                    scaleY = 1f + remaining * 0.08f
                 }
                 .then(blurReveal),
         )
@@ -531,5 +544,5 @@ private fun SongChangeSlideBlur(
 }
 
 /** Long enough to read as a slide, short enough to never feel like waiting. */
-private const val SONG_CHANGE_SLIDE_MS = 450
-private const val SONG_CHANGE_SLIDE_FRACTION = 0.22f
+/** Apple-style settle: long enough to read, short enough to never feel like waiting. */
+private const val SONG_CHANGE_SLIDE_MS = 520

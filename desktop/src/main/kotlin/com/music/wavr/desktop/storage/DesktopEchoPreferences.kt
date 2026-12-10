@@ -60,6 +60,16 @@ object DesktopEchoPreferences {
     private val _fullBleedArtwork = MutableStateFlow(props.getProperty("full_bleed_artwork") != "false")
     val fullBleedArtwork: StateFlow<Boolean> = _fullBleedArtwork.asStateFlow()
 
+    // Animated (5-second looping artwork) vs Simple (still sleeve).
+    // Was hardcoded ON in DesktopPlayerHost with no way to choose.
+    private val _animatedArtwork = MutableStateFlow(props.getProperty("animated_artwork") != "false")
+    val animatedArtwork: StateFlow<Boolean> = _animatedArtwork.asStateFlow()
+
+    fun setAnimatedArtwork(value: Boolean) {
+        _animatedArtwork.value = value
+        save("animated_artwork", value.toString())
+    }
+
     fun setFullBleedArtwork(value: Boolean) {
         _fullBleedArtwork.value = value
         save("full_bleed_artwork", value.toString())

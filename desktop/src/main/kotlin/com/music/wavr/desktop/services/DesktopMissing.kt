@@ -2,6 +2,7 @@ package com.music.wavr.desktop.services
 
 import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.model.Song
+import com.music.wavr.desktop.LocalEmbeddedArt
 import com.music.wavr.desktop.state.WavrAppState
 import com.music.wavr.desktop.storage.DesktopPaths
 import com.music.wavr.desktop.storage.SavedAlbum
@@ -464,9 +465,13 @@ object DesktopMissing {
                     app.showToast("No audio files selected")
                     return@onEdt
                 }
-                val songs = files.map(::songFromLocalFile).distinctBy { it.videoId }
-                app.addLocalSongs(songs)
-                app.showToast("Imported ${songs.size} local song${if (songs.size == 1) "" else "s"}")
+                // Tag/cover extraction is file IO: off the EDT, so picking
+                // a folder of FLACs doesn't freeze the window.
+                scope.launch(Dispatchers.IO) {
+                    val songs = files.map(::songFromLocalFile).distinctBy { it.videoId }
+                    app.addLocalSongs(songs)
+                    app.showToast("Imported ${songs.size} local song${if (songs.size == 1) "" else "s"}")
+                }
             }.onFailure {
                 app.showToast("Import failed: ${it.message ?: "unknown error"}")
             }
@@ -489,7 +494,9 @@ object DesktopMissing {
             videoId = "local:$hash",
             title = title.ifBlank { file.name },
             artist = artist.ifBlank { "Unknown Artist" },
-            thumbnailUrl = null,
+            // The file's own embedded cover (or its folder cover), cached
+            // as an image — never null just because the track is local.
+            thumbnailUrl = LocalEmbeddedArt.coverUriFor(file),
             localUri = file.toURI().toString(),
             localPath = path,
         )

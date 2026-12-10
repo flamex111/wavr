@@ -193,10 +193,10 @@ fun WavrArtwork(
             )
         } else if (!url.isNullOrBlank()) {
             val resolved = remember(url, sizePx) { url.artworkAt(sizePx) ?: url }
-            // Same step-down the Android loader does: a big YouTube rendition that does not
-            // exist answers 404, so fall back to hqdefault instead of a blank tile.
-            var loadFailed by remember(resolved) { mutableStateOf(false) }
-            val model = if (loadFailed) (com.music.bitchord.data.model.youTubeThumbnailFallback(resolved) ?: resolved) else resolved
+            // Same step-down the loader interceptor does, one rung per
+            // error (maxres -> hq720 -> sd -> hq), as a belt over it:
+            // falling straight to hqdefault left large covers soft.
+            var model by remember(resolved) { mutableStateOf(resolved) }
             // Keyed by the resolved url: a new song's painter starts empty
             // (this song's gradient tile), never holding the previous cover
             // as Coil's implicit placeholder while the new one loads.
@@ -205,7 +205,10 @@ fun WavrArtwork(
                 model = model,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
-                onError = { if (!loadFailed) loadFailed = true },
+                onError = {
+                    com.music.bitchord.data.model.youTubeThumbnailFallback(model)
+                        ?.let { model = it }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
             }
