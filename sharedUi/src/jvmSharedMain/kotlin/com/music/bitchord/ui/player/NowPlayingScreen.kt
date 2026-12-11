@@ -1608,9 +1608,11 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
+    val animatedNoArt = canvas != null && remoteArt == null &&
+        windowWidth <= 1600.dp
     val heroMode = !videoMode && (
-        spotifyCanvasOnPhone ||
-            (fullBleedArt && playerFillsWindow(windowWidth))
+        spotifyCanvasOnPhone || animatedNoArt ||
+            (fullBleedArt && windowWidth <= 1600.dp)
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
@@ -1730,7 +1732,7 @@ fun NowPlayingScreen(
     // the sleeve goes from banner to thumbnail as one movement, rather than the
     // banner waiting on a threshold and then dissolving into a finished
     // thumbnail — see `sleeveRect` down in the layout.
-    val settlingToSquare = !heroMode && pair?.selectedStill == true && heroIncomingStill != null
+    val settlingToSquare = !fullBleedArt && pair?.selectedStill == true && heroIncomingStill != null
     val heroT = animateFloatAsState(
         targetValue = if (
             // Latched first, so a clip coming and going isn't listened for
