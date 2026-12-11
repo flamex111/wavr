@@ -1324,7 +1324,7 @@ index 05fd9c78..171b380f 100644
 +    private val automixSettingFlow = MutableStateFlow(false)
  
      fun setAnimatedArtwork(on: Boolean) {
-         animatedCanvasFlow.value = on
+         DesktopEchoPreferences.setAnimatedArtwork(on)
 @@ -64,6 +67,16 @@ object DesktopPlayerHost : PlayerHost {
          mixingFlow.value = on
      }
@@ -1340,7 +1340,7 @@ index 05fd9c78..171b380f 100644
 +    }
 +
      override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
-         override val animatedCanvas: StateFlow<Boolean> = animatedCanvasFlow
+         override val animatedCanvas: StateFlow<Boolean> = DesktopEchoPreferences.animatedArtwork
          override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
 @@ -110,11 +123,11 @@ object DesktopPlayerHost : PlayerHost {
          override val showListenTogetherButton: StateFlow<Boolean> = MutableStateFlow(false)
@@ -1362,7 +1362,7 @@ index e7f865a2..a9782efd 100644
 @@ -306,6 +306,11 @@ class WavrAppState(
              automixFadeSeconds = persisted.settings.automixFadeSeconds,
          )
-         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
+         DesktopPlayerHost.setAnimatedArtwork(com.music.wavr.desktop.storage.DesktopEchoPreferences.animatedArtwork.value)
 +        DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
 +        DesktopPlayerHost.setArtworkTransitions(
 +            persisted.settings.automixArtTransition,

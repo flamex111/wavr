@@ -516,18 +516,15 @@ index 3d81067c..8478896a 100644
  import com.music.bitchord.ui.player.CanvasVideoSpec
  import com.music.bitchord.ui.player.LyricsRomanizationResult
  import com.music.bitchord.ui.player.LyricsTranslationResult
-@@ -49,8 +50,22 @@ object DesktopPlayerHost : PlayerHost {
+@@ -49,8 +50,19 @@ object DesktopPlayerHost : PlayerHost {
      private val lyricsOffsetFlow = MutableStateFlow(0)
      private val volumeLevelFlow = MutableStateFlow(0.85f)
  
-+    /** Settings -> sharedUi: whether animated artwork (canvas) is looked up. */
-+    private val animatedCanvasFlow = MutableStateFlow(true)
-+
 +    /** Engine -> sharedUi: drives the "Mixing" label during a crossfade. */
 +    private val mixingFlow = MutableStateFlow(false)
 +
 +    fun setAnimatedArtwork(on: Boolean) {
-+        animatedCanvasFlow.value = on
++        DesktopEchoPreferences.setAnimatedArtwork(on)
 +    }
 +
 +    fun setMixing(on: Boolean) {
@@ -535,12 +532,11 @@ index 3d81067c..8478896a 100644
 +    }
 +
      override val settings: PlayerSettingsSource = object : PlayerSettingsSource {
--        override val animatedCanvas: StateFlow<Boolean> = MutableStateFlow(false)
-+        override val animatedCanvas: StateFlow<Boolean> = animatedCanvasFlow
+         override val animatedCanvas: StateFlow<Boolean> = DesktopEchoPreferences.animatedArtwork
          override val audioQualityCellular: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
          override val audioQualityWifi: StateFlow<AudioQuality> = MutableStateFlow(AudioQuality.HIGH)
          override val canvasOverCellular: StateFlow<Boolean> = MutableStateFlow(false)
-@@ -95,11 +111,11 @@ object DesktopPlayerHost : PlayerHost {
+@@ -95,11 +108,11 @@ object DesktopPlayerHost : PlayerHost {
          override val smartAnalysis: StateFlow<SmartAnalysis> = MutableStateFlow(SmartAnalysis())
          override val automixDetail: StateFlow<String?> = MutableStateFlow(null)
          override val smartFadeEnabled: StateFlow<Boolean> = MutableStateFlow(false)
@@ -553,7 +549,7 @@ index 3d81067c..8478896a 100644
          override val smartMixBlend: StateFlow<MixBlend?> = MutableStateFlow(null)
          override val smartMixView: StateFlow<MixTransitionView?> = MutableStateFlow(null)
          override val smartMixProgress: StateFlow<Float> = MutableStateFlow(0f)
-@@ -102,11 +117,69 @@ object DesktopPlayerHost : PlayerHost {
+@@ -102,11 +114,75 @@ object DesktopPlayerHost : PlayerHost {
          override fun setMixViewOpen(open: Boolean) = Unit
      }
  
@@ -579,16 +575,22 @@ index 3d81067c..8478896a 100644
 +        val core = canvasCore
 +        var frame by remember(spec.canvas.url) { mutableStateOf<ImageBitmap?>(null) }
 +        var announced by remember(spec.canvas.url) { mutableStateOf(false) }
++        var staleFrame by remember(spec.canvas.url) { mutableStateOf<ImageBitmap?>(null) }
 +
 +        LaunchedEffect(spec.canvas.url) {
 +            announced = false
 +            spec.onRenderedChanged(false)
 +            frame = null
-+            core.loadLooping(spec.canvas.url)
++            // The core keeps the previous clip's last bitmap across a load;
++            // showing it would pin the old song's art over the new one.
++            staleFrame = core.latestFrame.value
++            if (!core.loadLooping(spec.canvas.url, spec.loopWindowMs)) {
++                spec.canvas.fallbackUrl?.let { core.loadLooping(it, spec.loopWindowMs) }
++            }
 +        }
 +
-+        LaunchedEffect(spec.isPlaying) {
-+            core.setPaused(!spec.isPlaying)
++        LaunchedEffect(spec.isPlaying, spec.pausedForTransition) {
++            core.setPaused(!spec.isPlaying || spec.pausedForTransition)
 +        }
 +
 +        BoxWithConstraints(modifier) {
@@ -599,7 +601,7 @@ index 3d81067c..8478896a 100644
 +            }
 +            val latest = core.latestFrame.value
 +            LaunchedEffect(latest) {
-+                if (latest != null) {
++                if (latest != null && latest !== staleFrame) {
 +                    frame = latest
 +                    if (core.streamAspect > 0f) spec.onAspectRatioChanged(core.streamAspect)
 +                    if (!announced) {
@@ -625,7 +627,7 @@ index 3d81067c..8478896a 100644
 +    }
  
      @Composable
-     override fun rememberRemoteArtworkUrl(song: Song?): String? = song?.thumbnailUrl
+     override fun rememberRemoteArtworkUrl(song: Song?): String? {
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt
 index b7d132a7..ca2dc620 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvDiscovery.kt
@@ -1088,7 +1090,7 @@ index 6c8e6164..56e66c57 100644
          }.getOrElse {
              return false
          }
-@@ -211,6 +221,27 @@ class MpvVideoCore {
+@@ -211,6 +221,36 @@ class MpvVideoCore {
              true
          }
  
@@ -1098,7 +1100,7 @@ index 6c8e6164..56e66c57 100644
 +     * follow: the clip is short, seamless, and free-runs until the next
 +     * [loadLooping] (or [load]) replaces it. Never throws.
 +     */
-+    suspend fun loadLooping(url: String): Boolean = withContext(Dispatchers.IO) {
++    suspend fun loadLooping(url: String, loopWindowMs: Long = 0L): Boolean = withContext(Dispatchers.IO) {
 +        if (!init()) return@withContext false
 +        renderedFrame = false
 +        streamAspect = 0f
@@ -1107,6 +1109,15 @@ index 6c8e6164..56e66c57 100644
 +        // Rule 2: serialized against the render loop.
 +        synchronized(mpvLock) {
 +            l.mpv_set_property_string(h, "loop-file", "inf")
++            if (loopWindowMs > 0L) {
++                l.mpv_set_property_string(h, "ab-loop-a", "0")
++                l.mpv_set_property_string(
++                    h, "ab-loop-b", "%.3f".format(java.util.Locale.US, loopWindowMs / 1000.0),
++                )
++            } else {
++                l.mpv_set_property_string(h, "ab-loop-a", "no")
++                l.mpv_set_property_string(h, "ab-loop-b", "no")
++            }
 +            val rc = l.mpv_command_string(h, "loadfile \"$url\" replace")
 +            skipRenderUntil = System.currentTimeMillis() + 250
 +            rc >= 0
@@ -1228,7 +1239,7 @@ index 75186e13..2a36ed45 100644
 +            automix = persisted.settings.automixEnabled,
 +            automixFadeSeconds = persisted.settings.automixFadeSeconds,
          )
-+        DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
++        DesktopPlayerHost.setAnimatedArtwork(com.music.wavr.desktop.storage.DesktopEchoPreferences.animatedArtwork.value)
  
          if (autoLoadNetwork) {
              refreshHome()

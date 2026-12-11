@@ -8,7 +8,7 @@ index 37170c0..02d5806 100644
          )
 +        com.music.bitchord.data.lyrics.LyricsTranslation.cacheDir = com.music.wavr.desktop.storage.DesktopPaths.cacheDir
 +        com.music.bitchord.data.aifilter.AiSongs.hide.value = persisted.settings.hideAiSongs
-         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
+         DesktopPlayerHost.setAnimatedArtwork(com.music.wavr.desktop.storage.DesktopEchoPreferences.animatedArtwork.value)
          DesktopPlayerHost.setAutomixEnabled(persisted.settings.automixEnabled)
          DesktopPlayerHost.setArtworkTransitions(
 @@ -404,6 +406,11 @@ class WavrAppState(
@@ -2441,12 +2441,10 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
-@@ -986,3 +986,5 @@
+@@ -986,3 +986,4 @@
          convertPrefetchJob = scope.launch {
--            kotlinx.coroutines.delay(4_000L)
-+            // Warm sooner so Convert-to-video is instant even when tapped
-+            // early in the song; the delay still skips fast track-hopping.
-+            kotlinx.coroutines.delay(1_200L)
++            // Warm almost at once so Convert-to-video is instant when tapped.
+             kotlinx.coroutines.delay(350L)
              if (player.state.value.currentTrack?.videoId != song.videoId) return@launch
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopVideoStage.kt

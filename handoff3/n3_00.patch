@@ -1319,7 +1319,7 @@ index 93a22c4c..94c14d35 100644
 @@ -248,6 +305,10 @@ class WavrAppState(
              automixFadeSeconds = persisted.settings.automixFadeSeconds,
          )
-         DesktopPlayerHost.setAnimatedArtwork(persisted.settings.animatedArtworkEnabled)
+         DesktopPlayerHost.setAnimatedArtwork(com.music.wavr.desktop.storage.DesktopEchoPreferences.animatedArtwork.value)
 +        applyAudioFx()
 +        applyWindowsExtras()
 +        applyThemeMix()
