@@ -71,12 +71,7 @@ data class CanvasArtwork(
             (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
                 titleArtists.any { want -> ourArtists.any { it == want } })
 
-        val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            coreTitleForMatch(album) == coreTitleForMatch(wantAlbum) ||
-            coreTitleForMatch(album).contains(coreTitleForMatch(wantAlbum)) ||
-            coreTitleForMatch(wantAlbum).contains(coreTitleForMatch(album))
-
-        return titleOk && artistOk && albumOk
+        return titleOk && artistOk
     }
 }
 

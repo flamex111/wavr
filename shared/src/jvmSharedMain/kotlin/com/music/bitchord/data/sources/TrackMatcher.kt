@@ -202,7 +202,7 @@ object TrackMatcher {
         return candidates
             .mapNotNull { candidate ->
                 val got = parseTitle(candidate.title, candidate.artist)
-                if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
+                if (wanted.core != got.core || !wanted.versions.containsAll(got.versions)) return@mapNotNull null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
                 // (Official Video)" then failed the shared-artist gate and

@@ -566,7 +566,7 @@ internal fun rememberClipSongChangeReveal(key: Any?): CanvasOrganicReveal {
             reveal.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
-                    (AutoMixArtworkTuning.WINDOW_SECONDS * 1000f).toInt(),
+                    SONG_CHANGE_SLIDE_MS,
                     easing = androidx.compose.animation.core.LinearEasing,
                 ),
             )

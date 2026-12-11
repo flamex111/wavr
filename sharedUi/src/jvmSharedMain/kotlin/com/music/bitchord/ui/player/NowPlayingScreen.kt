@@ -1613,7 +1613,7 @@ fun NowPlayingScreen(
     // the still cover; a clip arriving must not shrink into a card.
     val canvasOnPhone = canvas != null && playerFillsWindow(windowWidth)
     val heroMode = !videoMode && (
-        canvasOnPhone ||
+        canvasOnPhone || playerFillsWindow(windowWidth) ||
             (fullBleedArt && windowWidth <= 1600.dp)
         )
 
@@ -3763,7 +3763,7 @@ fun NowPlayingScreen(
                                         else if (heroMode && pair?.liveOutgoing == true) 1f
                                         else if ((heroMode || incomingFullWindow) && pair?.liveIncoming == true) 1f - pair.standbyOpacity()
                                         else if (staticCanvasMix) 1f
-                                        else if (heroClip != null) 1f - canvasCover.floatValue
+                                        else if (heroClip != null) if (canvasRendered) 0f else 1f - canvasCover.floatValue
                                         else 1f
                                         ) *
                                         // A music video has no square sleeve: its
