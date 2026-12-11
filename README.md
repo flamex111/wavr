@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.7.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.7/wavr-mobile-v1.11.7.apk) | [1.11.7](https://github.com/flamex111/wavr/releases/tag/v1.11.7) | Android 8.0+, about 81 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.7.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.7/wavr-tv-v1.11.7.apk) | [1.11.7](https://github.com/flamex111/wavr/releases/tag/v1.11.7) | Sideload on Android TV / Google TV, about 69 MB |
-| 🪟 **Windows** | [**wavr-1.0.63.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-63/wavr-1.0.63.msi) · [wavr-1.0.63.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-63/wavr-1.0.63.exe) | [1.0.63](https://github.com/flamex111/wavr/releases/tag/desktop-build-63) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.9.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.9/wavr-mobile-v1.11.9.apk) | [1.11.9](https://github.com/flamex111/wavr/releases/tag/v1.11.9) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.9.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.9/wavr-tv-v1.11.9.apk) | [1.11.9](https://github.com/flamex111/wavr/releases/tag/v1.11.9) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.67.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-67/wavr-1.0.67.msi) · [wavr-1.0.67.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-67/wavr-1.0.67.exe) | [1.0.67](https://github.com/flamex111/wavr/releases/tag/desktop-build-67) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -131,6 +131,21 @@ Real captures straight off the phone — nothing here is a mock-up.
 
 ## 🆕 What's new
 
+### Android / TV 1.11.9
+- **Full-screen album art is back** — animated Apple Music / Spotify clips fill the player, with an Animated | Simple art option in Settings.
+- **No more stale art** — the cover always matches the song; high-res covers for video tracks, local files show their own embedded cover.
+- **Convert to video fixed** — official video only, no thumbnail flash, retry instead of a permanent "not available".
+- **Sessions stay signed in** — Tidal/Qobuz renew quietly instead of expiring mid-song.
+- **Artist pages** show the artist's own releases only.
+
+### Windows 1.0.67
+- The same full-screen art, stale-art, video and session fixes on desktop, in wavr's own Obsidian theme.
+- Animated | Simple art option in Settings; high-res covers with fallback.
+- Automix models bundled in the installer — no separate download. Installs over an older wavr.
+
+<details>
+<summary><b>1.11.7 / Windows 1.0.63</b></summary>
+
 ### Android / TV 1.11.7
 - **Lyrics, lrc.red first** — every provider is searched, YouTube Music only as the last fallback.
 - **Convert to video, official only** — no third-party covers, starts instantly without a thumbnail flash.
@@ -144,6 +159,8 @@ Real captures straight off the phone — nothing here is a mock-up.
 - ByTune extras: keyboard shortcuts, mini player with synced lyric, fullscreen visualizer, output-device picker, playlist import/export.
 - Looper/Songsta extras: per-song EQ presets, lyrics-line search, smart playlist rules, library dedup report.
 - Automix models bundled in the installer — no separate download.
+
+</details>
 
 <details>
 <summary><b>1.11.4 / Windows 1.0.54</b></summary>
