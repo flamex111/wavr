@@ -276,9 +276,19 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             val origin = error?.str("origin")?.lowercase().orEmpty()
             when {
                 response.code in 200..299 -> { consecutiveRefusals = 0; _refused.value = false; return parse(response) }
-                response.code == 503 && origin == "provider" && code == "PROVIDER_UNAVAILABLE" && providerRetries < 2 -> {
+                response.code in setOf(502, 503, 504) && providerRetries < 2 -> {
+                    // Any gateway/provider 5xx, not only the one exact
+                    // code/origin pair: Starboy's /tickets 503s carried a
+                    // different (or no) code and threw at once, every time.
+                    // Back off longer each round; never refresh the session
+                    // for a 503 — it is not a session problem.
                     providerRetries++
-                    delay(PROVIDER_RETRY_MS)
+                    TrackLog.w(
+                        TAG,
+                        "$appVersion: HTTP ${response.code} for $path" +
+                            " code=$code origin=$origin, retry $providerRetries",
+                    )
+                    delay(PROVIDER_RETRY_MS * providerRetries * providerRetries)
                 }
                 (response.code == 401 && code == "SESSION_INVALID") ||
                     (response.code == 428 && code == "VERIFY_REQUIRED") ||
@@ -365,7 +375,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                     throw VerificationRequired()
                 }
                 else -> throw ZarzException(
-                    "HTTP ${response.code} for $path" + (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()),
+                    "HTTP ${response.code} for $path" + (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()) +
+                        " (code=$code origin=$origin)",
                 )
             }
         }
