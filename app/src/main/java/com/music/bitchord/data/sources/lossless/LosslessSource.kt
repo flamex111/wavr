@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 
@@ -63,9 +65,18 @@ class LosslessSource(
         target: TrackMatcher.Target?,
     ): List<Song> {
         if (!provider.session.verified.value) {
-            // Named, so a log never reads an unverified source as a catalogue miss.
-            TrackLog.d(TAG, "$displayName: not verified — skipping search")
-            return emptyList()
+            // Verification can land seconds after the track starts (the
+            // launch bootstrap finishing): Jackpot skipped Tidal, then
+            // "tidal-web verified" arrived and that track stayed opus.
+            // Wait briefly for it inside the upgrade race instead.
+            val landed = withTimeoutOrNull(8_000L) {
+                provider.session.verified.first { it }
+            }
+            if (landed == null) {
+                TrackLog.d(TAG, "$displayName: not verified — skipping search")
+                return emptyList()
+            }
+            TrackLog.d(TAG, "$displayName: verified while searching — continuing")
         }
         // The same track is asked about up to three times in one play — the
         // live race, the second look, a manual upgrade — and each ask was a

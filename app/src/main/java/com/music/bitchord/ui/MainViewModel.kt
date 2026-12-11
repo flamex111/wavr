@@ -552,8 +552,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ) {
                 // Nothing anywhere (yet): do not claim this lookup forever.
                 // Clearing the claim lets the next trigger ask afresh
-                // instead of being dropped as a duplicate.
+                // instead of being dropped as a duplicate. But no next
+                // trigger comes on its own — the effect keys do not change
+                // — so a total miss sat lyric-less until a manual tap.
+                // Ask once more by ourselves, generation-guarded.
                 lyricsFor = null
+                viewModelScope.launch {
+                    delay(20_000L)
+                    if (generation == lyricsGeneration && _lyrics.value.isNullOrEmpty()) {
+                        loadLyrics(videoId, title, artist, durationMs, album, localUri)
+                    }
+                }
             }
             // A selection whose provider missed must not block the answer
             // another provider already gave.

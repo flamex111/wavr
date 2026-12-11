@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.15
+
+- Player artwork, animated clip and video as in 1.11.2: square artwork otherwise, full-screen only with the full-screen artwork setting ON, Spotify Canvas full-screen on phone, original song-change dissolve.
+- Convert to video finds the official video (Starboy) instead of saying no video version exists; a transient failure no longer blacks it out for the session.
+- Tidal/Qobuz: provider 503s retry with backoff, and verification landing just after a track starts still upgrades that track to lossless/Hi-Res.
+- Lyrics retry by themselves after a total miss instead of waiting for a tap; lrc.red still first.
+
 ## v1.11.14
 
 - Player artwork, animated clip and video restored exactly as in 1.11.2: square artwork otherwise, full-screen only with the full-screen artwork setting ON, Spotify Canvas full-screen on phone, and the original song-change artwork dissolve.

@@ -436,7 +436,12 @@ object MusicVideoEngine {
             if (e is CancellationException) throw e
             return true
         }
-        if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
+        if (stream == null) {
+            // Transient extractor failure, not proof of no picture:
+            // caching it blacked out convert-to-video for the session.
+            return false
+        }
+        if (stream.aspect < MIN_VIDEO_ASPECT) {
             noPicture += videoId
             return false
         }

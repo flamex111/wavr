@@ -201,7 +201,14 @@ object TrackMatcher {
         if (wanted.core.isEmpty() || target.artist.isBlank()) return null
         return candidates
             .mapNotNull { candidate ->
-                val got = parseTitle(candidate.title, candidate.artist)
+                // "The Weeknd - Starboy ft. Daft Punk (Official Video)":
+                // parsing with the channel credit keeps the artist as the
+                // title core and the official video is rejected. Re-parse
+                // with the wanted artist so the dash head is recognised;
+                // the credit gate below still rejects stranger channels.
+                val got0 = parseTitle(candidate.title, candidate.artist)
+                val got = if (wanted.core == got0.core) got0
+                    else parseTitle(candidate.title, target.artist)
                 if (wanted.core != got.core || !wanted.versions.containsAll(got.versions)) return@mapNotNull null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
@@ -209,7 +216,8 @@ object TrackMatcher {
                 // convert said no video version exists. A blank credit is
                 // admitted only when the listing itself says official and
                 // the core title already matched exactly above.
-                val blankCreditOfficial = candidate.artist.isBlank() &&
+                val blankCreditOfficial = (candidate.artist.isBlank() ||
+                    candidate.artist.equals("Unknown artist", ignoreCase = true)) &&
                     "official" in normalize(candidate.title).split(WORD_SPLIT)
                         .map { it.replace(NON_ALNUM, "") }
                 // The credit/channel must be the artist. The title naming
