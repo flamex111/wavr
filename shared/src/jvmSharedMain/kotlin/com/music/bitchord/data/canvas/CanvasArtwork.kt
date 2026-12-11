@@ -71,12 +71,11 @@ data class CanvasArtwork(
             (titleArtists.isNotEmpty() && ourArtists.isNotEmpty() &&
                 titleArtists.any { want -> ourArtists.any { it == want } })
 
-        val albumOk = album.isNullOrBlank() || wantAlbum.isNullOrBlank() ||
-            coreTitleForMatch(album) == coreTitleForMatch(wantAlbum) ||
-            coreTitleForMatch(album).contains(coreTitleForMatch(wantAlbum)) ||
-            coreTitleForMatch(wantAlbum).contains(coreTitleForMatch(album))
-
-        return titleOk && artistOk && albumOk
+        // Album never vetoes a title+artist match: services file the same
+        // song under single/deluxe/compilation names, and the veto was
+        // "No animated clip found" on songs whose 5-6s Spotify/Apple clip
+        // had just been returned. Title+primary-artist is the identity.
+        return titleOk && artistOk
     }
 }
 

@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.12
+
+- Album art is full-screen again on the phone like before — still cover and animated clip, every song, no square card.
+- No more ghost/double artwork when an animated clip plays.
+- Convert to video finds the official video again (Starboy, 52 Bars); "No video version found" only when there really is none.
+- Song menu says "No animated clip found" honestly instead of "Show album art" when no clip exists.
+- Tidal/Qobuz lossless and Hi-Res unchanged.
+
 ## v1.11.11
 
 - Animated clip now dissolves in on a song change instead of cutting, on the same curve as the cover.

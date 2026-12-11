@@ -1646,8 +1646,13 @@ fun NowPlayingScreen(
     // Spotify Canvas alike, as it was before. The full-bleed switch governs
     // the still cover; a clip arriving must not shrink into a card.
     val canvasOnPhone = canvas != null && playerFillsWindow(windowWidth)
+    // Purana jaisa: on a phone the artwork IS the player — still cover and
+    // animated clip both full-screen, whatever a stored full-bleed toggle
+    // says. A stored OFF left Starboy as a square card while a clip song
+    // went full-screen, so the shape changed song to song. Wide windows
+    // (desktop/tablet) keep answering to the setting.
     val heroMode = !videoMode && (
-        canvasOnPhone ||
+        canvasOnPhone || playerFillsWindow(windowWidth) ||
             (fullBleedArt && windowWidth <= 1600.dp)
         )
 
@@ -3835,7 +3840,7 @@ fun NowPlayingScreen(
                                         else if (heroMode && pair?.liveOutgoing == true) 1f
                                         else if ((heroMode || incomingFullWindow) && pair?.liveIncoming == true) 1f - pair.standbyOpacity()
                                         else if (staticCanvasMix) 1f
-                                        else if (heroClip != null) 1f - canvasCover.floatValue
+                                        else if (heroClip != null) if (canvasRendered) 0f else 1f - canvasCover.floatValue
                                         else 1f
                                         ) *
                                         // A music video has no square sleeve: its

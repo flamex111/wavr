@@ -358,7 +358,12 @@ fun SongActionsMenu(
                     // wavr: the row is always present and always tappable — gating it on a
                     // clip existing hid the only way back to the still cover. One label,
                     // decided by the toggle itself (art-reveal-clip ui97).
-                    label = if (animatedCoverOn == true) "Show album art" else "Show animated clip",
+                    label = when {
+                        animatedCoverOn != true -> "Show animated clip"
+                        animatedCoverSearching -> "Searching animated clip…"
+                        animatedCoverAvailable -> "Show album art"
+                        else -> "No animated clip found"
+                    },
                     accent = palette.accent,
                     onClick = it,
                 )
