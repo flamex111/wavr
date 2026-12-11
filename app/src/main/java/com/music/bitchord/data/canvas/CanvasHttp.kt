@@ -2,6 +2,7 @@ package com.music.bitchord.data.canvas
 
 import com.music.bitchord.data.Http
 import okhttp3.Request
+import java.util.concurrent.TimeUnit
 
 /**
  * A plain GET returning the body, or null for anything that isn't a 2xx or
@@ -11,12 +12,12 @@ import okhttp3.Request
  * Shares [Http.client] with the rest of the app so these lookups reuse its
  * connection pool rather than standing up a second HTTP stack.
  */
-internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): String? {
+internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Long = 4_000): String? {
     val request = Request.Builder().url(url).apply {
         headers.forEach { (name, value) -> header(name, value) }
     }.build()
     return runCatching {
-        Http.client.newCall(request).execute().use { response ->
+        Http.client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build().newCall(request).execute().use { response ->
             if (response.isSuccessful) response.body?.string() else null
         }
     }.getOrNull()
@@ -27,12 +28,12 @@ internal fun canvasGet(url: String, headers: Map<String, String> = emptyMap()): 
  * few callers where "it wasn't a 2xx" needs to say *which* code, rather than
  * collapsing every kind of failure into the same null.
  */
-internal fun canvasGetWithStatus(url: String, headers: Map<String, String> = emptyMap()): Pair<Int, String?> {
+internal fun canvasGetWithStatus(url: String, headers: Map<String, String> = emptyMap(), timeoutMs: Long = 4_000): Pair<Int, String?> {
     val request = Request.Builder().url(url).apply {
         headers.forEach { (name, value) -> header(name, value) }
     }.build()
     return runCatching {
-        Http.client.newCall(request).execute().use { response ->
+        Http.client.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build().newCall(request).execute().use { response ->
             response.code to if (response.isSuccessful) response.body?.string() else null
         }
     }.getOrDefault(-1 to null)

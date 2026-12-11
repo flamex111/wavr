@@ -79,7 +79,7 @@ object AppleMusicCanvas {
             score to song
         }.sortedByDescending { it.first }
 
-        for ((score, song) in ranked) {
+        for ((score, song) in ranked.take(3)) {
             if (score < MIN_SCORE) {
                 Log.d(TAG, "no hit scored above $MIN_SCORE for '$title' (best was $score)")
                 break
@@ -142,7 +142,7 @@ object AppleMusicCanvas {
             score to record
         }.sortedByDescending { it.first }
 
-        for ((score, record) in ranked) {
+        for ((score, record) in ranked.take(3)) {
             if (score < MIN_SCORE) break
             val attributes = record["attributes"]?.jsonObject ?: continue
             val name = attributes["name"]?.jsonPrimitive?.contentOrNull
@@ -362,14 +362,14 @@ object AppleMusicCanvas {
         cachedToken?.let { if (now < tokenExpiresAtMs - 60_000) return it }
         if (now < retryTokenAfterMs) return null
 
-        val html = canvasGet(WEB_PLAYER, mapOf("User-Agent" to CANVAS_UA))
+        val html = canvasGet(WEB_PLAYER, mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000)
         val scripts = html?.let {
             Regex("""/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js""")
                 .findAll(it).map(MatchResult::value).distinct().toList()
         }.orEmpty()
 
         for (path in scripts) {
-            val script = canvasGet("https://music.apple.com$path", mapOf("User-Agent" to CANVAS_UA))
+            val script = canvasGet("https://music.apple.com$path", mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000)
                 ?: continue
             val candidates = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
                 .findAll(script)

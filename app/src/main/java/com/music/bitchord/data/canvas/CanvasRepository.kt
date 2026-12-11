@@ -91,7 +91,7 @@ object CanvasRepository {
         val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
         val key = cacheKey("song|${song.videoId}", spotifyFirst, spotifyDisabled)
 
-        return resolve(key, album != null) {
+        val published = resolve(key, album != null) {
             if (spotifyFirst) {
                 firstHit(
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
@@ -107,6 +107,21 @@ object CanvasRepository {
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             }
+        }
+        if (published != null) return published
+        // No published animated art: fall back to a looping clip cut from
+        // the song's own official video, Spotify-Canvas style. Gated on
+        // the display switches, unlike the metadata lookup above: this
+        // one pays a video search plus a stream extraction, and streams
+        // real video bytes, so it must not run for a clip that would
+        // never be shown (animated art off, or metered without the
+        // cellular opt-in). Its own cache key, so a provider miss and a
+        // video hit/miss settle independently.
+        if (!AppSettings.animatedCanvas.value ||
+            (AppSettings.meteredConnection.value == true && !AppSettings.canvasOverCellular.value)
+        ) return null
+        return resolve("$key|video", withAlbum = true) {
+            OfficialVideoCanvas.search(song)
         }
     }
 
@@ -162,8 +177,9 @@ object CanvasRepository {
             spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value,
             spotifyDisabled = AppSettings.disableSpotifyCanvas.value,
         )
-        return synchronized(cache) { cache[key]?.artwork }
-            ?.takeUnless { AppSettings.disableSpotifyCanvas.value && it.source == CanvasSource.SPOTIFY }
+        return synchronized(cache) {
+            cache[key]?.artwork ?: cache["$key|video"]?.artwork
+        }?.takeUnless { AppSettings.disableSpotifyCanvas.value && it.source == CanvasSource.SPOTIFY }
     }
 
     /**
@@ -230,7 +246,12 @@ object CanvasRepository {
      * which is the one case worth spending a second round of requests on.
      */
     private fun Entry.reusable(withAlbum: Boolean): Boolean =
-        artwork != null ||
+        // A published clip's URL is stable; the video fallback's is a
+        // minted googlevideo URL that dies in hours, so its hit expires
+        // and is re-minted instead of pinning a dead URL all session.
+        (artwork != null &&
+            (artwork.source != CanvasSource.VIDEO ||
+                System.currentTimeMillis() - atMs < VIDEO_TTL_MS)) ||
             // A miss is only settled for a few minutes: providers fail
             // transiently (token scrape, regional hiccup) and a session-long
             // negative cache turned one bad minute into "no clip" all day.
@@ -238,6 +259,7 @@ object CanvasRepository {
                 (this.withAlbum || !withAlbum))
 
     private const val MISS_TTL_MS = 5L * 60 * 1000
+    private const val VIDEO_TTL_MS = 60L * 60 * 1000
 
     /**
      * The first source that answers with something that survives [accept].

@@ -31,6 +31,7 @@ import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.PLAYER_ART_MEMORY_CACHE_KEY_EXTRA
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.youTubeThumbnailFallback
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
@@ -148,7 +149,6 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // all that was spent waiting is the wait. If it never does — a track
         // with no album, or a lookup that failed — the search still goes out,
         // just a beat later, which is imperceptible for decoration.
-        if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
         // Keep what an earlier pass found if this one comes back empty, rather
         // than pulling a playing clip out from under itself.
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
@@ -269,7 +269,7 @@ internal class PlayerArtwork(
      */
     val request: ImageRequest by derivedStateOf {
         val attempt = attempt
-        playerCoverRequest(context, url)
+        playerCoverRequest(context, fallbackArtUrl(url, attempt))
             .placeholderMemoryCacheKey(holdOver)
             // What makes a retry a new request as far as Coil's model comparison
             // is concerned. Only from the second go onwards, so the ordinary
@@ -298,6 +298,33 @@ internal class PlayerArtwork(
     internal fun retry() {
         failed = false
         attempt++
+    }
+}
+
+private fun fallbackArtUrl(url: String?, attempt: Int): String? {
+    if (url == null || attempt == 0) return url
+    var u = url
+    repeat(attempt) {
+        u = youTubeThumbnailFallback(u)
+            ?: u.replace("=s$ART_PX", "=s544").replace("w$ART_PX-h$ART_PX", "w544-h544")
+    }
+    return u
+}
+
+@Composable
+internal fun PrefetchNextCanvas(queue: List<Song>, queueIndex: Int) {
+    val enabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
+    val overCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
+    val metered by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
+    val next = queue.getOrNull(queueIndex + 1)
+    val prev = queue.getOrNull(queueIndex - 1)
+    LaunchedEffect(next?.videoId, prev?.videoId, enabled, metered, overCellular) {
+        if (!enabled || (metered == true && !overCellular)) return@LaunchedEffect
+        delay(1_500)
+        listOfNotNull(next, prev).forEach { song ->
+            if (PlayerPlatform.host.cachedCanvas(song) == null)
+                runCatching { PlayerPlatform.host.canvasFor(song) }
+        }
     }
 }
 

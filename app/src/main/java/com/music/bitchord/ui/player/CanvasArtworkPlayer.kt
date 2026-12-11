@@ -66,6 +66,8 @@ import com.music.bitchord.data.Http
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasCache
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.ChunkedDataSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -350,18 +352,36 @@ internal fun AndroidCanvasArtworkPlayer(
         clipAspect = 0f
         reportAspect(0f)
         val item = MediaItem.Builder().setUri(url)
-        mimeTypeOf(url)?.let { item.setMimeType(it) }
+        (canvas.mimeType ?: mimeTypeOf(url))?.let { item.setMimeType(it) }
         // From where a still of this clip was taken, if there is one, so the
         // first frame painted is that still and takes over from it unseen.
-        val startAt = currentStartPositionMs
-        gate.holdingStill = startAt > 0L
+        // A still's position wins; otherwise start at the clip's loop
+        // window (past the intro, for the official-video fallback).
+        val startAt = if (currentStartPositionMs > 0L) currentStartPositionMs
+            else canvas.loopStartMs
+        gate.holdingStill = currentStartPositionMs > 0L
+        // The video fallback's URL only answers with its minted headers
+        // and bounded ranges — the same source shape MusicVideoEngine
+        // builds. Published clips keep the decoder's default factory.
+        val source = if (canvas.headers.isEmpty()) null else
+            ProgressiveMediaSource.Factory(
+                CanvasCache.dataSourceFactory(
+                    ChunkedDataSource.Factory(
+                        OkHttpDataSource.Factory(Http.client)
+                            .setDefaultRequestProperties(canvas.headers),
+                        1L * 1024 * 1024,
+                    ),
+                ),
+            ).createMediaSource(item.build())
         if (nowPlaying) {
             runCatching {
-                player.setMediaItem(item.build(), startAt)
+                if (source != null) player.setMediaSource(source, startAt)
+                else player.setMediaItem(item.build(), startAt)
                 player.prepare()
             }.onFailure { rendered = false }
         } else {
-            player.setMediaItem(item.build(), startAt)
+            if (source != null) player.setMediaSource(source, startAt)
+            else player.setMediaItem(item.build(), startAt)
             player.prepare()
         }
     }
@@ -484,8 +504,15 @@ internal fun AndroidCanvasArtworkPlayer(
         while (isActive) {
             delay(200L)
             val duration = player.duration
-            if (duration > loopWindowMs + 500L && player.currentPosition >= loopWindowMs) {
-                player.seekTo(0L)
+            // Loop [loopStartMs, loopStartMs + window); a video too short
+            // for that window loops from its opening instead.
+            val loopStart = if (duration > canvas.loopStartMs + loopWindowMs) {
+                canvas.loopStartMs
+            } else 0L
+            if (duration > loopWindowMs + 500L &&
+                player.currentPosition >= loopStart + loopWindowMs
+            ) {
+                player.seekTo(loopStart)
             }
         }
     }

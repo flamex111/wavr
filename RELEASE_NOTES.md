@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.16
+
+- Album art loads again: blank/dead covers fall back instead of staying empty, and a coverless song shows its animated clip full-screen.
+- Animated art arrives fast: next song's clip is prefetched, providers time out instead of hanging.
+- No animated art? A 5-6 second loop from the song's own official video plays, like Spotify Canvas.
+
 ## v1.11.15
 
 - Player artwork, animated clip and video as in 1.11.2: square artwork otherwise, full-screen only with the full-screen artwork setting ON, Spotify Canvas full-screen on phone, original song-change dissolve.
