@@ -1768,12 +1768,23 @@ fun NowPlayingScreen(
     // the sleeve goes from banner to thumbnail as one movement, rather than the
     // banner waiting on a threshold and then dissolving into a finished
     // thumbnail — see `sleeveRect` down in the layout.
-    val settlingToSquare = !heroMode && pair?.selectedStill == true && heroIncomingStill != null
+    // Restored from the pre-regression snapshot: this answers to the
+    // still-art full-bleed preference, not to [heroMode]. A clip can hold
+    // the banner while full-bleed still art is off, and the incoming still
+    // then belongs in the square sleeve — [autoMixStaticSleeveShare]
+    // already draws it there. Keying this on !heroMode made it dead code
+    // ([heroIncomingStill] only exists in hero mode), so [heroT] stayed at
+    // the banner endpoint through the reveal and the sleeve flashed
+    // banner-to-card over 420ms after promotion.
+    val settlingToSquare = !fullBleedArt && pair?.selectedStill == true && heroIncomingStill != null
     val heroT = animateFloatAsState(
         targetValue = if (
             // Latched first, so a clip coming and going isn't listened for
-            // once the banner has settled — see [heroSettled].
-            heroMode && !settlingToSquare
+            // once the banner has settled — see [heroSettled]. Until the
+            // first cover or clip has actually arrived there is nothing to
+            // blow out, so the placeholder stays a card (old behaviour).
+            heroMode && (heroSettled || coverLoaded() || canvasRendered) &&
+                !settlingToSquare
         ) 1f else 0f,
         // Keep the ordinary sleeve at the square endpoint after promotion, too.
         animationSpec = if (settlingToSquare) snap() else tween(durationMillis = 420, easing = FastOutSlowInEasing),
