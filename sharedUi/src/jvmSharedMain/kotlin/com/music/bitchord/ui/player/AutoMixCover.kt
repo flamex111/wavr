@@ -405,8 +405,8 @@ private class ShownCover {
     var key: Any? = null
 }
 
-private const val REVEAL_BLUR_STEPS = 64
-private const val SONG_CHANGE_REVEAL_MS = 2_600
+private val REVEAL_BLUR_STEPS = AutoMixArtworkTuning.BLUR_RADIUS_STEPS
+private val SONG_CHANGE_REVEAL_MS = (AutoMixArtworkTuning.WINDOW_SECONDS * 1000f).toInt()
 
 /**
  * The artwork dissolve for a change of song outside an AutoMix blend (a skip, a plain next):
@@ -448,14 +448,14 @@ private fun SongChangeReveal(
         content(
             if (done) Modifier.fillMaxSize() else Modifier.fillMaxSize().graphicsLayer {
                 val p = reveal.value
-                val eased = p * p * (3f - 2f * p)
-                val revealed = eased + (p - eased) * 0.25f
+                val eased = AutoMixArtworkTuning.ease(p)
+                val revealed = eased + (p - eased) * AutoMixArtworkTuning.LINEAR_REVEAL_WEIGHT
                 alpha = revealed
-                renderEffect = if (!blur || revealed >= 0.85f) null else {
-                    val left = 1f - revealed / 0.85f
+                renderEffect = if (!blur || revealed >= AutoMixArtworkTuning.BLUR_END_PROGRESS) null else {
+                    val left = 1f - revealed / AutoMixArtworkTuning.BLUR_END_PROGRESS
                     val step = Math.round(left * left * REVEAL_BLUR_STEPS)
                     if (step == 0) null else blurs[step] ?: run {
-                        val radius = 20f * density * step / REVEAL_BLUR_STEPS
+                        val radius = AutoMixArtworkTuning.BLUR_START_DP * density * step / REVEAL_BLUR_STEPS
                         androidx.compose.ui.graphics.BlurEffect(radius, radius, androidx.compose.ui.graphics.TileMode.Clamp).also { blurs[step] = it }
                     }
                 }
@@ -488,7 +488,7 @@ internal fun rememberClipSongChangeReveal(key: Any?): CanvasOrganicReveal {
         }
     }
     val p = reveal.value
-    val eased = p * p * (3f - 2f * p)
+    val eased = AutoMixArtworkTuning.ease(p)
     val revealed = eased + (p - eased) * 0.25f
-    return remember(revealed) { CanvasOrganicReveal(0L, { revealed }, allowSpatialMask = false) }
+    return remember(revealed) { CanvasOrganicReveal(0L, { revealed }, allowSpatialMask = true) }
 }
