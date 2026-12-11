@@ -1613,8 +1613,7 @@ fun NowPlayingScreen(
     // the still cover; a clip arriving must not shrink into a card.
     val canvasOnPhone = canvas != null && playerFillsWindow(windowWidth)
     val heroMode = !videoMode && (
-        canvasOnPhone || playerFillsWindow(windowWidth) ||
-            (fullBleedArt && windowWidth <= 1600.dp)
+        canvasOnPhone || (fullBleedArt && windowWidth <= 1600.dp)
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
