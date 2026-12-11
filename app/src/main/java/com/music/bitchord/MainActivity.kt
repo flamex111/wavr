@@ -1746,7 +1746,11 @@ private fun BitChordApp(
             return@LaunchedEffect
         }
         delay(350)
-        val video = runCatching { YtMusicRepository.resolveVideo(song) }.getOrNull()
+        val wavrVideoResult = runCatching { YtMusicRepository.resolveVideo(song) }
+        wavrVideoResult.exceptionOrNull()?.let { e ->
+            TrackLog.w("Player", "video switch: resolveVideo threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() }, song.videoId)
+        }
+        val video = wavrVideoResult.getOrNull()
             ?: return@LaunchedEffect
         if (video.videoId != song.videoId) {
             MusicVideoEngine.prefetchPicture(video.videoId)
