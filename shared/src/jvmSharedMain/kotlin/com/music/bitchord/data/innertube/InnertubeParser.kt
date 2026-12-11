@@ -1709,6 +1709,11 @@ object InnertubeParser {
             videoId = videoId,
             browseId = resolvedBrowseId,
             isVideo = isVideo,
+            // Laya v1.9.8: the release's own artist, off the card menu's "Go to artist".
+            artistId = renderer.o("menu").o("menuRenderer").a("items")?.firstNotNullOfOrNull {
+                it.o("menuNavigationItemRenderer").o("navigationEndpoint").o("browseEndpoint").s("browseId")
+                    ?.takeIf { id -> id.startsWith("UC") }
+            },
         )
     }
 
