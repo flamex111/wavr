@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.9
+
+- Album art settle restored from the old build: no more full-screen/card flash when an animated clip hands over to still art.
+- Artist pages now show only the artist's own albums and singles (from Laya v1.9.8).
+- Lock-screen player permissions cleaned up: overlay only, no full-screen intent permission.
+
 ## v1.11.8
 
 - Full-screen album art is back: Apple Music and Spotify animated clips play full-bleed, still art fills the screen by default.
