@@ -6,6 +6,15 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.10
+
+- Animated clip now dissolves in on a song change instead of cutting, on the same curve as the cover.
+- "Show animated clip / Show album art" row is always there in the song menu.
+- Community canvas clips reused across many songs are dropped, so a wrong clip cannot play for a song.
+- Back button: one tap restarts the song, a second tap goes to the previous track.
+- Video switch: a failed official-video pairing no longer ends the search; the lyric line sits under the video card, not on it.
+- Tidal/Qobuz lossless and Hi-Res stay as they were in 1.11.9.
+
 ## v1.11.9
 
 - Album art settle restored from the old build: no more full-screen/card flash when an animated clip hands over to still art.

@@ -25,6 +25,15 @@ object CommunityCanvas {
     private const val MANIFEST = "https://vivimusicanvas.mkmdevilmi.workers.dev/canvas.json"
     private const val TTL_MS = 30L * 60 * 1000
 
+    /**
+     * wavr: a video file claimed by more songs than this is not that song's
+     * artwork. The index reuses a handful of loops across unrelated tracks —
+     * one file covered eighteen songs, Starboy among them, and played an
+     * unrelated clip. Ten keeps the hand-curated entries and drops the reused
+     * filler. (art-reveal-clip ui99; source stays wired in CanvasRepository.)
+     */
+    private const val MAX_SONGS_PER_FILE = 10
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private data class Entry(
@@ -123,9 +132,14 @@ object CommunityCanvas {
                 }
         }.getOrNull().orEmpty()
 
-        if (parsed.isNotEmpty()) {
-            Log.d(TAG, "manifest holds ${parsed.size} entries")
-            entries = parsed
+        // wavr: see [MAX_SONGS_PER_FILE]. Counted across the whole manifest
+        // before anything is filtered, so the decision is per file and does not
+        // depend on which entry is looked at first.
+        val perFile = parsed.groupingBy { it.url }.eachCount()
+        val kept = parsed.filter { (perFile[it.url] ?: 0) <= MAX_SONGS_PER_FILE }
+        if (kept.isNotEmpty()) {
+            Log.d(TAG, "manifest holds ${kept.size} of ${parsed.size} entries")
+            entries = kept
         }
         fetchedAtMs = now
         return entries
