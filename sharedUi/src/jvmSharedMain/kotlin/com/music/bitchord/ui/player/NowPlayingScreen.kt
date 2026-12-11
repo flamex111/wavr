@@ -2945,6 +2945,8 @@ fun NowPlayingScreen(
                                     HERO_FADE_FRACTION,
                                     clipTransitionAlpha,
                                 )
+                            } else if (gesturePair == null && pair == null) {
+                                rememberClipSongChangeReveal(clip.url)
                             } else null,
                             // Frames only for a mesh that will use them.
                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !fullscreen && !tabletArtworkBackdrop) {
@@ -3959,7 +3961,9 @@ fun NowPlayingScreen(
                                                 }
                                             },
                                             nowPlaying = true,
-                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving) else null,
+                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving)
+                                            else if (gesturePair == null && pair == null) rememberClipSongChangeReveal(clip.url)
+                                            else null,
                                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !tabletArtworkBackdrop) {
                                                 CANVAS_FRAME_CAPTURE_PX
                                             } else 0,
