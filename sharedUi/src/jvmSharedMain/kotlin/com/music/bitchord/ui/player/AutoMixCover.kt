@@ -406,7 +406,7 @@ private class ShownCover {
 }
 
 private const val REVEAL_BLUR_STEPS = 64
-private const val SONG_CHANGE_REVEAL_MS = 900
+private const val SONG_CHANGE_REVEAL_MS = 2_600
 
 /**
  * The artwork dissolve for a change of song outside an AutoMix blend (a skip, a plain next):
