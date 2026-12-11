@@ -3,9 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Lock-screen player: shown over the keyguard (Laya port). All optional, asked in Settings. -->
+    <!-- Lock-screen player: shown over the keyguard (Laya port). All optional, asked in Settings.
+         "Display over other apps" is the only way up (Laya v1.9.8): the old
+         full-screen-intent fallback needs USE_FULL_SCREEN_INTENT, which
+         Android 14 grants only to calling and alarm apps, so without the
+         overlay permission the system lock screen's media card stands. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Tells Wi-Fi from mobile data, so the matching quality ceiling applies. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

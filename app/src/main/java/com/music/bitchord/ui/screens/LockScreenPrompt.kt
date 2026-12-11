@@ -1,20 +1,18 @@
 package com.music.bitchord.ui.screens
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.music.bitchord.data.settings.AppSettings
 
 /**
- * Asks for the lock-screen player's three permissions without waiting for a tap in Settings.
+ * Asks for the lock-screen player's permissions without waiting for a tap in Settings.
  * One system page per resume, each asked once only, so it never nags. What stays denied shows
  * as "needs setup" on the Settings row.
  */
@@ -28,12 +26,6 @@ object LockScreenPrompt {
             val pkg = Uri.parse("package:${activity.packageName}")
             val steps = listOf(
                 Triple("overlay", Settings.canDrawOverlays(activity), Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
-                Triple(
-                    "fullscreen",
-                    Build.VERSION.SDK_INT < 34 ||
-                        activity.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true,
-                    if (Build.VERSION.SDK_INT >= 34) Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT else "",
-                ),
                 Triple(
                     "battery",
                     activity.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(activity.packageName) == true,

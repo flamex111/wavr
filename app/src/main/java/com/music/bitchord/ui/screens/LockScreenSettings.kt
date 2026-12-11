@@ -1,10 +1,8 @@
 package com.music.bitchord.ui.screens
 
-import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
@@ -40,17 +38,14 @@ import com.music.bitchord.ui.components.IosSwitch
 /** What the lock-screen player is allowed, as the setup dialog shows it. */
 private data class LockScreenGrants(
     val overlay: Boolean,
-    /** Always true before Android 14, where the manifest entry is the grant. */
-    val fullScreen: Boolean,
     val battery: Boolean,
 ) {
-    val all get() = overlay && fullScreen && battery
+    // Laya v1.9.8: overlay is the only way up; no full-screen-intent grant.
+    val all get() = overlay && battery
 
     companion object {
         fun of(context: Context) = LockScreenGrants(
             overlay = Settings.canDrawOverlays(context),
-            fullScreen = Build.VERSION.SDK_INT < 34 ||
-                context.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() == true,
             battery = context.getSystemService(PowerManager::class.java)
                 ?.isIgnoringBatteryOptimizations(context.packageName) == true,
         )
@@ -118,11 +113,6 @@ private fun LockScreenSetup(grants: LockScreenGrants) {
         )
         SetupRow(R.string.lock_screen_setup_overlay, R.string.lock_screen_setup_overlay_subtitle, granted = grants.overlay) {
             open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-        }
-        if (Build.VERSION.SDK_INT >= 34) {
-            SetupRow(R.string.lock_screen_setup_full_screen, R.string.lock_screen_setup_full_screen_subtitle, granted = grants.fullScreen) {
-                open(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-            }
         }
         SetupRow(R.string.lock_screen_setup_battery, R.string.lock_screen_setup_battery_subtitle, granted = grants.battery) {
             open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
