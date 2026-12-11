@@ -24,8 +24,8 @@ import coil3.compose.LocalPlatformContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
 import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.music.bitchord.data.canvas.CanvasArtwork
 import com.music.bitchord.data.canvas.CanvasSource
 import com.music.bitchord.data.model.PLAYER_ART_MEMORY_CACHE_KEY_EXTRA
@@ -196,9 +196,6 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
 internal fun playerCoverRequest(context: PlatformContext, artworkUrl: String?): ImageRequest.Builder =
     ImageRequest.Builder(context).data(artworkUrl).size(ART_PX)
         .memoryCacheKeyExtra(PLAYER_ART_MEMORY_CACHE_KEY_EXTRA, ART_PX.toString())
-        // No Coil crossfade (covers staging): it fades from the empty tile
-        // and stacks on the Apple-style settle — flicker. Cover lands whole.
-        .crossfade(false)
 
 /**
  * The player's cover: the one request every surface draws it from, whether it
@@ -208,10 +205,10 @@ internal fun playerCoverRequest(context: PlatformContext, artworkUrl: String?): 
  */
 @Stable
 internal class PlayerArtwork(
-    /** Identity of the song this cover belongs to; the sleeve keys on it. */
-    val ownerKey: String,
     val url: String?,
     private val context: PlatformContext,
+    /** The last track's cover, drawn in this one's place until it loads — see [lastCover]. */
+    private val holdOver: MemoryCache.Key? = null,
 ) {
     /**
      * Whether the cover is on screen. Keyed on the artwork rather than on the
@@ -241,11 +238,19 @@ internal class PlayerArtwork(
     /** Latched on an error, and only upwards — cleared by the retry itself. */
     internal var failed by mutableStateOf(false)
 
+    /** This cover's memory-cache entry, once it has been drawn. */
+    private var shown: MemoryCache.Key? = null
     private var decodedCover: DecodedAutoMixCover? = null
     private var decodedDuringMix: Long? = null
 
     fun decodedCoverBefore(generation: Long): DecodedAutoMixCover? =
         decodedCover?.takeIf { decodedDuringMix != generation }
+
+    fun noteDisplayedCover(cover: DecodedAutoMixCover) {
+        shown = cover.cacheKey
+    }
+
+    val lastCover: MemoryCache.Key? get() = shown ?: holdOver
 
     /**
      * The one request for this cover, built once.
@@ -265,11 +270,7 @@ internal class PlayerArtwork(
     val request: ImageRequest by derivedStateOf {
         val attempt = attempt
         playerCoverRequest(context, url)
-            // Deliberately NO placeholderMemoryCacheKey(holdOver): drawing the
-            // previous track's cover as this one's placeholder pinned it for
-            // the whole load — and, on a failed load, for the whole song,
-            // because Coil keeps the placeholder in the error state too.
-            // The sleeve's empty tile stands in until this cover arrives.
+            .placeholderMemoryCacheKey(holdOver)
             // What makes a retry a new request as far as Coil's model comparison
             // is concerned. Only from the second go onwards, so the ordinary
             // request keeps the memory-cache identity of the AutoMix prepared cover
@@ -287,6 +288,7 @@ internal class PlayerArtwork(
         // through Loading.
         if (state is AsyncImagePainter.State.Success) {
             failed = false
+            shown = state.result.memoryCacheKey
             decodedCover = state.result.decodedAutoMixCover()
             decodedDuringMix = PlayerPlatform.host.autoMixVisualState?.value?.takeIf { it.mixActive }?.generation
         }
@@ -335,14 +337,12 @@ internal fun PrefetchNextArtwork(queue: List<Song>, queueIndex: Int) {
 }
 
 @Composable
-internal fun rememberPlayerArtwork(ownerKey: String, remoteArt: String?): PlayerArtwork {
+internal fun rememberPlayerArtwork(remoteArt: String?): PlayerArtwork {
     val context = LocalPlatformContext.current
     val artUrl = remoteArt?.artworkAt(ART_PX)
-    // Keyed by the song first, the URL second: a new song always gets its own
-    // artwork state in the same frame, even if its thumbnail URL has not
-    // arrived yet or happens to equal the previous song's.
-    val art = remember(ownerKey, artUrl) {
-        PlayerArtwork(ownerKey, artUrl, context)
+    val last = remember { arrayOfNulls<PlayerArtwork>(1) }
+    val art = remember(artUrl) {
+        PlayerArtwork(artUrl, context, last[0]?.lastCover).also { last[0] = it }
     }
     LaunchedEffect(artUrl, art.failed) {
         // A track with no artwork at all fails immediately and would fail
