@@ -2976,6 +2976,8 @@ fun NowPlayingScreen(
                                     HERO_FADE_FRACTION,
                                     clipTransitionAlpha,
                                 )
+                            } else if (gesturePair == null && pair == null) {
+                                rememberClipSongChangeReveal(clip.url)
                             } else null,
                             // Frames only for a mesh that will use them.
                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !fullscreen && !tabletArtworkBackdrop) {
@@ -3990,7 +3992,9 @@ fun NowPlayingScreen(
                                                 }
                                             },
                                             nowPlaying = true,
-                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving) else null,
+                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving)
+                                            else if (gesturePair == null && pair == null) rememberClipSongChangeReveal(clip.url)
+                                            else null,
                                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !tabletArtworkBackdrop) {
                                                 CANVAS_FRAME_CAPTURE_PX
                                             } else 0,
@@ -4117,7 +4121,10 @@ fun NowPlayingScreen(
                                             }
                                             val height = (boxWidthPx / aspect).roundToInt()
                                             val centre = (artTop() + artSize() / 2).roundToPx()
-                                            IntOffset(0, centre - height / 2)
+                                            // wavr: lift the wide video card so its foot stops short of the deck
+                                            // (lyric line under the clip, not on it) — art-reveal-clip ui98.
+                                            val foot = constraints.maxHeight - 8.dp.roundToPx()
+                                            IntOffset(0, (centre - height / 2).coerceAtMost(foot - height))
                                         }
                                         .layout { measurable, _ ->
                                             val width = if (squareVideo) artSize().roundToPx() else boxWidthPx

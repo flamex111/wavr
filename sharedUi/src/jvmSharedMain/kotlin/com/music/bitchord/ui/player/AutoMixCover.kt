@@ -546,3 +546,34 @@ private fun SongChangeSlideBlur(
 /** Long enough to read as a slide, short enough to never feel like waiting. */
 /** Apple-style settle: long enough to read, short enough to never feel like waiting. */
 private const val SONG_CHANGE_SLIDE_MS = 520
+
+/**
+ * The song-change dissolve for the layer above the still: the animated clip. A skip used to
+ * cut the clip over from the last frame to the new one; here it comes in over the still that is
+ * dissolving underneath it, on the same clock and the same curve as the AutoMix reveal. Reduce
+ * animation makes it a cut. AutoMix keeps its own blend reveal and never reaches this.
+ * Ported from art-reveal-clip; the still underneath keeps the lossless branch's slide/blur
+ * (the old SongChangeReveal underlay stays removed, so no stale cover can pin).
+ */
+@Composable
+internal fun rememberClipSongChangeReveal(key: Any?): CanvasOrganicReveal {
+    val reduced by PlayerSettings.reduceAnimation.collectAsState()
+    val reveal = remember(key) {
+        androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f)
+    }
+    LaunchedEffect(key) {
+        if (reveal.value < 1f) {
+            reveal.animateTo(
+                1f,
+                androidx.compose.animation.core.tween(
+                    (AutoMixArtworkTuning.WINDOW_SECONDS * 1000f).toInt(),
+                    easing = androidx.compose.animation.core.LinearEasing,
+                ),
+            )
+        }
+    }
+    val p = reveal.value
+    val eased = AutoMixArtworkTuning.ease(p)
+    val revealed = eased + (p - eased) * AutoMixArtworkTuning.LINEAR_REVEAL_WEIGHT
+    return remember(revealed) { CanvasOrganicReveal(0L, { revealed }, allowSpatialMask = true) }
+}

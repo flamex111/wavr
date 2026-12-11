@@ -527,7 +527,12 @@ object YtMusicRepository {
         // before any search started). Pairing still wins over a search hit.
         val (paired, answers) = coroutineScope {
             val official = async {
-                withTimeoutOrNull(4_000L) { officialVersion(song, wantAudio = false) }
+                // wavr: pairing throw must not end the resolve (art-reveal-clip ui100).
+                runCatching { withTimeoutOrNull(4_000L) { officialVersion(song, wantAudio = false) } }
+                    .onFailure { e ->
+                        Log.w(TAG, "version pair threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() })
+                    }
+                    .getOrNull()
             }
             val searched = queries.map { query ->
                 async { withTimeoutOrNull(5_000L) { search(query, SearchFilter.VIDEOS) } }
