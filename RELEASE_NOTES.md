@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.14
+
+- Player artwork, animated clip and video restored exactly as in 1.11.2: square artwork otherwise, full-screen only with the full-screen artwork setting ON, Spotify Canvas full-screen on phone, and the original song-change artwork dissolve.
+- Animated clip and official-video finding keep the newer fixes, so clips and videos that exist are found; convert to video never switches to a 3D/8D reupload.
+- Tidal/Qobuz lossless and Hi-Res unchanged.
+
 ## v1.11.13
 
 - Apple Music-style player (BitChord/Auris): animated clip full-bleed, large square artwork otherwise, full-screen artwork setting controls the still cover, colours follow the cover.

@@ -1642,16 +1642,9 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
-    // Animated art is full-bleed whatever its source — Apple Music clips and
-    // Spotify Canvas alike, as it was before. The full-bleed switch governs
-    // the still cover; a clip arriving must not shrink into a card.
-    val canvasOnPhone = canvas != null && playerFillsWindow(windowWidth)
-    // BitChord/Auris Apple-style: an animated clip is full-bleed on a
-    // phone; the still cover is the large square sleeve unless the
-    // full-screen artwork setting is ON (its default), in which case it
-    // too is full-bleed. The seeded palette follows the cover either way.
     val heroMode = !videoMode && (
-        canvasOnPhone || (fullBleedArt && windowWidth <= 1600.dp)
+        spotifyCanvasOnPhone ||
+            (fullBleedArt && playerFillsWindow(windowWidth))
         )
 
     // Whether there's a still image to blow out — a placeholder tile is a card
@@ -1665,7 +1658,7 @@ fun NowPlayingScreen(
     // had and never re-emits, so the `onState` that is the sole writer here
     // never fires again. Keyed on the cover there is nothing to reset: the
     // bitmap really is still loaded, so the state stays true.
-    val art = rememberPlayerArtwork(song.videoId + "|" + (song.queueEntryId ?: ""), remoteArt)
+    val art = rememberPlayerArtwork(remoteArt)
     val autoMixCover = rememberAutoMixCover(coverEntry, art, artworkGate)
     val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate, visualSample)
     val heroIncomingStill = autoMixFrames?.incoming.takeIf {
@@ -3051,8 +3044,6 @@ fun NowPlayingScreen(
                                     HERO_FADE_FRACTION,
                                     clipTransitionAlpha,
                                 )
-                            } else if (gesturePair == null && pair == null) {
-                                rememberClipSongChangeReveal(clip.url)
                             } else null,
                             // Frames only for a mesh that will use them.
                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !fullscreen && !tabletArtworkBackdrop) {
@@ -3838,7 +3829,7 @@ fun NowPlayingScreen(
                                         else if (heroMode && pair?.liveOutgoing == true) 1f
                                         else if ((heroMode || incomingFullWindow) && pair?.liveIncoming == true) 1f - pair.standbyOpacity()
                                         else if (staticCanvasMix) 1f
-                                        else if (heroClip != null) if (canvasRendered) 0f else 1f - canvasCover.floatValue
+                                        else if (heroClip != null) 1f - canvasCover.floatValue
                                         else 1f
                                         ) *
                                         // A music video has no square sleeve: its
@@ -4067,9 +4058,7 @@ fun NowPlayingScreen(
                                                 }
                                             },
                                             nowPlaying = true,
-                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving)
-                                            else if (gesturePair == null && pair == null) rememberClipSongChangeReveal(clip.url)
-                                            else null,
+                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving) else null,
                                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !tabletArtworkBackdrop) {
                                                 CANVAS_FRAME_CAPTURE_PX
                                             } else 0,
@@ -4196,13 +4185,7 @@ fun NowPlayingScreen(
                                             }
                                             val height = (boxWidthPx / aspect).roundToInt()
                                             val centre = (artTop() + artSize() / 2).roundToPx()
-                                            // wavr: the card is the player's whole width, so on a phone it is taller than
-                                            // the square it is centred on, and its foot hangs below the artwork box onto the
-                                            // first row of the deck below: the current lyric line, which then reads as printed
-                                            // on the picture. Lifted so its foot stops short of the deck, so the line sits
-                                            // under the clip instead of on it.
-                                            val foot = constraints.maxHeight - 8.dp.roundToPx()
-                                            IntOffset(0, (centre - height / 2).coerceAtMost(foot - height))
+                                            IntOffset(0, centre - height / 2)
                                         }
                                         .layout { measurable, _ ->
                                             val width = if (squareVideo) artSize().roundToPx() else boxWidthPx
