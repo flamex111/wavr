@@ -97,13 +97,19 @@ object CanvasRepository {
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
                     { AppleMusicCanvas.search(title, artist, album) },
                     { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
+                    // wavr: community index unwired — 36 video files across 187 songs, not per-song artwork,
+                    // and it served an unrelated clip for Starboy. The source is left intact in
+                    // CommunityCanvas so a real per-song index can be wired back in here.
+                    // { CommunityCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.search(title, artist, album) },
                     { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
+                    // wavr: community index unwired — 36 video files across 187 songs, not per-song artwork,
+                    // and it served an unrelated clip for Starboy. The source is left intact in
+                    // CommunityCanvas so a real per-song index can be wired back in here.
+                    // { CommunityCanvas.search(title, artist, album) },
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             }
@@ -187,13 +193,19 @@ object CanvasRepository {
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
                     { AppleMusicCanvas.searchAlbum(name, credit) },
                     { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
+                    // wavr: community index unwired — 36 video files across 187 songs, not per-song artwork,
+                    // and it served an unrelated clip for Starboy. The source is left intact in
+                    // CommunityCanvas so a real per-song index can be wired back in here.
+                    // { CommunityCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.searchAlbum(name, credit) },
                     { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
+                    // wavr: community index unwired — 36 video files across 187 songs, not per-song artwork,
+                    // and it served an unrelated clip for Starboy. The source is left intact in
+                    // CommunityCanvas so a real per-song index can be wired back in here.
+                    // { CommunityCanvas.searchAlbum(name, credit) },
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             }
