@@ -1,5 +1,8 @@
 name: Build wavr APK
 on:
+  push:
+    branches:
+      - art-reveal-clip
   workflow_dispatch:
     inputs:
       screenshots:
