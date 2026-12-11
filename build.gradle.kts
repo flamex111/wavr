@@ -55,7 +55,7 @@ buildscript {
  */
 extra["bitchordVersionCode"] =
     System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000) ?: 55
-extra["bitchordVersionName"] = "1.11.12"
+extra["bitchordVersionName"] = "1.11.13"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",

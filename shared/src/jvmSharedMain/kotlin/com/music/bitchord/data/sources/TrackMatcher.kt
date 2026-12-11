@@ -212,9 +212,13 @@ object TrackMatcher {
                 val blankCreditOfficial = candidate.artist.isBlank() &&
                     "official" in normalize(candidate.title).split(WORD_SPLIT)
                         .map { it.replace(NON_ALNUM, "") }
+                // The credit/channel must be the artist. The title naming
+                // the artist proves nothing: reuploads title themselves
+                // "(8D AUDIO) - The Weeknd | Starboy" under a stranger
+                // channel ("3D Music") and converted to that instead of
+                // the official video.
                 if (!blankCreditOfficial &&
-                    !sharesArtistStrict(target.artist, candidate.artist) &&
-                    !sharesArtistStrict(target.artist, candidate.title)
+                    !sharesArtistStrict(target.artist, candidate.artist)
                 ) return@mapNotNull null
                 val listing = normalize(candidate.title + " " + candidate.artist)
                     .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
@@ -250,7 +254,8 @@ object TrackMatcher {
     private val VIDEO_REJECT_WORDS = setOf(
         "cover", "tribute", "karaoke", "instrumental", "remix", "nightcore",
         "sped", "slowed", "reverb", "lofi", "acoustic", "live", "mashup",
-        "parody", "reaction", "tutorial", "lesson",
+        "parody", "reaction", "tutorial", "lesson", "8d", "3d", "8daudio",
+        "3daudio", "bass", "boosted", "surround",
     )
 
     /**
