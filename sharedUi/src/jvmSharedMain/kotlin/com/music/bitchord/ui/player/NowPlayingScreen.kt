@@ -986,6 +986,7 @@ fun NowPlayingScreen(
     // its own extraction.
     val remoteArt = rememberRemoteArtworkUrl(song)
     PrefetchNextArtwork(queue, queueIndex)
+    PrefetchNextCanvas(queue, queueIndex)
     // This is produced by the palette's existing 128 px decode and cache. It
     // samples the upper band rather than the whole sleeve because that is what
     // lies beneath the status bar when the player expands to full bleed.
@@ -1608,7 +1609,9 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
-    val animatedNoArt = canvas != null && remoteArt == null &&
+    val artEarly = rememberPlayerArtwork(remoteArt)
+    val noStillArt = remoteArt.isNullOrBlank() || (artEarly.failed && artEarly.attempt >= ART_RETRIES)
+    val animatedNoArt = canvas != null && noStillArt &&
         windowWidth <= 1600.dp
     val heroMode = !videoMode && (
         spotifyCanvasOnPhone || animatedNoArt ||
@@ -1626,7 +1629,7 @@ fun NowPlayingScreen(
     // had and never re-emits, so the `onState` that is the sole writer here
     // never fires again. Keyed on the cover there is nothing to reset: the
     // bitmap really is still loaded, so the state stays true.
-    val art = rememberPlayerArtwork(remoteArt)
+    val art = artEarly
     val autoMixCover = rememberAutoMixCover(coverEntry, art, artworkGate)
     val autoMixFrames = autoMixCover.framesFor(coverEntry, artworkGate, visualSample)
     val heroIncomingStill = autoMixFrames?.incoming.takeIf {
