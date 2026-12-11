@@ -565,7 +565,18 @@ object YtMusicRepository {
         // is most of the tap-to-video wait on a cold track. The pairing
         // still wins when it lands within a short grace of a search hit.
         val (match, searchFailed) = coroutineScope {
-            val official = async { officialVersion(song, wantAudio = false) }
+            // wavr: YouTube's own pairing is a shortcut, not the answer. When it
+            // throws — it can, deep inside the parser — the strict search racing
+            // beside it still has a chance, so the throw is logged and swallowed
+            // instead of ending the resolve (art-reveal-clip ui100, adapted: the
+            // strict official-video search itself is already this branch's).
+            val official = async {
+                runCatching { officialVersion(song, wantAudio = false) }
+                    .onFailure { e ->
+                        Log.w(TAG, "version pair threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() })
+                    }
+                    .getOrNull()
+            }
             val searched = async {
                 searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
                     TrackMatcher.bestStrictVideo(candidates, target)?.copy(isVideo = true)

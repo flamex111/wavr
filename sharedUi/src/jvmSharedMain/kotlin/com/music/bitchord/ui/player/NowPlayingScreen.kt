@@ -3048,6 +3048,8 @@ fun NowPlayingScreen(
                                     HERO_FADE_FRACTION,
                                     clipTransitionAlpha,
                                 )
+                            } else if (gesturePair == null && pair == null) {
+                                rememberClipSongChangeReveal(clip.url)
                             } else null,
                             // Frames only for a mesh that will use them.
                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !fullscreen && !tabletArtworkBackdrop) {
@@ -4062,7 +4064,9 @@ fun NowPlayingScreen(
                                                 }
                                             },
                                             nowPlaying = true,
-                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving) else null,
+                                            organicReveal = if (standby) pair?.standbyReveal(!stillMoving)
+                                            else if (gesturePair == null && pair == null) rememberClipSongChangeReveal(clip.url)
+                                            else null,
                                             frameCapturePx = if (!standby && canvasOwnsAmbient && tintsOffClip && !tabletArtworkBackdrop) {
                                                 CANVAS_FRAME_CAPTURE_PX
                                             } else 0,
@@ -4189,7 +4193,13 @@ fun NowPlayingScreen(
                                             }
                                             val height = (boxWidthPx / aspect).roundToInt()
                                             val centre = (artTop() + artSize() / 2).roundToPx()
-                                            IntOffset(0, centre - height / 2)
+                                            // wavr: the card is the player's whole width, so on a phone it is taller than
+                                            // the square it is centred on, and its foot hangs below the artwork box onto the
+                                            // first row of the deck below: the current lyric line, which then reads as printed
+                                            // on the picture. Lifted so its foot stops short of the deck, so the line sits
+                                            // under the clip instead of on it.
+                                            val foot = constraints.maxHeight - 8.dp.roundToPx()
+                                            IntOffset(0, (centre - height / 2).coerceAtMost(foot - height))
                                         }
                                         .layout { measurable, _ ->
                                             val width = if (squareVideo) artSize().roundToPx() else boxWidthPx

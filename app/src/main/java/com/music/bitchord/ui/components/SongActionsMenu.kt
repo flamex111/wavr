@@ -355,14 +355,11 @@ fun SongActionsMenu(
             onToggleAnimatedCover?.let {
                 ActionRow(
                     icon = SfIcons.Video,
-                    label = when {
-                        animatedCoverAvailable && animatedCoverOn == true -> "Show album art"
-                        animatedCoverAvailable -> "Show animated clip"
-                        animatedCoverSearching -> "Looking for an animated clip…"
-                        else -> "No animated clip found for this song"
-                    },
+                    // wavr: the row is always present and always tappable — gating it on a
+                    // clip existing hid the only way back to the still cover. One label,
+                    // decided by the toggle itself (art-reveal-clip ui97).
+                    label = if (animatedCoverOn == true) "Show album art" else "Show animated clip",
                     accent = palette.accent,
-                    enabled = animatedCoverAvailable,
                     onClick = it,
                 )
             }
