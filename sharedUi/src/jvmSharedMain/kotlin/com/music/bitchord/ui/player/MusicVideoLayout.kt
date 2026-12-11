@@ -201,7 +201,7 @@ internal fun VideoLoadingBackdrop(modifier: Modifier = Modifier) {
     // Opaque black, never the poster: the artwork underneath is the video's
     // own thumbnail (views badge and all) and flashing it before the first
     // frame reads as a broken player. Spinner on black until video plays.
-    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             color = Color.White,
             strokeWidth = 3.dp,

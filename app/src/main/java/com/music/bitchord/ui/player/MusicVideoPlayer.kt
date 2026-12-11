@@ -522,6 +522,9 @@ object MusicVideoEngine {
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
         val held = _quality.value.held ?: return auto
+        // A held 480p from an old pick stuck forever and read as broken;
+        // below HD it no longer wins over Auto on an unmetered connection.
+        if (!metered && held < METERED_HEIGHT) return auto
         return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
     }
 

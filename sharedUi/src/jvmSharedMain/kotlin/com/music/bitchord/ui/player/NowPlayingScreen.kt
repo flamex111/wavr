@@ -1642,8 +1642,12 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
+    // No still art but an animated clip: the clip is the artwork, so it
+    // runs full-screen like the video instead of sitting in a square card.
+    val animatedNoArt = canvas != null && remoteArt == null &&
+        playerFillsWindow(windowWidth)
     val heroMode = !videoMode && (
-        spotifyCanvasOnPhone ||
+        spotifyCanvasOnPhone || animatedNoArt ||
             (fullBleedArt && playerFillsWindow(windowWidth))
         )
 
