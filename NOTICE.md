@@ -16,6 +16,7 @@ wavr is free software, released under the GNU General Public License v3.0 (see t
 - Signalsmith Linear and Signalsmith Stretch (native audio code): see `native/third_party/*/LICENSE.txt`.
 - DSD/DST decoder (`app/src/main/cpp/dsd/dst`): LGPL-2.1, see its NOTICE.md and COPYING.LGPL-2.1.
 - mpv is used by the Windows build as a separate program the user installs. It is not bundled.
+- The Tidal/Qobuz session reminders (`LosslessReminders`, `LosslessReminderAlarms`) and the live-album-art / video-lyrics clock approach are ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0) and adapted to wavr.
 - The song-change artwork dissolve (`SongChangeReveal`) and the "Hide AI songs" filter (`AiSongs`) are ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0) and adapted to wavr.
 - Live album art follows the Live Album Cover approach of [Lyricify](https://github.com/WXRIW/Lyricify-App) by WXRIW / XY Wang (CC BY-SA 4.0): Apple Music album-level motion artwork (`editorialVideo`) first, then Spotify Canvas, then a loop of the official video. Lyricify's exact Live Album Cover code is not open source; wavr's implementation is its own, adapted from that approach and from the Apache-2.0 [Lyricify-Backgrounds](https://github.com/WXRIW/Lyricify-Backgrounds) dynamic-cover idea.
 - Hide AI songs uses the community list [AiSList](https://github.com/Override92/AiSList) (aisloplist.com), licensed CC BY-NC 4.0. The list is downloaded at run time and is not bundled with the app.

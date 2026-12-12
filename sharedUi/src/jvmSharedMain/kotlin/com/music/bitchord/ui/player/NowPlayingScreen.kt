@@ -2606,7 +2606,7 @@ fun NowPlayingScreen(
                                         lines = lyricsTranslation.displayedLyrics,
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
-                                        isPlaying = isPlaying && (position.advancing || videoMode),
+                                        isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
                                         durationMs = durationMs,
                                         lyricsUnavailable = lyricsUnavailable,
                                         loadingText = lyricsLoadingText,
@@ -2719,7 +2719,7 @@ fun NowPlayingScreen(
                                     trackKey = song.videoId,
                                     playhead = lyricsPlayhead,
                                     looking = !lyricsUnavailable,
-                                    isPlaying = isPlaying && (position.advancing || videoMode),
+                                    isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
                                     onSeekToLine = seekToLyric,
                                     controlsOpen = true,
                                     onRevealControls = {},
@@ -4406,7 +4406,7 @@ fun NowPlayingScreen(
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
                                         looking = !lyricsUnavailable,
-                                        isPlaying = isPlaying && (position.advancing || videoMode),
+                                        isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
                                         active = lyricsPanelVisible,
                                         onSeekToLine = seekToLyric,
                                         controlsOpen = lyricsControlsOpen,
@@ -4635,7 +4635,7 @@ fun NowPlayingScreen(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
                             playhead = lyricsPlayhead,
-                            isPlaying = isPlaying && (position.advancing || videoMode),
+                            isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
                             durationMs = durationMs,
                             lyricsUnavailable = lyricsUnavailable,
                             loadingText = lyricsLoadingText,
