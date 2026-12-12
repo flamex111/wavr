@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.22
+
+- Live album art no longer dies on a failed Apple token scrape: that used to answer "miss" instantly for every song and cache it. A token/network failure is now retried for real, and the menu settles instead of searching forever.
+- Convert to video retries when the official-video search itself fails, instead of settling on "no video" for songs whose official video exists.
+- Video player lags less, including at 480p, and minimizing the app no longer makes the video load from scratch with a spinner when you come back.
+
 ## v1.11.21
 
 - Live album art, copied from Laya's approach: the lookup no longer skips songs guessed to be videos, Apple Music animated art (album motion artwork included, US catalogue as fallback) and Spotify Canvas get their full time to answer, and the 5-6 second official-video loop starts alongside them instead of after — so the cover shows live art instead of "not available". Apple first, then Spotify, then the loop.

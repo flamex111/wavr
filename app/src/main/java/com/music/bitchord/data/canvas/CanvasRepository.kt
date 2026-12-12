@@ -55,7 +55,7 @@ object CanvasRepository {
      * it resolves a beat after the track starts. A miss reached without it is
      * therefore provisional; everything else is final.
      */
-    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean, val atMs: Long = System.currentTimeMillis())
+    private class Entry(val artwork: CanvasArtwork?, val withAlbum: Boolean, val atMs: Long = System.currentTimeMillis(), val missTtlMs: Long = MISS_TTL_MS)
 
     private val cache = object : LinkedHashMap<String, Entry>(CACHE_SIZE, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>) =
@@ -126,9 +126,12 @@ object CanvasRepository {
         return coroutineScope {
             val loop = async {
                 if (AppSettings.animatedCanvas.value) {
-                    // A loop miss is never cached: transient (twin not
-                    // warmed yet, extraction refused once).
-                    resolve(videoKey, withAlbum = true, shouldCache = { it != null }) {
+                    // A loop miss is cached only briefly: transient
+                    // (twin not warmed yet, extraction refused once),
+                    // but re-running the twin search on every player
+                    // retry kept the menu "searching" for ~40s. A
+                    // proved twin evicts this miss above, immediately.
+                    resolve(videoKey, withAlbum = true, missTtlMs = LOOP_MISS_TTL_MS) {
                         OfficialVideoCanvas.search(song)
                     }
                 } else null
@@ -279,6 +282,7 @@ object CanvasRepository {
         key: String,
         withAlbum: Boolean,
         shouldCache: (CanvasArtwork?) -> Boolean = { true },
+        missTtlMs: Long = MISS_TTL_MS,
         lookUp: suspend () -> CanvasArtwork?,
     ): CanvasArtwork? = lockFor(key).withLock {
         synchronized(cache) {
@@ -290,7 +294,7 @@ object CanvasRepository {
         }
         val found = withContext(Dispatchers.IO) { lookUp() }
         if (AppSettings.disableSpotifyCanvas.value && found?.source == CanvasSource.SPOTIFY) return@withLock null
-        if (shouldCache(found)) synchronized(cache) { cache[key] = Entry(found, withAlbum) }
+        if (shouldCache(found)) synchronized(cache) { cache[key] = Entry(found, withAlbum, missTtlMs = missTtlMs) }
         found
     }
 
@@ -311,10 +315,11 @@ object CanvasRepository {
             // A miss is only settled for a few minutes: providers fail
             // transiently (token scrape, regional hiccup) and a session-long
             // negative cache turned one bad minute into "no clip" all day.
-            (System.currentTimeMillis() - atMs < MISS_TTL_MS &&
+            (System.currentTimeMillis() - atMs < missTtlMs &&
                 (this.withAlbum || !withAlbum))
 
     private const val MISS_TTL_MS = 5L * 60 * 1000
+    private const val LOOP_MISS_TTL_MS = 20_000L
     private const val VIDEO_TTL_MS = 60L * 60 * 1000
 
     private data class Quad(
@@ -348,13 +353,23 @@ object CanvasRepository {
             source: suspend () -> CanvasArtwork?,
         ): Outcome {
             val startedAt = System.currentTimeMillis()
+            var transient = false
             val found = runCatching { withTimeoutOrNull(timeoutMs) { source() } }
                 .onFailure {
-                    TrackLog.w(TAG, "canvas $name failed for '${song.title}': ${it.message}", song.videoId)
+                    // Token-not-ready / catalog read failed: the source
+                    // never answered, so this must not be cached as a
+                    // miss (1.11.21: apple miss in 1ms, every song).
+                    transient = it is AppleMusicCanvas.TransientFailure
+                    TrackLog.w(
+                        TAG,
+                        "canvas $name ${if (transient) "unavailable (transient, will retry)" else "failed"} for '${song.title}': ${it.message}",
+                        song.videoId,
+                    )
                 }
                 .getOrNull()
             val took = System.currentTimeMillis() - startedAt
             return when {
+                found == null && transient -> Outcome(null, timedOut = true)
                 found == null && took >= timeoutMs -> {
                     TrackLog.w(TAG, "canvas $name timed out after ${took}ms for '${song.title}'", song.videoId)
                     Outcome(null, timedOut = true)

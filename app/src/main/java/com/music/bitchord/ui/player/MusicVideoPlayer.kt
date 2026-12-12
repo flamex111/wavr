@@ -86,8 +86,11 @@ object MusicVideoEngine {
     private const val IGNORE_DRIFT_MS = 25L
     private const val SYNC_EVERY_MS = 250L
 
+    /** Behind by more than this, rate-nudging can't close it: seek even unbuffered. */
+    private const val SEEK_NUDGE_MAX_MS = 3_000L
+
     /** No second seek inside this, while the first is still landing. */
-    private const val SEEK_COOLDOWN_MS = 1_500L
+    private const val SEEK_COOLDOWN_MS = 4_000L
 
     /** How long the picture outlives its last surface: a rotation, a sheet reopened. */
     private const val RELEASE_GRACE_MS = 4_000L
@@ -301,8 +304,12 @@ object MusicVideoEngine {
         }
         val exo = ensurePlayer(app)
         if (top() === view) {
-            _frameOn.value = null
             exo.setVideoTextureView(view)
+            // Returning from minimize to a picture that already rendered:
+            // it is the same loaded item, so it counts as shown at once —
+            // no spinner while the first frame re-lands on the new surface.
+            _frameOn.value =
+                if (loadedId != null && _shownVideoId.value == loadedId) view else null
             repaint()
         }
         refresh()
@@ -317,9 +324,22 @@ object MusicVideoEngine {
                 repaint()
             } else {
                 exo.clearVideoTextureView(view)
+                // Park, don't unload: minimizing used to stop() and clear
+                // the item after the grace, so returning paid a full
+                // re-resolve/re-prepare and a spinner. The item, its
+                // buffer and the shown state stay; only playback and the
+                // sync loop stop, so nothing streams in the background.
+                // refresh() on the next claim resumes from the buffer,
+                // and a track change while away still unloads via
+                // refresh()'s wanted() check. The grace job only drops a
+                // picture whose track is no longer the current one.
+                exo.playWhenReady = false
+                syncJob?.cancel()
+                syncJob = null
+                TrackLog.d(TAG, "video: surface gone; parked loaded=$loadedId", about = loadedId.orEmpty())
                 releaseJob = scope.launch {
                     delay(RELEASE_GRACE_MS)
-                    if (surfaces.isEmpty()) unload()
+                    if (surfaces.isEmpty() && wanted()?.videoId != loadedId) unload()
                 }
             }
         }
@@ -332,7 +352,7 @@ object MusicVideoEngine {
         // deeper max buffer still rides out a bad stretch once running.
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(5_000, 30_000, 500, 1_000)
+                .setBufferDurationsMs(15_000, 60_000, 500, 3_000)
                 .build(),
         )
         .build()
@@ -495,6 +515,7 @@ object MusicVideoEngine {
             return
         }
         if (song.videoId == loadedId) {
+            TrackLog.d(TAG, "video: resuming loaded picture, no reload", about = song.videoId)
             // The swap landed on the preload: it is the picture now.
             preloadedId = null
             preloadExpiryJob?.cancel()
@@ -526,9 +547,10 @@ object MusicVideoEngine {
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
         val held = _quality.value.held ?: return auto
-        // A held 480p from an old pick stuck forever and read as broken;
-        // below HD it no longer wins over Auto on an unmetered connection.
-        if (!metered && held < METERED_HEIGHT) return auto
+        // A held height is the listener's explicit pick and wins at every
+        // height: overriding a held 480p with Auto on an unmetered
+        // connection streamed 1080p while the menu said 480p, so picking
+        // 480p to stop the lag changed nothing.
         return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
     }
 
@@ -608,6 +630,11 @@ object MusicVideoEngine {
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedProfile = stream.profileId
+            TrackLog.d(
+                TAG,
+                "video: loaded cap=${cap}p height=${stream.height}p held=${_quality.value.held} profile=${stream.profileId}",
+                about = videoId,
+            )
             val start = startPositionMs?.coerceAtLeast(0L)
                 ?: controller?.currentPosition?.coerceAtLeast(0L)
                 ?: 0L
@@ -618,7 +645,7 @@ object MusicVideoEngine {
             // because until then the controller's clock is the catalogue
             // cut's, not this one's.
             controller?.playbackParameters?.speed?.let { setSpeed(exo, it) }
-            exo.playWhenReady = controller?.isPlaying == true
+            exo.playWhenReady = controller?.isPlaying == true && surfaces.isNotEmpty()
             exo.prepare()
             lastSeekAt = System.currentTimeMillis()
             seekStartedAt = lastSeekAt
@@ -669,6 +696,10 @@ object MusicVideoEngine {
 
     /** Holds the picture to the audio: same play state, same rate, the same moment. */
     private fun sync() {
+        // No surface (minimized / player shut): the picture is parked, item
+        // and buffer kept. Controller events still arrive back here and
+        // must not restart it — claim() + refresh() resume it on return.
+        if (surfaces.isEmpty()) return
         val audio = controller ?: return
         val exo = player ?: return
         if (loadedId == null || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) return
@@ -690,8 +721,23 @@ object MusicVideoEngine {
         if (exo.playbackState == Player.STATE_BUFFERING) return
         val drift = exo.currentPosition - audioPos
         if (abs(drift) > SEEK_DRIFT_MS) {
-            if (now - lastSeekAt > SEEK_COOLDOWN_MS) seek(exo, audioPos + seekLeadMs)
-            return
+            val target = audioPos + seekLeadMs
+            // Seeking to a moment the buffer hasn't reached throws the
+            // cushion away and pays a fresh stall; when the picture is
+            // only moderately behind (the usual buffering case) closing
+            // the gap by rate is cheaper than seek-buffer-seek. A large
+            // gap, or a target already buffered, still seeks at once.
+            if (abs(drift) > SEEK_NUDGE_MAX_MS || target <= exo.bufferedPosition) {
+                if (now - lastSeekAt > SEEK_COOLDOWN_MS) {
+                    TrackLog.d(
+                        TAG,
+                        "video: sync seek drift=${drift}ms bufferedTo=${exo.bufferedPosition}ms",
+                        about = loadedId,
+                    )
+                    seek(exo, target)
+                }
+                return
+            }
         }
         // Catch up (or wait) over about a second, rather than jumping.
         val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.1f, 0.1f) else 0f

@@ -66,6 +66,15 @@ object YtMusicRepository {
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
 
+    // Tracks whose last video resolve failed transiently (searchFailed:
+    // extractor / PO-token / network hiccup) rather than answering "no
+    // video". Callers must not settle these as missing — the official
+    // video may plainly exist (Attention) — and a later warm/tap retries.
+    private val videoResolveTransient = ConcurrentHashMap.newKeySet<String>()
+
+    /** True when [videoId]'s last video resolve failed transiently, not definitively. */
+    fun videoResolveWasTransient(videoId: String): Boolean = videoId in videoResolveTransient
+
     /**
      * A "no video" verdict expires. It used to live for the whole session:
      * the automatic prefetch a moment into the track searched once, the
@@ -75,6 +84,10 @@ object YtMusicRepository {
      * plainly exists. Ten minutes, and an explicit tap retries at once.
      */
     private const val VIDEO_MISS_TTL_MS = 10 * 60 * 1000L
+
+    /** Bounded retries when a video resolve fails transiently (searchFailed). */
+    private const val VIDEO_RESOLVE_ATTEMPTS = 3
+    private const val VIDEO_RESOLVE_BACKOFF_MS = 900L
 
     private fun videoMissFresh(videoId: String): Boolean {
         val at = videoVersionMisses[videoId] ?: return false
@@ -109,6 +122,7 @@ object YtMusicRepository {
     fun rememberVideoVersion(audioId: String, video: Song) {
         videoVersionCache[audioId] = video
         videoVersionMisses.remove(audioId)
+        videoResolveTransient.remove(audioId)
     }
 
     /**
@@ -565,7 +579,7 @@ object YtMusicRepository {
         // series cost its full bound before a search even started, which
         // is most of the tap-to-video wait on a cold track. The pairing
         // still wins when it lands within a short grace of a search hit.
-        val (match, searchFailed) = coroutineScope {
+        suspend fun attempt(): Pair<Song?, Boolean> = coroutineScope {
             // wavr: YouTube's own pairing is a shortcut, not the answer. When it
             // throws — it can, deep inside the parser — the strict search racing
             // beside it still has a chance, so the throw is logged and swallowed
@@ -605,9 +619,32 @@ object YtMusicRepository {
             if (trustedPair != null) trustedPair to false
             else distinctFound to found.second
         }
+        // searchFailed is transient (no playable clients, a bad PO token,
+        // a timed-out search): it says nothing about whether the official
+        // video exists, so it is retried a bounded number of times with
+        // backoff instead of answering "no distinct video" at once. A
+        // definitive miss (searches answered, nothing matched) is not
+        // retried. Official-video-only matching is unchanged per attempt.
+        var (match, searchFailed) = attempt()
+        var attemptNo = 1
+        while (match == null && searchFailed && attemptNo < VIDEO_RESOLVE_ATTEMPTS) {
+            val backoffMs = VIDEO_RESOLVE_BACKOFF_MS * attemptNo
+            TrackLog.w(
+                TAG,
+                "video resolve: search failed for '${song.title}'; " +
+                    "retry ${attemptNo + 1}/$VIDEO_RESOLVE_ATTEMPTS in ${backoffMs}ms",
+                song.videoId,
+            )
+            delay(backoffMs)
+            attemptNo++
+            val next = attempt()
+            match = next.first
+            searchFailed = next.second
+        }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
             videoVersionCache[song.videoId] = match
+            videoResolveTransient.remove(song.videoId)
             return match
         }
         Log.w(
@@ -624,7 +661,14 @@ object YtMusicRepository {
         // "Nothing turned up" is only remembered when the searches actually
         // answered, as in [resolveAudio]: a failed search says nothing
         // about the song and must not grey the switch out for the session.
-        if (!searchFailed) videoVersionMisses[song.videoId] = System.currentTimeMillis()
+        if (!searchFailed) {
+            videoVersionMisses[song.videoId] = System.currentTimeMillis()
+            videoResolveTransient.remove(song.videoId)
+        } else {
+            // Never settled as no-video: no miss entry, and callers can
+            // tell this null apart from a definitive one.
+            videoResolveTransient += song.videoId
+        }
         return null
     }
 

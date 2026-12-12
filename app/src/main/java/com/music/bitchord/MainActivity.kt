@@ -1554,7 +1554,19 @@ private fun BitChordApp(
         if (pauseWhileResolving) c.pause()
         try {
             TrackLog.d("Player", "video switch requested for '${song.title}'", song.videoId)
-            val video = runCatching { YtMusicRepository.resolveVideo(song, forceRetry = true) }.getOrNull()
+            // The warm and the tap must agree: a twin the warm already
+            // proved and cached is the switch's answer, no second resolve
+            // that a transient extractor failure could contradict.
+            val warmedTwin = YtMusicRepository.cachedVideoVersion(song.videoId)
+            if (warmedTwin != null) {
+                TrackLog.d(
+                    "Player",
+                    "video switch reusing warmed twin ${warmedTwin.videoId} for '${song.title}'",
+                    song.videoId,
+                )
+            }
+            val video = warmedTwin
+                ?: runCatching { YtMusicRepository.resolveVideo(song, forceRetry = true) }.getOrNull()
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
@@ -1580,13 +1592,21 @@ private fun BitChordApp(
                 // the menu for it (missingVersions is session-long) turned
                 // one extractor hiccup into Convert being dead all session
                 // even though the warm had already found the video.
+                // A transient resolve failure (searchFailed) is not proof
+                // of no video: the menu must stay live so the next tap (or
+                // the warm's retry) can succeed once the extractor does.
+                val transient = video == null &&
+                    YtMusicRepository.videoResolveWasTransient(song.videoId)
                 val reason = when {
+                    transient -> "resolve failed transiently (searchFailed); not settled as missing"
                     video == null -> "resolve returned nothing"
                     video.videoId == song.videoId -> "resolve returned the playing track itself"
                     else -> "twin ${video.videoId} has no picture right now"
                 }
                 TrackLog.w("Player", "video switch found no distinct video: $reason", song.videoId)
-                if (!noPicture && song.videoId !in missingVersions) missingVersions += song.videoId
+                if (!noPicture && !transient && song.videoId !in missingVersions) {
+                    missingVersions += song.videoId
+                }
                 if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_video_version))
                 if (stillCurrent && resumeAfterResolution) c.play()
                 return
@@ -1763,15 +1783,39 @@ private fun BitChordApp(
         // cancellation (ForgottenCoroutineScopeException in the log)
         // reported a healthy warm as a failure. The resolve itself runs
         // in the repository's own scope and still caches its answer.
-        val video = try {
-            YtMusicRepository.resolveVideo(song)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            TrackLog.w("Player", "video switch: resolveVideo threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() }, song.videoId)
-            null
-        } ?: return@LaunchedEffect
-        if (video.videoId != song.videoId) {
+        // A transient failure (searchFailed) is retried a few times over
+        // the next seconds — the extractor/PO-token state that caused it
+        // is usually gone by then — instead of leaving the track settled
+        // as no-video until the player is reopened. A definitive miss
+        // stops at once. Cancellation (track change) still propagates.
+        var video: Song? = null
+        for (warmAttempt in 1..3) {
+            video = try {
+                YtMusicRepository.resolveVideo(song)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                TrackLog.w("Player", "video switch: resolveVideo threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() }, song.videoId)
+                null
+            }
+            if (video != null) break
+            if (!YtMusicRepository.videoResolveWasTransient(song.videoId)) break
+            if (warmAttempt < 3) {
+                TrackLog.w(
+                    "Player",
+                    "warm: video resolve transient for '${song.title}'; retry ${warmAttempt + 1}/3",
+                    song.videoId,
+                )
+                delay(3_000L * warmAttempt)
+            }
+        }
+        val twin = video ?: return@LaunchedEffect
+        // "Ready" only when a distinct twin is actually in the cache the
+        // switch reads — warm and switch must never disagree.
+        if (twin.videoId != song.videoId &&
+            YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId == twin.videoId
+        ) {
+            val video = twin
             // Proved is sticky: an earlier failed switch must not keep
             // the menu greyed once the twin is known to exist.
             missingVersions.remove(song.videoId)

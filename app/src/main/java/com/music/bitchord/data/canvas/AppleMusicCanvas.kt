@@ -32,6 +32,16 @@ import java.util.Locale
  */
 object AppleMusicCanvas {
 
+    /**
+     * The lookup never reached Apple's catalogue — no token, token scrape
+     * backed off, or the catalog read itself failed. This is NOT an
+     * answered "no motion artwork": callers must not negative-cache it.
+     * Krishna's 1.11.21 log: `canvas apple miss in 1ms` on every song —
+     * a failed token scrape at app start backed off for 30 minutes and
+     * every lookup answered miss instantly, then cached that miss.
+     */
+    class TransientFailure(message: String) : Exception(message)
+
     private const val TAG = "AppleMusicCanvas"
     private const val AMP = "https://amp-api.music.apple.com/v1/catalog"
     private const val WEB_PLAYER = "https://music.apple.com/us/browse"
@@ -53,7 +63,7 @@ object AppleMusicCanvas {
             ?: if (storefront != "us") searchIn("us", title, artist, album) else null
 
     private fun searchIn(storefront: String, title: String, artist: String, album: String?): CanvasArtwork? {
-        val bearer = token() ?: return null
+        val bearer = token() ?: throw TransientFailure("no Apple token (scrape failed or backed off)")
 
         // The catalog search is term-based, so fold everything we know into
         // the term — an artist name alone pulls in their whole discography and
@@ -75,8 +85,10 @@ object AppleMusicCanvas {
             .build()
             .toString()
 
-        val body = get(url, bearer) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val body = get(url, bearer)
+            ?: throw TransientFailure("Apple catalog search read failed")
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: throw TransientFailure("Apple catalog search unparseable")
         val hits = root["results"]?.jsonObject
             ?.get("songs")?.jsonObject
             ?.get("data")?.jsonArray
@@ -128,7 +140,7 @@ object AppleMusicCanvas {
             ?: if (storefront != "us") searchAlbumIn("us", album, artist) else null
 
     private fun searchAlbumIn(storefront: String, album: String, artist: String): CanvasArtwork? {
-        val bearer = token() ?: return null
+        val bearer = token() ?: throw TransientFailure("no Apple token (scrape failed or backed off)")
         val term = if (album.contains(artist, ignoreCase = true)) album else "$artist $album"
 
         val url = "$AMP/$storefront/search".toHttpUrl().newBuilder()
@@ -139,8 +151,10 @@ object AppleMusicCanvas {
             .build()
             .toString()
 
-        val body = get(url, bearer) ?: return null
-        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+        val body = get(url, bearer)
+            ?: throw TransientFailure("Apple catalog album search read failed")
+        val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull()
+            ?: throw TransientFailure("Apple catalog album search unparseable")
         val hits = root["results"]?.jsonObject
             ?.get("albums")?.jsonObject
             ?.get("data")?.jsonArray
@@ -296,7 +310,11 @@ object AppleMusicCanvas {
             .build()
             .toString()
 
-        val body = get(url, bearer) ?: return null
+        // A failed album read is transient, not "this album has no
+        // motion artwork" — answering miss here negative-cached songs
+        // whose artwork exists.
+        val body = get(url, bearer)
+            ?: throw TransientFailure("Apple album read failed")
         val album = runCatching {
             json.parseToJsonElement(body).jsonObject["data"]?.jsonArray?.firstOrNull()?.jsonObject
         }.getOrNull() ?: return null
@@ -410,7 +428,11 @@ object AppleMusicCanvas {
         return null
     }
 
-    private const val TOKEN_RETRY_MS = 30L * 60 * 1000
+    // 10s, not 30min: a scrape that fails once (network busy at app
+    // start, extractor storm) must not kill Apple art for half an
+    // hour. The player's settled-miss retries land inside this window
+    // and the last one re-scrapes for real.
+    private const val TOKEN_RETRY_MS = 10_000L
 
     /**
      * An authenticated catalog read. A 401 means the token we picked out of
