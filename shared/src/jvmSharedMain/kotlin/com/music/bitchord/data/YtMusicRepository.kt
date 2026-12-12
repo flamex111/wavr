@@ -616,7 +616,10 @@ object YtMusicRepository {
                 it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
             }
             val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
-            if (trustedPair != null) trustedPair to false
+            val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
+            val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
+            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore for '${song.title}'", song.videoId)
+            if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) trustedPair to false
             else distinctFound to found.second
         }
         // searchFailed is transient (no playable clients, a bad PO token,
@@ -764,7 +767,8 @@ object YtMusicRepository {
         // plainer query's results often never surface them as candidates.
         val officialMusicVideo = first?.let { "$it official music video" }
         val official = first?.let { "$it official video" }
-        return (listOfNotNull(officialMusicVideo, official) + base).distinct()
+        val musicVideo = first?.let { "$it music video" }
+        return (listOfNotNull(officialMusicVideo, official, musicVideo) + base).distinct()
     }
 
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {

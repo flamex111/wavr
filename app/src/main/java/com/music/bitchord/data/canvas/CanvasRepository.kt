@@ -144,7 +144,7 @@ object CanvasRepository {
                     ) { it.matches(title, artist, album) }
                 }
             }
-            val published = resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
+            val publishedJob = async { resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
                 val apple: suspend () -> CanvasArtwork? = {
                     AppleMusicCanvas.search(title, artist, album)
                         ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
@@ -166,7 +166,33 @@ object CanvasRepository {
                 }
                 publishedTimedOut = outcome.timedOut
                 outcome.artwork
+            } }
+            // Floor early, preference final: give Apple/Spotify a short
+            // grace, then show loop/other instead of searching ~75s.
+            // PlayerState rechecks and upgrades to Apple when it lands.
+            val grace = withTimeoutOrNull(2_500L) { publishedJob.await() }
+            if (grace != null) {
+                loop.cancel(); other.cancel()
+                return@coroutineScope grace
             }
+            if (publishedJob.isCompleted) {
+                val first = select<CanvasArtwork?> {
+                    loop.onAwait { it }
+                    other.onAwait { it }
+                }
+                if (first != null) {
+                    loop.cancel(); other.cancel(); return@coroutineScope first
+                }
+                return@coroutineScope if (loop.isCompleted) other.await() else loop.await()
+            }
+            val floor = withTimeoutOrNull(1_500L) {
+                select<CanvasArtwork?> { loop.onAwait { it }; other.onAwait { it } }
+            }
+            if (floor != null) {
+                TrackLog.d(TAG, "canvas floor showing for '${song.title}' from ${floor.source}; published still searching", song.videoId)
+                return@coroutineScope floor
+            }
+            val published = publishedJob.await()
             if (published != null) {
                 loop.cancel(); other.cancel()
                 return@coroutineScope published
@@ -359,7 +385,7 @@ object CanvasRepository {
                     // Token-not-ready / catalog read failed: the source
                     // never answered, so this must not be cached as a
                     // miss (1.11.21: apple miss in 1ms, every song).
-                    transient = it is AppleMusicCanvas.TransientFailure
+                    transient = it is AppleMusicCanvas.TransientFailure || it is kotlinx.coroutines.CancellationException
                     TrackLog.w(
                         TAG,
                         "canvas $name ${if (transient) "unavailable (transient, will retry)" else "failed"} for '${song.title}': ${it.message}",
@@ -404,7 +430,8 @@ object CanvasRepository {
                 headStart
             }
             headStart != null -> {
-                val rest = secondJob.await()
+                val rest = withTimeoutOrNull(cap(secondName) + 500L) { secondJob.await() }
+                    ?: Outcome(null, timedOut = true)
                 Outcome(rest.artwork, headStart.timedOut || rest.timedOut)
             }
             else -> select<Outcome> {
@@ -412,10 +439,17 @@ object CanvasRepository {
                 secondJob.onAwait { it }
             }.let { winner ->
                 if (winner.artwork != null) {
+                    // Strict priority: Spotify/loop must not beat a
+                    // still-searching Apple that would have hit.
+                    val preferred = if (!firstJob.isCompleted) {
+                        withTimeoutOrNull(3_000L) { firstJob.await() }
+                    } else null
                     firstJob.cancel(); secondJob.cancel()
-                    winner
+                    preferred?.takeIf { it.artwork != null } ?: winner
                 } else {
-                    val rest = if (firstJob.isCompleted) secondJob.await() else firstJob.await()
+                    val rest = withTimeoutOrNull(12_500L) {
+                        if (firstJob.isCompleted) secondJob.await() else firstJob.await()
+                    } ?: Outcome(null, timedOut = true)
                     Outcome(rest.artwork, winner.timedOut || rest.timedOut)
                 }
             }

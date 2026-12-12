@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.23
+
+- Convert to video picks the official music video, not a live performance cut, and "(Music Video)" uploads like Ashke are found.
+- Lyrics sync and the red current line are restored; a low-confidence alignment measurement no longer shifts lyrics by seconds.
+- Animated art shows the loop quickly instead of searching for a minute, Apple art still wins when it arrives, and Spotify art no longer blocks Convert to video.
+- Tidal/Qobuz verify is asked once, not every few minutes: renewal retries properly and short sessions get a renewal reminder before they end.
+
 ## v1.11.22
 
 - Live album art no longer dies on a failed Apple token scrape: that used to answer "miss" instantly for every song and cache it. A token/network failure is now retried for real, and the menu settles instead of searching forever.

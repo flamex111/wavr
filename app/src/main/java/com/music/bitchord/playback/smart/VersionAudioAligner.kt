@@ -209,7 +209,13 @@ object VersionAudioAligner {
                 sourceSong.videoId,
             )
 
-            if (confidence >= MIN_CONFIDENCE) {
+            val lagMsGate = kotlin.math.abs(bestLagFrames * HOP_MS)
+            val requiredConf = when {
+                lagMsGate <= 2_000 -> MIN_CONFIDENCE
+                lagMsGate <= 5_000 -> 0.70
+                else -> 0.85
+            }
+            if (confidence >= requiredConf) {
                 // A peak sitting on the edge of what the window could search
                 // means the true lag is further out than these bytes reach —
                 // which is what a truncated head looks like from here. The

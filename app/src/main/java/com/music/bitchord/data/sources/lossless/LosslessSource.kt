@@ -226,6 +226,10 @@ class LosslessSource(
         ) {
             LosslessProvider.all.forEach { provider ->
                 val owed = MutableStateFlow(false)
+                var lastNotifiedFor: Long? = null
+                scope.launch {
+                    provider.session.verified.collect { if (it) { owed.value = false; lastNotifiedFor = null } }
+                }
                 scope.launch { lossesOf(provider).collect { if (switchOff(provider)) owed.value = true } }
                 // No switch-off merely for being unverified: that collector
                 // also fired on its first emission at startup (and after a
@@ -254,7 +258,11 @@ class LosslessSource(
                         .distinctUntilChanged().collect { due ->
                             if (!due) return@collect
                             owed.value = false
-                            if (provider.session.expired.value) notify(provider)
+                            val key = provider.session.expiresAtMs.value ?: -1L
+                            if (provider.session.expired.value && lastNotifiedFor != key) {
+                                lastNotifiedFor = key
+                                notify(provider)
+                            }
                         }
                 }
             }
