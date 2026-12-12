@@ -140,12 +140,27 @@ object InnerTubeXResolver {
     }
 
     /** The installed PoToken provider, or one that can mint nothing when there is not one. */
+    // Minted PO tokens, reused for a few minutes: every extractor attempt
+    // used to mint a fresh one through the BotGuard WebView (the repeated
+    // "Token size 92 bytes" warnings), and that mint sat on the video
+    // warm-up path each time. Same video + visitor within the TTL reuses.
+    private val poTokenCache = ConcurrentHashMap<String, Pair<PoTokenResult, Long>>()
+
     private val tokenProvider = object : TokenProvider {
         override val capabilities: TokenProviderCapabilities
             get() = poTokens?.capabilities ?: TokenProviderCapabilities(providers = emptySet(), usesWebView = false)
 
-        override suspend fun getPoToken(videoId: String, visitorData: String, cookie: String?): PoTokenResult? =
-            poTokens?.getPoToken(videoId, visitorData, cookie)
+        override suspend fun getPoToken(videoId: String, visitorData: String, cookie: String?): PoTokenResult? {
+            val key = "$videoId|$visitorData"
+            poTokenCache[key]?.let { (token, atMs) ->
+                if (MonotonicClock.nowMs() - atMs < PO_TOKEN_TTL_MS) return token
+                poTokenCache.remove(key)
+            }
+            val minted = poTokens?.getPoToken(videoId, visitorData, cookie) ?: return null
+            if (poTokenCache.size >= MAX_REMEMBERED) poTokenCache.clear()
+            poTokenCache[key] = minted to MonotonicClock.nowMs()
+            return minted
+        }
 
         override suspend fun close() {
             poTokens?.close()
@@ -315,6 +330,17 @@ object InnerTubeXResolver {
         skipClients: Set<String> = emptySet(),
         ageRestricted: Boolean = false,
     ): VideoStream? {
+        // A picture resolved moments ago is reused instead of re-walking
+        // the client catalog: warm-up asked twice for the same video and
+        // paid the sequential client failures twice (32s to first frame).
+        val cacheKey = "$videoId|$maxHeight|$ageRestricted"
+        videoCache[cacheKey]?.let { (cached, atMs) ->
+            if (MonotonicClock.nowMs() - atMs < VIDEO_CACHE_TTL_MS &&
+                cached.profileId !in skipClients &&
+                cached.profileId !in excludedFor(videoId)
+            ) return cached
+            videoCache.remove(cacheKey)
+        }
         innerTube.cookie = Innertube.cookie
         innerTube.visitorData = Innertube.ensureVisitorData()
         innerTube.locale = YouTubeLocale(gl = Innertube.currentRegion, hl = Innertube.currentLanguage)
@@ -341,7 +367,7 @@ object InnerTubeXResolver {
                 if (ageRestricted) " (age-restricted)" else "",
             about = videoId,
         )
-        return VideoStream(
+        val resolved = VideoStream(
             videoId = videoId,
             url = url,
             width = width,
@@ -354,6 +380,9 @@ object InnerTubeXResolver {
                 .sortedDescending(),
             profileId = stream.profileId,
         )
+        if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
+        videoCache[cacheKey] = resolved to MonotonicClock.nowMs()
+        return resolved
     }
 
     /**
@@ -362,8 +391,12 @@ object InnerTubeXResolver {
      * video-only refusal doesn't bench a client the audio is fine on.
      */
     fun onVideoRefused() {
+        // The cached picture URL is the refused one; never hand it out again.
+        videoCache.clear()
         scope.launch { runCatching { cipherService.refreshAfterStreamRejection() } }
     }
+
+    private val videoCache = ConcurrentHashMap<String, Pair<VideoStream, Long>>()
 
     private val _sessionGeneration = MutableStateFlow(0)
 
@@ -420,4 +453,6 @@ object InnerTubeXResolver {
     /** Off the cold-start path; the first tap on a track is rarely sooner. */
     private const val WARM_DELAY_MS = 2_000L
     private const val KEPT_PLAYERS = 3
+    private const val PO_TOKEN_TTL_MS = 10 * 60 * 1000L
+    private const val VIDEO_CACHE_TTL_MS = 30 * 60 * 1000L
 }

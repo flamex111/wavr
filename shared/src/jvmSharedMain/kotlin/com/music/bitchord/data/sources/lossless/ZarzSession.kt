@@ -139,7 +139,30 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // failure (network down at the wake) used to fall into check(),
         // which dropped a still-renewable session and toasted "expired"
         // minutes after verifying; keep it and let the next wake retry.
-        if (refreshResult(onlyIfDue = true) == RefreshResult.Refused) check()
+        // A refusal first tries a silent re-bootstrap: the broker often
+        // grants a fresh session outright (no captcha) for a known install,
+        // and that is what carries a short grant past a day unseen.
+        if (refreshResult(onlyIfDue = true) == RefreshResult.Refused &&
+            !trySilentRebootstrap()
+        ) check()
+    }
+
+    /**
+     * Asks the broker for a fresh session without showing anything. True
+     * only when it granted one outright; a captcha challenge is not followed
+     * here — that stays the listener's explicit verify tap.
+     */
+    suspend fun trySilentRebootstrap(): Boolean {
+        if (record.sessionId.isBlank()) return false
+        val granted = runCatching { verificationUrl().isEmpty() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(false)
+        if (granted) {
+            TrackLog.d(TAG, "$appVersion: silent re-bootstrap granted, verified until ${record.expiresAt}")
+            consecutiveRefusals = 0
+            breakerOpenUntilMs = 0L
+        }
+        return granted
     }
 
     /**
@@ -238,7 +261,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             throw ZarzException("Verification response held no session")
         }
         save(record.copy(sessionId = fields.str("session_id"), sessionSecret = fields.str("session_secret"), expiresAt = expiryFrom(fields, Clock.System.now().toEpochMilliseconds())))
-        TrackLog.d(TAG, "$appVersion: verified until ${record.expiresAt}")
+        TrackLog.d(TAG, "$appVersion: verified until ${record.expiresAt} (expires_in=${fields.str("expires_in")})")
     }
 
     /**
@@ -262,6 +285,20 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         while (true) {
             val current = record
             if (!current.usable(Clock.System.now())) {
+                // Just-expired is not lost: a short grant (~5 min) plus one
+                // transient renewal failure used to drop the session here
+                // and toast "verification over". Force one renewal first;
+                // only a broker refusal (or a long-dead record) loses it.
+                val expiry = current.expiry()
+                val justExpired = expiry != null &&
+                    Clock.System.now().toEpochMilliseconds() - expiry.toEpochMilliseconds() in 0..JUST_EXPIRED_MS
+                if (justExpired && current.sessionId.isNotBlank()) {
+                    when (refreshResult(onlyIfDue = false, respectBackoff = false, expected = current)) {
+                        RefreshResult.Renewed -> continue
+                        RefreshResult.Transient -> throw VerificationRequired()
+                        RefreshResult.Refused -> if (trySilentRebootstrap()) continue
+                    }
+                }
                 mutex.withLock { lose(current) }
                 throw VerificationRequired()
             }
@@ -336,6 +373,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                                 // hammer /tickets and show Upgrading forever with
                                 // no re-verify prompt. Lose it: source switches
                                 // off and the listener is told to verify again.
+                                if (trySilentRebootstrap()) continue
                                 _refused.value = true
                                 mutex.withLock { lose(current) }
                                 throw VerificationRequired()
@@ -412,17 +450,26 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // refused without asking.
         val justExpired = expiry != null && now.toEpochMilliseconds() - expiry.toEpochMilliseconds() in 0..JUST_EXPIRED_MS
         if (!record.usable(now) && !justExpired) return@withLock RefreshResult.Refused
-        if (onlyIfDue && expiry != null && expiry - now > 1.hours) return@withLock RefreshResult.Transient
+        // Renew well before the end (6h window), so a session verified once
+        // is extended during ordinary use and survives a day-plus without
+        // the listener ever seeing "verification over". The throttle below
+        // scales with time left so this does not rotate the secret often.
+        if (onlyIfDue && expiry != null && expiry - now > 6.hours) return@withLock RefreshResult.Transient
         // Short-lived sessions sit inside their "last hour" for their whole
         // life, so onlyIfDue fired on EVERY call: each renewal rotated the
         // secret under the parallel calls signed with the old one, they were
         // refused, and the refusal cascade reported the session expired
         // minutes after verifying. One proactive renewal a minute is plenty
         // unless the end is genuinely imminent.
+        val remainingMs = expiry?.let { it.toEpochMilliseconds() - now.toEpochMilliseconds() }
+        val minIntervalMs = when {
+            remainingMs == null -> REFRESH_MIN_INTERVAL_MS
+            remainingMs > 1.hours.inWholeMilliseconds -> 30 * 60_000L
+            else -> REFRESH_MIN_INTERVAL_MS
+        }
         if (onlyIfDue &&
-            now.toEpochMilliseconds() - lastRefreshSuccessMs < REFRESH_MIN_INTERVAL_MS &&
-            (expiry == null ||
-                expiry.toEpochMilliseconds() - now.toEpochMilliseconds() > REFRESH_IMMINENT_MS)
+            now.toEpochMilliseconds() - lastRefreshSuccessMs < minIntervalMs &&
+            (remainingMs == null || remainingMs > REFRESH_IMMINENT_MS)
         ) return@withLock RefreshResult.Transient
         val text = buildJsonObject { put("install_id", record.installId) }.toString()
         val renewed = runCatching {
@@ -440,7 +487,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                         expiresAt = expiryFrom(fields, now.toEpochMilliseconds()),
                     ),
                 )
-                TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt}")
+                TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt} (expires_in=${fields.str("expires_in")})")
                 RefreshResult.Renewed
             } else {
                 TrackLog.w(TAG, "$appVersion: session refresh returned HTTP ${response.code}")
@@ -493,7 +540,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val PLATFORM = "extension"
         private const val WINDOW_SECONDS = 300L
         private const val CALL_TIMEOUT_MS = 10_000L
-        private const val PROVIDER_RETRY_MS = 1_500L
+        private const val PROVIDER_RETRY_MS = 700L
         private const val REFRESH_RETRY_MS = 30_000L
         private const val REFRESH_MIN_INTERVAL_MS = 60_000L
         private const val REFRESH_IMMINENT_MS = 90_000L

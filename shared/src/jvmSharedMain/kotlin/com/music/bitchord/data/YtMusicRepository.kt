@@ -520,11 +520,19 @@ object YtMusicRepository {
         // audio switch already learned not to pay for searches in series.
         val queries = run {
             val base = TrackMatcher.queries(target)
-            (listOfNotNull(base.firstOrNull()?.let { "$it official video" }) + base).distinct()
+            val first = base.firstOrNull()
+            // "official music video" first: label-channel uploads are titled
+            // exactly that ("Xyz (Official Music Video) Real Boss"), and the
+            // plainer query's results often never surface them as candidates.
+            val officialMusicVideo = first?.let { "$it official music video" }
+            val official = first?.let { "$it official video" }
+            (listOfNotNull(officialMusicVideo, official) + base).distinct()
         }
         // Official pairing races the searches (bounded — it was unbounded
         // and in series, so a slow pairing held the whole convert hostage
-        // before any search started). Pairing still wins over a search hit.
+        // before any search started). Pairing wins only if it is not a
+        // wrong take: YouTube has paired a live-concert cut for Blinding
+        // Lights / New Rules while the official music video existed.
         val (paired, answers) = coroutineScope {
             val official = async {
                 // wavr: pairing throw must not end the resolve (art-reveal-clip ui100).
@@ -540,9 +548,10 @@ object YtMusicRepository {
             val paired = withTimeoutOrNull(400L) { official.await() }
             paired to searched
         }
-        if (paired != null) {
-            videoVersionCache[song.videoId] = paired
-            return paired
+        val trustedPair = paired?.takeIf { TrackMatcher.isPlausibleOfficialVideo(it, target) }
+        if (trustedPair != null) {
+            videoVersionCache[song.videoId] = trustedPair
+            return trustedPair
         }
         var searchFailed = false
         for ((index, query) in queries.withIndex()) {

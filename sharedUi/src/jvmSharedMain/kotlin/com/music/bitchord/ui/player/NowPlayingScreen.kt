@@ -1609,7 +1609,7 @@ fun NowPlayingScreen(
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
     // A music video sits in the card's place at its own 16:9, never full bleed.
-    val artEarly = rememberPlayerArtwork(remoteArt)
+    val artEarly = rememberPlayerArtwork(remoteArt, song.videoId + "|" + (song.queueEntryId ?: ""))
     val noStillArt = remoteArt.isNullOrBlank() || (artEarly.failed && artEarly.attempt >= ART_RETRIES)
     val animatedNoArt = canvas != null && noStillArt &&
         windowWidth <= 1600.dp
@@ -2581,7 +2581,7 @@ fun NowPlayingScreen(
                                         lines = lyricsTranslation.displayedLyrics,
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
-                                        isPlaying = isPlaying && position.advancing,
+                                        isPlaying = isPlaying && (position.advancing || videoMode),
                                         durationMs = durationMs,
                                         lyricsUnavailable = lyricsUnavailable,
                                         loadingText = lyricsLoadingText,
@@ -2694,7 +2694,7 @@ fun NowPlayingScreen(
                                     trackKey = song.videoId,
                                     playhead = lyricsPlayhead,
                                     looking = !lyricsUnavailable,
-                                    isPlaying = isPlaying && position.advancing,
+                                    isPlaying = isPlaying && (position.advancing || videoMode),
                                     onSeekToLine = seekToLyric,
                                     controlsOpen = true,
                                     onRevealControls = {},
@@ -4381,7 +4381,7 @@ fun NowPlayingScreen(
                                         trackKey = song.videoId,
                                         playhead = lyricsPlayhead,
                                         looking = !lyricsUnavailable,
-                                        isPlaying = isPlaying && position.advancing,
+                                        isPlaying = isPlaying && (position.advancing || videoMode),
                                         active = lyricsPanelVisible,
                                         onSeekToLine = seekToLyric,
                                         controlsOpen = lyricsControlsOpen,
@@ -4610,7 +4610,7 @@ fun NowPlayingScreen(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
                             playhead = lyricsPlayhead,
-                            isPlaying = isPlaying && position.advancing,
+                            isPlaying = isPlaying && (position.advancing || videoMode),
                             durationMs = durationMs,
                             lyricsUnavailable = lyricsUnavailable,
                             loadingText = lyricsLoadingText,

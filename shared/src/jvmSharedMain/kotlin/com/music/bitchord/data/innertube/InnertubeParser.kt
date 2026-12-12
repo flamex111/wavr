@@ -785,7 +785,7 @@ object InnertubeParser {
             // art where a catalogue track has square album cover art. Not an
             // episode, whose art is a widescreen still too: it is listened to,
             // and a "video" is dropped from the All tab's results.
-            isVideo = !episode && (rowType == "video" || thumbnails.isNotSquare()),
+            isVideo = !episode && renderer.rowIsVideo(rowType, thumbnails),
             isExplicit = renderer.hasExplicitBadge(),
             // Extract the "Remove from history" feedback token from the row's menu, if present.
             feedbackToken = extractFeedbackToken(renderer),
@@ -905,7 +905,7 @@ object InnertubeParser {
             artists = completeArtistCredits(artist.orEmpty(), credits.artists),
             albumId = credits.albumId,
             albumName = credits.albumName,
-            isVideo = rowType == "video" || thumbnails.isNotSquare(),
+            isVideo = renderer.rowIsVideo(rowType, thumbnails),
             isExplicit = renderer["subtitleBadges"].hasExplicitBadge(),
         )
     }
@@ -1305,6 +1305,27 @@ object InnertubeParser {
     private fun wrapperRenderers(wrapper: JsonObject): List<JsonObject> =
         listOfNotNull(wrapper.o("primaryRenderer").o("playlistPanelVideoRenderer")) +
             wrapper.a("counterpart").orEmpty().mapNotNull { it.o("counterpartRenderer").o("playlistPanelVideoRenderer") }
+
+    /**
+     * Whether a row is a music-video upload. YouTube's own type is the
+     * authority when the row carries it (ATV = catalogue audio, anything
+     * else = video upload); thumbnail shape is only the fallback. Shape
+     * alone marked audio rows served with a 16:9 still as videos, and
+     * everything downstream then refused them: no animated clip search,
+     * no 5s loop, no convert pairing — "No animated clip found" over a
+     * song that was never looked up.
+     */
+    private fun JsonObject.rowIsVideo(rowType: String?, thumbnails: JsonArray?): Boolean {
+        val type = musicVideoType()
+            ?: o("overlay").o("musicItemThumbnailOverlayRenderer").o("content")
+                .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
+                .o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+                .o("watchEndpointMusicConfig").s("musicVideoType")
+            ?: o("onTap").o("watchEndpoint").o("watchEndpointMusicSupportedConfigs")
+                .o("watchEndpointMusicConfig").s("musicVideoType")
+        if (type != null) return type != MUSIC_VIDEO_TYPE_ATV
+        return rowType == "video" || thumbnails.isNotSquare()
+    }
 
     /** A catalogue song (ATV), as opposed to a music video upload. */
     private fun JsonObject.isAudioTrack(): Boolean = musicVideoType() == MUSIC_VIDEO_TYPE_ATV

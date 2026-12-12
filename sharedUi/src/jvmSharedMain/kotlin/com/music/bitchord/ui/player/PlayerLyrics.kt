@@ -703,7 +703,12 @@ internal class LyricPlayhead(
             positionMs = positionMs,
             sampledAtMs = if (sampledAt > 0L) nanosToMs(sampledAt) else Double.NaN,
             discontinuity = discontinuity,
-            isPlaying = (position.isPlaying ?: isPlaying) && position.advancing,
+            // Video mode: the picture plays on its own surface while the
+            // audio engine reports not-playing, and gating on that alone
+            // froze the strip below the video. Either signal saying
+            // "playing" runs the clock; readings still steer it, and a
+            // real pause turns both off.
+            isPlaying = ((position.isPlaying ?: isPlaying) || isPlaying) && position.advancing,
         )
     }
 }
