@@ -270,7 +270,6 @@ internal class PlayerArtwork(
     val request: ImageRequest by derivedStateOf {
         val attempt = attempt
         playerCoverRequest(context, fallbackArtUrl(url, attempt))
-            .placeholderMemoryCacheKey(holdOver)
             // What makes a retry a new request as far as Coil's model comparison
             // is concerned. Only from the second go onwards, so the ordinary
             // request keeps the memory-cache identity of the AutoMix prepared cover

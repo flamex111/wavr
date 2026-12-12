@@ -9443,22 +9443,13 @@ class PlaybackService : MediaLibraryService() {
             listeners.forEach { it.onEvents(this, events) }
         }
 
-        /** Back, on a receiver: restart the song, a second tap goes back a track. */
-        private var wavrCastBackArmedAt = 0L
-
+        /** Back, on a receiver: past the restart point restarts, before it steps back. */
         private fun castPrevious() {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (cast.positionMs > 0L) {
-                wavrCastBackArmedAt = now
+            if (cast.positionMs > maxSeekToPreviousPosition) {
                 cast.seekTo(0L)
                 return
             }
-            if (now - wavrCastBackArmedAt in 1..WAVR_BACK_WINDOW_MS) {
-                wavrCastBackArmedAt = 0L
-                if (wrappedPlayer.hasPreviousMediaItem()) wrappedPlayer.seekToPreviousMediaItem() else cast.seekTo(0L)
-                return
-            }
-            cast.seekTo(0L)
+            if (wrappedPlayer.hasPreviousMediaItem()) wrappedPlayer.seekToPreviousMediaItem() else cast.seekTo(0L)
         }
 
         /**
@@ -9590,9 +9581,6 @@ class PlaybackService : MediaLibraryService() {
             super.seekForward()
         }
 
-        /** wavr: set by the last restart, so a second tap inside the window goes back a track. */
-        private var wavrBackArmedAt = 0L
-
         override fun seekToPrevious() {
             if (locked()) return
             onAutoMixInterruptingIntent()
@@ -9600,22 +9588,12 @@ class PlaybackService : MediaLibraryService() {
                 castPrevious()
                 return
             }
-            // wavr: a tap restarts the song he is on; the stock three-second rule
-            // jumped a track on an immediate tap, which is not what he expects.
-            // A second tap inside the window still goes back a track, so the
-            // previous track is one tap further, not gone.
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (currentPosition > 0L) {
-                wavrBackArmedAt = now
-                seekTo(0L)
-                return
-            }
-            if (now - wavrBackArmedAt in 1..WAVR_BACK_WINDOW_MS) {
-                wavrBackArmedAt = 0L
-                super.seekToPrevious()
-                return
-            }
-            seekTo(0L)
+            // Stock rule, the one previousRestarts() in the UI already
+            // assumes: past maxSeekToPreviousPosition a tap restarts the
+            // song, before it a tap steps back a track. The old override
+            // restarted on any position > 0, so while playing every tap
+            // just re-restarted and the previous track was unreachable.
+            super.seekToPrevious()
         }
 
         override fun seekToDefaultPosition() {
@@ -11287,5 +11265,3 @@ internal fun isControllerAllowed(
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES
 
-/** wavr: how long a restart counts as the first half of a double tap on back. */
-private const val WAVR_BACK_WINDOW_MS = 3000L

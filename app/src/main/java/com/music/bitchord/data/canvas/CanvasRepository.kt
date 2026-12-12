@@ -3,6 +3,7 @@ package com.music.bitchord.data.canvas
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -110,17 +111,23 @@ object CanvasRepository {
         }
         if (published != null) return published
         // No published animated art: fall back to a looping clip cut from
-        // the song's own official video, Spotify-Canvas style. Gated on
-        // the display switches, unlike the metadata lookup above: this
-        // one pays a video search plus a stream extraction, and streams
-        // real video bytes, so it must not run for a clip that would
-        // never be shown (animated art off, or metered without the
-        // cellular opt-in). Its own cache key, so a provider miss and a
-        // video hit/miss settle independently.
-        if (!AppSettings.animatedCanvas.value ||
-            (AppSettings.meteredConnection.value == true && !AppSettings.canvasOverCellular.value)
-        ) return null
-        return resolve("$key|video", withAlbum = true) {
+        // the song's own official video, Spotify-Canvas style, for every
+        // song that has one. Only the animated-art switch gates it: a
+        // published clip already streams on metered data, so holding the
+        // video loop back there left exactly the no-canvas songs with no
+        // clip at all. Its own cache key, so a provider miss and a video
+        // hit/miss settle independently.
+        if (!AppSettings.animatedCanvas.value) return null
+        val videoKey = "$key|video"
+        // Convert to video may have proven a video exists after this
+        // fallback cached a miss; that miss must not keep answering
+        // "no animated clip" without re-asking.
+        if (YtMusicRepository.cachedVideoVersion(song.videoId) != null) {
+            synchronized(cache) {
+                if (cache[videoKey]?.artwork == null) cache.remove(videoKey)
+            }
+        }
+        return resolve(videoKey, withAlbum = true) {
             OfficialVideoCanvas.search(song)
         }
     }

@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.17
+
+- Back button works: a tap near the start goes to the previous song, a tap later restarts, exactly like the swipe preview already promised.
+- Song-change art transition is quick now, and a slow or missing cover no longer leaves the previous song's art stuck on screen.
+- Every song without animated art gets the Spotify-style 5-second loop from its own official video, including on mobile data and when Convert to video found the video first.
+
 ## v1.11.16
 
 - Album art loads again: blank/dead covers fall back instead of staying empty, and a coverless song shows its animated clip full-screen.
