@@ -303,7 +303,7 @@ internal class PlayerArtwork(
 
 private fun fallbackArtUrl(url: String?, attempt: Int): String? {
     if (url == null || attempt == 0) return url
-    var u = url
+    var u: String = url
     repeat(attempt) {
         u = youTubeThumbnailFallback(u)
             ?: u.replace("=s$ART_PX", "=s544").replace("w$ART_PX-h$ART_PX", "w544-h544")
