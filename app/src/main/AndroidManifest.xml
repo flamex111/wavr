@@ -659,6 +659,12 @@
             </intent-filter>
         </service>
 
+        <!-- Tidal/Qobuz session reminders (Laya port): renews in the
+             background before expiry; not exported, only our alarms. -->
+        <receiver
+            android:name=".data.sources.LosslessReminderReceiver"
+            android:exported="false" />
+
         <receiver
             android:name="androidx.media3.session.MediaButtonReceiver"
             android:exported="true">

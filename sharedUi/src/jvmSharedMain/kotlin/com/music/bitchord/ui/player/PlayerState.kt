@@ -67,6 +67,9 @@ object CanvasMenuStatus {
  * the player's menu. Defined in tree (was injected by tools/wavr_ui56.py in
  * CI; that patch now sees this and skips, so there is exactly one copy).
  */
+/** Laya's settle before searching without an album name. */
+private const val ALBUM_SETTLE_MS = 700L
+
 object WavrCanvasStatus {
     val hasClip = MutableStateFlow(false)
     val searching = MutableStateFlow(false)
@@ -124,14 +127,12 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // must re-run the lookup, or a miss settled while it was off (the
     // video-loop fallback is gated on the switch) answers forever.
     LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas, canvasEnabled) {
-        if (song.isVideo) {
-            // The full video is already the picture; a canvas lookup here
-            // only competes with its stream for the same extraction path.
-            canvas = null
-            searched = true
-            CanvasMenuStatus.publish(song.videoId, hasClip = false, searching = false)
-            return@LaunchedEffect
-        }
+        // Laya has no isVideo gate here, and neither do we now: a row the
+        // parser merely guessed was a video (16:9 thumbnail, no
+        // musicVideoType) used to publish "No animated clip found"
+        // without ever looking — Starboy, Convert available, clip
+        // "not found". Display in video mode is suppressed where the
+        // cover is drawn; existence lookup always runs.
         if (!searchAllowedNow) {
             // Metered and not allowed over cellular: no network lookup, but
             // also no amnesia. Keep whatever was already found (in state or
@@ -170,6 +171,9 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // Keep what an earlier pass found if this one comes back empty, rather
         // than pulling a playing clip out from under itself.
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
+        // Laya's album settle: give the album name its moment to land
+        // before searching without it (it restarts this effect on arrival).
+        if (canvas == null && song.albumName == null) delay(ALBUM_SETTLE_MS)
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
         // A first miss is often just early: the video twin is still
         // warming (Convert proves it seconds later) or extraction was
@@ -374,17 +378,16 @@ internal fun PrefetchNextCanvas(queue: List<Song>, queueIndex: Int) {
     val overCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val metered by PlayerSettings.meteredConnection.collectAsStateWithLifecycle()
     val next = queue.getOrNull(queueIndex + 1)
-    val prev = queue.getOrNull(queueIndex - 1)
-    LaunchedEffect(next?.videoId, prev?.videoId, enabled, metered, overCellular) {
+    LaunchedEffect(next?.videoId, enabled, metered, overCellular) {
         if (!enabled) return@LaunchedEffect // wavr: prefetch on mobile data too, like the display gate
-        delay(1_500)
-        // Next and prev in parallel, and neither serialises ahead of the
-        // current track (per-key locks in CanvasRepository).
-        listOfNotNull(next, prev).forEach { song ->
-            launch {
-                if (PlayerPlatform.host.cachedCanvas(song) == null)
-                    runCatching { PlayerPlatform.host.canvasFor(song) }
-            }
+        // Laya does not prefetch at all; next+prev in parallel contended
+        // for the Apple token scrape / Spotify harvest and could time
+        // the current track out behind them. Next only, after a beat
+        // that lets the current lookup settle first.
+        delay(4_000)
+        next?.let { song ->
+            if (PlayerPlatform.host.cachedCanvas(song) == null)
+                runCatching { PlayerPlatform.host.canvasFor(song) }
         }
     }
 }

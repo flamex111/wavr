@@ -111,66 +111,23 @@ object CanvasRepository {
         // "No animated clip found" on Starboy. A timeout is not an
         // answered miss either: it must not be cached for five minutes.
         var publishedTimedOut = false
-        val published = resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
-            val apple: suspend () -> CanvasArtwork? = {
-                // Apple motion artwork hangs off the album, not the track
-                // (the Lyricify Live Album Cover approach: album-level
-                // editorialVideo, CC BY-SA 4.0, Lyricify/WXRIW — see
-                // NOTICE.md). The song search misses releases whose motion
-                // art only the album record carries, so fall back to the
-                // album lookup and retitle it to this track: identity was
-                // established by album+artist scoring inside searchAlbum.
-                AppleMusicCanvas.search(title, artist, album)
-                    ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
-                        AppleMusicCanvas.searchAlbum(albumName, artist)
-                            ?.copy(title = title, artist = artist, album = albumName)
-                    }
-            }
-            val spotify: suspend () -> CanvasArtwork? = {
-                if (AppSettings.disableSpotifyCanvas.value) null
-                else SpotifyCanvas.search(title, artist, album)
-            }
-            val (firstName, first, secondName, second) = if (spotifyFirst) {
-                Quad("spotify", spotify, "apple", apple)
-            } else {
-                Quad("apple", apple, "spotify", spotify)
-            }
-            val outcome = prioritized(firstName, first, secondName, second, song) {
-                it.matches(title, artist, album)
-            }
-            publishedTimedOut = outcome.timedOut
-            outcome.artwork
-        }
-        if (published != null) return published
-        // No published animated art: fall back to a looping clip cut from
-        // the song's own official video, Spotify-Canvas style, for every
-        // song that has one. Only the animated-art switch gates it: a
-        // published clip already streams on metered data, so holding the
-        // video loop back there left exactly the no-canvas songs with no
-        // clip at all. Its own cache key, so a provider miss and a video
-        // hit/miss settle independently.
+        // The loop/other race starts NOW, alongside Apple/Spotify, not
+        // after them: sequential published-then-loop left ~8-12s of dead
+        // time in which the menu/user concluded "not available" (Laya
+        // asks its sources without a per-provider cap and never claims
+        // a miss; Krishna's order still decides what is shown — a
+        // published hit cancels the loop, the loop is only the floor).
         val videoKey = "$key|video"
-        // Convert to video may have proven a video exists after this
-        // fallback cached a miss; that miss must not keep answering
-        // "no animated clip" without re-asking.
         if (YtMusicRepository.cachedVideoVersion(song.videoId) != null) {
             synchronized(cache) {
                 if (cache[videoKey]?.artwork == null) cache.remove(videoKey)
             }
         }
-        // Race the official-video loop against the remaining published
-        // sources: whichever answers first is shown, the loser is cancelled.
-        // Sequentially this chain was Apple+Tidal+Community+Spotify+pairing+
-        // extraction end to end, which is the 20-second searching state.
         return coroutineScope {
             val loop = async {
                 if (AppSettings.animatedCanvas.value) {
-                    // A loop miss is never cached: it is usually transient
-                    // (twin not warmed yet, extraction refused once) and
-                    // caching it for five minutes is exactly "Convert to
-                    // video works but No animated clip found" (Starboy).
-                    // A true no-twin answer stays cheap via resolveVideo's
-                    // own miss cache.
+                    // A loop miss is never cached: transient (twin not
+                    // warmed yet, extraction refused once).
                     resolve(videoKey, withAlbum = true, shouldCache = { it != null }) {
                         OfficialVideoCanvas.search(song)
                     }
@@ -184,6 +141,33 @@ object CanvasRepository {
                     ) { it.matches(title, artist, album) }
                 }
             }
+            val published = resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
+                val apple: suspend () -> CanvasArtwork? = {
+                    AppleMusicCanvas.search(title, artist, album)
+                        ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
+                            AppleMusicCanvas.searchAlbum(albumName, artist)
+                                ?.copy(title = title, artist = artist, album = albumName)
+                        }
+                }
+                val spotify: suspend () -> CanvasArtwork? = {
+                    if (AppSettings.disableSpotifyCanvas.value) null
+                    else SpotifyCanvas.search(title, artist, album)
+                }
+                val (firstName, first, secondName, second) = if (spotifyFirst) {
+                    Quad("spotify", spotify, "apple", apple)
+                } else {
+                    Quad("apple", apple, "spotify", spotify)
+                }
+                val outcome = prioritized(firstName, first, secondName, second, song) {
+                    it.matches(title, artist, album)
+                }
+                publishedTimedOut = outcome.timedOut
+                outcome.artwork
+            }
+            if (published != null) {
+                loop.cancel(); other.cancel()
+                return@coroutineScope published
+            }
             val first = select<CanvasArtwork?> {
                 loop.onAwait { it }
                 other.onAwait { it }
@@ -191,9 +175,7 @@ object CanvasRepository {
             if (first != null) {
                 loop.cancel(); other.cancel(); first
             } else {
-                // First to answer was a miss; the other may still hit.
-                val second = if (loop.isCompleted) other.await() else loop.await()
-                second
+                if (loop.isCompleted) other.await() else loop.await()
             }
         }
     }
@@ -438,9 +420,9 @@ object CanvasRepository {
         accept: (CanvasArtwork) -> Boolean,
     ): CanvasArtwork? {
         for (source in sources) {
-            // One slow provider must not hold the whole chain: 4s each,
+            // One slow provider must not hold the whole chain: 6s each,
             // then it counts as a miss for this pass.
-            val found = runCatching { withTimeoutOrNull(4_000L) { source() } }
+            val found = runCatching { withTimeoutOrNull(6_000L) { source() } }
                 .onFailure { Log.d(TAG, "source failed: ${it.message}") }
                 .getOrNull()
                 ?: continue

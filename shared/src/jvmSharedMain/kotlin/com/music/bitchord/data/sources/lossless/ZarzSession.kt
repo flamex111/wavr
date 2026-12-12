@@ -157,7 +157,15 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * only when it granted one outright; a captcha challenge is not followed
      * here — that stays the listener's explicit verify tap.
      */
+    private var lastCaptchaRebootstrapMs = 0L
+
     suspend fun trySilentRebootstrap(): Boolean {
+        // Bounded: a captcha answer is not retried from the watcher
+        // every tick forever (that kept hitting /bootstrap and plausibly
+        // kept the install flagged). One attempt an hour; a manual
+        // verify resets it via save().
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        if (nowMs - lastCaptchaRebootstrapMs < 60L * 60 * 1000) return false
         // A cleared record (session lost, install_id retained) can still
         // be re-granted outright; only a never-verified install is held
         // back, so the watcher does not bootstrap a source nobody turned on.
@@ -177,7 +185,8 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             return false
         }
         if (url.isNotEmpty()) {
-            TrackLog.w(TAG, "$appVersion: silent re-bootstrap needs the browser check (captcha); not following silently")
+            lastCaptchaRebootstrapMs = Clock.System.now().toEpochMilliseconds()
+            TrackLog.w(TAG, "$appVersion: silent re-bootstrap needs the browser check (captcha); verify needed in Settings > Sources, not retrying silently for 1h")
             return false
         }
         TrackLog.d(TAG, "$appVersion: silent re-bootstrap granted, verified until ${record.expiresAt}")
@@ -222,7 +231,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         LosslessStore.write(key, json.encodeToString(Record.serializer(), record))
         _verified.value = record.usable(Clock.System.now())
         _expiresAt.value = record.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
-        if (_verified.value) { _expired.value = false; _refused.value = false; consecutiveRefusals = 0; breakerOpenUntilMs = 0L }
+        if (_verified.value) { _expired.value = false; _refused.value = false; consecutiveRefusals = 0; breakerOpenUntilMs = 0L; lastCaptchaRebootstrapMs = 0L }
     }
 
     /** Drops the session by hand (the switch): no [lost] report, and no longer [expired]. */
@@ -487,11 +496,12 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // refused without asking.
         val justExpired = expiry != null && now.toEpochMilliseconds() - expiry.toEpochMilliseconds() in 0..JUST_EXPIRED_MS
         if (!record.usable(now) && !justExpired) return@withLock RefreshResult.Refused
-        // Renew well before the end (6h window), so a session verified once
+        // Renew in the last hour (Laya window; T-60/T-30 alarms + watcher
+        // cover a closed app), so a session verified once
         // is extended during ordinary use and survives a day-plus without
         // the listener ever seeing "verification over". The throttle below
         // scales with time left so this does not rotate the secret often.
-        if (onlyIfDue && expiry != null && expiry - now > 6.hours) return@withLock RefreshResult.Transient
+        if (onlyIfDue && expiry != null && expiry - now > 1.hours) return@withLock RefreshResult.Transient // Laya last-hour window; alarms cover closed app
         // Short-lived sessions sit inside their "last hour" for their whole
         // life, so onlyIfDue fired on EVERY call: each renewal rotated the
         // secret under the parallel calls signed with the old one, they were
@@ -518,10 +528,14 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                     record.copy(
                         sessionId = fields.str("session_id").ifBlank { record.sessionId },
                         sessionSecret = fields.str("session_secret").ifBlank { record.sessionSecret },
-                        // No end stated for the renewed session means no end
-                        // is known — keeping the old one dropped a session
-                        // the broker had just renewed, at the old end.
-                        expiresAt = expiryFrom(fields, now.toEpochMilliseconds()),
+                        // Laya: blank fields fall back to the old record.
+                        // The broker states expires_at; expires_in is a
+                        // catalogue field and arrives empty here. Keeping
+                        // the old end makes it the next renewal deadline
+                        // (watcher + T-60/T-30 alarms renew there) instead
+                        // of an unknown end nothing can schedule against.
+                        expiresAt = expiryFrom(fields, now.toEpochMilliseconds())
+                            .ifBlank { record.expiresAt },
                     ),
                 )
                 TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt} (expires_in=${fields.str("expires_in")} expires_at=${fields.str("expires_at")})")

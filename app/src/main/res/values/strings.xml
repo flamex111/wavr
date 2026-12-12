@@ -119,6 +119,11 @@
     <string name="direct_source_stream">Direct Source Stream</string>
     <string name="direct_source_stream_in_party">Off while you\'re in a Listen Together party</string>
     <string name="lossless_audio">Lossless audio</string>
+    <string name="lossless_channel">Lossless sessions</string>
+    <string name="lossless_expiring_title">%1$s session expiring</string>
+    <string name="lossless_renew_failed_body">Could not renew automatically — tap to try again (%1$d minutes left)</string>
+    <string name="lossless_renewed_until">%1$s session renewed until %2$s</string>
+    <string name="lossless_renew_failed">%1$s session could not be renewed — verify again in Settings → Sources</string>
     <string name="prefer_lossless">Prefer lossless</string>
     <string name="lossless_source_subtitle">FLAC and ALAC straight from the source</string>
     <string name="overridden">Overridden</string>

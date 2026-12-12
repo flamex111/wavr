@@ -488,7 +488,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             // Synced here too, so seeking while paused or buffering still moves
             // the scrubber (the poll loop only runs on play).
             val playing = player.isPlaying
-            position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = playing)
+            position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = player.playWhenReady) // intent, Laya audio-clock model
             // Per-song EQ preset: applied once when a song with a saved
             // preset becomes current; no saved preset, no change.
             val currentSong = item?.toSong()
@@ -592,7 +592,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     LaunchedEffect(controller, foreground) {
         while (controller != null && foreground) {
             if (controller.playWhenReady) {
-                position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+                position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.playWhenReady)
                 val duration = controller.duration.coerceAtLeast(0L)
                 if (duration != state.durationMs) state = state.copy(durationMs = duration)
             }

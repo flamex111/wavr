@@ -174,6 +174,17 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                     }
                 },
             )
+            // Laya's closed-app piece: T-60/T-30 alarms renew the
+            // Tidal/Qobuz session in the background (no captcha), so a
+            // session verified once survives a day-plus unseen.
+            com.music.bitchord.data.sources.LosslessReminderAlarms.install(
+                this,
+                CoroutineScope(Dispatchers.Main),
+            )
+            // Warm Apple's scraped canvas token off the first track.
+            thread(name = "canvas-token-warm") {
+                runCatching { com.music.bitchord.data.canvas.AppleMusicCanvas.prewarm() }
+            }
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were

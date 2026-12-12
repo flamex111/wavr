@@ -8,10 +8,9 @@ overrides this file.
 
 ## v1.11.21
 
-- Live album art no longer says "not available" for songs whose clip was seconds away: a first miss is retried while the official-video twin warms, the 5-6 second loop is not refused for a square video, and Apple Music album motion artwork (the Lyricify Live Album Cover approach) is asked when the song search misses. Apple first, then Spotify, then the loop — unchanged.
-- Video mode lyrics: position readings keep flowing while the video buffers, so the synced line below the video keeps advancing; the playhead source is written to Copy log.
-- Tidal: a session the broker still refuses after renewal, where silent re-bootstrap needs the browser check, now lands in one clear "verify in Settings > Sources" state instead of repeated expired notices, and stops holding up Qobuz lossless.
-- Lossless lands sooner: an unverified/refused provider no longer holds the upgrade race, and Monochrome's empty answers are not re-probed every track.
+- Live album art, copied from Laya's approach: the lookup no longer skips songs guessed to be videos, Apple Music animated art (album motion artwork included, US catalogue as fallback) and Spotify Canvas get their full time to answer, and the 5-6 second official-video loop starts alongside them instead of after — so the cover shows live art instead of "not available". Apple first, then Spotify, then the loop.
+- Video mode lyrics, Laya's single audio clock: the synced line below the video keeps advancing while the video buffers, instead of freezing.
+- Tidal/Qobuz sessions last, Laya's way: reminders renew the session in the background 60 and 30 minutes before it ends (no captcha, even with the app closed), a renewed session keeps its known end, and a captcha-demanding broker is asked at most once an hour instead of on every check — one clear "verify in Settings > Sources" state, no repeated expired notices.
 
 ## v1.11.20
 

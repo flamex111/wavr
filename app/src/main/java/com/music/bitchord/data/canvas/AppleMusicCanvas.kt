@@ -43,7 +43,16 @@ object AppleMusicCanvas {
         Locale.getDefault().country.takeIf { it.length == 2 }?.lowercase(Locale.ROOT) ?: "us"
     }
 
-    fun search(title: String, artist: String, album: String?): CanvasArtwork? {
+    /** Warm the scraped token off the first track's lookup path (Laya caches it the same way). */
+    fun prewarm() { token() }
+
+    fun search(title: String, artist: String, album: String?): CanvasArtwork? =
+        searchIn(storefront, title, artist, album)
+            // Motion artwork is storefront-gated; Krishna's IN catalogue
+            // misses releases the US one carries. One US retry on a miss.
+            ?: if (storefront != "us") searchIn("us", title, artist, album) else null
+
+    private fun searchIn(storefront: String, title: String, artist: String, album: String?): CanvasArtwork? {
         val bearer = token() ?: return null
 
         // The catalog search is term-based, so fold everything we know into
@@ -103,7 +112,7 @@ object AppleMusicCanvas {
             }
 
             val albumId = albumId(song) ?: continue
-            fetchAlbum(albumId, bearer, songName, songArtist)?.let { return it }
+            fetchAlbum(storefront, albumId, bearer, songName, songArtist)?.let { return it }
         }
         return null
     }
@@ -114,7 +123,11 @@ object AppleMusicCanvas {
      * Simpler than the song path: albums carry `editorialVideo` inline on the
      * search result, so there is no second lookup to resolve an id first.
      */
-    fun searchAlbum(album: String, artist: String): CanvasArtwork? {
+    fun searchAlbum(album: String, artist: String): CanvasArtwork? =
+        searchAlbumIn(storefront, album, artist)
+            ?: if (storefront != "us") searchAlbumIn("us", album, artist) else null
+
+    private fun searchAlbumIn(storefront: String, album: String, artist: String): CanvasArtwork? {
         val bearer = token() ?: return null
         val term = if (album.contains(artist, ignoreCase = true)) album else "$artist $album"
 
@@ -272,6 +285,7 @@ object AppleMusicCanvas {
     }
 
     private fun fetchAlbum(
+        storefront: String,
         albumId: String,
         bearer: String,
         songTitle: String?,
@@ -404,7 +418,7 @@ object AppleMusicCanvas {
      * the next lookup re-scrapes and picks a different one — the alternative
      * is being locked out until the app restarts.
      */
-    private fun get(url: String, bearer: String): String? {
+    private fun get(url: String, bearer: String, isRetry: Boolean = false): String? {
         val request = Request.Builder().url(url).apply {
             authHeaders(bearer).forEach { (name, value) -> header(name, value) }
         }.build()
@@ -421,7 +435,10 @@ object AppleMusicCanvas {
                                 tokenExpiresAtMs = 0L
                             }
                         }
-                        null
+                        // Laya only fixes the NEXT lookup; with miss
+                        // caching that is too slow — re-scrape and retry
+                        // this same read once, now.
+                        if (isRetry) null else token()?.let { get(url, it, isRetry = true) }
                     }
                     else -> null
                 }
