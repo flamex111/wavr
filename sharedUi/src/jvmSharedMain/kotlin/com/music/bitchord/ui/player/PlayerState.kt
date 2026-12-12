@@ -92,7 +92,7 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // real data. Gating the search on metered made every song on cellular
     // report "Looking for an animated clip..." forever, then no clip.
     val searchAllowedNow = true
-    val canvasAllowedNow = canvasEnabled && (meteredConnection != true || canvasOverCellular)
+    val canvasAllowedNow = canvasEnabled // wavr: animated art shows on mobile data too; only its own switch gates it
     // Keyed on the song's identity rather than its videoId: a version switch
     // swaps the videoId for another cut of the *same* song, and a canvas is
     // searched for by title and artist — resetting here threw the clip out
@@ -114,6 +114,14 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // found clip stays in [canvas] so switching back shows it in the same
     // frame instead of searching again.
     LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+        if (song.isVideo) {
+            // The full video is already the picture; a canvas lookup here
+            // only competes with its stream for the same extraction path.
+            canvas = null
+            searched = true
+            CanvasMenuStatus.publish(song.videoId, hasClip = false, searching = false)
+            return@LaunchedEffect
+        }
         if (!searchAllowedNow) {
             // Metered and not allowed over cellular: no network lookup, but
             // also no amnesia. Keep whatever was already found (in state or
@@ -270,6 +278,7 @@ internal class PlayerArtwork(
     val request: ImageRequest by derivedStateOf {
         val attempt = attempt
         playerCoverRequest(context, fallbackArtUrl(url, attempt))
+            .placeholderMemoryCacheKey(holdOver)
             // What makes a retry a new request as far as Coil's model comparison
             // is concerned. Only from the second go onwards, so the ordinary
             // request keeps the memory-cache identity of the AutoMix prepared cover
@@ -318,7 +327,7 @@ internal fun PrefetchNextCanvas(queue: List<Song>, queueIndex: Int) {
     val next = queue.getOrNull(queueIndex + 1)
     val prev = queue.getOrNull(queueIndex - 1)
     LaunchedEffect(next?.videoId, prev?.videoId, enabled, metered, overCellular) {
-        if (!enabled || (metered == true && !overCellular)) return@LaunchedEffect
+        if (!enabled) return@LaunchedEffect // wavr: prefetch on mobile data too, like the display gate
         delay(1_500)
         listOfNotNull(next, prev).forEach { song ->
             if (PlayerPlatform.host.cachedCanvas(song) == null)

@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.18
+
+- Song-change art transition is back to the previous build's, exactly as it was.
+- YouTube video is back to the previous build's behaviour; the lyrics line no longer sits on top of the video, it stays below like before.
+- Animated album art actually shows now, including on mobile data: songs without animated art get the Spotify-style 5-second loop from their official video.
+
 ## v1.11.17
 
 - Back button works: a tap near the start goes to the previous song, a tap later restarts, exactly like the swipe preview already promised.

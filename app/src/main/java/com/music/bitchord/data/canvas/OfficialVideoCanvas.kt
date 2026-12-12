@@ -44,13 +44,12 @@ object OfficialVideoCanvas {
         // resolveVideo also refuses it. Local files have no pairing.
         if (song.isVideo || song.videoId.isBlank()) return null
         val video = try {
-            // forceRetry: the silent warm-up at track start remembers a
-            // transient miss for 10 minutes, and plain resolveVideo would
-            // hand that miss straight back without searching — while
-            // Convert to video, which forces, finds the video fine.
-            // CanvasRepository's own miss cache bounds how often this runs.
+            // Plain resolve, as before: forcing a fresh search here raced
+            // Convert to video's own pairing/extraction and broke the
+            // video surface. A video Convert already proved is reused
+            // from cache; otherwise the warm-up's answer stands.
             YtMusicRepository.cachedVideoVersion(song.videoId)
-                ?: YtMusicRepository.resolveVideo(song, forceRetry = true)
+                ?: YtMusicRepository.resolveVideo(song)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
