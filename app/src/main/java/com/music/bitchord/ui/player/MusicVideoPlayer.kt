@@ -427,7 +427,15 @@ object MusicVideoEngine {
         val key = "$videoId@$cap"
         val running = resolving.getOrPut(key) {
             scope.async {
-                resolve(videoId, cap)?.also {
+                // Hard bound: plain-then-age-restricted extraction serially
+                // timing out left Convert on a spinner for 14s+. Past the
+                // bound, retry once at 360p which extracts far more often.
+                val first = withTimeoutOrNull(7_000L) { resolve(videoId, cap) }
+                val stream = first ?: if (cap > 360) {
+                    TrackLog.w(TAG, "video: picture resolve slow for $videoId; retrying at 360p", about = videoId)
+                    withTimeoutOrNull(7_000L) { resolve(videoId, 360) }
+                } else null
+                stream?.also {
                     streams[videoId] = Triple(it, cap, System.currentTimeMillis())
                 }
             }
