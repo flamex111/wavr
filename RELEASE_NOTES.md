@@ -11,6 +11,7 @@ overrides this file.
 - Live album art no longer dies on a failed Apple token scrape: that used to answer "miss" instantly for every song and cache it. A token/network failure is now retried for real, and the menu settles instead of searching forever.
 - Convert to video retries when the official-video search itself fails, instead of settling on "no video" for songs whose official video exists.
 - Video player lags less, including at 480p, and minimizing the app no longer makes the video load from scratch with a spinner when you come back.
+- The synced lyric line below the video no longer stays blank after Convert to video until you tap outside it.
 
 ## v1.11.21
 
