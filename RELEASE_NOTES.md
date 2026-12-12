@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.20
+
+- Convert to video no longer dies on a proved video: the playing track itself is never taken as its own video twin, a transient picture-extraction failure does not grey the menu out, and once the official video is found the menu stays found (Starboy, Shape of You).
+- Animated album art actually gets its chance: Apple and Spotify are asked in parallel with time to answer (Apple first), a provider timeout is not cached as "no clip", and the 5-6 second official-video loop still follows.
+- Qobuz/Tidal verification recovery is visible and complete: silent re-bootstrap is attempted on every refusal path, including a session lost earlier, and its outcome is written to the log instead of failing silently.
+- Lossless upgrades prove themselves on slow links: a found FLAC is no longer discarded for buffering at playback speed after a slow broker link.
+
 ## v1.11.19
 
 - Convert to video plays the official music video, not a live/concert cut (Blinding Lights, New Rules); label-channel official uploads are found too (XYZ).

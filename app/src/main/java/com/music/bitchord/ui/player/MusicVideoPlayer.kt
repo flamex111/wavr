@@ -437,9 +437,13 @@ object MusicVideoEngine {
             return true
         }
         if (stream == null) {
-            // Transient extractor failure, not proof of no picture:
-            // caching it blacked out convert-to-video for the session.
-            return false
+            // Transient extractor failure, not proof of no picture — the
+            // same answer as a failed/timed-out lookup above: yes, and
+            // the load is the judge. Returning false here made Convert
+            // report "no distinct video" for a proved official video
+            // whenever extraction hiccuped (no playable clients), and
+            // the caller greyed the menu for the session.
+            return true
         }
         if (stream.aspect < MIN_VIDEO_ASPECT) {
             noPicture += videoId

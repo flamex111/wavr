@@ -2,6 +2,7 @@ package com.music.bitchord.data.canvas
 
 import com.metrolist.innertubex.extraction.StreamResolveException
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.innertube.InnerTubeXResolver
 import com.music.bitchord.data.model.Song
@@ -55,7 +56,10 @@ object OfficialVideoCanvas {
         } catch (e: Exception) {
             Log.d(TAG, "video pairing failed: ${e.message}")
             null
-        } ?: return null
+        } ?: run {
+            TrackLog.w(TAG, "canvas loop: no official video twin for '${song.title}'", song.videoId)
+            return null
+        }
 
         val stream = try {
             InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT)
@@ -75,10 +79,16 @@ object OfficialVideoCanvas {
         } catch (e: Exception) {
             Log.d(TAG, "video stream failed: ${e.message}")
             null
-        } ?: return null
+        } ?: run {
+            TrackLog.w(TAG, "canvas loop: twin ${video.videoId} stream extraction failed for '${song.title}'", song.videoId)
+            return null
+        }
 
-        if (stream.aspect < MIN_VIDEO_ASPECT) return null
-        Log.d(TAG, "looping official video ${video.videoId} for '${song.title}'")
+        if (stream.aspect < MIN_VIDEO_ASPECT) {
+            TrackLog.w(TAG, "canvas loop: twin ${video.videoId} aspect ${stream.aspect} too square for '${song.title}'", song.videoId)
+            return null
+        }
+        TrackLog.d(TAG, "canvas loop: looping official video ${video.videoId} for '${song.title}'", song.videoId)
         return CanvasArtwork(
             url = stream.url,
             // The song's own metadata, so CanvasArtwork.matches() — which

@@ -6138,7 +6138,11 @@ class PlaybackService : MediaLibraryService() {
             // it — the one read nothing can start without. Ahead of the audition
             // rather than beside it, since Media3 locks a cache entry to a
             // single writer.
-            val warmed = withTimeoutOrNull(6_000) {
+            // 3s, not 6: on a slow broker link the header warm alone ate
+            // half the audition budget before the audition player even
+            // started, and a found FLAC was discarded unproved. The
+            // audition fetches the same opening through the cache anyway.
+            val warmed = withTimeoutOrNull(3_000) {
                 AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
                 true
             }
@@ -6163,7 +6167,10 @@ class PlaybackService : MediaLibraryService() {
             warmedThrough = withTimeoutOrNull(UPGRADE_AUDITION_MS) {
                 while (true) {
                     val verdict = withContext(Dispatchers.Main) {
-                        auditionVerdict(audition, at.duration, stream, meter.bytes.get(), mediaId, at.position)
+                        auditionVerdict(
+                            audition, at.duration, stream, meter.bytes.get(), mediaId, at.position,
+                            SystemClock.elapsedRealtime() - startedAt,
+                        )
                     }
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
@@ -6246,6 +6253,7 @@ class PlaybackService : MediaLibraryService() {
         bytesLoaded: Long,
         mediaId: String,
         auditionFromMs: Long,
+        auditionElapsedMs: Long = 0L,
     ): Audition {
         audition.playerError?.let {
             return Audition.Rejected("${it.errorCodeName} opening ${stream.format.summary}")
@@ -6307,6 +6315,19 @@ class PlaybackService : MediaLibraryService() {
         if (buffered >= wantedThrough || audition.bufferedPercentage >= 100) {
             // Measured: "buffered through 23466ms" with 2.7kB actually cached, and the swap then looped.
             if (bytesLoaded < MIN_PROVEN_LOAD_BYTES) return Audition.Waiting
+            return Audition.Ready(buffered)
+        }
+        // Degraded accept: decoder ready, real bytes loaded, and buffered
+        // past the listener — just not the full prebuffer window. A slow
+        // broker link (Qobuz link alone ~9.5s in the Starboy log) meant a
+        // proved FLAC was discarded for buffering at playback speed
+        // instead of faster; the swap lands on cached bytes and the
+        // loader keeps ahead from there, which beats staying on opus.
+        val live = livePosition ?: auditionFromMs
+        if (auditionElapsedMs >= 8_000L &&
+            bytesLoaded >= MIN_PROVEN_LOAD_BYTES &&
+            buffered >= live + 1_500L
+        ) {
             return Audition.Ready(buffered)
         }
         return Audition.Waiting
@@ -11000,7 +11021,7 @@ class PlaybackService : MediaLibraryService() {
          * this feature exists to fetch and exactly the one the old
          * cut-then-wait order threw away.
          */
-        const val UPGRADE_AUDITION_MS = 12_000L
+        const val UPGRADE_AUDITION_MS = 25_000L
 
         /**
          * How far past the listener an upgrade has to be buffered before it is

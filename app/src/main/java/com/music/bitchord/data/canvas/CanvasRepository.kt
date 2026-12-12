@@ -3,6 +3,7 @@ package com.music.bitchord.data.canvas
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
@@ -102,18 +103,30 @@ object CanvasRepository {
         // canvas, then the 5-6s official-video loop. Tidal/community are
         // not dropped, but they no longer sit in front of the loop: they
         // race it below, first hit wins.
-        val published = resolve(key, album != null) {
-            if (spotifyFirst) {
-                firstHit(
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
-                    { AppleMusicCanvas.search(title, artist, album) },
-                ) { it.matches(title, artist, album) }
-            } else {
-                firstHit(
-                    { AppleMusicCanvas.search(title, artist, album) },
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
-                ) { it.matches(title, artist, album) }
+        // Apple and Spotify race in parallel, Apple preferred: sequential
+        // firstHit under a 4s cap could never hear Apple cold — its token
+        // scrape alone is two HTTP fetches with 8s timeouts, and blocking
+        // OkHttp ignores coroutine cancellation, so the answer was always
+        // discarded as a timeout and then cached as a miss. That is
+        // "No animated clip found" on Starboy. A timeout is not an
+        // answered miss either: it must not be cached for five minutes.
+        var publishedTimedOut = false
+        val published = resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
+            val apple: suspend () -> CanvasArtwork? = { AppleMusicCanvas.search(title, artist, album) }
+            val spotify: suspend () -> CanvasArtwork? = {
+                if (AppSettings.disableSpotifyCanvas.value) null
+                else SpotifyCanvas.search(title, artist, album)
             }
+            val (firstName, first, secondName, second) = if (spotifyFirst) {
+                Quad("spotify", spotify, "apple", apple)
+            } else {
+                Quad("apple", apple, "spotify", spotify)
+            }
+            val outcome = prioritized(firstName, first, secondName, second, song) {
+                it.matches(title, artist, album)
+            }
+            publishedTimedOut = outcome.timedOut
+            outcome.artwork
         }
         if (published != null) return published
         // No published animated art: fall back to a looping clip cut from
@@ -262,6 +275,7 @@ object CanvasRepository {
     private suspend fun resolve(
         key: String,
         withAlbum: Boolean,
+        shouldCache: (CanvasArtwork?) -> Boolean = { true },
         lookUp: suspend () -> CanvasArtwork?,
     ): CanvasArtwork? = lockFor(key).withLock {
         synchronized(cache) {
@@ -273,7 +287,7 @@ object CanvasRepository {
         }
         val found = withContext(Dispatchers.IO) { lookUp() }
         if (AppSettings.disableSpotifyCanvas.value && found?.source == CanvasSource.SPOTIFY) return@withLock null
-        synchronized(cache) { cache[key] = Entry(found, withAlbum) }
+        if (shouldCache(found)) synchronized(cache) { cache[key] = Entry(found, withAlbum) }
         found
     }
 
@@ -299,6 +313,96 @@ object CanvasRepository {
 
     private const val MISS_TTL_MS = 5L * 60 * 1000
     private const val VIDEO_TTL_MS = 60L * 60 * 1000
+
+    private data class Quad(
+        val firstName: String,
+        val first: suspend () -> CanvasArtwork?,
+        val secondName: String,
+        val second: suspend () -> CanvasArtwork?,
+    )
+
+    private class Outcome(val artwork: CanvasArtwork?, val timedOut: Boolean)
+
+    /**
+     * [first] preferred (Krishna's order: Apple, then Spotify), both asked
+     * at once. [first] gets a head start to answer; after that whichever
+     * hits first is shown, so a slow preferred source cannot hold a clip
+     * the other already found. Every outcome is written to the track log:
+     * canvas failures used to be invisible in Copy log (DebugLog is silent
+     * on release phone builds), which made "no animated clip" undiagnosable.
+     */
+    private suspend fun prioritized(
+        firstName: String,
+        first: suspend () -> CanvasArtwork?,
+        secondName: String,
+        second: suspend () -> CanvasArtwork?,
+        song: Song,
+        accept: (CanvasArtwork) -> Boolean,
+    ): Outcome = coroutineScope {
+        suspend fun timed(
+            name: String,
+            timeoutMs: Long,
+            source: suspend () -> CanvasArtwork?,
+        ): Outcome {
+            val startedAt = System.currentTimeMillis()
+            val found = runCatching { withTimeoutOrNull(timeoutMs) { source() } }
+                .onFailure {
+                    TrackLog.w(TAG, "canvas $name failed for '${song.title}': ${it.message}", song.videoId)
+                }
+                .getOrNull()
+            val took = System.currentTimeMillis() - startedAt
+            return when {
+                found == null && took >= timeoutMs -> {
+                    TrackLog.w(TAG, "canvas $name timed out after ${took}ms for '${song.title}'", song.videoId)
+                    Outcome(null, timedOut = true)
+                }
+                found == null -> {
+                    TrackLog.d(TAG, "canvas $name miss for '${song.title}' in ${took}ms", song.videoId)
+                    Outcome(null, timedOut = false)
+                }
+                !accept(found) -> {
+                    TrackLog.w(
+                        TAG,
+                        "canvas $name rejected '${found.title}' by '${found.artist}' for '${song.title}'",
+                        song.videoId,
+                    )
+                    Outcome(null, timedOut = false)
+                }
+                else -> {
+                    TrackLog.d(TAG, "canvas $name hit for '${song.title}' in ${took}ms", song.videoId)
+                    Outcome(found, timedOut = false)
+                }
+            }
+        }
+        // Apple cold pays a token scrape; Spotify pays a session/WebView
+        // path. Neither fits the old flat 4s cap on mobile data.
+        fun cap(name: String) = if (name == "apple") 12_000L else 8_000L
+        val firstJob = async(Dispatchers.IO) { timed(firstName, cap(firstName), first) }
+        val secondJob = async(Dispatchers.IO) { timed(secondName, cap(secondName), second) }
+        val headStart = withTimeoutOrNull(5_000L) { firstJob.await() }
+        when {
+            headStart?.artwork != null -> {
+                secondJob.cancel()
+                headStart
+            }
+            headStart != null -> {
+                val rest = secondJob.await()
+                Outcome(rest.artwork, headStart.timedOut || rest.timedOut)
+            }
+            else -> select<Outcome> {
+                firstJob.onAwait { it }
+                secondJob.onAwait { it }
+            }.let { winner ->
+                if (winner.artwork != null) {
+                    firstJob.cancel(); secondJob.cancel()
+                    winner
+                } else {
+                    val rest = if (firstJob.isCompleted) secondJob.await() else firstJob.await()
+                    Outcome(rest.artwork, winner.timedOut || rest.timedOut)
+                }
+            }
+        }
+    }
 
     /**
      * The first source that answers with something that survives [accept].

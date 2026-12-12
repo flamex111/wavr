@@ -102,7 +102,8 @@ object YtMusicRepository {
     private val versionTimeMaps = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
-    fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
+    fun cachedVideoVersion(videoId: String): Song? =
+        videoVersionCache[videoId]?.takeIf { it.videoId != videoId }
 
     /** Switching [audioId] back to video returns to [video], the row it was converted from. */
     fun rememberVideoVersion(audioId: String, video: Song) {
@@ -540,7 +541,7 @@ object YtMusicRepository {
         // An explicit Convert tap is the listener saying "look again":
         // a remembered miss from the silent prefetch must not answer it.
         if (forceRetry) videoVersionMisses.remove(song.videoId)
-        videoVersionCache[song.videoId]?.let { return it }
+        videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
             versionScope.async { resolveVideoUncached(song) }
@@ -550,7 +551,7 @@ object YtMusicRepository {
     }
 
     private suspend fun resolveVideoUncached(song: Song): Song? {
-        videoVersionCache[song.videoId]?.let { return it }
+        videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
         // A video can run far past the ordinary drift window on its
@@ -579,7 +580,9 @@ object YtMusicRepository {
             }
             val searched = async {
                 searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
-                    TrackMatcher.bestStrictVideo(candidates, target)?.copy(isVideo = true)
+                    TrackMatcher.bestStrictVideo(
+                        candidates.filter { it.videoId != song.videoId }, target,
+                    )?.copy(isVideo = true)
                 }
             }
             val found = searched.await()
@@ -590,15 +593,34 @@ object YtMusicRepository {
             // paired a live-concert cut for Blinding Lights / New Rules
             // while the official music video existed. A live-looking pair
             // falls through to the strict search answer instead.
-            val trustedPair = paired?.takeIf { TrackMatcher.isPlausibleOfficialVideo(it, target) }
-            if (trustedPair != null) trustedPair to false else found
+            // The twin must be a different upload. A pairing/search answer
+            // carrying the playing track's own id is the audio row itself
+            // (search shelves include it, drift zero, exact credit), and
+            // caching it as the video made every later Convert answer
+            // "no distinct video" from cache while the menu greyed out.
+            val trustedPair = paired?.takeIf {
+                it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
+            }
+            val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
+            if (trustedPair != null) trustedPair to false
+            else distinctFound to found.second
         }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
             videoVersionCache[song.videoId] = match
             return match
         }
-        Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
+        Log.w(
+            TAG,
+            "video switch: no video match for '${song.title}' by '${song.artist}' " +
+                "(searchFailed=$searchFailed)",
+        )
+        TrackLog.w(
+            TAG,
+            "video resolve: no distinct official video for '${song.title}' " +
+                "(searchFailed=$searchFailed, signedIn=${Innertube.cookie != null})",
+            song.videoId,
+        )
         // "Nothing turned up" is only remembered when the searches actually
         // answered, as in [resolveAudio]: a failed search says nothing
         // about the song and must not grey the switch out for the session.

@@ -1573,8 +1573,18 @@ private fun BitChordApp(
                 MusicVideoEngine.cancelPreload(video.videoId)
             }
             if (video == null || video.videoId == song.videoId || noPicture) {
-                TrackLog.w("Player", "video switch found no distinct video", song.videoId)
-                if (song.videoId !in missingVersions) missingVersions += song.videoId
+                // Name the reason: a proved twin whose picture extraction
+                // transiently failed is not "no video version", and greying
+                // the menu for it (missingVersions is session-long) turned
+                // one extractor hiccup into Convert being dead all session
+                // even though the warm had already found the video.
+                val reason = when {
+                    video == null -> "resolve returned nothing"
+                    video.videoId == song.videoId -> "resolve returned the playing track itself"
+                    else -> "twin ${video.videoId} has no picture right now"
+                }
+                TrackLog.w("Player", "video switch found no distinct video: $reason", song.videoId)
+                if (!noPicture && song.videoId !in missingVersions) missingVersions += song.videoId
                 if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_video_version))
                 if (stillCurrent && resumeAfterResolution) c.play()
                 return
@@ -1746,13 +1756,24 @@ private fun BitChordApp(
             return@LaunchedEffect
         }
         delay(350)
-        val wavrVideoResult = runCatching { YtMusicRepository.resolveVideo(song) }
-        wavrVideoResult.exceptionOrNull()?.let { e ->
+        // Not runCatching: the effect is cancelled whenever the player
+        // opens/closes or the track changes, and swallowing that
+        // cancellation (ForgottenCoroutineScopeException in the log)
+        // reported a healthy warm as a failure. The resolve itself runs
+        // in the repository's own scope and still caches its answer.
+        val video = try {
+            YtMusicRepository.resolveVideo(song)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
             TrackLog.w("Player", "video switch: resolveVideo threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() }, song.videoId)
-        }
-        val video = wavrVideoResult.getOrNull()
-            ?: return@LaunchedEffect
+            null
+        } ?: return@LaunchedEffect
         if (video.videoId != song.videoId) {
+            // Proved is sticky: an earlier failed switch must not keep
+            // the menu greyed once the twin is known to exist.
+            missingVersions.remove(song.videoId)
+            TrackLog.d("Player", "warm: video twin ready ${video.videoId} for '${song.title}'", song.videoId)
             MusicVideoEngine.prefetchPicture(video.videoId)
             if (showNowPlaying) controller?.prefetchVersionAlignment(video)
         }
@@ -4970,7 +4991,8 @@ private fun BitChordApp(
                 upgradeQualityInProgress = fromPlayer && song.videoId in qualityUpgradesInFlight,
                 onToggleAudioVersion = onToggleVersion,
                 isAudioVersion = menuIsAudioVersion,
-                audioVersionMissing = song.videoId in missingVersions,
+                audioVersionMissing = song.videoId in missingVersions &&
+                    YtMusicRepository.cachedVideoVersion(song.videoId) == null,
                 // Hidden outright when there's no real YouTube id behind
                 // this row to build a link from — SongActionsMenu already
                 // drops it for a local file via `isOffline`, this catches
