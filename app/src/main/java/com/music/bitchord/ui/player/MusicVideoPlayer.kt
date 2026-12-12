@@ -82,7 +82,7 @@ object MusicVideoEngine {
     private const val TAG = "MusicVideo"
 
     /** Past this the picture jumps to the audio; under it, its rate is nudged. */
-    private const val SEEK_DRIFT_MS = 450L
+    private const val SEEK_DRIFT_MS = 200L
     private const val IGNORE_DRIFT_MS = 25L
     private const val SYNC_EVERY_MS = 250L
 
@@ -122,6 +122,16 @@ object MusicVideoEngine {
     private var loadedId: String? = null
 
     /**
+     * The video actually handed to the decoder (setMediaSource done),
+     * and the load generation that handed it over. [loadedId] alone
+     * stamped "shown" for a load still resolving — or for the previous
+     * track's frames after a fast skip (Cheema Y mismatch): a first
+     * frame only counts when it is the decoder's own item.
+     */
+    private var decoderId: String? = null
+    private var loadGeneration = 0
+
+    /**
      * A picture loaded ahead of its audio swap (convert-to-video): buffered
      * and playing at the aligned moment while the catalogue audio is still
      * the current item, so the swap commits onto frames that are already
@@ -129,6 +139,9 @@ object MusicVideoEngine {
      * through the wait; it expires if the swap never lands.
      */
     private var preloadedId: String? = null
+
+    /** The track a preload belongs to; a preload whose source moved on is dropped. */
+    private var preloadedSourceId: String? = null
     private var preloadExpiryJob: Job? = null
 
     /** Picture-stream resolves already running, joined rather than repeated. */
@@ -137,6 +150,7 @@ object MusicVideoEngine {
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
     private var lastSeekAt = 0L
+    private var lastSyncLogAt = 0L
     private var seekStartedAt = 0L
 
     /** How far ahead of the audio a seek is aimed: what the last one took to land. */
@@ -229,8 +243,16 @@ object MusicVideoEngine {
 
     private val playerListener = object : Player.Listener {
         override fun onRenderedFirstFrame() {
+            // Only the decoder's own item may stamp shown: a frame from
+            // the previous load (fast skip, unload race) must not mark
+            // the new track's picture as rendered.
+            if (decoderId == null || decoderId != loadedId) {
+                TrackLog.d(TAG, "video: firstFrame ignored decoder=$decoderId loaded=$loadedId gen=$loadGeneration", about = loadedId.orEmpty())
+                return
+            }
             _frameOn.value = top()
-            _shownVideoId.value = loadedId
+            _shownVideoId.value = decoderId
+            TrackLog.d(TAG, "video: firstFrame id=$decoderId gen=$loadGeneration", about = decoderId.orEmpty())
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -244,7 +266,7 @@ object MusicVideoEngine {
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY && seekStartedAt > 0L) {
                 val took = System.currentTimeMillis() - seekStartedAt
-                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 1_500L)
+                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 500L)
                 seekStartedAt = 0L
             }
         }
@@ -305,11 +327,19 @@ object MusicVideoEngine {
         val exo = ensurePlayer(app)
         if (top() === view) {
             exo.setVideoTextureView(view)
-            // Returning from minimize to a picture that already rendered:
-            // it is the same loaded item, so it counts as shown at once —
-            // no spinner while the first frame re-lands on the new surface.
+            // Wanted-check first: a parked picture whose track is no
+            // longer current (or a preload whose source moved on) must
+            // not stamp shown on the new track. Returning from minimize
+            // to the same decoder item counts as shown at once — no
+            // spinner while the first frame re-lands on the new surface.
+            val stillWanted = loadedId != null &&
+                (wanted()?.videoId == loadedId ||
+                    (loadedId == preloadedId &&
+                        (preloadedSourceId == null ||
+                            controller?.currentMediaItem?.mediaId == preloadedSourceId)))
             _frameOn.value =
-                if (loadedId != null && _shownVideoId.value == loadedId) view else null
+                if (stillWanted && decoderId == loadedId &&
+                    _shownVideoId.value == loadedId) view else null
             repaint()
         }
         refresh()
@@ -495,13 +525,14 @@ object MusicVideoEngine {
         if (preloadedId == videoId && wanted()?.videoId != videoId) unload()
     }
 
-    fun preloadPicture(videoId: String, positionMs: Long) {
+    fun preloadPicture(videoId: String, positionMs: Long, sourceId: String? = null) {
         if (videoId in noPicture) return
         if (loadedId == videoId) return
         if (surfaces.isEmpty() || player == null) {
             prefetchPicture(videoId)
             return
         }
+        preloadedSourceId = sourceId
         load(videoId, startPositionMs = positionMs, preload = true)
         preloadExpiryJob?.cancel()
         preloadExpiryJob = scope.launch {
@@ -510,22 +541,40 @@ object MusicVideoEngine {
         }
     }
 
+    /** A preload is only kept while its source track is still current. */
+    private fun preloadStillTied(): Boolean =
+        loadedId != null && loadedId == preloadedId &&
+            (preloadedSourceId == null ||
+                controller?.currentMediaItem?.mediaId == preloadedSourceId ||
+                wanted()?.videoId == loadedId)
+
     private fun refresh() {
         prefetchNext()
         val song = if (surfaces.isEmpty()) null else wanted()
         if (song == null) {
             // A preload waiting on its audio swap is kept, not dropped for
-            // not being wanted yet; its expiry job bounds the wait.
-            if (loadedId != null && loadedId == preloadedId && surfaces.isNotEmpty()) return
+            // not being wanted yet — but only while its source track is
+            // still current; a skip away drops it instead of showing the
+            // old song's picture over the new one.
+            if (preloadStillTied() && surfaces.isNotEmpty()) return
             // The picture is kept through the grace period after its last
             // surface goes; a track change to one with none drops it now.
             if (surfaces.isNotEmpty() || wanted()?.videoId != loadedId) unload()
             return
         }
         if (song.videoId == loadedId) {
+            // Resume only the decoder's own item. A loadedId whose load
+            // never reached the decoder (resolve failed/cancelled) is
+            // not a picture to resume — reload it instead of syncing a
+            // stale frame under this track's name.
+            if (decoderId != loadedId && loadJob?.isActive != true) {
+                load(song.videoId)
+                return
+            }
             TrackLog.d(TAG, "video: resuming loaded picture, no reload", about = song.videoId)
             // The swap landed on the preload: it is the picture now.
             preloadedId = null
+            preloadedSourceId = null
             preloadExpiryJob?.cancel()
             startSync()
             sync()
@@ -598,6 +647,7 @@ object MusicVideoEngine {
     ) {
         // Reloading the picture already on screen (quality change, client retry): keep its last frame up meanwhile.
         unload(keepPicture = videoId == loadedId && _shownVideoId.value == videoId)
+        val generation = ++loadGeneration
         loadedId = videoId
         if (preload) preloadedId = videoId
         val cap = capFor(videoId)
@@ -623,7 +673,7 @@ object MusicVideoEngine {
                 if (loadedId == videoId) loadedId = null
                 return@launch
             }
-            if (loadedId != videoId) return@launch
+            if (loadedId != videoId || generation != loadGeneration) return@launch
             // A catalogue track's "video" is its cover held still; nothing to show.
             if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
                 noPicture += videoId
@@ -646,6 +696,7 @@ object MusicVideoEngine {
             val start = startPositionMs?.coerceAtLeast(0L)
                 ?: controller?.currentPosition?.coerceAtLeast(0L)
                 ?: 0L
+            decoderId = videoId
             exo.setMediaSource(source, start + seekLeadMs)
             // A preload plays from the aligned moment at the audio's rate,
             // so its frames are already moving in step when the swap lands;
@@ -678,7 +729,10 @@ object MusicVideoEngine {
         preloadExpiryJob?.cancel()
         preloadExpiryJob = null
         preloadedId = null
+        preloadedSourceId = null
         loadedId = null
+        decoderId = null
+        loadGeneration++
         loadedProfile = null
         if (!keepPicture) {
             _shownVideoId.value = null
@@ -743,12 +797,22 @@ object MusicVideoEngine {
                         about = loadedId,
                     )
                     seek(exo, target)
+                    return
                 }
-                return
+                // Seek deferred by cooldown: fall through to the rate
+                // nudge instead of doing nothing for seconds.
             }
         }
+        if (abs(drift) > IGNORE_DRIFT_MS && now - lastSyncLogAt > 2_000L) {
+            lastSyncLogAt = now
+            TrackLog.d(
+                TAG,
+                "video sync drift=${drift}ms lead=${seekLeadMs}ms bufferedTo=${exo.bufferedPosition}ms",
+                about = loadedId,
+            )
+        }
         // Catch up (or wait) over about a second, rather than jumping.
-        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.1f, 0.1f) else 0f
+        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.25f, 0.25f) else 0f
         setSpeed(exo, speed * (1f + nudge))
     }
 

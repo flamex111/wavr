@@ -1168,6 +1168,30 @@ class PlaybackService : MediaLibraryService() {
                 return
             }
 
+            // Genuine move away from the swap's source item: the swap
+            // must not commit onto whatever now sits at its index.
+            if (versionSwapJob?.isActive == true &&
+                (mediaItem?.mediaId != versionSwapSourceId ||
+                    mediaItem?.queueEntryId != versionSwapSourceEntryId)
+            ) {
+                TrackLog.w(
+                    "BitChord",
+                    "version swap cancelled: track moved on to ${mediaItem?.mediaId}",
+                    about = versionSwapSourceId.orEmpty(),
+                )
+                versionSwapJob?.cancel()
+                versionSwapGeneration++
+                swappingMediaId = null
+                spare?.let { standby ->
+                    standby.stop()
+                    standby.clearMediaItems()
+                    standby.volume = 1f
+                }
+                exoPlayer.volume = 1f
+                AppSettings.versionAlignmentInProgress.value = false
+                AppSettings.smartMixInProgress.value = false
+            }
+
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -2477,6 +2501,13 @@ class PlaybackService : MediaLibraryService() {
     private var versionSwapJob: Job? = null
     private var versionSwapGeneration = 0
 
+    // The item a running version swap belongs to. A genuine track
+    // transition away from it cancels the swap: committing onto the
+    // next track at the same index was the Cheema Y mismatch (the
+    // standby/fade landed the old song's version over the new track).
+    private var versionSwapSourceId: String? = null
+    private var versionSwapSourceEntryId: String? = null
+
     /**
      * Seamlessly transitions between two versions/sources of the same track
      * (e.g. switching between YouTube film/video audio and release FLAC/streaming audio)
@@ -2518,11 +2549,18 @@ class PlaybackService : MediaLibraryService() {
 
         val sourceSong = currentItem.toSong()
         val targetSong = targetMediaItem.toSong()
+        // Same upload, label flip only (self-certified official video):
+        // one clock, nothing to align or measure.
+        val sameIdSwap = sourceSong.videoId == targetSong.videoId
+        versionSwapSourceId = sourceSong.videoId
+        versionSwapSourceEntryId = currentItem.queueEntryId
         // YouTube's own map for an officially paired cut, which needs nothing
         // fetched or measured — so it is used whether or not smart alignment
         // is on, and the measurement is skipped.
-        val officialMap = YtMusicRepository.versionTimeMap(sourceSong.videoId, targetSong.videoId)
-        val measureAlignment = officialMap == null && AppSettings.smartVersionAlignment.value
+        val officialMap = if (sameIdSwap) null
+            else YtMusicRepository.versionTimeMap(sourceSong.videoId, targetSong.videoId)
+        val measureAlignment = !sameIdSwap && officialMap == null &&
+            AppSettings.smartVersionAlignment.value
         // The bar's sheen still covers the whole swap — standby buffering and
         // the fade — for a mapped cut. Switching back to the version a switch
         // came from has no resolve in front of it, so without this the only
@@ -2552,7 +2590,7 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     null
                 }
-                val measureForLyrics = officialMap == null && targetSong.isVideo &&
+                val measureForLyrics = !sameIdSwap && officialMap == null && targetSong.isVideo &&
                     AppSettings.syncedLyrics.value
                 val alignmentDeferred = if (
                     (measureAlignment || measureForLyrics) && measuredOffsetMs == null
@@ -2655,6 +2693,16 @@ class PlaybackService : MediaLibraryService() {
                         measuredOffsetMs,
                     )
                 }
+                // Identity, not just index: the same player, the same
+                // slot, the same media id and the same queue entry the
+                // swap started from. Index alone let a swap commit onto
+                // the next track that slid into the slot (Cheema Y).
+                fun stillCurrent(): Boolean =
+                    player === activePlayer &&
+                        activePlayer.currentMediaItemIndex == currentIndex &&
+                        activePlayer.currentMediaItem?.mediaId == sourceSong.videoId &&
+                        activePlayer.currentMediaItem?.queueEntryId ==
+                            versionSwapSourceEntryId
                 if (officialMap != null) {
                     val mapped = alignedPosition(startPosition)
                     VersionAudioAligner.publishPhase(
@@ -2669,10 +2717,8 @@ class PlaybackService : MediaLibraryService() {
                     )
                 }
 
-                if (player !== activePlayer ||
-                    activePlayer.currentMediaItemIndex != currentIndex ||
-                    activePlayer.currentMediaItem?.mediaId != sourceSong.videoId
-                ) {
+                if (!stillCurrent()) {
+                    TrackLog.w("BitChord", "version swap aborted: source no longer current", about = sourceSong.videoId)
                     swappingMediaId = null
                     return@launch
                 }
@@ -2686,6 +2732,11 @@ class PlaybackService : MediaLibraryService() {
 
                 if (!canCrossfade || standbyPlayer == null) {
                     awaitAlignmentGrace()
+                    if (!stillCurrent()) {
+                        TrackLog.w("BitChord", "version swap aborted before direct apply: source no longer current", about = sourceSong.videoId)
+                        swappingMediaId = null
+                        return@launch
+                    }
                     val pos = alignedPosition(activePlayer.currentPosition)
                     val wasPlaying = activePlayer.playWhenReady
                     activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
@@ -2728,9 +2779,7 @@ class PlaybackService : MediaLibraryService() {
             var standbySeekedAligned = officialMap != null || measuredOffsetMs != null ||
                 !measureAlignment
             while (isActive && SystemClock.elapsedRealtime() < timeoutAt) {
-                if (player !== activePlayer ||
-                    activePlayer.currentMediaItemIndex != currentIndex
-                ) {
+                if (!stillCurrent()) {
                     // Active player moved to another track or was changed
                     standbyPlayer.stop()
                     standbyPlayer.clearMediaItems()
@@ -2764,11 +2813,15 @@ class PlaybackService : MediaLibraryService() {
             if (isReady) awaitAlignmentGrace()
 
             if (!isReady) {
-                TrackLog.w("BitChord", "version swap standby player failed to prepare, applying directly", about = mediaId)
                 standbyPlayer.stop()
                 standbyPlayer.clearMediaItems()
                 standbyPlayer.volume = 1f
                 swappingMediaId = null
+                if (!stillCurrent()) {
+                    TrackLog.w("BitChord", "version swap aborted after standby failure: source no longer current", about = sourceSong.videoId)
+                    return@launch
+                }
+                TrackLog.w("BitChord", "version swap standby player failed to prepare, applying directly", about = mediaId)
                 val pos = alignedPosition(activePlayer.currentPosition)
                 activePlayer.replaceMediaItem(currentIndex, targetMediaItem)
                 activePlayer.seekTo(currentIndex, pos)
@@ -2835,7 +2888,7 @@ class PlaybackService : MediaLibraryService() {
                     val elapsed = SystemClock.elapsedRealtime() - fadeStart
                     val progress = (elapsed.toFloat() / swapCrossfadeMs).coerceIn(0f, 1f)
 
-                    if (player !== activePlayer || activePlayer.currentMediaItemIndex != currentIndex) {
+                    if (!stillCurrent()) {
                         standbyPlayer.stop()
                         standbyPlayer.clearMediaItems()
                         standbyPlayer.volume = 1f
@@ -2863,6 +2916,15 @@ class PlaybackService : MediaLibraryService() {
                     delay(16)
                 }
 
+                if (!stillCurrent()) {
+                    TrackLog.w("BitChord", "version swap aborted before adopt: source no longer current", about = sourceSong.videoId)
+                    standbyPlayer.stop()
+                    standbyPlayer.clearMediaItems()
+                    standbyPlayer.volume = 1f
+                    activePlayer.volume = 1f
+                    swappingMediaId = null
+                    return@launch
+                }
                 // Adopt incoming player cleanly
                 adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
                 publishLyricTiming()

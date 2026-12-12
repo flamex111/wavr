@@ -1557,7 +1557,10 @@ private fun BitChordApp(
             // The warm and the tap must agree: a twin the warm already
             // proved and cached is the switch's answer, no second resolve
             // that a transient extractor failure could contradict.
+            // A certified self-video (the track IS the official video,
+            // Attention) is as good an answer as a warmed twin.
             val warmedTwin = YtMusicRepository.cachedVideoVersion(song.videoId)
+                ?: YtMusicRepository.cachedSelfVideo(song.videoId)
             if (warmedTwin != null) {
                 TrackLog.d(
                     "Player",
@@ -1574,19 +1577,25 @@ private fun BitChordApp(
             // instead of after it: the check and the decoder's first
             // frames were paid in series on the tap. If the check says
             // there is no picture, the preload is dropped again below.
-            if (video != null && video.videoId != song.videoId && stillCurrent) {
-                val earlyStart = YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
-                    ?.map(c.currentPosition)
-                    ?: (c.currentPosition +
-                        (VersionAudioAligner.getCachedOffsetMs(song.videoId, video.videoId) ?: 0L))
-                MusicVideoEngine.preloadPicture(video.videoId, earlyStart)
+            // Self included: the picture is this same upload's, at this
+            // same moment — no alignment offset exists or is needed.
+            if (video != null && stillCurrent) {
+                val earlyStart = if (video.videoId == song.videoId) {
+                    c.currentPosition
+                } else {
+                    YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                        ?.map(c.currentPosition)
+                        ?: (c.currentPosition +
+                            (VersionAudioAligner.getCachedOffsetMs(song.videoId, video.videoId) ?: 0L))
+                }
+                MusicVideoEngine.preloadPicture(video.videoId, earlyStart, sourceId = song.videoId)
             }
-            val noPicture = video != null && video.videoId != song.videoId &&
+            val noPicture = video != null &&
                 !MusicVideoEngine.hasPicture(video.videoId)
             if (noPicture && video != null) {
                 MusicVideoEngine.cancelPreload(video.videoId)
             }
-            if (video == null || video.videoId == song.videoId || noPicture) {
+            if (video == null || noPicture) {
                 // Name the reason: a proved twin whose picture extraction
                 // transiently failed is not "no video version", and greying
                 // the menu for it (missingVersions is session-long) turned
@@ -1600,7 +1609,6 @@ private fun BitChordApp(
                 val reason = when {
                     transient -> "resolve failed transiently (searchFailed); not settled as missing"
                     video == null -> "resolve returned nothing"
-                    video.videoId == song.videoId -> "resolve returned the playing track itself"
                     else -> "twin ${video.videoId} has no picture right now"
                 }
                 TrackLog.w("Player", "video switch found no distinct video: $reason", song.videoId)
@@ -1625,18 +1633,25 @@ private fun BitChordApp(
                 ServiceLyrics.cache.putIfAbsent(video.videoId, it)
             }
             TrackLog.d("Player", "video switch applying '${video.title}' (${video.videoId})", song.videoId)
-            val target = video.copy(
-                queueTier = song.queueTier,
-                queueEntryId = song.queueEntryId,
-                radioName = song.radioName,
-                playbackSource = song.playbackSource,
-                playbackSourceType = song.playbackSourceType,
-                playbackSourceId = song.playbackSourceId,
-            )
+            missingVersions.remove(song.videoId)
+            // Self: same upload, same metadata — only the label flips.
+            // The search row's title/credit must not replace the song's.
+            val target = if (video.videoId == song.videoId) {
+                song.copy(isVideo = true)
+            } else {
+                video.copy(
+                    queueTier = song.queueTier,
+                    queueEntryId = song.queueEntryId,
+                    radioName = song.radioName,
+                    playbackSource = song.playbackSource,
+                    playbackSourceType = song.playbackSourceType,
+                    playbackSourceId = song.playbackSourceId,
+                )
+            }
             // Not while an alignment is still owed: claiming the video here
             // would show a version the player is not playing yet, and would
             // make the switch look finished before it had begun.
-            if (!holdUntilAligned ||
+            if (!holdUntilAligned || target.videoId == song.videoId ||
                 VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) != null ||
                 YtMusicRepository.versionTimeMap(song.videoId, target.videoId) != null
             ) {
@@ -1645,11 +1660,15 @@ private fun BitChordApp(
             // The picture starts buffering at the aligned moment now,
             // beside the audio swap, instead of after it commits — the
             // decoder's wait used to be paid in full after the fade.
-            val alignedStart = YtMusicRepository.versionTimeMap(song.videoId, target.videoId)
-                ?.map(c.currentPosition)
-                ?: (c.currentPosition +
-                    (VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) ?: 0L))
-            MusicVideoEngine.preloadPicture(target.videoId, alignedStart)
+            val alignedStart = if (target.videoId == song.videoId) {
+                c.currentPosition
+            } else {
+                YtMusicRepository.versionTimeMap(song.videoId, target.videoId)
+                    ?.map(c.currentPosition)
+                    ?: (c.currentPosition +
+                        (VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) ?: 0L))
+            }
+            MusicVideoEngine.preloadPicture(target.videoId, alignedStart, sourceId = song.videoId)
             // Released before the handover for the same reason as the
             // music-only path above: the service owns the flag from here, and
             // the finally only exists for the paths that never send.
@@ -1810,9 +1829,15 @@ private fun BitChordApp(
             }
         }
         val twin = video ?: return@LaunchedEffect
-        // "Ready" only when a distinct twin is actually in the cache the
-        // switch reads — warm and switch must never disagree.
-        if (twin.videoId != song.videoId &&
+        if (twin.videoId == song.videoId &&
+            YtMusicRepository.cachedSelfVideo(song.videoId)?.videoId == twin.videoId
+        ) {
+            // The track is its own official video: menu live, picture
+            // warmed, no alignment to prefetch (same clock).
+            missingVersions.remove(song.videoId)
+            TrackLog.d("Player", "warm: self-video ready for '${song.title}'", song.videoId)
+            MusicVideoEngine.prefetchPicture(twin.videoId)
+        } else if (twin.videoId != song.videoId &&
             YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId == twin.videoId
         ) {
             val video = twin
@@ -4824,18 +4849,24 @@ private fun BitChordApp(
                         }
                         else -> {
                             val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
+                                ?: YtMusicRepository.cachedSelfVideo(song.videoId)
                                 ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
-                            if (cached != null && cached.videoId != song.videoId &&
-                                !versionAlignmentPending(cached.videoId)
+                            if (cached != null &&
+                                (cached.videoId == song.videoId ||
+                                    !versionAlignmentPending(cached.videoId))
                             ) {
-                                optimisticVersionSong = cached.copy(
-                                    queueTier = song.queueTier,
-                                    queueEntryId = song.queueEntryId,
-                                    radioName = song.radioName,
-                                    playbackSource = song.playbackSource,
-                                    playbackSourceType = song.playbackSourceType,
-                                    playbackSourceId = song.playbackSourceId,
-                                )
+                                optimisticVersionSong = if (cached.videoId == song.videoId) {
+                                    song.copy(isVideo = true)
+                                } else {
+                                    cached.copy(
+                                        queueTier = song.queueTier,
+                                        queueEntryId = song.queueEntryId,
+                                        radioName = song.radioName,
+                                        playbackSource = song.playbackSource,
+                                        playbackSourceType = song.playbackSourceType,
+                                        playbackSourceId = song.playbackSourceId,
+                                    )
+                                }
                             }
                             scope.launch { switchToVideo(song, pauseWhileResolving = false) }
                         }
@@ -5038,7 +5069,8 @@ private fun BitChordApp(
                 onToggleAudioVersion = onToggleVersion,
                 isAudioVersion = menuIsAudioVersion,
                 audioVersionMissing = song.videoId in missingVersions &&
-                    YtMusicRepository.cachedVideoVersion(song.videoId) == null,
+                    YtMusicRepository.cachedVideoVersion(song.videoId) == null &&
+                    YtMusicRepository.cachedSelfVideo(song.videoId) == null,
                 // Hidden outright when there's no real YouTube id behind
                 // this row to build a link from — SongActionsMenu already
                 // drops it for a local file via `isOffline`, this catches

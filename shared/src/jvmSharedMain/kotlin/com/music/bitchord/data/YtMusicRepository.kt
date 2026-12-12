@@ -64,6 +64,15 @@ object YtMusicRepository {
     // [videoVersionMisses]: a ConcurrentHashMap cannot hold the null this
     // cache used to store, and putting one threw instead of remembering.
     private val videoVersionCache = ConcurrentHashMap<String, Song>()
+
+    // Tracks proved to BE their own official video (Attention arrived
+    // mislabelled as audio; no distinct twin exists). Kept apart from
+    // [videoVersionCache], whose same-id entries are filtered out as the
+    // old Starboy bug — a self entry here is certified, not accidental.
+    private val selfVideoCache = ConcurrentHashMap<String, Song>()
+
+    /** The certified self-video for [videoId], when the track is its own official video. */
+    fun cachedSelfVideo(videoId: String): Song? = selfVideoCache[videoId]
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
 
     // Tracks whose last video resolve failed transiently (searchFailed:
@@ -552,6 +561,7 @@ object YtMusicRepository {
      */
     suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
         if (song.isVideo) return null
+        selfVideoCache[song.videoId]?.let { return it }
         // An explicit Convert tap is the listener saying "look again":
         // a remembered miss from the silent prefetch must not answer it.
         if (forceRetry) videoVersionMisses.remove(song.videoId)
@@ -565,6 +575,7 @@ object YtMusicRepository {
     }
 
     private suspend fun resolveVideoUncached(song: Song): Song? {
+        selfVideoCache[song.videoId]?.let { return it }
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
@@ -592,8 +603,18 @@ object YtMusicRepository {
                     }
                     .getOrNull()
             }
+            // The playing track itself, when the video shelf says it IS a
+            // video upload and the strict score agrees: that is the
+            // official video mislabelled as audio (Attention), and no
+            // distinct twin will ever be found for it. An ATV row never
+            // certifies itself (isVideo false — XYZ/Ashke keep hunting
+            // their twin), and a distinct twin still outranks self below.
+            var selfCandidate: Song? = null
             val searched = async {
                 searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
+                    candidates.firstOrNull { it.videoId == song.videoId }
+                        ?.takeIf { it.isVideo && TrackMatcher.strictVideoScore(it, target) != null }
+                        ?.let { selfCandidate = it.copy(isVideo = true) }
                     TrackMatcher.bestStrictVideo(
                         candidates.filter { it.videoId != song.videoId }, target,
                     )?.copy(isVideo = true)
@@ -618,9 +639,17 @@ object YtMusicRepository {
             val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
             val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
             val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
-            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore for '${song.title}'", song.videoId)
+            // A pairing answer carrying the playing id, typed as a video
+            // and strict-scored, is the same self-certification.
+            val selfPair = paired?.takeIf {
+                it.videoId == song.videoId && it.isVideo &&
+                    TrackMatcher.strictVideoScore(it, target) != null
+            }?.copy(isVideo = true)
+            val self = selfCandidate ?: selfPair
+            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=${self?.videoId} for '${song.title}'", song.videoId)
             if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) trustedPair to false
-            else distinctFound to found.second
+            else if (distinctFound != null) distinctFound to found.second
+            else self to found.second
         }
         // searchFailed is transient (no playable clients, a bad PO token,
         // a timed-out search): it says nothing about whether the official
@@ -644,9 +673,37 @@ object YtMusicRepository {
             match = next.first
             searchFailed = next.second
         }
+        if (match == null) {
+            // Last word before a miss: ask YouTube what this upload IS.
+            // Bounded, and only a typed non-ATV row with a passing strict
+            // score certifies self — a catalogue track (ATV) answers
+            // false and the miss stands exactly as before.
+            val selfIsVideo = try {
+                withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
+                    InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
+                null
+            }
+            TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
+            if (selfIsVideo == true &&
+                TrackMatcher.strictVideoScore(song.copy(isVideo = true), target) != null
+            ) {
+                match = song.copy(isVideo = true)
+            }
+        }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
-            videoVersionCache[song.videoId] = match
+            if (match.videoId == song.videoId) {
+                selfVideoCache[song.videoId] = match
+                TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
+            } else {
+                videoVersionCache[song.videoId] = match
+            }
+            videoVersionMisses.remove(song.videoId)
             videoResolveTransient.remove(song.videoId)
             return match
         }

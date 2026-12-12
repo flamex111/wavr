@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.24
+
+- Convert to video works when the playing track already IS the official video (Attention): it is recognised as its own video instead of hunting a twin that does not exist.
+- A version swap can no longer land on the next track: skipping mid-swap cancels it instead of showing the old song's picture/version over the new one.
+- Spotify/Apple animated art no longer replaces the music video picture, and art that is showing stays instead of being downgraded or dropped when a later lookup lands.
+- Animated art lookup respects its time caps: the loop floor shows early while Apple/Spotify keep searching for the upgrade.
+- Video picture sync is tighter (smaller drift before correcting, rate nudge instead of waiting out a seek cooldown).
+
 ## v1.11.23
 
 - Convert to video picks the official music video, not a live performance cut, and "(Music Video)" uploads like Ashke are found.

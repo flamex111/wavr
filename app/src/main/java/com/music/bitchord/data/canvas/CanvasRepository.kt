@@ -1,6 +1,11 @@
 package com.music.bitchord.data.canvas
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.TrackLog
@@ -44,6 +49,34 @@ import kotlinx.coroutines.selects.select
 object CanvasRepository {
 
     private const val TAG = "CanvasRepository"
+
+    // Detached lane for work whose caller may stop waiting: the
+    // published (Apple/Spotify) lookup keeps running and caching after
+    // the floor has already been shown, and a provider stuck in a
+    // blocking call past its cap is abandoned, not awaited — a plain
+    // withTimeoutOrNull waits for the cancelled blocking job to finish,
+    // which made every cap soft (searching for a minute).
+    private val detachedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** [source] under a hard cap: past [timeoutMs] the answer is null, now. */
+    private suspend fun hardTimeout(
+        timeoutMs: Long,
+        source: suspend () -> CanvasArtwork?,
+    ): CanvasArtwork? {
+        val deferred = detachedScope.async { source() }
+        val found = try {
+            withTimeoutOrNull(timeoutMs) { deferred.await() }
+        } catch (e: CancellationException) {
+            deferred.cancel()
+            // Our own cancellation propagates; a provider throwing
+            // CancellationException from its own internals while we are
+            // still active is just a failed source.
+            if (!currentCoroutineContext().isActive) throw e
+            null
+        }
+        if (found == null && !deferred.isCompleted) deferred.cancel()
+        return found
+    }
     private const val CACHE_SIZE = 64
 
     /**
@@ -144,7 +177,10 @@ object CanvasRepository {
                     ) { it.matches(title, artist, album) }
                 }
             }
-            val publishedJob = async { resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
+            // Detached: returning the floor below must not wait on this
+            // lane (coroutineScope waits for every child), and it must
+            // keep running to cache Apple/Spotify for the upgrade pass.
+            val publishedJob = detachedScope.async { resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
                 val apple: suspend () -> CanvasArtwork? = {
                     AppleMusicCanvas.search(title, artist, album)
                         ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
@@ -190,6 +226,7 @@ object CanvasRepository {
             }
             if (floor != null) {
                 TrackLog.d(TAG, "canvas floor showing for '${song.title}' from ${floor.source}; published still searching", song.videoId)
+                loop.cancel(); other.cancel()
                 return@coroutineScope floor
             }
             val published = publishedJob.await()
@@ -380,19 +417,22 @@ object CanvasRepository {
         ): Outcome {
             val startedAt = System.currentTimeMillis()
             var transient = false
-            val found = runCatching { withTimeoutOrNull(timeoutMs) { source() } }
-                .onFailure {
-                    // Token-not-ready / catalog read failed: the source
-                    // never answered, so this must not be cached as a
-                    // miss (1.11.21: apple miss in 1ms, every song).
-                    transient = it is AppleMusicCanvas.TransientFailure || it is kotlinx.coroutines.CancellationException
-                    TrackLog.w(
-                        TAG,
-                        "canvas $name ${if (transient) "unavailable (transient, will retry)" else "failed"} for '${song.title}': ${it.message}",
-                        song.videoId,
-                    )
-                }
-                .getOrNull()
+            val found = try {
+                hardTimeout(timeoutMs, source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Token-not-ready / catalog read failed: the source
+                // never answered, so this must not be cached as a
+                // miss (1.11.21: apple miss in 1ms, every song).
+                transient = e is AppleMusicCanvas.TransientFailure
+                TrackLog.w(
+                    TAG,
+                    "canvas $name ${if (transient) "unavailable (transient, will retry)" else "failed"} for '${song.title}': ${e.message}",
+                    song.videoId,
+                )
+                null
+            }
             val took = System.currentTimeMillis() - startedAt
             return when {
                 found == null && transient -> Outcome(null, timedOut = true)
@@ -421,6 +461,12 @@ object CanvasRepository {
         // Apple cold pays a token scrape; Spotify pays a session/WebView
         // path. Neither fits the old flat 4s cap on mobile data.
         fun cap(name: String) = if (name == "apple") 12_000L else 8_000L
+        // Absolute deadlines from the start: each wait below spends only
+        // what is left of a provider's cap, never a fresh cap of its own
+        // (head-start + grace + rest used to stack past every cap).
+        val startedAt = System.currentTimeMillis()
+        fun remaining(name: String): Long =
+            (startedAt + cap(name) + 500L - System.currentTimeMillis()).coerceAtLeast(0L)
         val firstJob = async(Dispatchers.IO) { timed(firstName, cap(firstName), first) }
         val secondJob = async(Dispatchers.IO) { timed(secondName, cap(secondName), second) }
         val headStart = withTimeoutOrNull(5_000L) { firstJob.await() }
@@ -430,7 +476,7 @@ object CanvasRepository {
                 headStart
             }
             headStart != null -> {
-                val rest = withTimeoutOrNull(cap(secondName) + 500L) { secondJob.await() }
+                val rest = withTimeoutOrNull(remaining(secondName)) { secondJob.await() }
                     ?: Outcome(null, timedOut = true)
                 Outcome(rest.artwork, headStart.timedOut || rest.timedOut)
             }
@@ -440,14 +486,16 @@ object CanvasRepository {
             }.let { winner ->
                 if (winner.artwork != null) {
                     // Strict priority: Spotify/loop must not beat a
-                    // still-searching Apple that would have hit.
+                    // still-searching Apple that would have hit — but
+                    // only inside Apple's own remaining deadline.
                     val preferred = if (!firstJob.isCompleted) {
-                        withTimeoutOrNull(3_000L) { firstJob.await() }
+                        withTimeoutOrNull(minOf(3_000L, remaining(firstName))) { firstJob.await() }
                     } else null
                     firstJob.cancel(); secondJob.cancel()
                     preferred?.takeIf { it.artwork != null } ?: winner
                 } else {
-                    val rest = withTimeoutOrNull(12_500L) {
+                    val restName = if (firstJob.isCompleted) secondName else firstName
+                    val rest = withTimeoutOrNull(remaining(restName)) {
                         if (firstJob.isCompleted) secondJob.await() else firstJob.await()
                     } ?: Outcome(null, timedOut = true)
                     Outcome(rest.artwork, winner.timedOut || rest.timedOut)
@@ -471,10 +519,14 @@ object CanvasRepository {
         for (source in sources) {
             // One slow provider must not hold the whole chain: 6s each,
             // then it counts as a miss for this pass.
-            val found = runCatching { withTimeoutOrNull(6_000L) { source() } }
-                .onFailure { Log.d(TAG, "source failed: ${it.message}") }
-                .getOrNull()
-                ?: continue
+            val found = try {
+                hardTimeout(6_000L, source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d(TAG, "source failed: ${e.message}")
+                null
+            } ?: continue
             if (!accept(found)) {
                 Log.d(TAG, "rejected '${found.title}' by '${found.artist}'")
                 continue
