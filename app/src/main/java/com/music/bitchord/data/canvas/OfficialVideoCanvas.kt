@@ -64,6 +64,7 @@ object OfficialVideoCanvas {
         val stream = try {
             InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT)
                 ?: InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT, ageRestricted = true)
+                ?: InnerTubeXResolver.extractVideo(video.videoId, 360)
         } catch (e: CancellationException) {
             throw e
         } catch (e: StreamResolveException) {
@@ -84,9 +85,11 @@ object OfficialVideoCanvas {
             return null
         }
 
+        // No aspect veto: a square/vertical official video still moves,
+        // and refusing it broke the floor — every song with a proved
+        // official video gets the 5-6s loop, whatever its shape.
         if (stream.aspect < MIN_VIDEO_ASPECT) {
-            TrackLog.w(TAG, "canvas loop: twin ${video.videoId} aspect ${stream.aspect} too square for '${song.title}'", song.videoId)
-            return null
+            TrackLog.d(TAG, "canvas loop: twin ${video.videoId} aspect ${stream.aspect} square, looping anyway for '${song.title}'", song.videoId)
         }
         TrackLog.d(TAG, "canvas loop: looping official video ${video.videoId} for '${song.title}'", song.videoId)
         return CanvasArtwork(

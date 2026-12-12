@@ -112,7 +112,20 @@ object CanvasRepository {
         // answered miss either: it must not be cached for five minutes.
         var publishedTimedOut = false
         val published = resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
-            val apple: suspend () -> CanvasArtwork? = { AppleMusicCanvas.search(title, artist, album) }
+            val apple: suspend () -> CanvasArtwork? = {
+                // Apple motion artwork hangs off the album, not the track
+                // (the Lyricify Live Album Cover approach: album-level
+                // editorialVideo, CC BY-SA 4.0, Lyricify/WXRIW — see
+                // NOTICE.md). The song search misses releases whose motion
+                // art only the album record carries, so fall back to the
+                // album lookup and retitle it to this track: identity was
+                // established by album+artist scoring inside searchAlbum.
+                AppleMusicCanvas.search(title, artist, album)
+                    ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
+                        AppleMusicCanvas.searchAlbum(albumName, artist)
+                            ?.copy(title = title, artist = artist, album = albumName)
+                    }
+            }
             val spotify: suspend () -> CanvasArtwork? = {
                 if (AppSettings.disableSpotifyCanvas.value) null
                 else SpotifyCanvas.search(title, artist, album)
@@ -152,7 +165,15 @@ object CanvasRepository {
         return coroutineScope {
             val loop = async {
                 if (AppSettings.animatedCanvas.value) {
-                    resolve(videoKey, withAlbum = true) { OfficialVideoCanvas.search(song) }
+                    // A loop miss is never cached: it is usually transient
+                    // (twin not warmed yet, extraction refused once) and
+                    // caching it for five minutes is exactly "Convert to
+                    // video works but No animated clip found" (Starboy).
+                    // A true no-twin answer stays cheap via resolveVideo's
+                    // own miss cache.
+                    resolve(videoKey, withAlbum = true, shouldCache = { it != null }) {
+                        OfficialVideoCanvas.search(song)
+                    }
                 } else null
             }
             val other = async {

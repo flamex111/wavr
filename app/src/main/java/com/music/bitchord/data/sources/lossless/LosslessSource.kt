@@ -69,8 +69,15 @@ class LosslessSource(
             // launch bootstrap finishing): Jackpot skipped Tidal, then
             // "tidal-web verified" arrived and that track stayed opus.
             // Wait briefly for it inside the upgrade race instead.
-            val landed = withTimeoutOrNull(3_000L) {
-                provider.session.verified.first { it }
+            // Only a never-verified/launching session gets the wait. A
+            // refused/expired one (captcha needed) must not hold every
+            // upgrade race for 3s while Qobuz already carries FLAC.
+            val landed = if (provider.session.expired.value || provider.session.refused.value) {
+                null
+            } else {
+                withTimeoutOrNull(3_000L) {
+                    provider.session.verified.first { it }
+                }
             }
             if (landed == null) {
                 TrackLog.d(TAG, "$displayName: not verified — skipping search")
@@ -130,7 +137,7 @@ class LosslessSource(
         val stream = try {
             provider.stream(providerTrackId)
         } catch (e: VerificationRequired) {
-            TrackLog.w(TAG, "${provider.label}: verification expired; verify again on the Sources screen")
+            TrackLog.w(TAG, "${provider.label}: verify needed in Settings > Sources (one tap); skipping until verified")
             return null
         } catch (e: ZarzException) {
             TrackLog.w(TAG, "${provider.label}: stream failed: ${e.message}")

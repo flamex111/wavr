@@ -439,6 +439,13 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                         rebootstrapTried = true
                         if (trySilentRebootstrap()) continue
                     }
+                    // Renewed, still refused, re-bootstrap needs the
+                    // captcha: one clear verify state for the Sources
+                    // screen, session lost once (one notice), and this
+                    // provider stops being asked until verified again —
+                    // it must not spam or slow the other provider.
+                    _refused.value = true
+                    TrackLog.w(TAG, "$appVersion: verify needed in Settings > Sources (captcha); not retrying silently")
                     mutex.withLock { lose(current) }
                     throw VerificationRequired()
                 }
@@ -517,7 +524,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                         expiresAt = expiryFrom(fields, now.toEpochMilliseconds()),
                     ),
                 )
-                TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt} (expires_in=${fields.str("expires_in")})")
+                TrackLog.d(TAG, "$appVersion: session renewed until ${record.expiresAt} (expires_in=${fields.str("expires_in")} expires_at=${fields.str("expires_at")})")
                 RefreshResult.Renewed
             } else {
                 TrackLog.w(TAG, "$appVersion: session refresh returned HTTP ${response.code}")
@@ -607,8 +614,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         fun expiryFrom(fields: JsonObject, nowMs: Long): String {
             val stated = fields["expires_at"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }.orEmpty()
             if (parseExpiry(stated) != null) return stated
+            // expires_in arrives empty, as a string, or as a double
+            // depending on the grant; toLongOrNull alone read the last
+            // two as "no end stated" and renewal timing went blind.
             val seconds = fields["expires_in"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
-                ?.toLongOrNull()?.takeIf { it > 0L } ?: return stated
+                ?.trim()?.toDoubleOrNull()?.toLong()?.takeIf { it > 0L } ?: return stated
             return Instant.fromEpochMilliseconds(nowMs + seconds * 1000L).toString()
         }
 

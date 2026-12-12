@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.21
+
+- Live album art no longer says "not available" for songs whose clip was seconds away: a first miss is retried while the official-video twin warms, the 5-6 second loop is not refused for a square video, and Apple Music album motion artwork (the Lyricify Live Album Cover approach) is asked when the song search misses. Apple first, then Spotify, then the loop — unchanged.
+- Video mode lyrics: position readings keep flowing while the video buffers, so the synced line below the video keeps advancing; the playhead source is written to Copy log.
+- Tidal: a session the broker still refuses after renewal, where silent re-bootstrap needs the browser check, now lands in one clear "verify in Settings > Sources" state instead of repeated expired notices, and stops holding up Qobuz lossless.
+- Lossless lands sooner: an unverified/refused provider no longer holds the upgrade race, and Monochrome's empty answers are not re-probed every track.
+
 ## v1.11.20
 
 - Convert to video no longer dies on a proved video: the playing track itself is never taken as its own video twin, a transient picture-extraction failure does not grey the menu out, and once the official video is found the menu stays found (Starboy, Shape of You).

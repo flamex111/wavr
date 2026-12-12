@@ -107,6 +107,8 @@ class MonochromeSource(
         }
 
         private const val SEARCH_TTL_MS = 10 * 60_000L
-        private const val EMPTY_SEARCH_TTL_MS = 60_000L
+        // Empty/401 answers are server-side, not track-side: re-asking
+        // every track wasted race time beside Qobuz. Ten minutes.
+        private const val EMPTY_SEARCH_TTL_MS = 10 * 60_000L
     }
 }

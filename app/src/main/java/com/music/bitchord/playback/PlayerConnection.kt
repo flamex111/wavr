@@ -584,11 +584,18 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     // Nothing is lost by stopping: `sync` above runs on the controller's own
     // events, and the first thing that happens on the way back is a fresh read.
     val foreground = rememberIsForeground()
-    LaunchedEffect(controller, state.isPlaying, foreground) {
-        while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
-            val duration = controller.duration.coerceAtLeast(0L)
-            if (duration != state.durationMs) state = state.copy(durationMs = duration)
+    // Keyed on playWhenReady as well as isPlaying: a buffering video
+    // item reports isPlaying=false while its picture is about to move,
+    // and gating the poll on isPlaying alone froze every position
+    // reading — scrubber and the lyric strip below the video — until
+    // the next player event.
+    LaunchedEffect(controller, foreground) {
+        while (controller != null && foreground) {
+            if (controller.playWhenReady) {
+                position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+                val duration = controller.duration.coerceAtLeast(0L)
+                if (duration != state.durationMs) state = state.copy(durationMs = duration)
+            }
             delay(500)
         }
     }
