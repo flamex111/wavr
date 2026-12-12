@@ -113,9 +113,21 @@ class ChunkedDataSource(
             .setPosition(position)
             .setLength(length)
             .build()
-        try {
+        var attempt = 0
+        while (true) {
+          try {
             upstream.open(spec)
-        } catch (e: Exception) {
+            break
+          } catch (e: InterruptedIOException) {
+            // A range interrupted mid-flight (the repeated VISIONOS
+            // refusals) is retried in place instead of surfacing as a
+            // stall; a genuinely cancelled read (thread interrupted, e.g.
+            // read-ahead dropped) still throws at once.
+            if (Thread.currentThread().isInterrupted || ++attempt > MAX_RANGE_RETRIES) throw e
+            TrackLog.w(TAG, "range $position interrupted, retry $attempt")
+            runCatching { upstream.close() }
+            Thread.sleep(RANGE_RETRY_MS * attempt)
+          } catch (e: Exception) {
             // Which client minted the URL is the first thing worth knowing when
             // a range is refused, and it isn't recoverable from anywhere else by
             // the time this surfaces as a playback error. A cancelled read-ahead
@@ -132,6 +144,7 @@ class ChunkedDataSource(
                 report(spec, e)
             }
             throw e
+          }
         }
         chunkRemaining = length
         chunkOpen = true
@@ -198,6 +211,8 @@ class ChunkedDataSource(
 
         /** Enough to ride out a truncated range, not enough to hang on a dead one. */
         const val MAX_EMPTY_RANGES = 3
+        const val MAX_RANGE_RETRIES = 2
+        const val RANGE_RETRY_MS = 250L
     }
 
     /** Wraps [upstream]'s sources so everything opened through it is ranged. */

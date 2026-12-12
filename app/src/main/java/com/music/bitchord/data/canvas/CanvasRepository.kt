@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.selects.select
 
 /**
  * Finds the looping video that belongs behind a track's or a release's cover
@@ -59,11 +61,15 @@ object CanvasRepository {
             size > CACHE_SIZE
     }
 
-    // Skipping through a queue fires a lookup per track. Serialising them
-    // keeps three providers' worth of requests off the wire at once, and means
-    // a track that was already resolved by the time its turn comes up is
-    // answered from the cache instead of fetched again.
-    private val lock = Mutex()
+    // One lock per cache key, not one for everything: a single global lock
+    // serialised the current track behind next/prev prefetch lookups, which
+    // is most of the ~20s "Searching animated clip..." wait. Same key still
+    // serialises (no duplicate fetch for one song); different songs proceed
+    // in parallel, bounded by the per-provider timeout in firstHit.
+    private val keyLocks = object : LinkedHashMap<String, Mutex>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Mutex>) = size > 128
+    }
+    private fun lockFor(key: String): Mutex = synchronized(keyLocks) { keyLocks.getOrPut(key) { Mutex() } }
 
     /**
      * The canvas for [song], or null when there isn't one. Never throws.
@@ -92,19 +98,19 @@ object CanvasRepository {
         val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
         val key = cacheKey("song|${song.videoId}", spotifyFirst, spotifyDisabled)
 
+        // Krishna's order: Apple Music animated art first, then Spotify
+        // canvas, then the 5-6s official-video loop. Tidal/community are
+        // not dropped, but they no longer sit in front of the loop: they
+        // race it below, first hit wins.
         val published = resolve(key, album != null) {
             if (spotifyFirst) {
                 firstHit(
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
                     { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.search(title, artist, album) },
-                    { TidalCanvas.search(title, artist, album) },
-                    { CommunityCanvas.search(title, artist, album) },
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.search(title, artist, album) },
                 ) { it.matches(title, artist, album) }
             }
@@ -117,7 +123,6 @@ object CanvasRepository {
         // video loop back there left exactly the no-canvas songs with no
         // clip at all. Its own cache key, so a provider miss and a video
         // hit/miss settle independently.
-        if (!AppSettings.animatedCanvas.value) return null
         val videoKey = "$key|video"
         // Convert to video may have proven a video exists after this
         // fallback cached a miss; that miss must not keep answering
@@ -127,8 +132,35 @@ object CanvasRepository {
                 if (cache[videoKey]?.artwork == null) cache.remove(videoKey)
             }
         }
-        return resolve(videoKey, withAlbum = true) {
-            OfficialVideoCanvas.search(song)
+        // Race the official-video loop against the remaining published
+        // sources: whichever answers first is shown, the loser is cancelled.
+        // Sequentially this chain was Apple+Tidal+Community+Spotify+pairing+
+        // extraction end to end, which is the 20-second searching state.
+        return coroutineScope {
+            val loop = async {
+                if (AppSettings.animatedCanvas.value) {
+                    resolve(videoKey, withAlbum = true) { OfficialVideoCanvas.search(song) }
+                } else null
+            }
+            val other = async {
+                resolve("$key|other", album != null) {
+                    firstHit(
+                        { TidalCanvas.search(title, artist, album) },
+                        { CommunityCanvas.search(title, artist, album) },
+                    ) { it.matches(title, artist, album) }
+                }
+            }
+            val first = select<CanvasArtwork?> {
+                loop.onAwait { it }
+                other.onAwait { it }
+            }
+            if (first != null) {
+                loop.cancel(); other.cancel(); first
+            } else {
+                // First to answer was a miss; the other may still hit.
+                val second = if (loop.isCompleted) other.await() else loop.await()
+                second
+            }
         }
     }
 
@@ -185,7 +217,7 @@ object CanvasRepository {
             spotifyDisabled = AppSettings.disableSpotifyCanvas.value,
         )
         return synchronized(cache) {
-            cache[key]?.artwork ?: cache["$key|video"]?.artwork
+            cache[key]?.artwork ?: cache["$key|other"]?.artwork ?: cache["$key|video"]?.artwork
         }?.takeUnless { AppSettings.disableSpotifyCanvas.value && it.source == CanvasSource.SPOTIFY }
     }
 
@@ -215,9 +247,9 @@ object CanvasRepository {
             } else {
                 firstHit(
                     { AppleMusicCanvas.searchAlbum(name, credit) },
+                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
                     { TidalCanvas.searchAlbum(name, credit) },
                     { CommunityCanvas.searchAlbum(name, credit) },
-                    { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             }
         }
@@ -231,7 +263,7 @@ object CanvasRepository {
         key: String,
         withAlbum: Boolean,
         lookUp: suspend () -> CanvasArtwork?,
-    ): CanvasArtwork? = lock.withLock {
+    ): CanvasArtwork? = lockFor(key).withLock {
         synchronized(cache) {
             cache[key]?.let {
                 if (it.reusable(withAlbum) &&
@@ -281,7 +313,9 @@ object CanvasRepository {
         accept: (CanvasArtwork) -> Boolean,
     ): CanvasArtwork? {
         for (source in sources) {
-            val found = runCatching { source() }
+            // One slow provider must not hold the whole chain: 4s each,
+            // then it counts as a miss for this pass.
+            val found = runCatching { withTimeoutOrNull(4_000L) { source() } }
                 .onFailure { Log.d(TAG, "source failed: ${it.message}") }
                 .getOrNull()
                 ?: continue

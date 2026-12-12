@@ -586,7 +586,12 @@ object YtMusicRepository {
             val paired = withTimeoutOrNull(if (found.first != null) 400L else OFFICIAL_PAIR_TIMEOUT_MS) {
                 official.await()
             }
-            if (paired != null) paired to false else found
+            // Pairing wins only if it is not a wrong take: YouTube has
+            // paired a live-concert cut for Blinding Lights / New Rules
+            // while the official music video existed. A live-looking pair
+            // falls through to the strict search answer instead.
+            val trustedPair = paired?.takeIf { TrackMatcher.isPlausibleOfficialVideo(it, target) }
+            if (trustedPair != null) trustedPair to false else found
         }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
@@ -687,8 +692,13 @@ object YtMusicRepository {
      */
     private fun videoQueries(target: TrackMatcher.Target): List<String> {
         val base = TrackMatcher.queries(target)
-        val official = base.firstOrNull()?.let { "$it official video" }
-        return (listOfNotNull(official) + base).distinct()
+        val first = base.firstOrNull()
+        // "official music video" first: label-channel uploads are titled
+        // exactly that ("Xyz (Official Music Video) Real Boss"), and the
+        // plainer query's results often never surface them as candidates.
+        val officialMusicVideo = first?.let { "$it official music video" }
+        val official = first?.let { "$it official video" }
+        return (listOfNotNull(officialMusicVideo, official) + base).distinct()
     }
 
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {

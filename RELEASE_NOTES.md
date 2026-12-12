@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.19
+
+- Convert to video plays the official music video, not a live/concert cut (Blinding Lights, New Rules); label-channel official uploads are found too (XYZ).
+- Animated art in Krishna's order: Apple Music first, then Spotify Canvas, then the 5-6 second official-video loop — and it actually shows, without the long searching wait or the menu flipping back to "No animated clip found".
+- Tidal/Qobuz verification lasts: sessions renew well before expiry and silently re-bootstrap if refused, instead of "verification over" after a few minutes.
+- Lossless/Hi-Res lands faster and more reliably instead of falling back to YouTube Opus.
+- Video player: picture warms faster, interrupted ranges retry instead of stalling, and the synced lyric line below the video keeps advancing in video mode.
+
 ## v1.11.18
 
 - Song-change art transition is back to the previous build's, exactly as it was.

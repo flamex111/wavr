@@ -46,6 +46,13 @@ object CanvasMenuStatus {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
     fun publish(videoId: String, hasClip: Boolean, searching: Boolean) {
+        // Found is sticky per song: three publishers race (session lookup,
+        // hasClip effect, AutoMix-promoted clip), and the last one used to
+        // flip the menu to "No animated clip found" over a clip that had
+        // just played. A downgrade for the same song is ignored; a new
+        // song (different videoId) publishes normally.
+        val current = _state.value
+        if (current.videoId == videoId && current.hasClip && !hasClip) return
         _state.value = State(videoId, hasClip, searching)
         // Keep the legacy flows below in step: tools/wavr_ui56.py used to
         // inject them at CI time, and surfaces still read them.
@@ -216,7 +223,7 @@ internal class PlayerArtwork(
     val url: String?,
     private val context: PlatformContext,
     /** The last track's cover, drawn in this one's place until it loads — see [lastCover]. */
-    private val holdOver: MemoryCache.Key? = null,
+    private var holdOver: MemoryCache.Key? = null,
 ) {
     /**
      * Whether the cover is on screen. Keyed on the artwork rather than on the
@@ -300,7 +307,13 @@ internal class PlayerArtwork(
             decodedCover = state.result.decodedAutoMixCover()
             decodedDuringMix = PlayerPlatform.host.autoMixVisualState?.value?.takeIf { it.mixActive }?.generation
         }
-        if (state is AsyncImagePainter.State.Error) failed = true
+        if (state is AsyncImagePainter.State.Error) {
+            failed = true
+            // The previous track's cover must not sit indefinitely over a
+            // cover that failed: drop the hold-over so the retry/placeholder
+            // is this song's, not the last one's.
+            holdOver = null
+        }
     }
 
     internal fun retry() {
@@ -329,9 +342,13 @@ internal fun PrefetchNextCanvas(queue: List<Song>, queueIndex: Int) {
     LaunchedEffect(next?.videoId, prev?.videoId, enabled, metered, overCellular) {
         if (!enabled) return@LaunchedEffect // wavr: prefetch on mobile data too, like the display gate
         delay(1_500)
+        // Next and prev in parallel, and neither serialises ahead of the
+        // current track (per-key locks in CanvasRepository).
         listOfNotNull(next, prev).forEach { song ->
-            if (PlayerPlatform.host.cachedCanvas(song) == null)
-                runCatching { PlayerPlatform.host.canvasFor(song) }
+            launch {
+                if (PlayerPlatform.host.cachedCanvas(song) == null)
+                    runCatching { PlayerPlatform.host.canvasFor(song) }
+            }
         }
     }
 }
@@ -372,11 +389,14 @@ internal fun PrefetchNextArtwork(queue: List<Song>, queueIndex: Int) {
 }
 
 @Composable
-internal fun rememberPlayerArtwork(remoteArt: String?): PlayerArtwork {
+internal fun rememberPlayerArtwork(remoteArt: String?, songKey: String = ""): PlayerArtwork {
     val context = LocalPlatformContext.current
     val artUrl = remoteArt?.artworkAt(ART_PX)
     val last = remember { arrayOfNulls<PlayerArtwork>(1) }
-    val art = remember(artUrl) {
+    // Keyed by song identity as well as URL: URL-only keying carried the
+    // previous track's artwork state (and its hold-over placeholder) into
+    // a song whose cover had not loaded, so the wrong art sat on screen.
+    val art = remember(songKey, artUrl) {
         PlayerArtwork(artUrl, context, last[0]?.lastCover).also { last[0] = it }
     }
     LaunchedEffect(artUrl, art.failed) {

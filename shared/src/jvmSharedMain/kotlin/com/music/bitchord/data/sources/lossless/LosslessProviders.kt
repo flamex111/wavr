@@ -97,8 +97,15 @@ sealed class LosslessProvider(val id: String, val label: String, appVersion: Str
         override suspend fun search(query: String, limit: Int): List<LosslessTrack> {
             val url = "$API/search/tracks?query=${query.encodeURLParameter()}&limit=$limit&offset=0" +
                 "&countryCode=US&locale=en_US&deviceType=BROWSER"
-            val (code, body) = http(url, headers = mapOf("Authorization" to "Bearer ${accessToken()}"))
-            if (code == 401) token = ""
+            var (code, body) = http(url, headers = mapOf("Authorization" to "Bearer ${accessToken()}"))
+            if (code == 401) {
+                // Stale search token: clear and retry once instead of failing
+                // this search (which read as lossless simply not happening).
+                token = ""
+                val retry = http(url, headers = mapOf("Authorization" to "Bearer ${accessToken()}"))
+                code = retry.first; body = retry.second
+                if (code == 401) token = ""
+            }
             val items = body?.jsonObject?.get("items")?.jsonArray ?: throw ZarzException("Tidal search failed (HTTP $code)")
             return items.mapNotNull { element ->
                 val track = element.jsonObject

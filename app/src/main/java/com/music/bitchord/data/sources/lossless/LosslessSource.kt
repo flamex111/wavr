@@ -69,7 +69,7 @@ class LosslessSource(
             // launch bootstrap finishing): Jackpot skipped Tidal, then
             // "tidal-web verified" arrived and that track stayed opus.
             // Wait briefly for it inside the upgrade race instead.
-            val landed = withTimeoutOrNull(8_000L) {
+            val landed = withTimeoutOrNull(3_000L) {
                 provider.session.verified.first { it }
             }
             if (landed == null) {

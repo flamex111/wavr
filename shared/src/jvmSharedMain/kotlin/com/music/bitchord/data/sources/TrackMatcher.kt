@@ -209,7 +209,26 @@ object TrackMatcher {
                 val got0 = parseTitle(candidate.title, candidate.artist)
                 val got = if (wanted.core == got0.core) got0
                     else parseTitle(candidate.title, target.artist)
-                if (wanted.core != got.core || !wanted.versions.containsAll(got.versions)) return@mapNotNull null
+                val listingWords = normalize(candidate.title + " " + candidate.artist)
+                    .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.filter { it.isNotEmpty() }
+                val listing = listingWords.toSet()
+                val drift = target.durationSec?.let { expected ->
+                    secondsOf(candidate.durationText)?.let { abs(expected - it) }
+                }
+                // Label-channel official upload: "Xyz (Official Music Video)
+                // Real Boss | Hip Hop Rap" on THUG NATION STUDIOS. The title
+                // core reads "xyz real boss" (song + artist trailing) and the
+                // channel is the label, not the artist, so both ordinary gates
+                // rejected the artist's own video. Admit only the tight shape:
+                // exact song words + exact artist words, the full official
+                // phrase, runtime within 15s, no reject words (checked below).
+                val artistWords = artistNames(target.artist).flatten()
+                val labelOfficial = got.words == wanted.words + artistWords &&
+                    normalize(candidate.title).contains("official music video") &&
+                    drift != null && drift <= 15
+                if ((wanted.core != got.core && !labelOfficial) ||
+                    !wanted.versions.containsAll(got.versions)
+                ) return@mapNotNull null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
                 // (Official Video)" then failed the shared-artist gate and
@@ -225,25 +244,52 @@ object TrackMatcher {
                 // "(8D AUDIO) - The Weeknd | Starboy" under a stranger
                 // channel ("3D Music") and converted to that instead of
                 // the official video.
-                if (!blankCreditOfficial &&
+                if (!blankCreditOfficial && !labelOfficial &&
                     !sharesArtistStrict(target.artist, candidate.artist)
                 ) return@mapNotNull null
-                val listing = normalize(candidate.title + " " + candidate.artist)
-                    .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
                 if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) {
                     return@mapNotNull null
                 }
-                val drift = target.durationSec?.let { expected ->
-                    secondsOf(candidate.durationText)?.let { abs(expected - it) }
-                }
                 if (drift != null && drift > VIDEO_DURATION_LIMIT_SEC) return@mapNotNull null
+                // "Official music video" and a VEVO channel outrank a generic
+                // "official" upload; a blank credit admitted on the word
+                // official alone ranks below every artist-channel match, so
+                // it can never beat the artist's own video (52 Bars shape).
+                val officialMusicVideo =
+                    if (normalize(candidate.title).contains("official music video")) 2_000 else 0
+                val vevo = if (normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")) 500 else 0
                 val official = if ("official" in listing) 1_000 else 0
-                val exactArtist = if (artistNames(target.artist) == artistNames(candidate.artist)) 100 else 0
-                candidate to (official + exactArtist - (drift ?: 60))
+                val credit = when {
+                    artistNames(target.artist) == artistNames(candidate.artist) -> 400
+                    sharesArtistStrict(target.artist, candidate.artist) -> 200
+                    labelOfficial -> 50
+                    else -> 0
+                }
+                candidate to (officialMusicVideo + vevo + official + credit - (drift ?: 60))
             }
             .sortedByDescending { it.second }
             .firstOrNull()
             ?.first
+    }
+
+    /**
+     * Whether YouTube's own Song/Video pairing may be trusted for [target].
+     * The pairing is authoritative about identity, not about take: it has
+     * handed back a live-concert cut for Blinding Lights / New Rules while
+     * the official music video existed. Reject only the clear wrong-take
+     * shapes (reject words the wanted title doesn't carry, or a title core
+     * that is neither the song nor song+artist); duration and channel are
+     * not re-judged, so a long-intro official video still passes.
+     */
+    fun isPlausibleOfficialVideo(candidate: Song, target: Target): Boolean {
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.core.isEmpty()) return false
+        val got = parseTitle(candidate.title, target.artist)
+        val listing = normalize(candidate.title + " " + candidate.artist)
+            .split(WORD_SPLIT).map { it.replace(NON_ALNUM, "") }.toSet()
+        if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions }) return false
+        val artistWords = artistNames(target.artist).flatten()
+        return got.core == wanted.core || got.words == wanted.words + artistWords
     }
 
     /** [sharesArtist] plus channel spellings: "TheWeekndVEVO", "X - Topic", "XOfficial". */
@@ -262,6 +308,7 @@ object TrackMatcher {
     private val VIDEO_REJECT_WORDS = setOf(
         "cover", "tribute", "karaoke", "instrumental", "remix", "nightcore",
         "sped", "slowed", "reverb", "lofi", "acoustic", "live", "mashup",
+        "performance", "concert", "stage", "tour",
         "parody", "reaction", "tutorial", "lesson", "8d", "3d", "8daudio",
         "3daudio", "bass", "boosted", "surround",
     )
