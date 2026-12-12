@@ -120,7 +120,10 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     // animated-art switch neither re-runs nor cancels the lookup, and the
     // found clip stays in [canvas] so switching back shows it in the same
     // frame instead of searching again.
-    LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas) {
+    // canvasEnabled is a key too: toggling "Show animated clip" back on
+    // must re-run the lookup, or a miss settled while it was off (the
+    // video-loop fallback is gated on the switch) answers forever.
+    LaunchedEffect(song.videoId, song.albumName, searchAllowedNow, prioritizeSpotifyCanvas, disableSpotifyCanvas, canvasEnabled) {
         if (song.isVideo) {
             // The full video is already the picture; a canvas lookup here
             // only competes with its stream for the same extraction path.
@@ -192,6 +195,13 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
     val hasClipNow = knownClip != null
     LaunchedEffect(hasClipNow, song.videoId) {
         if (hasClipNow) {
+            // Which source supplied the live art, in Copy log: Apple,
+            // Spotify, or the official-video loop.
+            com.music.bitchord.data.TrackLog.d(
+                "Canvas",
+                "live album art showing for '${song.title}' from ${knownClip?.source}",
+                song.videoId,
+            )
             CanvasMenuStatus.publish(song.videoId, hasClip = true, searching = false)
         } else if (WavrCanvasStatus.clipSongId.value != song.videoId) {
             WavrCanvasStatus.hasClip.value = false

@@ -71,6 +71,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         @SerialName("session_id") val sessionId: String = "",
         @SerialName("session_secret") val sessionSecret: String = "",
         @SerialName("expires_at") val expiresAt: String = "",
+        // Whether this install ever held a session. A cleared record
+        // keeps its install_id, which is all bootstrap needs, so a lost
+        // session can still be silently re-granted; a never-verified
+        // record must not bootstrap-attempt on every watcher tick.
+        @SerialName("had_session") val hadSession: Boolean = false,
     ) {
         fun expiry(): Instant? = parseExpiry(expiresAt)
         fun usable(now: Instant) = sessionId.isNotBlank() && sessionSecret.isNotBlank() && (expiry()?.let { now < it } ?: true)
@@ -153,16 +158,32 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * here — that stays the listener's explicit verify tap.
      */
     suspend fun trySilentRebootstrap(): Boolean {
-        if (record.sessionId.isBlank()) return false
-        val granted = runCatching { verificationUrl().isEmpty() }
-            .onFailure { if (it is CancellationException) throw it }
-            .getOrDefault(false)
-        if (granted) {
-            TrackLog.d(TAG, "$appVersion: silent re-bootstrap granted, verified until ${record.expiresAt}")
-            consecutiveRefusals = 0
-            breakerOpenUntilMs = 0L
+        // A cleared record (session lost, install_id retained) can still
+        // be re-granted outright; only a never-verified install is held
+        // back, so the watcher does not bootstrap a source nobody turned on.
+        if (record.sessionId.isBlank() && !record.hadSession && !_expired.value) {
+            TrackLog.d(TAG, "$appVersion: silent re-bootstrap skipped, never verified")
+            return false
         }
-        return granted
+        // Every outcome is logged: failure used to be silent, so a Copy
+        // log could not tell captcha-demanded from network error from
+        // the blank-session guard — exactly the Qobuz 428 report.
+        val url = try {
+            verificationUrl()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w(TAG, "$appVersion: silent re-bootstrap failed: ${e.message}")
+            return false
+        }
+        if (url.isNotEmpty()) {
+            TrackLog.w(TAG, "$appVersion: silent re-bootstrap needs the browser check (captcha); not following silently")
+            return false
+        }
+        TrackLog.d(TAG, "$appVersion: silent re-bootstrap granted, verified until ${record.expiresAt}")
+        consecutiveRefusals = 0
+        breakerOpenUntilMs = 0L
+        return true
     }
 
     /**
@@ -178,7 +199,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     /** Drops [stale] (if still the one held) and reports it lost. */
     private fun lose(stale: Record) {
         if (record != stale || stale.sessionId.isBlank()) return
-        save(stale.cleared())
+        save(stale.cleared().copy(hadSession = true))
         _expired.value = true
         _lost.tryEmit(Unit)
     }
@@ -197,17 +218,17 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
     }
 
     private fun save(next: Record) {
-        record = next
-        LosslessStore.write(key, json.encodeToString(Record.serializer(), next))
-        _verified.value = next.usable(Clock.System.now())
-        _expiresAt.value = next.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
+        record = if (next.usable(Clock.System.now())) next.copy(hadSession = true) else next
+        LosslessStore.write(key, json.encodeToString(Record.serializer(), record))
+        _verified.value = record.usable(Clock.System.now())
+        _expiresAt.value = record.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
         if (_verified.value) { _expired.value = false; _refused.value = false; consecutiveRefusals = 0; breakerOpenUntilMs = 0L }
     }
 
     /** Drops the session by hand (the switch): no [lost] report, and no longer [expired]. */
     fun forget() {
         _expired.value = false
-        save(record.cleared())
+        save(record.cleared().copy(hadSession = false))
     }
 
     /**
@@ -282,6 +303,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         refresh(onlyIfDue = true)
         var providerRetries = 0
         var refusalRetried = false
+        var rebootstrapTried = false
         while (true) {
             val current = record
             if (!current.usable(Clock.System.now())) {
@@ -408,6 +430,14 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                                 (error?.str("error")?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()) +
                                 " (code=$code origin=$origin, session kept)",
                         )
+                    }
+                    // Refused again after a successful renewal: this used
+                    // to lose the session with no re-bootstrap attempt at
+                    // all, the one lose path that never asked the broker
+                    // for a fresh session. Ask once before giving up.
+                    if (!rebootstrapTried) {
+                        rebootstrapTried = true
+                        if (trySilentRebootstrap()) continue
                     }
                     mutex.withLock { lose(current) }
                     throw VerificationRequired()

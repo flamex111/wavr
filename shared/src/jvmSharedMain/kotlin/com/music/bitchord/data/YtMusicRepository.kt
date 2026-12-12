@@ -80,7 +80,8 @@ object YtMusicRepository {
     private val versionTimeMaps = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
-    fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
+    fun cachedVideoVersion(videoId: String): Song? =
+        videoVersionCache[videoId]?.takeIf { it.videoId != videoId }
 
     /** Switching [audioId] back to video returns to [video], the row it was converted from. */
     fun rememberVideoVersion(audioId: String, video: Song) {
@@ -512,7 +513,7 @@ object YtMusicRepository {
     suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
         if (song.isVideo) return null
         if (forceRetry) videoVersionMisses.remove(song.videoId)
-        videoVersionCache[song.videoId]?.let { return it }
+        videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
         // All queries at once rather than one after another, each bounded:
@@ -548,7 +549,12 @@ object YtMusicRepository {
             val paired = withTimeoutOrNull(400L) { official.await() }
             paired to searched
         }
-        val trustedPair = paired?.takeIf { TrackMatcher.isPlausibleOfficialVideo(it, target) }
+        // The twin must be a different upload: a same-id answer is the
+        // audio row itself, and caching it made Convert answer
+        // "no distinct video" from cache (Starboy/Shape of You).
+        val trustedPair = paired?.takeIf {
+            it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
+        }
         if (trustedPair != null) {
             videoVersionCache[song.videoId] = trustedPair
             return trustedPair
@@ -569,7 +575,9 @@ object YtMusicRepository {
             // contract the audio switch already uses in reverse.
             // Strict official-video matching only (see TrackMatcher.bestStrictVideo):
             // a third-party cover must never win convert-to-video.
-            val match = TrackMatcher.bestStrictVideo(candidates, target)
+            val match = TrackMatcher.bestStrictVideo(
+                candidates.filter { it.videoId != song.videoId }, target,
+            )
             if (match != null) {
                 val video = match.copy(isVideo = true)
                 Log.d(TAG, "video switch: '${song.title}' -> '${video.title}' ($query)")
