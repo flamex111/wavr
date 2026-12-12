@@ -1327,6 +1327,31 @@ fun NowPlayingScreen(
                 showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
+    // Video-mode lyric proof, in Copy log: which clock the strip below
+    // the video is reading, whether it is advancing, and why the strip
+    // is or is not on screen. "Video m lyrics sync nhi" was
+    // undiagnosable without this.
+    LaunchedEffect(videoMode, song.videoId) {
+        if (!videoMode) return@LaunchedEffect
+        while (true) {
+            val lines = lyricsTranslation.displayedLyrics
+            com.music.bitchord.data.TrackLog.d(
+                "Lyrics",
+                "video lyrics playhead raw=${position.positionMs}ms " +
+                    "lyric=${lyricsPlayhead.positionMs}ms isPlaying=$isPlaying " +
+                    "reported=${position.isPlaying} advancing=${position.advancing} " +
+                    "lines=${lines.size} synced=${lines.count { it.timeMs > 0L }} " +
+                    "strip=" + when {
+                        lyricsOpen -> "hidden:lyricsOpen"
+                        !syncedLyricsEnabled -> "hidden:syncedOff"
+                        hideLyricsPreview -> "hidden:previewOff"
+                        else -> "visible"
+                    },
+                song.videoId,
+            )
+            delay(5_000L)
+        }
+    }
     val lyricsShareEnabled = lyricsShareAvailable
     val lyricPicker = rememberLyricsPicker(
         song = song,

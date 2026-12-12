@@ -171,6 +171,32 @@ internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
         // than pulling a playing clip out from under itself.
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = true)
         canvas = PlayerPlatform.host.canvasFor(song) ?: canvas
+        // A first miss is often just early: the video twin is still
+        // warming (Convert proves it seconds later) or extraction was
+        // refused once. Settling on it published "No animated clip
+        // found" for songs whose loop was seconds away — Krishna's
+        // "sabka not available". Retry a few times, menu honestly
+        // searching meanwhile, before a miss is final.
+        var retries = 0
+        while (canvas == null && retries < 3) {
+            retries++
+            delay(4_000L)
+            canvas = PlayerPlatform.host.canvasFor(song)
+            if (canvas != null) {
+                com.music.bitchord.data.TrackLog.d(
+                    "Canvas",
+                    "live album art found on retry $retries for '${song.title}' from ${canvas?.source}",
+                    song.videoId,
+                )
+            }
+        }
+        if (canvas == null) {
+            com.music.bitchord.data.TrackLog.w(
+                "Canvas",
+                "canvas final miss for '${song.title}' after $retries retries",
+                song.videoId,
+            )
+        }
         searched = true
         CanvasMenuStatus.publish(song.videoId, canvas != null, searching = false)
     }
