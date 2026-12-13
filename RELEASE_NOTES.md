@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.26
+
+- Convert to video and the animated loop now have a failsafe picture source: when every InnerTubeX client is refused/unplayable (Starboy), the video stream is derived through NewPipe/VISIONOS and probed before playing, instead of a static cover and a video that never starts.
+- Convert lands the picture where the audio actually is: a preload that resolved late seeks to the live audio position on commit instead of starting seconds behind and nudging.
+- Alignment measurement retries on onset attacks when the energy correlation is too weak, so the swap (and lyrics with it) can still land on the musical moment; confidence gates are unchanged.
+- Animated loop extraction tries 720/360 plain and age-restricted in turn, and one late art retry runs so a transient no longer leaves a static cover for the whole song.
+
 ## v1.11.25
 
 - Video picture is probed before it plays, like audio: a client googlevideo would refuse (403) is skipped during warm-up and the next client is asked, instead of a black box, repeated refusals and giving up for the session. A refused PO token is dropped so the next client mints a fresh one.

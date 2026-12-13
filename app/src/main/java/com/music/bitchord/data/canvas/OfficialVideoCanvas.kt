@@ -61,26 +61,21 @@ object OfficialVideoCanvas {
             return null
         }
 
-        val stream = try {
-            InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT)
-                ?: InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT, ageRestricted = true)
-                ?: InnerTubeXResolver.extractVideo(video.videoId, 360)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: StreamResolveException) {
-            // Age-gated: ask again the way MusicVideoEngine does.
-            try {
-                InnerTubeXResolver.extractVideo(video.videoId, MAX_HEIGHT, ageRestricted = true)
-            } catch (e2: CancellationException) {
-                throw e2
-            } catch (e2: Exception) {
-                Log.d(TAG, "video stream failed: ${e2.message}")
-                null
+        // Attempt ladder, each rung caught: a throw used to skip 360p
+        // entirely and the 360 rung was plain-only (useless age-gated).
+        var stream: InnerTubeXResolver.VideoStream? = null
+        for ((height, age) in listOf(720 to false, 720 to true, 360 to true, 360 to false)) {
+            stream = try {
+                InnerTubeXResolver.extractVideo(video.videoId, height, ageRestricted = age)
+            } catch (e: CancellationException) { throw e
+            } catch (e: StreamResolveException) {
+                TrackLog.w(TAG, "canvas loop: ${height}p age=$age failed (${e.reason}) for '${song.title}'", song.videoId); null
+            } catch (e: Exception) {
+                TrackLog.w(TAG, "canvas loop: ${height}p age=$age failed: ${e.message} for '${song.title}'", song.videoId); null
             }
-        } catch (e: Exception) {
-            Log.d(TAG, "video stream failed: ${e.message}")
-            null
-        } ?: run {
+            if (stream != null) break
+        }
+        if (stream == null) {
             TrackLog.w(TAG, "canvas loop: twin ${video.videoId} stream extraction failed for '${song.title}'", song.videoId)
             return null
         }

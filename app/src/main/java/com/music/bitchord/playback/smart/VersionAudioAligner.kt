@@ -201,14 +201,37 @@ object VersionAudioAligner {
                     "envelope=${envelopeMs}ms, correlate=${correlateMs}ms",
                 sourceSong.videoId,
             )
-            val bestLagFrames = correlation.lagFrames
-            val confidence = correlation.confidence
+            var bestLagFrames = correlation.lagFrames
+            var confidence = correlation.confidence
+            var corrFloor = correlation.floor
+            var corrCeiling = correlation.ceiling
             TrackLog.d(
                 TAG,
                 "Alignment for '${sourceSong.title}' -> '${targetSong.title}': lagFrames=$bestLagFrames, conf=$confidence, range=${correlation.floor}..${correlation.ceiling}",
                 sourceSong.videoId,
             )
 
+            // Onset-flux retry: RMS envelope correlation can drown in a
+            // loud, steady mix (Starboy conf=0.255, no shift, lyrics and
+            // video off by the intro). Positive log-energy diff keeps
+            // only attacks; same gates below, no threshold lowering.
+            run {
+                fun onset(env: FloatArray): FloatArray {
+                    val out = FloatArray(env.size)
+                    var prev = kotlin.math.ln(env.firstOrNull()?.toDouble()?.coerceAtLeast(1e-6) ?: 1e-6)
+                    for (i in env.indices) {
+                        val cur = kotlin.math.ln(env[i].toDouble().coerceAtLeast(1e-6))
+                        out[i] = max(0.0, cur - prev).toFloat(); prev = cur
+                    }
+                    return out
+                }
+                val retry = crossCorrelate(onset(envelopes.first), onset(envelopes.second))
+                TrackLog.d(TAG, "Alignment onset retry for '${sourceSong.title}': lagFrames=${retry.lagFrames} conf=${retry.confidence}", sourceSong.videoId)
+                if (retry.confidence > confidence) {
+                    bestLagFrames = retry.lagFrames; confidence = retry.confidence
+                    corrFloor = retry.floor; corrCeiling = retry.ceiling
+                }
+            }
             val lagMsGate = kotlin.math.abs(bestLagFrames * HOP_MS)
             val requiredConf = when {
                 lagMsGate <= 2_000 -> MIN_CONFIDENCE
@@ -223,8 +246,8 @@ object VersionAudioAligner {
                 // to a five-second range, finds its best match pinned to it,
                 // and would report that as measured: a swap landing a handful
                 // of seconds off while claiming thirty. Refuse instead.
-                val floor = correlation.floor
-                val ceiling = correlation.ceiling
+                val floor = corrFloor
+                val ceiling = corrCeiling
                 if (bestLagFrames == floor || bestLagFrames == ceiling) {
                     TrackLog.w(
                         TAG,

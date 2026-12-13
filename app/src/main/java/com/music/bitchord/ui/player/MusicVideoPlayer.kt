@@ -139,6 +139,7 @@ object MusicVideoEngine {
      * through the wait; it expires if the swap never lands.
      */
     private var preloadedId: String? = null
+    private var commitSeekPending = false
 
     /** The track a preload belongs to; a preload whose source moved on is dropped. */
     private var preloadedSourceId: String? = null
@@ -460,12 +461,20 @@ object MusicVideoEngine {
                 // Hard bound: plain-then-age-restricted extraction serially
                 // timing out left Convert on a spinner for 14s+. Past the
                 // bound, retry once at 360p which extracts far more often.
-                val first = withTimeoutOrNull(7_000L) { resolve(videoId, cap) }
+                // 12s: the NewPipe failsafe under an exhausted InnerTubeX
+                // needs room; working clients return long before this.
+                val first = try {
+                    withTimeoutOrNull(12_000L) { resolve(videoId, cap) }
+                } catch (e: StreamResolveException) {
+                    TrackLog.w(TAG, "video: picture resolve failed (${e.reason}); retrying at 360p", about = videoId)
+                    null
+                }
                 var askedCap = cap
                 val stream = first ?: if (cap > 360) {
                     TrackLog.w(TAG, "video: picture resolve slow for $videoId; retrying at 360p", about = videoId)
                     askedCap = 360
-                    withTimeoutOrNull(7_000L) { resolve(videoId, 360) }
+                    try { withTimeoutOrNull(12_000L) { resolve(videoId, 360) } }
+                    catch (e: StreamResolveException) { null }
                 } else null
                 stream?.also {
                     // Cached under the height actually asked for: a 360p
@@ -581,6 +590,9 @@ object MusicVideoEngine {
             preloadedId = null
             preloadedSourceId = null
             preloadExpiryJob?.cancel()
+            // Convert landed: picture must jump to where audio is NOW,
+            // not where it was at tap/preload time.
+            commitSeekPending = true
             startSync()
             sync()
             return
@@ -713,9 +725,15 @@ object MusicVideoEngine {
                 "video: loaded cap=${cap}p height=${stream.height}p held=${_quality.value.held} profile=${stream.profileId}",
                 about = videoId,
             )
-            val start = startPositionMs?.coerceAtLeast(0L)
-                ?: controller?.currentPosition?.coerceAtLeast(0L)
-                ?: 0L
+            val audioNow = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            val start = if (preload && wanted()?.videoId == videoId) {
+                // Swap already landed while resolving: tap-time start is stale.
+                commitSeekPending = true
+                audioNow
+            } else {
+                startPositionMs?.coerceAtLeast(0L) ?: audioNow
+            }
+            TrackLog.d(TAG, "video: preload start=${start}ms audio=${audioNow}ms stale=${audioNow-start}ms", about = videoId)
             decoderId = videoId
             exo.setMediaSource(source, start + seekLeadMs)
             // A preload plays from the aligned moment at the audio's rate,
@@ -728,7 +746,7 @@ object MusicVideoEngine {
             exo.prepare()
             lastSeekAt = System.currentTimeMillis()
             seekStartedAt = lastSeekAt
-            if (!preload) startSync()
+            if (!preload || wanted()?.videoId == videoId) startSync()
         }
     }
 
@@ -749,6 +767,7 @@ object MusicVideoEngine {
         preloadExpiryJob?.cancel()
         preloadExpiryJob = null
         preloadedId = null
+        commitSeekPending = false
         preloadedSourceId = null
         loadedId = null
         decoderId = null
@@ -800,6 +819,14 @@ object MusicVideoEngine {
             return
         }
         exo.playWhenReady = true
+        val drift0 = exo.currentPosition - audioPos
+        if (commitSeekPending && kotlin.math.abs(drift0) > SEEK_DRIFT_MS) {
+            commitSeekPending = false
+            TrackLog.d(TAG, "video: commit seek drift=${drift0}ms -> ${audioPos + seekLeadMs}ms", about = loadedId)
+            seek(exo, audioPos + seekLeadMs)
+            return
+        }
+        if (commitSeekPending && kotlin.math.abs(drift0) <= SEEK_DRIFT_MS) commitSeekPending = false
         if (exo.playbackState == Player.STATE_BUFFERING) return
         val drift = exo.currentPosition - audioPos
         if (abs(drift) > SEEK_DRIFT_MS) {
