@@ -76,7 +76,7 @@ class MonochromeSource(
             .onFailure { TrackLog.w(TAG, "Monochrome stream failed: ${it.message}") }
             .getOrNull() ?: return null
         TrackLog.d(TAG, "  ✓ Monochrome ${stream.format.summary} in ${System.currentTimeMillis() - startedAt}ms")
-        return SourceStream(url = stream.url, format = stream.format)
+        return SourceStream(url = stream.url, format = stream.format, headers = stream.headers)
     }
 
     companion object {

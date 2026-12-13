@@ -10,6 +10,7 @@ overrides this file.
 
 - Official video actually lands and plays: a distinct twin must now prove it is a music video (official/music-video wording or VEVO, or YouTube's own OMV pairing) instead of a plain audio upload winning by default (Him & I), every search query's candidates are pooled and the best-scored official match wins, and untyped Videos-tab rows reach the matcher. The converted target is always marked as video so its picture loads.
 - Video frame fast: Auto opens at 720p, a stream that renders no frame in 6s is re-extracted fresh at 360p resuming at the audio position, and cover/animated art returns under the picture after 7s instead of a blank/black box for 20s.
+- Monochrome lossless actually streams: tracks.monochrome.st only serves FLAC to its own web origin, so search worked but every track probe was HTTP 401; Origin/Referer now ride the search, the probe and the player fetch.
 - Video-mode lyrics keep the catalogue lines (cached audio version fallback) instead of a cold lookup against the video title returning no lines.
 
 ## v1.11.30
