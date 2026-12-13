@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.31
+
+- Official video actually lands and plays: a distinct twin must now prove it is a music video (official/music-video wording or VEVO, or YouTube's own OMV pairing) instead of a plain audio upload winning by default (Him & I), every search query's candidates are pooled and the best-scored official match wins, and untyped Videos-tab rows reach the matcher. The converted target is always marked as video so its picture loads.
+- Video frame fast: Auto opens at 720p, a stream that renders no frame in 6s is re-extracted fresh at 360p resuming at the audio position, and cover/animated art returns under the picture after 7s instead of a blank/black box for 20s.
+- Video-mode lyrics keep the catalogue lines (cached audio version fallback) instead of a cold lookup against the video title returning no lines.
+
 ## v1.11.30
 
 - Convert to video no longer plays the song's own audio-upload picture as if it were the official video (Him & I, Dusk Till Dawn, Without Me): a 16:9 thumbnail or a "views" byline no longer marks catalogue audio as a video, the playing upload cannot certify itself from the search shelf, and only an official-music-video-typed upload (Attention) counts as its own video. Convert now hunts the distinct official twin, with the found video id logged.

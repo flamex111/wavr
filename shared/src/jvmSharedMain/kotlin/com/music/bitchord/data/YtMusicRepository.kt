@@ -610,7 +610,10 @@ object YtMusicRepository {
             // certifies itself (isVideo false — XYZ/Ashke keep hunting
             // their twin), and a distinct twin still outranks self below.
             val searched = async {
-                searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
+                searchVersionMatch(
+                    videoQueries(target), SearchFilter.VIDEOS,
+                    score = { TrackMatcher.strictVideoScore(it, target) ?: Int.MIN_VALUE },
+                ) { candidates ->
                     // The playing upload never certifies itself here: an
                     // exact title/artist self row on the video shelf is
                     // the catalogue audio upload, and accepting it played
@@ -691,6 +694,7 @@ object YtMusicRepository {
         }
         if (match != null) {
             Log.d(TAG, "video switch: '${song.title}' -> '${match.title}'")
+            val match = match.copy(isVideo = true)
             if (match.videoId == song.videoId) {
                 selfVideoCache[song.videoId] = match
                 TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
@@ -744,6 +748,7 @@ object YtMusicRepository {
     private suspend fun searchVersionMatch(
         queries: List<String>,
         filter: SearchFilter,
+        score: ((Song) -> Int)? = null,
         match: (List<Song>) -> Song?,
     ): Pair<Song?, Boolean> = coroutineScope {
         class Answer(val result: Result<List<SearchResult>>?)
@@ -771,21 +776,38 @@ object YtMusicRepository {
                         searchFailed = true
                         continue
                     }
-                    if (bestMatch != null) continue
                     val candidates = result.getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                         ?.map { it.song }
                         .orEmpty()
-                    match(candidates)?.let {
-                        bestMatch = it
-                        bestIndex = index
+                    match(candidates)?.let { found ->
+                        // Pool every answered query and keep the best
+                        // scored match: first-query-wins let a plain
+                        // upload beat the official MV sitting in a
+                        // slower query (Him & I).
+                        val better = bestMatch == null || score == null ||
+                            score(found) > score(bestMatch!!)
+                        if (better) {
+                            bestMatch = found
+                            bestIndex = index
+                        }
                     }
                 }
                 val allAnswered = answers.size >= queries.size
                 if (bestMatch != null) {
                     if (firstMatchAt == 0L) firstMatchAt = System.currentTimeMillis()
+                    // Official-tier match: short grace. Weak match:
+                    // give every parallel query its chance (5s bound
+                    // each) before accepting it.
+                    val graceMs = if (score != null && score(bestMatch) >= 500) {
+                        VERSION_SEARCH_GRACE_MS
+                    } else if (score != null) {
+                        2_500L
+                    } else {
+                        VERSION_SEARCH_GRACE_MS
+                    }
                     val graceOver =
-                        System.currentTimeMillis() - firstMatchAt >= VERSION_SEARCH_GRACE_MS
+                        System.currentTimeMillis() - firstMatchAt >= graceMs
                     if (allAnswered || !higherPending || graceOver) {
                         return@coroutineScope bestMatch to searchFailed
                     }

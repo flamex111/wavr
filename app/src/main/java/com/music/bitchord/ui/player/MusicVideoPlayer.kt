@@ -783,6 +783,28 @@ object MusicVideoEngine {
             seekStartedAt = lastSeekAt
             if (!preload || wanted()?.videoId == videoId) startSync()
             scheduleUrlRefresh(videoId, stream)
+            // Frame watchdog: a warmed/probed stream that never renders
+            // (no first frame, no error) sat black/blank for 20s+.
+            // One fresh re-extract at 360p, resuming at the audio
+            // position, instead of waiting for the cover fallback.
+            scope.launch {
+                delay(6_000L)
+                if (loadedId == videoId && generation == loadGeneration &&
+                    _shownVideoId.value != videoId && surfaces.isNotEmpty() &&
+                    (newPipeRetries[videoId] ?: 0) < 2
+                ) {
+                    TrackLog.w(TAG, "video: no frame in 6s; fresh 360p retry", about = videoId)
+                    newPipeRetries[videoId] = (newPipeRetries[videoId] ?: 0) + 1
+                    recoveryCap[videoId] = 360
+                    streams.remove(videoId)
+                    if (loadedProfile == "NEWPIPE_VISIONOS") {
+                        com.music.bitchord.data.innertube.StreamResolver
+                            .invalidateNewPipeVideo(videoId)
+                    }
+                    load(videoId)
+                    commitSeekPending = true
+                }
+            }
         }
     }
 
@@ -956,7 +978,9 @@ object MusicVideoEngine {
     private const val MIN_VIDEO_ASPECT = 1.2f
 
     /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
-    private const val AUTO_HEIGHT = 1080
+    // 720 opens fast and holds sync; 1080 warmed for ~9s and still
+    // produced no frame on device. Held quality still wins.
+    private const val AUTO_HEIGHT = 720
     private const val METERED_HEIGHT = 720 // 480 read as broken on a phone screen; held quality still wins
     private const val KEY_QUALITY = "quality"
 

@@ -1256,7 +1256,9 @@ private fun BitChordApp(
             // some other cut.
             val it = convertedFromAudio?.takeIf { original ->
                 convertedVideoId == playing.videoId && original.videoId != playing.videoId
-            } ?: playing
+            } ?: YtMusicRepository.cachedAudioVersion(playing.videoId)
+                ?.takeIf { it.videoId != playing.videoId }
+                ?: playing
             viewModel.loadLyrics(
                 it.videoId,
                 it.title,
@@ -1640,6 +1642,11 @@ private fun BitChordApp(
                 song.copy(isVideo = true)
             } else {
                 video.copy(
+                    // The twin IS the video, whatever its search row
+                    // claimed: an isVideo=false target never loads a
+                    // picture (wanted() refuses it) and the cover sat
+                    // blank under a video-mode player.
+                    isVideo = true,
                     queueTier = song.queueTier,
                     queueEntryId = song.queueEntryId,
                     radioName = song.radioName,
