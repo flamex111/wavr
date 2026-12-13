@@ -81,16 +81,32 @@ object MusicVideoEngine {
 
     private const val TAG = "MusicVideo"
 
-    /** Past this the picture jumps to the audio; under it, its rate is nudged. */
-    private const val SEEK_DRIFT_MS = 200L
-    private const val IGNORE_DRIFT_MS = 25L
-    private const val SYNC_EVERY_MS = 250L
+    /**
+     * Past this the picture jumps to the audio; under it, its rate is nudged.
+     * Deliberately loose: at 200ms a high-ping connection spent its life
+     * seek-buffer-seek (drift -3s, a range request for every jump, refused
+     * ranges, seconds with no frame) instead of playing. A picture a few
+     * hundred ms off, closing gently, reads as smooth; one that keeps
+     * jumping to exact sync reads as broken.
+     */
+    private const val SEEK_DRIFT_MS = 750L
+
+    /** The one seek that must land exact: convert/preload commit onto the audio. */
+    private const val COMMIT_SEEK_DRIFT_MS = 250L
+    private const val IGNORE_DRIFT_MS = 120L
+    private const val SYNC_EVERY_MS = 500L
 
     /** Behind by more than this, rate-nudging can't close it: seek even unbuffered. */
-    private const val SEEK_NUDGE_MAX_MS = 3_000L
+    private const val SEEK_NUDGE_MAX_MS = 6_000L
 
     /** No second seek inside this, while the first is still landing. */
-    private const val SEEK_COOLDOWN_MS = 4_000L
+    private const val SEEK_COOLDOWN_MS = 8_000L
+
+    /** A sync seek only lands where this much cushion is already buffered past it. */
+    private const val SEEK_BUFFER_CUSHION_MS = 2_000L
+
+    /** Mid-play stalls at one height before stepping a rung down (720 -> 480 -> 360). */
+    private const val STALLS_BEFORE_STEP_DOWN = 2
 
     /** How long the picture outlives its last surface: a rotation, a sheet reopened. */
     private const val RELEASE_GRACE_MS = 4_000L
@@ -101,7 +117,14 @@ object MusicVideoEngine {
     /** How long a preload waits for its audio swap before giving the decoder back. */
     private const val PRELOAD_EXPIRY_MS = 30_000L
 
-    /** Bounded ranges, for the same reason as the audio — see [ChunkedDataSource]. */
+    /**
+     * Bounded ranges, for the same reason as the audio — see
+     * [ChunkedDataSource]. Do not enlarge to cut range requests on a
+     * high-ping connection: some clients' URLs are only authorised
+     * 1 MiB at a time ("CDN 403 after 1 MiB"), so a bigger chunk is a
+     * refused range, not fewer requests. Smoothness comes from the
+     * buffer window and the quality cap instead.
+     */
     private const val CHUNK_BYTES = 1L * 1024 * 1024
 
     /** A googlevideo URL lives about six hours; a resolved stream is reused well inside that. */
@@ -157,6 +180,9 @@ object MusicVideoEngine {
     private var lastSeekAt = 0L
     private var lastSyncLogAt = 0L
     private var seekStartedAt = 0L
+
+    /** Mid-play buffering stalls in the current load, for the step-down in [playerListener]. */
+    private var stallsThisLoad = 0
 
     /** How far ahead of the audio a seek is aimed: what the last one took to land. */
     private var seekLeadMs = 250L
@@ -280,6 +306,32 @@ object MusicVideoEngine {
                 seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 500L)
                 seekStartedAt = 0L
             }
+            // Smooth over sharp: a picture that keeps stalling at this
+            // height (high ping, held 1080p) steps one rung down and
+            // resumes at the audio position, instead of atak-atak at a
+            // height the connection cannot sustain. Only stalls after a
+            // frame has shown count — the opening buffer is not a stall —
+            // and the ladder floors at 360p, so this cannot loop.
+            val id = loadedId
+            if (playbackState == Player.STATE_BUFFERING && id != null &&
+                _shownVideoId.value == id && controller?.isPlaying == true &&
+                loadedCap > 360
+            ) {
+                stallsThisLoad++
+                TrackLog.d(
+                    TAG,
+                    "video: stall $stallsThisLoad at ${loadedCap}p bufferedTo=${player?.bufferedPosition}ms",
+                    about = id,
+                )
+                if (stallsThisLoad >= STALLS_BEFORE_STEP_DOWN) {
+                    val lower = nextLowerCap(loadedCap)
+                    TrackLog.w(TAG, "video: repeated stalls; stepping ${loadedCap}p -> ${lower}p", about = id)
+                    recoveryCap[id] = lower
+                    streams.remove(id)
+                    load(id)
+                    commitSeekPending = true
+                }
+            }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -298,7 +350,9 @@ object MusicVideoEngine {
                 val retries = (newPipeRetries[id] ?: 0) + 1
                 if (retries <= 2) {
                     newPipeRetries[id] = retries
-                    recoveryCap[id] = if (loadedCap > 360) 360 else loadedCap
+                    // One rung down per refusal (720 -> 480 -> 360), not
+                    // straight to 360p for a single refused range.
+                    recoveryCap[id] = nextLowerCap(loadedCap)
                     TrackLog.w(
                         TAG,
                         "video: NEWPIPE_VISIONOS refused; fresh URL retry $retries at ${recoveryCap[id]}p",
@@ -316,9 +370,19 @@ object MusicVideoEngine {
             if (profile != null && isRefusal(error)) {
                 val skip = refused.getOrPut(id) { HashSet() }
                 if (skip.add(profile) && skip.size <= MAX_REFUSED_CLIENTS) {
-                    TrackLog.w(TAG, "video: $profile refused; asking the next client", about = id)
+                    // A refused range at a high height is also a height
+                    // problem: recover one rung lower, resuming at the
+                    // audio position, not at the same height that just
+                    // failed (1080p held -> refused -> 1080p again).
+                    if (loadedCap > 360) recoveryCap[id] = nextLowerCap(loadedCap)
+                    TrackLog.w(
+                        TAG,
+                        "video: $profile refused; asking the next client at ${recoveryCap[id] ?: loadedCap}p",
+                        about = id,
+                    )
                     InnerTubeXResolver.onVideoRefused()
                     load(id)
+                    commitSeekPending = true
                     return
                 }
             }
@@ -326,6 +390,7 @@ object MusicVideoEngine {
             // decodes: one more try on the H.264 ladder before giving up.
             if (loadedCap > AUTO_HEIGHT && stepDown.add(id)) {
                 load(id)
+                commitSeekPending = true
                 return
             }
             noPicture += id
@@ -420,13 +485,21 @@ object MusicVideoEngine {
     }
 
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
-        // First frame fast: the picture is a muted companion to audio that
-        // is already playing, so it should start on half a second of
-        // buffer rather than ExoPlayer's default two and a half. The
-        // deeper max buffer still rides out a bad stretch once running.
+        // Smooth over first-frame-fast. Starting on 500ms and resuming
+        // after a stall on 3s meant a high-ping connection stalled,
+        // resumed, and stalled again all song (video atak / FPS drop).
+        // 1.5s to first frame and an 8s cushion after a rebuffer trade a
+        // beat of opening wait for playback that stays playing; the
+        // 30s/90s window is real readahead only with time-over-size on,
+        // otherwise the default byte cap cut a 720p/1080p buffer far
+        // short of the durations asked for. The 15s back buffer keeps a
+        // backward drift seek inside already-fetched bytes instead of
+        // paying a fresh (sometimes refused) range request for it.
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 60_000, 500, 3_000)
+                .setBufferDurationsMs(30_000, 90_000, 1_500, 8_000)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setBackBuffer(15_000, true)
                 .build(),
         )
         .build()
@@ -667,17 +740,26 @@ object MusicVideoEngine {
         load(id)
     }
 
+    /** One rung down the smooth ladder; floors at 360p. */
+    private fun nextLowerCap(cap: Int): Int = when {
+        cap > 720 -> 720
+        cap > 480 -> 480
+        else -> 360
+    }
+
     /** The height asked for: the held one, else what Auto opens at for this connection. */
     private fun capFor(videoId: String): Int {
         recoveryCap[videoId]?.let { return it }
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
         val held = _quality.value.held ?: return auto
-        // A held height is the listener's explicit pick and wins at every
-        // height: overriding a held 480p with Auto on an unmetered
-        // connection streamed 1080p while the menu said 480p, so picking
-        // 480p to stop the lag changed nothing.
-        return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else held
+        // A held height below the cap is the listener's explicit pick and
+        // wins (picking 480p to stop the lag must change something). A
+        // held height above it does not: held 1080p on a high-ping
+        // connection is exactly the stall/seek/refused-range loop this
+        // cap exists to stop, so the stream is asked at 720p while the
+        // held preference itself is left stored for the menu.
+        return minOf(held, AUTO_HEIGHT)
     }
 
     /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
@@ -721,6 +803,7 @@ object MusicVideoEngine {
         // Reloading the picture already on screen (quality change, client retry): keep its last frame up meanwhile.
         unload(keepPicture = videoId == loadedId && _shownVideoId.value == videoId)
         val generation = ++loadGeneration
+        stallsThisLoad = 0
         loadedId = videoId
         if (preload) preloadedId = videoId
         val cap = capFor(videoId)
@@ -763,11 +846,13 @@ object MusicVideoEngine {
             val upstream = OkHttpDataSource.Factory(Http.client)
                 .setDefaultRequestProperties(stream.headers)
             val source = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(upstream, CHUNK_BYTES))
-                // No silent retries of a refused URL: a 403 goes straight
-                // to onPlayerError and the next client, instead of
-                // hammering the same dead URL first.
+                // Two retries for a transient network failure (a ping
+                // spike timing a range out used to kill the picture and
+                // pay a whole client switch + re-extract). A refused URL
+                // still goes straight to onPlayerError: the default
+                // policy does not retry 403/404/410/416.
                 .setLoadErrorHandlingPolicy(
-                    androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0),
+                    androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(2),
                 )
                 .createMediaSource(MediaItem.fromUri(stream.url))
             if (stream.aspect > 0f) _aspect.value = stream.aspect
@@ -803,17 +888,24 @@ object MusicVideoEngine {
             scheduleUrlRefresh(videoId, stream)
             // Frame watchdog: a warmed/probed stream that never renders
             // (no first frame, no error) sat black/blank for 20s+.
-            // One fresh re-extract at 360p, resuming at the audio
+            // A fresh re-extract one rung down, resuming at the audio
             // position, instead of waiting for the cover fallback.
+            // 8s, not 6: on a high-ping connection the first frame can
+            // legitimately need longer, and reloading at 6s threw away
+            // a buffer that was about to land (no frame at 7s in log).
             scope.launch {
-                delay(6_000L)
+                delay(8_000L)
                 if (loadedId == videoId && generation == loadGeneration &&
                     _shownVideoId.value != videoId && surfaces.isNotEmpty() &&
                     (newPipeRetries[videoId] ?: 0) < 2
                 ) {
-                    TrackLog.w(TAG, "video: no frame in 6s; fresh 360p retry", about = videoId)
+                    TrackLog.w(
+                        TAG,
+                        "video: no frame in 8s; fresh ${nextLowerCap(cap)}p retry",
+                        about = videoId,
+                    )
                     newPipeRetries[videoId] = (newPipeRetries[videoId] ?: 0) + 1
-                    recoveryCap[videoId] = 360
+                    recoveryCap[videoId] = nextLowerCap(cap)
                     streams.remove(videoId)
                     if (loadedProfile == "NEWPIPE_VISIONOS") {
                         com.music.bitchord.data.innertube.StreamResolver
@@ -866,15 +958,19 @@ object MusicVideoEngine {
     }
 
     private fun cachedStream(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
-        val (stream, askedFor, at) = streams[videoId] ?: return null
+        val (stream, _, at) = streams[videoId] ?: return null
         if (System.currentTimeMillis() - at > STREAM_TTL_MS) {
             streams.remove(videoId)
             return null
         }
-        // A warmed stream is a picture: cap mismatch (held quality read
-        // late, metered flip, 360 slow-retry) must not throw it away
-        // and pay a full re-extraction that dies past the deadline.
-        if (askedFor == cap || stream.height <= cap || stream.height >= 360) return stream
+        // A warmed stream at or under the cap is a picture: a lower
+        // cap mismatch (held quality read late, metered flip, 360
+        // slow-retry) must not throw it away and pay a full
+        // re-extraction that dies past the deadline. A stream ABOVE
+        // the cap is not served, though: `height >= 360` here let a
+        // warmed 1080p stream play straight through the 720p cap.
+        // Height 0 is unknown, not over.
+        if (stream.height <= cap) return stream
         return null
     }
 
@@ -911,6 +1007,16 @@ object MusicVideoEngine {
         syncJob = scope.launch {
             while (isActive) {
                 sync()
+                // Preload the next picture's stream while this one still
+                // has ~30s to run, not only at the track change: on a
+                // slow connection the resolve then overlaps the tail of
+                // this song instead of opening the next one. prefetch()
+                // is a no-op once the stream is cached or in flight.
+                val c = controller
+                if (c != null && c.isPlaying && c.duration > 0L) {
+                    val remaining = c.duration - c.currentPosition
+                    if (remaining in 1..30_000L) prefetchNext()
+                }
                 delay(SYNC_EVERY_MS)
             }
         }
@@ -935,29 +1041,33 @@ object MusicVideoEngine {
         if (!audio.isPlaying) {
             exo.playWhenReady = false
             setSpeed(exo, speed)
-            // Paused: the exact frame, so a scrub shows where it lands.
-            if (abs(exo.currentPosition - audioPos) > 40L && now - lastSeekAt > 120L) seek(exo, audioPos)
+            // Paused: follow a scrub, but not every 40ms of it — a seek
+            // per scrub tick is a range request per tick.
+            if (abs(exo.currentPosition - audioPos) > 150L && now - lastSeekAt > 250L) seek(exo, audioPos)
             return
         }
         exo.playWhenReady = true
         val drift0 = exo.currentPosition - audioPos
-        if (commitSeekPending && kotlin.math.abs(drift0) > SEEK_DRIFT_MS) {
+        if (commitSeekPending && kotlin.math.abs(drift0) > COMMIT_SEEK_DRIFT_MS) {
             commitSeekPending = false
             TrackLog.d(TAG, "video: commit seek drift=${drift0}ms -> ${audioPos + seekLeadMs}ms", about = loadedId)
             seek(exo, audioPos + seekLeadMs)
             return
         }
-        if (commitSeekPending && kotlin.math.abs(drift0) <= SEEK_DRIFT_MS) commitSeekPending = false
+        if (commitSeekPending && kotlin.math.abs(drift0) <= COMMIT_SEEK_DRIFT_MS) commitSeekPending = false
         if (exo.playbackState == Player.STATE_BUFFERING) return
         val drift = exo.currentPosition - audioPos
         if (abs(drift) > SEEK_DRIFT_MS) {
             val target = audioPos + seekLeadMs
             // Seeking to a moment the buffer hasn't reached throws the
             // cushion away and pays a fresh stall; when the picture is
-            // only moderately behind (the usual buffering case) closing
-            // the gap by rate is cheaper than seek-buffer-seek. A large
-            // gap, or a target already buffered, still seeks at once.
-            if (abs(drift) > SEEK_NUDGE_MAX_MS || target <= exo.bufferedPosition) {
+            // only moderately behind (the usual buffering case, e.g.
+            // drift -3s) closing the gap by rate is cheaper than
+            // seek-buffer-seek. A seek still happens for a large gap,
+            // for a target with real cushion already buffered past it,
+            // or backwards (drift > 0) into the retained back buffer.
+            val bufferedWithCushion = target + SEEK_BUFFER_CUSHION_MS <= exo.bufferedPosition
+            if (abs(drift) > SEEK_NUDGE_MAX_MS || bufferedWithCushion || drift > 0L) {
                 if (now - lastSeekAt > SEEK_COOLDOWN_MS) {
                     TrackLog.d(
                         TAG,
@@ -979,8 +1089,10 @@ object MusicVideoEngine {
                 about = loadedId,
             )
         }
-        // Catch up (or wait) over about a second, rather than jumping.
-        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.25f, 0.25f) else 0f
+        // Catch up (or wait) over about four seconds at most ±8%:
+        // ±25% closing in a second, re-aimed every tick, was visible
+        // as FPS judder. Gentle and steady reads as smooth.
+        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 4000f).coerceIn(-0.08f, 0.08f) else 0f
         setSpeed(exo, speed * (1f + nudge))
     }
 
@@ -991,7 +1103,8 @@ object MusicVideoEngine {
     }
 
     private fun setSpeed(exo: ExoPlayer, speed: Float) {
-        if (abs(exo.playbackParameters.speed - speed) > 0.005f) {
+        // 1% hysteresis: smaller re-aims only churn the decoder's rate.
+        if (abs(exo.playbackParameters.speed - speed) > 0.01f) {
             exo.playbackParameters = PlaybackParameters(speed)
         }
     }
@@ -999,15 +1112,18 @@ object MusicVideoEngine {
     /** Narrower than this is a cover held still, not a picture worth showing. */
     private const val MIN_VIDEO_ASPECT = 1.2f
 
-    /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
-    // 720 opens fast and holds sync; 1080 warmed for ~9s and still
-    // produced no frame on device. Held quality still wins.
+    /**
+     * The smooth cap: Auto opens here and a held height above it is
+     * asked at here too (see [capFor]). 720p opens fast and holds sync;
+     * held 1080p warmed for ~9s, produced no frame, then stalled and
+     * seek-chased the audio on a high-ping connection.
+     */
     private const val AUTO_HEIGHT = 720
-    private const val METERED_HEIGHT = 720 // 480 read as broken on a phone screen; held quality still wins
+    private const val METERED_HEIGHT = 720 // 480 read as broken on a phone screen; stalls step down to it
     private const val KEY_QUALITY = "quality"
 
-    /** The same as the audio's: googlevideo's ways of refusing a URL. */
-    private val REFUSAL_CODES = setOf(403, 404, 410)
+    /** googlevideo's ways of refusing a URL/range: 416 is a refused range. */
+    private val REFUSAL_CODES = setOf(403, 404, 410, 416)
 
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3

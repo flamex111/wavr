@@ -20,6 +20,8 @@ import com.music.bitchord.data.model.playlistMoves
 import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
+import com.music.bitchord.data.model.ShelfLayout
+import com.music.bitchord.data.model.shelfLayoutFor
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
@@ -74,6 +76,22 @@ object YtMusicRepository {
     /** The certified self-video for [videoId], when the track is its own official video. */
     fun cachedSelfVideo(videoId: String): Song? = selfVideoCache[videoId]
     private val videoVersionMisses = ConcurrentHashMap<String, Long>()
+
+    // An artist's own Videos-shelf listing (paged out in full), by artist
+    // browse id, for the official-video resolve below. Only a non-empty
+    // listing is kept: an empty/failed read says nothing about the artist
+    // and must not answer for the rest of the session.
+    private val artistVideoCache = ConcurrentHashMap<String, List<Song>>()
+
+    // When an artist page last answered with no video listing, so a
+    // transient-failure retry loop does not refetch the page per attempt.
+    private val artistVideoMissAt = ConcurrentHashMap<String, Long>()
+
+    /** Artist shelves (Videos especially) can page well past the library cap. */
+    private const val ARTIST_SHELF_MAX_PAGES = 25
+
+    /** Bound on consulting the artist's video list during a video resolve. */
+    private const val ARTIST_VIDEO_TIMEOUT_MS = 12_000L
 
     // Tracks whose last video resolve failed transiently (searchFailed:
     // extractor / PO-token / network hiccup) rather than answering "no
@@ -597,7 +615,10 @@ object YtMusicRepository {
         selfVideoCache[song.videoId]?.let { return it }
         // An explicit Convert tap is the listener saying "look again":
         // a remembered miss from the silent prefetch must not answer it.
-        if (forceRetry) videoVersionMisses.remove(song.videoId)
+        if (forceRetry) {
+            videoVersionMisses.remove(song.videoId)
+            artistVideoMissAt.clear()
+        }
         videoVersionCache[song.videoId]?.takeIf { it.videoId != song.videoId }?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
@@ -677,9 +698,29 @@ object YtMusicRepository {
             val pairScore = trustedPair?.let { maxOf(TrackMatcher.strictVideoScore(it, target) ?: 0, 2600) }
             val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
             TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=none for '${song.title}'", song.videoId)
-            if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) trustedPair to false
-            else if (distinctFound != null) distinctFound to found.second
-            else null to found.second
+            val winner: Song?
+            val winnerScore: Int?
+            val winnerFailed: Boolean
+            if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) {
+                winner = trustedPair; winnerScore = pairScore; winnerFailed = false
+            } else if (distinctFound != null) {
+                winner = distinctFound; winnerScore = foundScore; winnerFailed = found.second
+            } else {
+                winner = null; winnerScore = null; winnerFailed = found.second
+            }
+            // The artist's own Videos shelf is the other authoritative
+            // listing: search/pairing miss official videos that sit plainly
+            // on the artist's profile (Krishna: Tate McRae's list), so a
+            // miss — or only a weak, non-official-tier search hit — is
+            // checked against that full list before answering. A strong
+            // winner is never made to wait for it.
+            if (winner == null || (winnerScore ?: 0) < 2600) {
+                val listed = withTimeoutOrNull(ARTIST_VIDEO_TIMEOUT_MS) {
+                    artistListedVideo(song, target)
+                }
+                if (listed != null) return@coroutineScope listed to false
+            }
+            winner to winnerFailed
         }
         // searchFailed is transient (no playable clients, a bad PO token,
         // a timed-out search): it says nothing about whether the official
@@ -874,6 +915,127 @@ object YtMusicRepository {
      *
      * Signed out, YouTube pairs nothing, so the request is not made at all.
      */
+    /**
+     * The official video for [song] off its artist's own Videos shelf, or
+     * null. Provenance is the evidence search cannot give: the row sits on
+     * the artist's profile video list, so a bare title with no "official"
+     * wording and no stated runtime still counts — but only through the
+     * same strict gates (exact core title, credited artist, no live/cover/
+     * remix reject words, version agreement), never by shelf membership
+     * alone. The playing upload itself never certifies through here.
+     */
+    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Song? {
+        val ids = (listOfNotNull(song.artistId) +
+            song.artists.mapNotNull { it.browseId }).distinct().toMutableList()
+        if (ids.isEmpty()) {
+            // No channel id rode along with the row: resolve the credited
+            // names one at a time (exact-name match only, as everywhere).
+            val names = (song.artists.map { it.name } +
+                song.artist.split(',', '&').map { it.trim() })
+                .filter { it.isNotBlank() }.distinct().take(3)
+            for (name in names) {
+                findArtistPageId(name).getOrNull()?.let { ids += it }
+                if (ids.isNotEmpty()) break
+            }
+        }
+        for (artistId in ids.distinct().take(2)) {
+            val candidates = artistVideos(artistId, song)
+                .filter { it.videoId != song.videoId }
+            val match = candidates.mapNotNull { candidate ->
+                TrackMatcher.strictVideoScore(candidate, target)
+                    ?.takeIf { TrackMatcher.isPlausibleOfficialVideo(candidate, target) }
+                    ?.let { candidate to it }
+            }.maxByOrNull { it.second }?.first
+            TrackLog.d(
+                TAG,
+                "video resolve: artist-list artist=$artistId videos=${candidates.size} " +
+                    "match=${match?.videoId} for '${song.title}'",
+                song.videoId,
+            )
+            if (match != null) return match.copy(isVideo = true)
+        }
+        return null
+    }
+
+    /**
+     * Every video on [artistId]'s profile Videos shelf — the landing
+     * carousel plus its full "more" listing, paged to the end — as songs
+     * credited to the page's artist. Empty when the page has no video
+     * shelf or cannot be read; only a non-empty listing is cached.
+     */
+    private suspend fun artistVideos(artistId: String, song: Song): List<Song> {
+        artistVideoCache[artistId]?.let { return it }
+        artistVideoMissAt[artistId]?.let { at ->
+            if (System.currentTimeMillis() - at < VIDEO_MISS_TTL_MS) return emptyList()
+            artistVideoMissAt.remove(artistId)
+        }
+        val page = artistLanding(artistId).getOrNull() ?: return emptyList()
+        val videoShelves = page.sections.filter { shelf ->
+            val playable = shelf.items.count { it.videoId != null && it.browseId == null }
+            shelf.title.contains("video", ignoreCase = true) ||
+                (playable > 0 && playable * 2 > shelf.items.size)
+        }
+        if (videoShelves.isEmpty()) {
+            artistVideoMissAt[artistId] = System.currentTimeMillis()
+            return emptyList()
+        }
+        // Only rows with video evidence become candidates: the shelf calls
+        // itself Videos, or YouTube typed the row a video. A majority-
+        // playable shelf that is really audio rows must not certify its
+        // catalogue uploads as official videos.
+        val items = LinkedHashMap<String, ShelfItem>()
+        for (shelf in videoShelves) {
+            val titledVideoShelf = shelf.title.contains("video", ignoreCase = true)
+            shelf.items.forEach { item ->
+                if (titledVideoShelf || item.isVideo) {
+                    item.videoId?.takeIf { item.browseId == null }
+                        ?.let { items.putIfAbsent(it, item) }
+                }
+            }
+            val moreBrowseId = shelf.moreBrowseId ?: continue
+            val paged = try {
+                itemsPaged(
+                    moreBrowseId, shelf.moreParams,
+                    includePlayable = true, maxPages = ARTIST_SHELF_MAX_PAGES,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "artist videos page failed for $artistId: ${e.message}")
+                emptyList()
+            }
+            paged.forEach { item ->
+                if (titledVideoShelf || item.isVideo) {
+                    item.videoId?.takeIf { item.browseId == null }
+                        ?.let { items.putIfAbsent(it, item) }
+                }
+            }
+        }
+        val videos = items.values.map { item ->
+            Song(
+                videoId = item.videoId!!,
+                title = item.title,
+                // The page is the credit: shelf subtitles state views or
+                // a runtime as often as a name, and this listing is the
+                // artist's own either way.
+                artist = page.name ?: song.artist,
+                thumbnailUrl = item.thumbnailUrl,
+                durationText = item.durationText,
+                artistId = artistId,
+                isVideo = true,
+                // Shelf provenance, not a typed OMV claim: the strict
+                // score must not collect the typed-video bonus for it.
+                isOfficialVideoType = false,
+            )
+        }
+        if (videos.isNotEmpty()) {
+            artistVideoCache[artistId] = videos
+        } else {
+            artistVideoMissAt[artistId] = System.currentTimeMillis()
+        }
+        return videos
+    }
+
     private fun videoQueries(target: TrackMatcher.Target): List<String> {
         val base = TrackMatcher.queries(target)
         val first = base.firstOrNull()
@@ -1322,19 +1484,29 @@ object YtMusicRepository {
      * so collecting the full bounded set before publishing is preferable to a
      * shelf that looks complete and silently is not.
      */
-    private suspend fun itemsPaged(browseId: String, params: String? = null): List<ShelfItem> {
+    private suspend fun itemsPaged(
+        browseId: String,
+        params: String? = null,
+        includePlayable: Boolean = false,
+        maxPages: Int = MAX_PAGES,
+    ): List<ShelfItem> {
         val out = LinkedHashMap<String, ShelfItem>()
+        val seenTokens = HashSet<String>()
         var response = Innertube.browse(browseId, params)
         var page = 1
         while (true) {
-            val parsed = InnertubeParser.parseLibraryItemPage(response)
+            val parsed = InnertubeParser.parseLibraryItemPage(response, includePlayable)
             parsed.items.forEach { item ->
                 val key = item.browseId ?: item.videoId ?: "${item.title}\n${item.subtitle}"
                 out.putIfAbsent(key, item)
             }
             val token = parsed.continuation ?: break
-            if (page++ >= MAX_PAGES) break
-            response = runCatching { Innertube.browseContinuation(token) }.getOrNull() ?: break
+            // A token that comes back twice pages the same page forever.
+            if (!seenTokens.add(token)) break
+            if (page++ >= maxPages) break
+            response = runCatching { Innertube.browseContinuation(token) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull() ?: break
         }
         return out.values.toList()
     }
@@ -1550,10 +1722,34 @@ object YtMusicRepository {
                     val moreBrowseId = shelf.moreBrowseId
                     if (moreBrowseId != null) {
                         val fullItems = runCatching {
-                            itemsPaged(moreBrowseId, shelf.moreParams)
+                            itemsPaged(
+                                moreBrowseId, shelf.moreParams,
+                                includePlayable = true,
+                                maxPages = ARTIST_SHELF_MAX_PAGES,
+                            )
                         }.getOrNull()
                         if (!fullItems.isNullOrEmpty()) {
-                            shelf.copy(items = fullItems)
+                            // Union, never replace: the paged listing is the
+                            // full one, but a page that answers with fewer
+                            // rows than the landing carousel showed must not
+                            // shrink the shelf (the Videos list did exactly
+                            // that). Paged order first, landing extras after.
+                            val merged = (fullItems + shelf.items).distinctBy { item ->
+                                item.browseId ?: item.videoId
+                                    ?: "${item.title}\n${item.subtitle}"
+                            }
+                            shelf.copy(
+                                items = merged,
+                                layout = if (
+                                    shelf.layout == ShelfLayout.VIDEO ||
+                                    (shelf.title.contains("video", ignoreCase = true) &&
+                                        merged.any { it.videoId != null && it.browseId == null })
+                                ) {
+                                    ShelfLayout.VIDEO
+                                } else {
+                                    shelfLayoutFor(shelf.title, merged, fromList = false)
+                                },
+                            )
                         } else {
                             shelf
                         }

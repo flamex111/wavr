@@ -8,6 +8,8 @@ overrides this file.
 
 ## v1.11.32
 
+- Artist profiles show their full video list (continuation pages included), and convert-to-video also looks on the artist's own Videos shelf, so bare official titles (Shawn Mendes, greedy) are found without opening the artist page.
+- Video playback is smoother on high-ping connections: auto quality opens at 720p, buffering is deeper, and sync seeks no longer thrash the picture.
 - Official video for bare VEVO titles: "Halsey - Without Me" carries no official/music-video wording and the search row credits Halsey, not HalseyVEVO, so the official MV scored under the distinct-twin gate and convert found nothing. A typed video row and the bare artist-dash-title shape now count as evidence (capped below official-worded uploads); plain audio, official-audio and lyric uploads still cannot win.
 - Monochrome lossless actually streams: the stream host only serves FLAC to a playback session minted from its quick Turnstile check, so Origin/Referer headers alone kept returning HTTP 401. The app now mints that session (usually invisible, a rare tap may be needed), carries it on the stream URL, and re-checks once on a stale session.
 - Search ranking: a plain title search ("him and i") now puts the official/original song first; sped/slowed/karaoke/cover uploads the query did not ask for sink below clean rows.
