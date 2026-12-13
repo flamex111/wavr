@@ -42,7 +42,7 @@ object LosslessReminderAlarms {
         val app = context.applicationContext
         LosslessReminders.watch(
             scope,
-            cancel = { provider -> LosslessReminders.LEADS_MINUTES.forEach { alarms(app).cancel(alarm(app, provider, it)) } },
+            cancel = { provider -> (1..60).forEach { alarms(app).cancel(alarm(app, provider, it)) } },
             // Inexact: a reminder minutes late still lands inside the
             // session's last hour, and needs no exact-alarm permission.
             schedule = { provider, minutes, at ->

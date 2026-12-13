@@ -4282,6 +4282,16 @@ class PlaybackService : MediaLibraryService() {
                             .filterNot { song -> queuedNow.any { QueueBuilder.isSameRecording(it, song) } }
                             .take(room.coerceAtLeast(0))
                         if (fresh.isNotEmpty()) latestPlayer.addMediaItems(fresh.map { it.toMediaItem() })
+                        if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += resolved
+                        // Fewer than asked (official-only radio filtering
+                        // shrinks batches): keep topping up from an
+                        // earlier seed instead of stopping at 1 track.
+                        if (fresh.size < remaining && seedBack < 3) {
+                            remaining -= fresh.size
+                            seedBack++
+                            continue
+                        }
+                        return@launch
                     }
                     if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += resolved
                     return@launch

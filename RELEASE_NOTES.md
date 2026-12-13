@@ -8,6 +8,9 @@ overrides this file.
 
 ## v1.11.29
 
+- Qobuz/Tidal verification no longer expires ~5 minutes after verifying: silent renewal now runs well before the stated end, scaled to the grant's life (last hour for a long grant, a third of the life left for a short one), a successful refresh that states no new end no longer keeps the old near/past end, a clock check alone never drops the session or toasts, and the expired notice fires at most once an hour until a manual verify.
+- Radio/autoplay now queues official/original full songs only (catalogue audio, no covers/karaoke/sped edits or under-90s clips) and keeps topping up from earlier seeds instead of stopping at one track.
+
 - Official-video matching now recognises a duet/feat. artist head ("G-Eazy & Halsey - Him & I (Official Music Video)"): credit joiners (&, feat., ft., x) no longer stop the dash head being read as the artists, the strict score re-parses with the full credit, and the video search also asks once with every credited artist. The same round closes the general gaps behind "some songs never get their official video": label-channel uploads in either artist/song order or exact-core with the artist named, a long dialogue intro past the old 90s drift veto when the listing is explicit official on the artist channel, "(Official Video Version)" packaging, reject words that are part of the song's own title ("Live Your Life"), colon/bullet artist separators, a leading "the", and a title-alone official search. Artist-channel matches still outrank every label admission, so working songs keep their video.
 
 ## v1.11.28
