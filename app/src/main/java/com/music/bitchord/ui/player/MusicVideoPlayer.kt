@@ -720,7 +720,8 @@ object MusicVideoEngine {
                 // (which clears [noPicture]), the rest not at all. A network
                 // failure is asked again on the next surface or track change.
                 if (e.reason != StreamResolveException.Reason.NETWORK &&
-                    e.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM
+                    e.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM &&
+                    e.reason != StreamResolveException.Reason.UNAVAILABLE
                 ) noPicture += videoId
                 return@launch
             } catch (e: Exception) {
