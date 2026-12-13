@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.32
+
+- Official video for bare VEVO titles: "Halsey - Without Me" carries no official/music-video wording and the search row credits Halsey, not HalseyVEVO, so the official MV scored under the distinct-twin gate and convert found nothing. A typed video row and the bare artist-dash-title shape now count as evidence (capped below official-worded uploads); plain audio, official-audio and lyric uploads still cannot win.
+- Monochrome lossless actually streams: the stream host only serves FLAC to a playback session minted from its quick Turnstile check, so Origin/Referer headers alone kept returning HTTP 401. The app now mints that session (usually invisible, a rare tap may be needed), carries it on the stream URL, and re-checks once on a stale session.
+- Search ranking: a plain title search ("him and i") now puts the official/original song first; sped/slowed/karaoke/cover uploads the query did not ask for sink below clean rows.
+
 ## v1.11.31
 
 - Official video actually lands and plays: a distinct twin must now prove it is a music video (official/music-video wording or VEVO, or YouTube's own OMV pairing) instead of a plain audio upload winning by default (Him & I), every search query's candidates are pooled and the best-scored official match wins, and untyped Videos-tab rows reach the matcher. The converted target is always marked as video so its picture loads.

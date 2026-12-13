@@ -441,6 +441,7 @@ class MainActivity : AppCompatActivity() {
         // Likewise for a link tapped or shared from another app — see [MusicLink].
         MusicLink.consume(intent)
         com.music.bitchord.data.sources.LosslessRenewLink.consume(this, intent)
+        com.music.bitchord.data.sources.lossless.MonochromeChallenge.attach(this)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()

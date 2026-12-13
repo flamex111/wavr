@@ -416,7 +416,7 @@ object YtMusicRepository {
                 Innertube.search(query, filter.params, anonymous),
                 includeVideos = filter == SearchFilter.VIDEOS,
             ).let { page ->
-                SearchPage(aiClean(page.rows.distinctBy { it.identityKey() }), page.continuation)
+                SearchPage(rankSearch(aiClean(page.rows.distinctBy { it.identityKey() }), query), page.continuation)
             }
         }
 
@@ -441,6 +441,39 @@ object YtMusicRepository {
         is SearchResult.TopTrack -> "v:${song.videoId}"
         is SearchResult.Track -> "v:${song.videoId}"
         is SearchResult.Browse -> "b:${item.browseId}"
+    }
+
+    /**
+     * Official/original first in search: YouTube's own order put
+     * sped/slowed/karaoke uploads above the official song for a plain
+     * title query ("him and i" never showed G-Eazy & Halsey until the
+     * artist was typed). Stable re-rank only: derivative wording the
+     * query itself did not ask for sinks below clean rows, an exact
+     * title match rises, everything else keeps YouTube's order.
+     */
+    private fun rankSearch(rows: List<SearchResult>, query: String): List<SearchResult> {
+        fun norm(s: String) = s.lowercase().replace("&", " and ")
+            .replace(Regex("[^a-z0-9 ]"), " ").replace(Regex("\\s+"), " ").trim()
+        val q = norm(query)
+        val derivative = listOf(
+            "sped up", "sped", "slowed", "karaoke", "cover", "tribute",
+            "nightcore", "reverb", "8d audio", "lyric video", "lyrics video",
+            "instrumental", "mashup", "parody",
+        ).filter { it !in q }
+        fun penalty(row: SearchResult): Int {
+            val song = when (row) {
+                is SearchResult.Track -> row.song
+                is SearchResult.TopTrack -> row.song
+                is SearchResult.Browse -> return if (q.isNotBlank() && norm(row.item.title) == q) -2 else 0
+            }
+            val listing = norm(song.title + " " + song.artist)
+            var p = 0
+            if (derivative.any { Regex("(^| )" + Regex.escape(it) + "( |$)").containsMatchIn(listing) }) p += 4
+            if (q.isNotBlank() && norm(song.title) == q) p -= 2
+            else if (q.isNotBlank() && norm(song.title).startsWith(q)) p -= 1
+            return p
+        }
+        return rows.sortedBy { penalty(it) }
     }
 
     /**
@@ -473,12 +506,12 @@ object YtMusicRepository {
         call("typeahead:$input") {
             val cards = InnertubeParser.parseSearchSuggestionEntities(Innertube.searchSuggestions(input))
                 .distinctBy { it.identityKey() }
-            if (cards.isNotEmpty()) return@call SearchPage(cards, continuation = null)
+            if (cards.isNotEmpty()) return@call SearchPage(rankSearch(cards, input), continuation = null)
             InnertubeParser.parseSearchPage(
                 Innertube.searchTypeahead(input),
                 includeVideos = false,
             ).let { page ->
-                SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
+                SearchPage(rankSearch(page.rows.distinctBy { it.identityKey() }, input), page.continuation)
             }
         }
 
@@ -641,7 +674,7 @@ object YtMusicRepository {
                 it.videoId != song.videoId && TrackMatcher.isPlausibleOfficialVideo(it, target)
             }
             val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
-            val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
+            val pairScore = trustedPair?.let { maxOf(TrackMatcher.strictVideoScore(it, target) ?: 0, 2600) }
             val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
             TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=none for '${song.title}'", song.videoId)
             if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) trustedPair to false
@@ -675,21 +708,29 @@ object YtMusicRepository {
             // Bounded, and only a typed non-ATV row with a passing strict
             // score certifies self — a catalogue track (ATV) answers
             // false and the miss stands exactly as before.
-            val selfIsVideo = try {
-                withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
-                    InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+            var selfIsVideo: Boolean? = null
+            for (selfAttempt in 0..1) {
+                selfIsVideo = try {
+                    withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
+                        InnertubeParser.parseSelfIsVideo(Innertube.next(song.videoId), song.videoId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
+                    null
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "self-video check failed for '${song.title}': ${e.message}")
-                null
+                if (selfIsVideo != null) break
+                if (selfAttempt == 0) delay(600L)
             }
             TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
-            if (selfIsVideo == true &&
-                TrackMatcher.strictVideoScore(song.copy(isVideo = true), target) != null
-            ) {
-                match = song.copy(isVideo = true)
+            // OMV type is the authority; a strict-score veto (blank
+            // artist, own packaging words) must not overrule YouTube.
+            if (selfIsVideo == true || song.isOfficialVideoType) {
+                match = song.copy(isVideo = true, isOfficialVideoType = true)
+            } else if (selfIsVideo == null) {
+                // Unknown is transient, never a definitive miss.
+                searchFailed = true
             }
         }
         if (match != null) {
@@ -799,10 +840,10 @@ object YtMusicRepository {
                     // Official-tier match: short grace. Weak match:
                     // give every parallel query its chance (5s bound
                     // each) before accepting it.
-                    val graceMs = if (score != null && score(bestMatch) >= 500) {
+                    val graceMs = if (score != null && score(bestMatch) >= 3000) {
                         VERSION_SEARCH_GRACE_MS
                     } else if (score != null) {
-                        2_500L
+                        1_500L
                     } else {
                         VERSION_SEARCH_GRACE_MS
                     }
