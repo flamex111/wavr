@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.28
+
+- Apple Music animated art search tries term variants (artist + core title, with and without the album, bare title; feat. credits and edition suffixes like "(Apple Music Edition) - EP" stripped), more storefronts (device, US, IN, CA), a wider result window, and the album's motion artwork from the same search response — Antidote / Four Me no longer misses on a single folded search term. Nothing else changed.
+
 ## v1.11.27
 
 - Convert to video now maps the two cuts when their durations differ by an intro/outro (Starboy video 4:34 vs audio 3:51, 52 Bars): alignment uses the duration difference as a prior, decodes the longer cut far enough for a full overlap, bounds the lag to plausible intro/outro positions, and accepts envelope+onset agreement or a peak at the prior instead of rejecting the true ~40s offset at the old window edge.
