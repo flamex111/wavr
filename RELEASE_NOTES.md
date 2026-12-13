@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.29
+
+- Official-video matching now recognises a duet/feat. artist head ("G-Eazy & Halsey - Him & I (Official Music Video)"): credit joiners (&, feat., ft., x) no longer stop the dash head being read as the artists, the strict score re-parses with the full credit, and the video search also asks once with every credited artist. Nothing else changed.
+
 ## v1.11.28
 
 - Apple Music animated art search tries term variants (artist + core title, with and without the album, bare title; feat. credits and edition suffixes like "(Apple Music Edition) - EP" stripped), more storefronts (device, US, IN, CA), a wider result window, and the album's motion artwork from the same search response — Antidote / Four Me no longer misses on a single folded search term. Nothing else changed.
