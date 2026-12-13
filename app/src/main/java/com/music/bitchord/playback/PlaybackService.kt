@@ -2973,6 +2973,34 @@ class PlaybackService : MediaLibraryService() {
                     )
                     standbyPlayer.seekTo(currentIndex, expectedAtAdopt)
                 }
+                // The reset can also land seconds after adopt (Shape of
+                // You raw 41087 -> 2049 after a sync seek): watch the
+                // adopted position briefly and put a collapse back where
+                // the song actually was. A listener seek disarms it.
+                val adoptAt = SystemClock.elapsedRealtime()
+                val adoptedId = targetSong.videoId
+                scope.launch {
+                    repeat(6) {
+                        delay(500L)
+                        val live = player ?: return@launch
+                        if (live.currentMediaItem?.mediaId != adoptedId ||
+                            lastSeekAt > adoptAt
+                        ) return@launch
+                        val elapsed = SystemClock.elapsedRealtime() - adoptAt
+                        val expected = expectedAtAdopt +
+                            if (live.isPlaying) elapsed else 0L
+                        if (live.currentPosition < expected - 5_000L) {
+                            TrackLog.w(
+                                "BitChord",
+                                "version swap position reset guard (late): " +
+                                    "pos=${live.currentPosition}ms expected=${expected}ms; seeking",
+                                about = adoptedId,
+                            )
+                            live.seekTo(live.currentMediaItemIndex, expected)
+                            return@launch
+                        }
+                    }
+                }
                 publishLyricTiming()
                 onSwapCommitted?.invoke()
             } finally {
@@ -4103,7 +4131,7 @@ class PlaybackService : MediaLibraryService() {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
             autoplaySeed = null
-            loadAutoplayForCurrentTrack()
+            loadAutoplayForCurrentTrack(force = true)
         } else {
             autoplayLoadJob?.cancel()
             autoplayLoadJob = null
@@ -4125,7 +4153,7 @@ class PlaybackService : MediaLibraryService() {
      * replaced by a new one appended after the ones still waiting instead of
      * everything arriving in one burst at the end of the queue.
      */
-    private fun loadAutoplayForCurrentTrack() {
+    private fun loadAutoplayForCurrentTrack(force: Boolean = false) {
         val exoPlayer = player ?: return
         if (isQueueUndoRestoring(exoPlayer)) return
         val party = ListenTogether.state.value
@@ -4133,9 +4161,26 @@ class PlaybackService : MediaLibraryService() {
             exoPlayer.repeatMode == Player.REPEAT_MODE_ALL ||
             (party.inParty && autoplaySupplierId(party) != party.you?.memberId)
         ) {
+            TrackLog.d(
+                "BitChord",
+                "autoplay load skipped: enabled=${autoplayEnabled(party)} " +
+                    "repeat=${exoPlayer.repeatMode} party=${party.inParty}",
+                about = exoPlayer.currentMediaItem?.mediaId.orEmpty(),
+            )
             return
         }
-        if (boundedContextWindow != null && !boundedAutoplayEligible(exoPlayer)) {
+        // An explicit toggle-ON outranks the bounded-context gate: the
+        // listener just asked for radio, and silently returning here is
+        // "radio on kiya, kaam nahi karta". Ordinary refills still wait
+        // for the context to run out.
+        if (!force && boundedContextWindow != null &&
+            !boundedAutoplayEligible(exoPlayer)
+        ) {
+            TrackLog.d(
+                "BitChord",
+                "autoplay load deferred: bounded context not exhausted",
+                about = exoPlayer.currentMediaItem?.mediaId.orEmpty(),
+            )
             return
         }
         val current = exoPlayer.currentMediaItem?.toSong() ?: return
@@ -4200,6 +4245,11 @@ class PlaybackService : MediaLibraryService() {
                 ) {
                     return@launch
                 }
+                TrackLog.d(
+                    "BitChord",
+                    "autoplay radio for '${current.title}': ${resolved.size} tracks",
+                    about = current.videoId,
+                )
                 if (resolved.isNotEmpty()) {
                     if (latestParty.inParty) {
                         // Do not mutate ExoPlayer directly here. The server's

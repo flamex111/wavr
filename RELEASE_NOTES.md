@@ -12,6 +12,8 @@ overrides this file.
 - Lyrics in video mode read off the mapped clock again (video position minus the measured offset / YouTube time map), and a measurement that lands after the swap seeks the playing item by the remaining delta so audio, picture and lyrics describe the same moment; a position-reset guard stops a convert restarting from zero.
 - The animated loop and picture share the NewPipe failsafe on every extractor failure (not only NO_PLAYABLE_STREAM), an exhausted video goes straight to the failsafe instead of re-walking clients for ~22s, and a refused NewPipe picture URL is re-extracted fresh at a lower height instead of dying for the session.
 - Catalogue lyrics seeded across a convert show at once instead of lines=0 while a lookup against the video title/duration misses.
+- Radio/AutoPlay is on by default and persists; turning it on explicitly loads suggestions at once even inside a bounded album/playlist context, with the reason logged when a refill is skipped.
+- Picture warm races the NewPipe failsafe in parallel after 4s instead of serially exhausting every client first (33s warm), and a position collapse seconds after a convert is put back where the song was.
 
 ## v1.11.26
 
