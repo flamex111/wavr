@@ -1098,8 +1098,13 @@ fun NowPlayingScreen(
             }
         }
     }
-    val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = !videoMode || videoFailed)
-        ?.takeUnless { videoMode && !videoFailed }
+    // One choke for every canvas mount: while the official video is
+    // loading or playing no animated clip may show anywhere (hero,
+    // sleeve, landscape standby); only a settled picture failure lets
+    // the cover art back in.
+    val canvasAllowed = !videoMode || (videoFailed && !videoRendered)
+    val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = canvasAllowed)
+        ?.takeUnless { !canvasAllowed }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
         coverOccurrence(song, queue, queueIndex)
@@ -1151,7 +1156,7 @@ fun NowPlayingScreen(
     // (California Love: Spotify canvas over the video).
     val canvas = (if (pair?.started == true) {
         pair.pinnedClip ?: retiringCanvas.takeIf { canvasRetiring }
-    } else promotedCanvas?.incomingClip ?: sessionCanvas).takeUnless { videoMode && !videoFailed }
+    } else promotedCanvas?.incomingClip ?: sessionCanvas).takeUnless { !canvasAllowed }
     // The clip actually on screen may come from the AutoMix pair rather
     // than the session lookup; publish that too, or the menu denies a clip
     // the listener can see. (In tree now; tools/wavr_ui56.py skips this.)
@@ -1688,7 +1693,7 @@ fun NowPlayingScreen(
     // ignored [fullBleedArt] entirely, so turning the setting off still left a
     // clip running the full screen. CanvasArtworkPlayer masks itself on every
     // API level now, and both layers answer to this.
-    val spotifyCanvasOnPhone = !videoMode && canvas?.source == CanvasSource.SPOTIFY &&
+    val spotifyCanvasOnPhone = canvasAllowed && canvas?.source == CanvasSource.SPOTIFY &&
         playerFillsWindow(windowWidth)
     // Spotify Canvas is the player background on a phone, independent of the
     // still-art full-bleed preference. Other providers and static artwork keep
@@ -1700,7 +1705,7 @@ fun NowPlayingScreen(
     val noStillArt = remoteArt.isNullOrBlank() || (artEarly.failed && artEarly.attempt >= ART_RETRIES)
     val animatedNoArt = canvas != null && noStillArt &&
         playerFillsWindow(windowWidth)
-    val heroMode = !videoMode && (
+    val heroMode = canvasAllowed && (
         spotifyCanvasOnPhone || animatedNoArt ||
             (fullBleedArt && playerFillsWindow(windowWidth))
         )
@@ -2525,7 +2530,7 @@ fun NowPlayingScreen(
                             autoMixFrames = autoMixFrames,
                             artLoaded = coverLoaded(),
                             canvas = canvas,
-                            canvasPair = pair,
+                            canvasPair = pair.takeIf { canvasAllowed },
                             canvasRendered = canvasRendered,
                             isPlaying = isPlaying,
                             onCanvasRenderedChange = { canvasSurfaceRendered = it },
@@ -2940,7 +2945,7 @@ fun NowPlayingScreen(
                 // Mount once, behind the controls. A known portrait aspect changes the
                 // invisible view to full-player bounds before its first frame is shown.
                 if ((heroMode && heroHeight > 0.dp) || incomingFullWindow || clipFullscreen) {
-                    val standbyClip = pair?.incomingClip?.takeIf { !videoMode && (!(lyricsOpen || queueOpen) || !collapseDone) }
+                    val standbyClip = pair?.incomingClip?.takeIf { canvasAllowed && (!(lyricsOpen || queueOpen) || !collapseDone) }
                     val matchedLiveHero = pair?.liveOutgoing == true && pair.liveIncoming &&
                         sharesHeroRevealFootprint(clipFullscreen, incomingFullWindow, canvasAspect, pair.incomingAspect)
                     if (staticHeroUnderlay != null && pair != null) {
@@ -4050,7 +4055,7 @@ fun NowPlayingScreen(
                                 // Keep the standby in its original slot while the queue moves.
                                 // Do not remount an outgoing decoder past the ordinary cutoff.
                                 WhileShown({ !collapsePastHalf || (gestureArtwork && !collapseDone && pair?.incomingClip != null) }) {
-                                    CanvasPresentationHost(canvas.takeUnless { collapsePastHalf || videoMode }, pair?.incomingClip.takeUnless { incomingFullWindow || videoMode }) { clip, standby ->
+                                    CanvasPresentationHost(canvas.takeUnless { collapsePastHalf || !canvasAllowed }, pair?.incomingClip.takeUnless { incomingFullWindow || !canvasAllowed }) { clip, standby ->
                                         val stillStart = remember(clip.url) { if (standby) null else stillAtMount() }
                                         CanvasArtworkPlayer(
                                             canvas = clip,

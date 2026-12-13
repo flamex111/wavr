@@ -1648,15 +1648,12 @@ private fun BitChordApp(
                     playbackSourceId = song.playbackSourceId,
                 )
             }
-            // Not while an alignment is still owed: claiming the video here
-            // would show a version the player is not playing yet, and would
-            // make the switch look finished before it had begun.
-            if (!holdUntilAligned || target.videoId == song.videoId ||
-                VersionAudioAligner.getCachedOffsetMs(song.videoId, target.videoId) != null ||
-                YtMusicRepository.versionTimeMap(song.videoId, target.videoId) != null
-            ) {
-                optimisticVersionSong = target
-            }
+            // Claim the video the moment convert is tapped, alignment owed
+            // or not: withholding it left the audio song displayed for the
+            // whole measure+buffer window, so the Spotify canvas kept
+            // playing fullscreen and convert looked like it did nothing.
+            // The lyric transform still waits for the real commit above.
+            optimisticVersionSong = target
             // The picture starts buffering at the aligned moment now,
             // beside the audio swap, instead of after it commits — the
             // decoder's wait used to be paid in full after the fade.
@@ -2817,7 +2814,8 @@ private fun BitChordApp(
         val effectiveSong = optimisticVersionSong?.takeIf {
             it.videoId == convertedAudioId || it.videoId == convertedVideoId || it.videoId == keepVideoId ||
             it.videoId == YtMusicRepository.cachedAudioVersion(song.videoId)?.videoId ||
-            it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId
+            it.videoId == YtMusicRepository.cachedVideoVersion(song.videoId)?.videoId ||
+            it.videoId == YtMusicRepository.cachedSelfVideo(song.videoId)?.videoId
         } ?: song
         val displayedSong = activeRadioSeed
             ?.takeIf { (videoId, _) -> effectiveSong.radioName == null && videoId == effectiveSong.videoId }
