@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.30
+
+- Convert to video no longer plays the song's own audio-upload picture as if it were the official video (Him & I, Dusk Till Dawn, Without Me): a 16:9 thumbnail or a "views" byline no longer marks catalogue audio as a video, the playing upload cannot certify itself from the search shelf, and only an official-music-video-typed upload (Attention) counts as its own video. Convert now hunts the distinct official twin, with the found video id logged.
+
 ## v1.11.29
 
 - Qobuz/Tidal verification no longer expires ~5 minutes after verifying: silent renewal now runs well before the stated end, scaled to the grant's life (last hour for a long grant, a third of the life left for a short one), a successful refresh that states no new end no longer keeps the old near/past end, a clock check alone never drops the session or toasts, and the expired notice fires at most once an hour until a manual verify.

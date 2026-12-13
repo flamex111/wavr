@@ -609,12 +609,13 @@ object YtMusicRepository {
             // distinct twin will ever be found for it. An ATV row never
             // certifies itself (isVideo false — XYZ/Ashke keep hunting
             // their twin), and a distinct twin still outranks self below.
-            var selfCandidate: Song? = null
             val searched = async {
                 searchVersionMatch(videoQueries(target), SearchFilter.VIDEOS) { candidates ->
-                    candidates.firstOrNull { it.videoId == song.videoId }
-                        ?.takeIf { it.isVideo && TrackMatcher.strictVideoScore(it, target) != null }
-                        ?.let { selfCandidate = it.copy(isVideo = true) }
+                    // The playing upload never certifies itself here: an
+                    // exact title/artist self row on the video shelf is
+                    // the catalogue audio upload, and accepting it played
+                    // its own picture instead of the official MV. Self is
+                    // only the OMV-typed check after a distinct miss.
                     TrackMatcher.bestStrictVideo(
                         candidates.filter { it.videoId != song.videoId }, target,
                     )?.copy(isVideo = true)
@@ -639,17 +640,10 @@ object YtMusicRepository {
             val distinctFound = found.first?.takeIf { it.videoId != song.videoId }
             val pairScore = trustedPair?.let { TrackMatcher.strictVideoScore(it, target) }
             val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
-            // A pairing answer carrying the playing id, typed as a video
-            // and strict-scored, is the same self-certification.
-            val selfPair = paired?.takeIf {
-                it.videoId == song.videoId && it.isVideo &&
-                    TrackMatcher.strictVideoScore(it, target) != null
-            }?.copy(isVideo = true)
-            val self = selfCandidate ?: selfPair
-            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=${self?.videoId} for '${song.title}'", song.videoId)
+            TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore found=${distinctFound?.videoId} score=$foundScore self=none for '${song.title}'", song.videoId)
             if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) trustedPair to false
             else if (distinctFound != null) distinctFound to found.second
-            else self to found.second
+            else null to found.second
         }
         // searchFailed is transient (no playable clients, a bad PO token,
         // a timed-out search): it says nothing about whether the official
@@ -702,6 +696,7 @@ object YtMusicRepository {
                 TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
             } else {
                 videoVersionCache[song.videoId] = match
+                TrackLog.d(TAG, "video resolve: found=${match.videoId} official twin for '${song.title}'", song.videoId)
             }
             videoVersionMisses.remove(song.videoId)
             videoResolveTransient.remove(song.videoId)
