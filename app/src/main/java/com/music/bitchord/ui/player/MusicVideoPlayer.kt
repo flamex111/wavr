@@ -99,7 +99,7 @@ object MusicVideoEngine {
     private const val HAS_PICTURE_TIMEOUT_MS = 900L
 
     /** How long a preload waits for its audio swap before giving the decoder back. */
-    private const val PRELOAD_EXPIRY_MS = 15_000L
+    private const val PRELOAD_EXPIRY_MS = 30_000L
 
     /** Bounded ranges, for the same reason as the audio — see [ChunkedDataSource]. */
     private const val CHUNK_BYTES = 1L * 1024 * 1024
@@ -143,6 +143,9 @@ object MusicVideoEngine {
 
     /** The track a preload belongs to; a preload whose source moved on is dropped. */
     private var preloadedSourceId: String? = null
+
+    /** Preload asked before any surface mounted: kept, not degraded to a URL warm. */
+    private var pendingPreload: Triple<String, Long, String?>? = null
     private var preloadExpiryJob: Job? = null
 
     /** Picture-stream resolves already running, joined rather than repeated. */
@@ -374,6 +377,15 @@ object MusicVideoEngine {
                     _shownVideoId.value == loadedId) view else null
             repaint()
         }
+        pendingPreload?.let { (pendingId, pendingPos, pendingSource) ->
+            if (pendingSource == null ||
+                controller?.currentMediaItem?.mediaId == pendingSource ||
+                wanted()?.videoId == pendingId
+            ) {
+                pendingPreload = null
+                preloadPicture(pendingId, pendingPos, pendingSource)
+            }
+        }
         refresh()
         return release@{
             val wasTop = top() === view
@@ -486,7 +498,7 @@ object MusicVideoEngine {
         cap: Int,
     ): InnerTubeXResolver.VideoStream? {
         cachedStream(videoId, cap)?.let { return it }
-        val key = "$videoId@$cap"
+        val key = videoId
         val running = resolving.getOrPut(key) {
             scope.async {
                 // Hard bound: plain-then-age-restricted extraction serially
@@ -574,15 +586,21 @@ object MusicVideoEngine {
         if (videoId in noPicture) return
         if (loadedId == videoId) return
         if (surfaces.isEmpty() || player == null) {
+            // Store the intent: degrading to a URL warm meant the
+            // decoder never got an item and no frame ever landed.
+            pendingPreload = Triple(videoId, positionMs, sourceId)
             prefetchPicture(videoId)
             return
         }
-        preloadedSourceId = sourceId
+        pendingPreload = null
         load(videoId, startPositionMs = positionMs, preload = true)
+        // After load(): its unload() nulls the source tie.
+        preloadedSourceId = sourceId
         preloadExpiryJob?.cancel()
         preloadExpiryJob = scope.launch {
             delay(PRELOAD_EXPIRY_MS)
-            if (preloadedId == videoId && wanted()?.videoId != videoId) unload()
+            if (preloadedId == videoId && wanted()?.videoId != videoId &&
+                controller?.currentMediaItem?.mediaId != preloadedSourceId) unload()
         }
     }
 
@@ -849,11 +867,15 @@ object MusicVideoEngine {
 
     private fun cachedStream(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         val (stream, askedFor, at) = streams[videoId] ?: return null
-        if (askedFor != cap || System.currentTimeMillis() - at > STREAM_TTL_MS) {
+        if (System.currentTimeMillis() - at > STREAM_TTL_MS) {
             streams.remove(videoId)
             return null
         }
-        return stream
+        // A warmed stream is a picture: cap mismatch (held quality read
+        // late, metered flip, 360 slow-retry) must not throw it away
+        // and pay a full re-extraction that dies past the deadline.
+        if (askedFor == cap || stream.height <= cap || stream.height >= 360) return stream
+        return null
     }
 
     private fun unload(keepPicture: Boolean = false) {

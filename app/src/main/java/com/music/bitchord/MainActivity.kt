@@ -1243,7 +1243,8 @@ private fun BitChordApp(
     val lyricsSourceOrder by AppSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
     val prioritizeSyllableSync by AppSettings.prioritizeSyllableSync.collectAsStateWithLifecycle()
     LaunchedEffect(
-        player.song?.videoId, player.durationMs, syncedLyricsEnabled, lyricsSources,
+        player.song?.videoId, player.durationMs, convertedVideoId, convertedFromAudio?.videoId,
+        syncedLyricsEnabled, lyricsSources,
         lyricsSourceOrder, prioritizeSyllableSync,
     ) {
         player.song?.let { playing ->
@@ -1647,6 +1648,7 @@ private fun BitChordApp(
                     // picture (wanted() refuses it) and the cover sat
                     // blank under a video-mode player.
                     isVideo = true,
+                    thumbnailUrl = song.thumbnailUrl,
                     queueTier = song.queueTier,
                     queueEntryId = song.queueEntryId,
                     radioName = song.radioName,
