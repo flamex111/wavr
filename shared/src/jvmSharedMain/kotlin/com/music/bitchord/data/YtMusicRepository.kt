@@ -828,9 +828,10 @@ object YtMusicRepository {
         // Full-credit variant: base queries carry only the primary artist,
         // so a duet filed under both names ("G-Eazy & Halsey - Him & I")
         // may never surface. Ask with every credited artist once.
+        val titleAlone = base.getOrNull(1)?.let { "$it official music video" }
         val fullCredit = "${target.title} ${target.artist} official music video"
             .replace(Regex("[,&]"), " ").replace(Regex("\\s+"), " ").trim()
-        return (listOfNotNull(officialMusicVideo, fullCredit, official, musicVideo) + base).distinct()
+        return (listOfNotNull(officialMusicVideo, fullCredit, titleAlone, official, musicVideo) + base).distinct()
     }
 
     private suspend fun officialVersion(song: Song, wantAudio: Boolean): Song? {
