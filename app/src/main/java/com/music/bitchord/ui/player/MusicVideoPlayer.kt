@@ -461,12 +461,17 @@ object MusicVideoEngine {
                 // timing out left Convert on a spinner for 14s+. Past the
                 // bound, retry once at 360p which extracts far more often.
                 val first = withTimeoutOrNull(7_000L) { resolve(videoId, cap) }
+                var askedCap = cap
                 val stream = first ?: if (cap > 360) {
                     TrackLog.w(TAG, "video: picture resolve slow for $videoId; retrying at 360p", about = videoId)
+                    askedCap = 360
                     withTimeoutOrNull(7_000L) { resolve(videoId, 360) }
                 } else null
                 stream?.also {
-                    streams[videoId] = Triple(it, cap, System.currentTimeMillis())
+                    // Cached under the height actually asked for: a 360p
+                    // slow-retry stream filed as held 720p was served as
+                    // satisfying the held quality for the whole TTL.
+                    streams[videoId] = Triple(it, askedCap, System.currentTimeMillis())
                 }
             }
         }
@@ -625,7 +630,7 @@ object MusicVideoEngine {
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         val skip = refused[videoId].orEmpty().toSet()
-        if (videoId !in ageGated) {
+        if (videoId !in ageGated || skip.isNotEmpty()) {
             val plain = try {
                 withContext(Dispatchers.IO) { InnerTubeXResolver.extractVideo(videoId, cap, skip) }
             } catch (e: StreamResolveException) {
@@ -633,6 +638,10 @@ object MusicVideoEngine {
                 null
             }
             if (plain != null) return plain
+            // Clients already minted and refused: exhaustion is not an
+            // age gate, and a second full catalog walk only doubles the
+            // warm-up before the same miss.
+            if (skip.isNotEmpty()) return null
             TrackLog.d(TAG, "video: nothing asked plainly; asking as age-restricted", about = videoId)
         }
         return withContext(Dispatchers.IO) {
@@ -664,7 +673,9 @@ object MusicVideoEngine {
                 // Settled until something changes it: the age gate by a sign-in
                 // (which clears [noPicture]), the rest not at all. A network
                 // failure is asked again on the next surface or track change.
-                if (e.reason != StreamResolveException.Reason.NETWORK) noPicture += videoId
+                if (e.reason != StreamResolveException.Reason.NETWORK &&
+                    e.reason != StreamResolveException.Reason.NO_PLAYABLE_STREAM
+                ) noPicture += videoId
                 return@launch
             } catch (e: Exception) {
                 // Not remembered as pictureless: the next surface or track
@@ -676,7 +687,10 @@ object MusicVideoEngine {
             if (loadedId != videoId || generation != loadGeneration) return@launch
             // A catalogue track's "video" is its cover held still; nothing to show.
             if (stream == null || stream.aspect < MIN_VIDEO_ASPECT) {
-                noPicture += videoId
+                // Only a proved still-cover aspect settles pictureless;
+                // a null stream is a transient extractor/probe miss and
+                // the next surface or track change asks again.
+                if (stream != null) noPicture += videoId
                 loadedId = null
                 return@launch
             }
@@ -684,6 +698,12 @@ object MusicVideoEngine {
             val upstream = OkHttpDataSource.Factory(Http.client)
                 .setDefaultRequestProperties(stream.headers)
             val source = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(upstream, CHUNK_BYTES))
+                // No silent retries of a refused URL: a 403 goes straight
+                // to onPlayerError and the next client, instead of
+                // hammering the same dead URL first.
+                .setLoadErrorHandlingPolicy(
+                    androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(0),
+                )
                 .createMediaSource(MediaItem.fromUri(stream.url))
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)

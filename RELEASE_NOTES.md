@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.25
+
+- Video picture is probed before it plays, like audio: a client googlevideo would refuse (403) is skipped during warm-up and the next client is asked, instead of a black box, repeated refusals and giving up for the session. A refused PO token is dropped so the next client mints a fresh one.
+- Video-mode lyrics no longer jump behind when the alignment measurement lands: the measured offset still lands the swap, but it no longer shifts the lyric clock a second time (52 Bars was exactly the measured 2.07s behind).
+- The animated-clip menu row tells the truth during a version switch: a found clip is published at once even in video mode, and the audio/video twins share one clip cache, so the row no longer flips to "No animated clip found" over a clip that exists.
+- If a video picture never renders, the black loading box gives way to the cover/animated art instead of spinning forever; a late first frame still takes over.
+
 ## v1.11.24
 
 - Convert to video works when the playing track already IS the official video (Attention): it is recognised as its own video instead of hunting a twin that does not exist.

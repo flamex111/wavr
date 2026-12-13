@@ -130,7 +130,13 @@ object CanvasRepository {
         val album = song.albumName
         val spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value
         val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
-        val key = cacheKey("song|${song.videoId}", spotifyFirst, spotifyDisabled)
+        // Keyed on song identity, not the twin id: the audio and video
+        // cuts of one song share the clip, and keying on videoId made a
+        // hit found under one twin invisible under the other.
+        val key = cacheKey(
+            "song|${title.lowercase()}|${artist.substringBefore(',').substringBefore('&').trim().lowercase()}",
+            spotifyFirst, spotifyDisabled,
+        )
 
         // Krishna's order: Apple Music animated art first, then Spotify
         // canvas, then the 5-6s official-video loop. Tidal/community are
@@ -294,7 +300,8 @@ object CanvasRepository {
      */
     fun cached(song: Song): CanvasArtwork? {
         val key = cacheKey(
-            base = "song|${song.videoId}",
+            base = "song|${song.title.cleaned().lowercase()}|" +
+                song.artist.cleaned().substringBefore(',').substringBefore('&').trim().lowercase(),
             spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value,
             spotifyDisabled = AppSettings.disableSpotifyCanvas.value,
         )

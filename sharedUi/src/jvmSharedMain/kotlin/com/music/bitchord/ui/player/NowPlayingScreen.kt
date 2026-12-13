@@ -1076,14 +1076,34 @@ fun NowPlayingScreen(
     val squareVideo = videoMode && VideoThumbnails.square
     val fullCanvasWindow = playerFillsWindow(windowWidth)
     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
-    val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = !videoMode)
-        ?.takeUnless { videoMode }
+    // Whether the picture has a frame on screen; the still frame shows until then.
+    var videoRendered by remember(song.videoId) { mutableStateOf(false) }
+    // A picture that never renders must not leave a black box spinning
+    // forever (I Really Do): after the resolve deadline the cover and
+    // animated art come back underneath, and a late first frame still
+    // takes over because the surface stays mounted.
+    var videoFailed by remember(song.videoId) { mutableStateOf(false) }
+    LaunchedEffect(videoMode, song.videoId, videoRendered) {
+        if (videoRendered) {
+            videoFailed = false
+        } else if (videoMode) {
+            delay(20_000L)
+            if (!videoRendered) {
+                videoFailed = true
+                com.music.bitchord.data.TrackLog.w(
+                    "Video",
+                    "video: no frame in 20s; cover fallback under the picture",
+                    song.videoId,
+                )
+            }
+        }
+    }
+    val sessionCanvas = rememberCanvasArtwork(song, displayAllowed = !videoMode || videoFailed)
+        ?.takeUnless { videoMode && !videoFailed }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
         coverOccurrence(song, queue, queueIndex)
     }
-    // Whether the picture has a frame on screen; the still frame shows until then.
-    var videoRendered by remember(song.videoId) { mutableStateOf(false) }
     // The picture's shape, read only at layout (see the sleeve's card rect), so
     // a new aspect re-lays the sleeve out without recomposing the player.
     val videoAspectState = PlayerPlatform.host.musicVideoAspect.collectAsStateWithLifecycle()
@@ -1131,7 +1151,7 @@ fun NowPlayingScreen(
     // (California Love: Spotify canvas over the video).
     val canvas = (if (pair?.started == true) {
         pair.pinnedClip ?: retiringCanvas.takeIf { canvasRetiring }
-    } else promotedCanvas?.incomingClip ?: sessionCanvas).takeUnless { videoMode }
+    } else promotedCanvas?.incomingClip ?: sessionCanvas).takeUnless { videoMode && !videoFailed }
     // The clip actually on screen may come from the AutoMix pair rather
     // than the session lookup; publish that too, or the menu denies a clip
     // the listener can see. (In tree now; tools/wavr_ui56.py skips this.)
@@ -1369,7 +1389,7 @@ fun NowPlayingScreen(
     // the video is reading, whether it is advancing, and why the strip
     // is or is not on screen. "Video m lyrics sync nhi" was
     // undiagnosable without this.
-    LaunchedEffect(videoMode, song.videoId) {
+    LaunchedEffect(videoMode, song.videoId, lyricTransformKey) {
         if (!videoMode) return@LaunchedEffect
         while (true) {
             val lines = lyricsTranslation.displayedLyrics
@@ -2594,7 +2614,7 @@ fun NowPlayingScreen(
                                             }
                                             .background(Color.Black),
                                     ) {
-                                        if (!videoRendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
+                                        if (!videoRendered && !videoFailed) VideoLoadingBackdrop(Modifier.fillMaxSize())
                                         MusicVideoSurface(
                                             videoId = song.videoId,
                                             fit = !squareVideo,
@@ -4206,7 +4226,7 @@ fun NowPlayingScreen(
                                 ) {
                                     // Black with a spinner under the picture until
                                     // its first frame lands.
-                                    if (!videoRendered) {
+                                    if (!videoRendered && !videoFailed) {
                                         VideoLoadingBackdrop(
                                             Modifier
                                                 .fillMaxSize()
