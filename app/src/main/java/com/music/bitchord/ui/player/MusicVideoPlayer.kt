@@ -148,6 +148,7 @@ object MusicVideoEngine {
     /** Picture-stream resolves already running, joined rather than repeated. */
     private val resolving = HashMap<String, Deferred<InnerTubeXResolver.VideoStream?>>()
     private var loadJob: Job? = null
+    private var refreshJob: Job? = null
     private var syncJob: Job? = null
     private var releaseJob: Job? = null
     private var lastSeekAt = 0L
@@ -214,6 +215,12 @@ object MusicVideoEngine {
     /** Videos whose held height wouldn't decode here, played at [AUTO_HEIGHT] instead. */
     private val stepDown = HashSet<String>()
 
+    /** Fresh-URL re-extractions after a NewPipe refusal, by video. */
+    private val newPipeRetries = HashMap<String, Int>()
+
+    /** Cap a refused picture recovers at (lower than the one refused). */
+    private val recoveryCap = HashMap<String, Int>()
+
     private val _playing = MutableStateFlow(false)
 
     /** Whether the audio the picture follows is playing — what keeps the screen awake. */
@@ -279,6 +286,30 @@ object MusicVideoEngine {
             // googlevideo turned this client's URL away: the next client in
             // InnerTubeX's catalog gets a turn, as the audio's probe does.
             val profile = loadedProfile
+            // NewPipe refusal = expired URL, not a dead profile: skipping
+            // NEWPIPE_VISIONOS here left only the exhausted InnerTubeX
+            // catalog, so the picture died for the session (52 Bars 720p
+            // BAD_HTTP, then no frame and the cover fallback). Re-extract
+            // a fresh URL from the same profile, one rung lower.
+            if (profile == "NEWPIPE_VISIONOS" && isRefusal(error)) {
+                val retries = (newPipeRetries[id] ?: 0) + 1
+                if (retries <= 2) {
+                    newPipeRetries[id] = retries
+                    recoveryCap[id] = if (loadedCap > 360) 360 else loadedCap
+                    TrackLog.w(
+                        TAG,
+                        "video: NEWPIPE_VISIONOS refused; fresh URL retry $retries at ${recoveryCap[id]}p",
+                        about = id,
+                    )
+                    com.music.bitchord.data.innertube.StreamResolver.invalidateNewPipeVideo(id)
+                    // Resume where it stopped: load starts at the live
+                    // audio position and the commit seek pins the first
+                    // frames to it — never a restart from zero.
+                    load(id)
+                    commitSeekPending = true
+                    return
+                }
+            }
             if (profile != null && isRefusal(error)) {
                 val skip = refused.getOrPut(id) { HashSet() }
                 if (skip.add(profile) && skip.size <= MAX_REFUSED_CLIENTS) {
@@ -613,11 +644,14 @@ object MusicVideoEngine {
         val id = loadedId ?: return
         streams.remove(id)
         stepDown.remove(id)
+        recoveryCap.remove(id)
+        newPipeRetries.remove(id)
         load(id)
     }
 
     /** The height asked for: the held one, else what Auto opens at for this connection. */
     private fun capFor(videoId: String): Int {
+        recoveryCap[videoId]?.let { return it }
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
         val held = _quality.value.held ?: return auto
@@ -747,6 +781,46 @@ object MusicVideoEngine {
             lastSeekAt = System.currentTimeMillis()
             seekStartedAt = lastSeekAt
             if (!preload || wanted()?.videoId == videoId) startSync()
+            scheduleUrlRefresh(videoId, stream)
+        }
+    }
+
+    /**
+     * Re-extracts the picture URL before googlevideo expires it, resuming
+     * at the exact audio position, instead of waiting for the mid-play
+     * refusal and recovering from a dead frame. The URL's own `expire`
+     * stamp wins; otherwise refresh inside the stream cache TTL.
+     */
+    private fun scheduleUrlRefresh(
+        videoId: String,
+        stream: InnerTubeXResolver.VideoStream,
+    ) {
+        refreshJob?.cancel()
+        val expireSec = Regex("[?&]expire=(\\d+)").find(stream.url)
+            ?.groupValues?.get(1)?.toLongOrNull()
+        val nowMs = System.currentTimeMillis()
+        val refreshInMs = if (expireSec != null) {
+            (expireSec * 1000L - 90_000L - nowMs).coerceIn(30_000L, 50 * 60_000L)
+        } else {
+            50 * 60_000L
+        }
+        refreshJob = scope.launch {
+            delay(refreshInMs)
+            if (loadedId != videoId || wanted()?.videoId != videoId ||
+                surfaces.isEmpty()
+            ) return@launch
+            TrackLog.d(
+                TAG,
+                "video: proactive URL refresh for $videoId at ${controller?.currentPosition}ms",
+                about = videoId,
+            )
+            streams.remove(videoId)
+            if (loadedProfile == "NEWPIPE_VISIONOS") {
+                com.music.bitchord.data.innertube.StreamResolver
+                    .invalidateNewPipeVideo(videoId)
+            }
+            load(videoId)
+            commitSeekPending = true
         }
     }
 
@@ -760,6 +834,8 @@ object MusicVideoEngine {
     }
 
     private fun unload(keepPicture: Boolean = false) {
+        refreshJob?.cancel()
+        refreshJob = null
         loadJob?.cancel()
         loadJob = null
         syncJob?.cancel()

@@ -34,7 +34,7 @@ object VersionAudioAligner {
     private const val TAG = "VersionAudioAligner"
     private const val HOP_MS = 10.0 // 100 frames per second (10ms resolution)
     private const val WIN_MS = 40.0 // 40ms analysis window
-    private const val MAX_LAG_SECONDS = 40.0 // Search up to ±40s drift/intro
+    private const val MAX_LAG_SECONDS = 75.0 // Long intros (Starboy ~40s) sit past the old ±40s edge
     private const val MIN_CONFIDENCE = 0.40 // Minimum normalized correlation
 
     // Cache computed offsets so subsequent switches are instantaneous:
@@ -159,15 +159,40 @@ object VersionAudioAligner {
             // swap then goes out with no shift even though the offset was
             // computed. The field log caught exactly that race, with the
             // correlation succeeding 10 ms over a tighter budget.
+            // Duration-diff prior: a video 43s longer than the catalogue
+            // cut (Starboy 4:34 vs 3:51) carries its extra time as an
+            // intro/outro, so the true lag sits near the difference or
+            // near zero — and the longer side must be decoded far enough
+            // that the overlap at that lag is tens of seconds, not the
+            // 5s sliver the old fixed 45s/45s windows left at a 40s lag
+            // (conf 0.256, rejected, convert landed unshifted).
+            val sourceDurSec = durationSeconds(sourceSong)
+                ?: AudioDecoder.containerDurationSeconds(sourceDs)
+            val targetDurSec = durationSeconds(targetSong)
+                ?: AudioDecoder.containerDurationSeconds(targetDs)
+            val durationDiffSec = if (sourceDurSec != null && targetDurSec != null) {
+                targetDurSec - sourceDurSec
+            } else {
+                null
+            }
+            val sourceEndSec = decodeEndSec(durationDiffSec?.let { -it })
+            val targetEndSec = decodeEndSec(durationDiffSec)
+            TrackLog.d(
+                TAG,
+                "Alignment prior for '${sourceSong.title}': sourceDur=${sourceDurSec}s " +
+                    "targetDur=${targetDurSec}s diff=${durationDiffSec}s " +
+                    "windows=0..${sourceEndSec}s/0..${targetEndSec}s",
+                sourceSong.videoId,
+            )
             var decodes: Pair<Pair<AudioDecoder.Pcm, Double>?, Pair<AudioDecoder.Pcm, Double>?> =
                 null to null
             val decodeMs = measureTimeMillis {
                 decodes = coroutineScope {
                     val source = async(Dispatchers.IO) {
-                        AudioDecoder.decodeRegion(sourceDs, 0.0, 45.0)
+                        AudioDecoder.decodeRegion(sourceDs, 0.0, sourceEndSec)
                     }
                     val target = async(Dispatchers.IO) {
-                        AudioDecoder.decodeRegion(targetDs, 0.0, 45.0)
+                        AudioDecoder.decodeRegion(targetDs, 0.0, targetEndSec)
                     }
                     source.await() to target.await()
                 }
@@ -191,9 +216,23 @@ object VersionAudioAligner {
                     computeEnergyEnvelope(pcmTarget.samples, pcmTarget.sampleRate)
             }
 
+            // Plausible lag range from the prior: extra time can only sit
+            // before the song (lag near the diff) or after it (lag near
+            // zero), so a lag far outside [min(0,diff), max(0,diff)] is a
+            // periodic-beat alias, not an intro. ±12s of slack for edits.
+            val lagLoSec = durationDiffSec?.let { min(0.0, it) - 12.0 } ?: -MAX_LAG_SECONDS
+            val lagHiSec = durationDiffSec?.let { max(0.0, it) + 12.0 } ?: MAX_LAG_SECONDS
             var correlation: Correlation = Correlation(0, 0.0, 0, 0)
+            var onsetCorrelation: Correlation = Correlation(0, 0.0, 0, 0)
             val correlateMs = measureTimeMillis {
-                correlation = crossCorrelate(envelopes.first, envelopes.second)
+                correlation = crossCorrelate(
+                    envelopes.first, envelopes.second,
+                    minLagSec = lagLoSec, maxLagSec = lagHiSec,
+                )
+                onsetCorrelation = crossCorrelate(
+                    onsetEnvelope(envelopes.first), onsetEnvelope(envelopes.second),
+                    minLagSec = lagLoSec, maxLagSec = lagHiSec,
+                )
             }
             TrackLog.d(
                 TAG,
@@ -211,34 +250,55 @@ object VersionAudioAligner {
                 sourceSong.videoId,
             )
 
-            // Onset-flux retry: RMS envelope correlation can drown in a
-            // loud, steady mix (Starboy conf=0.255, no shift, lyrics and
-            // video off by the intro). Positive log-energy diff keeps
-            // only attacks; same gates below, no threshold lowering.
-            run {
-                fun onset(env: FloatArray): FloatArray {
-                    val out = FloatArray(env.size)
-                    var prev = kotlin.math.ln(env.firstOrNull()?.toDouble()?.coerceAtLeast(1e-6) ?: 1e-6)
-                    for (i in env.indices) {
-                        val cur = kotlin.math.ln(env[i].toDouble().coerceAtLeast(1e-6))
-                        out[i] = max(0.0, cur - prev).toFloat(); prev = cur
-                    }
-                    return out
-                }
-                val retry = crossCorrelate(onset(envelopes.first), onset(envelopes.second))
-                TrackLog.d(TAG, "Alignment onset retry for '${sourceSong.title}': lagFrames=${retry.lagFrames} conf=${retry.confidence}", sourceSong.videoId)
-                if (retry.confidence > confidence) {
-                    bestLagFrames = retry.lagFrames; confidence = retry.confidence
-                    corrFloor = retry.floor; corrCeiling = retry.ceiling
-                }
+            // Onset-flux second opinion: RMS envelope correlation can
+            // drown in a loud, steady mix (Starboy conf=0.255). Positive
+            // log-energy diff keeps only attacks. Neither method alone
+            // lowers the gate; agreement between them, or a peak where
+            // the duration prior says the intro must be, is the evidence.
+            TrackLog.d(TAG, "Alignment onset retry for '${sourceSong.title}': lagFrames=${onsetCorrelation.lagFrames} conf=${onsetCorrelation.confidence}", sourceSong.videoId)
+            // A strong envelope peak (52 Bars conf 0.99) is never displaced
+            // by an onset alias on a different feature scale.
+            if (onsetCorrelation.confidence > confidence && confidence < 0.70) {
+                bestLagFrames = onsetCorrelation.lagFrames
+                confidence = onsetCorrelation.confidence
+                corrFloor = onsetCorrelation.floor
+                corrCeiling = onsetCorrelation.ceiling
             }
+            val methodsAgree = kotlin.math.abs(
+                correlation.lagFrames - onsetCorrelation.lagFrames,
+            ) <= 30 && correlation.confidence >= 0.35 &&
+                onsetCorrelation.confidence >= 0.35
+            val overlapSec = overlapSeconds(
+                envelopes.first.size, envelopes.second.size, bestLagFrames,
+            )
+            val lagSec = bestLagFrames * HOP_MS / 1000.0
+            val priorConsistent = durationDiffSec != null &&
+                kotlin.math.abs(lagSec - durationDiffSec) <= 8.0
             val lagMsGate = kotlin.math.abs(bestLagFrames * HOP_MS)
             val requiredConf = when {
                 lagMsGate <= 2_000 -> MIN_CONFIDENCE
                 lagMsGate <= 5_000 -> 0.70
                 else -> 0.85
             }
-            if (confidence >= requiredConf) {
+            val acceptReason = when {
+                confidence >= requiredConf -> "confidence"
+                methodsAgree && overlapSec >= 12.0 &&
+                    (priorConsistent || lagMsGate <= 5_000 ||
+                        (durationDiffSec != null &&
+                            kotlin.math.abs(durationDiffSec) <= 10.0)) ->
+                    "envelope+onset agree"
+                priorConsistent && confidence >= MIN_CONFIDENCE &&
+                    overlapSec >= 15.0 -> "duration prior"
+                else -> null
+            }
+            TrackLog.d(
+                TAG,
+                "Alignment gate for '${sourceSong.title}': lag=${lagSec}s conf=$confidence " +
+                    "required=$requiredConf agree=$methodsAgree overlap=${overlapSec}s " +
+                    "prior=$priorConsistent accept=$acceptReason",
+                sourceSong.videoId,
+            )
+            if (acceptReason != null) {
                 // A peak sitting on the edge of what the window could search
                 // means the true lag is further out than these bytes reach —
                 // which is what a truncated head looks like from here. The
@@ -268,7 +328,7 @@ object VersionAudioAligner {
 
             TrackLog.w(
                 TAG,
-                "Alignment for '${sourceSong.title}' -> '${targetSong.title}': confidence $confidence below $MIN_CONFIDENCE — no shift measured",
+                "Alignment for '${sourceSong.title}' -> '${targetSong.title}': confidence $confidence below required $requiredConf (agree=$methodsAgree overlap=${overlapSec}s prior=$priorConsistent) — no shift measured",
                 sourceSong.videoId,
             )
         } catch (e: Exception) {
@@ -279,6 +339,50 @@ object VersionAudioAligner {
         }
 
         null
+    }
+
+
+    /** "4:34" / "1:02:03" row text to seconds; null when the row never said. */
+    private fun durationSeconds(song: Song): Double? {
+        val parts = song.durationText?.trim()?.split(":") ?: return null
+        if (parts.isEmpty() || parts.size > 3) return null
+        var total = 0.0
+        for (part in parts) {
+            val value = part.toDoubleOrNull() ?: return null
+            total = total * 60.0 + value
+        }
+        return total.takeIf { it > 0 }
+    }
+
+    /**
+     * How far into the longer cut to decode: the 45s base plus the extra
+     * time it carries over the other cut, so the overlap at the prior lag
+     * stays a full window. Unknown durations decode 60s both sides.
+     */
+    private fun decodeEndSec(extraSec: Double?): Double = when {
+        extraSec == null -> 60.0
+        extraSec <= 8.0 -> 45.0
+        else -> min(105.0, 45.0 + extraSec + 10.0)
+    }
+
+    /** Positive log-energy diff: attacks only, steady mix removed. */
+    private fun onsetEnvelope(env: FloatArray): FloatArray {
+        val out = FloatArray(env.size)
+        var prev = kotlin.math.ln(env.firstOrNull()?.toDouble()?.coerceAtLeast(1e-6) ?: 1e-6)
+        for (i in env.indices) {
+            val cur = kotlin.math.ln(env[i].toDouble().coerceAtLeast(1e-6))
+            out[i] = max(0.0, cur - prev).toFloat()
+            prev = cur
+        }
+        return out
+    }
+
+    private fun overlapSeconds(sourceFrames: Int, targetFrames: Int, lagFrames: Int): Double {
+        val overlap = min(
+            sourceFrames - max(0, -lagFrames),
+            targetFrames - max(0, lagFrames),
+        )
+        return max(0, overlap) * HOP_MS / 1000.0
     }
 
     /**
@@ -378,18 +482,25 @@ object VersionAudioAligner {
         targetEnv: FloatArray,
         hopMs: Double = HOP_MS,
         maxLagSec: Double = MAX_LAG_SECONDS,
+        minLagSec: Double = -MAX_LAG_SECONDS,
     ): Correlation {
         if (sourceEnv.isEmpty() || targetEnv.isEmpty()) return Correlation(0, 0.0, 0, 0)
 
-        val maxLagFrames = (maxLagSec * 1000.0 / hopMs).toInt()
         val minOverlapFrames = (3.0 * 1000.0 / hopMs).toInt() // At least 3 seconds overlap
 
         var bestLag = 0
         var bestCorrelation = -1.0
 
         // lag d means targetEnv[i + d] corresponds to sourceEnv[i]
-        val minLag = max(-maxLagFrames, -(sourceEnv.size - minOverlapFrames))
-        val maxLag = min(maxLagFrames, targetEnv.size - minOverlapFrames)
+        val minLag = max(
+            (minLagSec * 1000.0 / hopMs).toInt(),
+            -(sourceEnv.size - minOverlapFrames),
+        )
+        val maxLag = min(
+            (maxLagSec * 1000.0 / hopMs).toInt(),
+            targetEnv.size - minOverlapFrames,
+        )
+        if (minLag > maxLag) return Correlation(0, 0.0, minLag, maxLag)
 
         val crossTerms = crossTermsByLag(sourceEnv, targetEnv)
 

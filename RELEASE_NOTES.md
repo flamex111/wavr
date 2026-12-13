@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.27
+
+- Convert to video now maps the two cuts when their durations differ by an intro/outro (Starboy video 4:34 vs audio 3:51, 52 Bars): alignment uses the duration difference as a prior, decodes the longer cut far enough for a full overlap, bounds the lag to plausible intro/outro positions, and accepts envelope+onset agreement or a peak at the prior instead of rejecting the true ~40s offset at the old window edge.
+- Lyrics in video mode read off the mapped clock again (video position minus the measured offset / YouTube time map), and a measurement that lands after the swap seeks the playing item by the remaining delta so audio, picture and lyrics describe the same moment; a position-reset guard stops a convert restarting from zero.
+- The animated loop and picture share the NewPipe failsafe on every extractor failure (not only NO_PLAYABLE_STREAM), an exhausted video goes straight to the failsafe instead of re-walking clients for ~22s, and a refused NewPipe picture URL is re-extracted fresh at a lower height instead of dying for the session.
+- Catalogue lyrics seeded across a convert show at once instead of lines=0 while a lookup against the video title/duration misses.
+
 ## v1.11.26
 
 - Convert to video and the animated loop now have a failsafe picture source: when every InnerTubeX client is refused/unplayable (Starboy), the video stream is derived through NewPipe/VISIONOS and probed before playing, instead of a static cover and a video that never starts.

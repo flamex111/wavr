@@ -305,7 +305,7 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
 
 /**
  * How long the cross-correlation itself may take once both heads are on disk.
- * It is pure computation over two forty-five second windows, so a run that
+ * Windows run to ~105s on the longer cut when durations differ by an intro.
  * takes this long has run into contention rather than hard work, and the
  * caller swaps without a shift instead of holding the track any longer.
  *
@@ -315,7 +315,7 @@ private const val ALIGNMENT_HEAD_TIMEOUT_MS = 20_000L
  * offset had been computed and cached. Better a longer bar than a wrong
  * second.
  */
-private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 30_000L
+private const val ALIGNMENT_MEASURE_TIMEOUT_MS = 45_000L
 
 /**
  * How long a version switch waits on the alignment measurement before
@@ -2599,6 +2599,48 @@ class PlaybackService : MediaLibraryService() {
                 } else {
                     null
                 }
+                // Set by publishLyricTiming() at the commit, whichever path
+                // lands it. A measurement arriving after that found the
+                // swap already playing unshifted: seek the playing item by
+                // the offset so picture, audio and the (transformed) lyric
+                // clock all describe the same musical moment, instead of
+                // leaving the convert a whole intro away from where the
+                // catalogue cut was. A listener seek since the tap wins.
+                var swapCommitted = false
+                var committedShiftMs = 0L
+                var lastAlignedShiftMs = 0L
+                fun onMeasured(measured: Long) {
+                    measuredOffsetMs = measured
+                    val timing = ServiceLyrics.timing.value
+                    if (timing != null &&
+                        timing.videoId == targetSong.videoId &&
+                        timing.sourceId == sourceSong.videoId &&
+                        timing.offsetMs == null
+                    ) {
+                        ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
+                    }
+                    val live = player ?: return
+                    // Delta, not the full offset: a measurement landing
+                    // mid-commit may already be partly consumed by the
+                    // final standby seek. Lyrics-only measurement (smart
+                    // alignment off) transforms lyrics, never seeks.
+                    val delta = measured - committedShiftMs
+                    if (!swapCommitted || !measureAlignment ||
+                        live.currentMediaItem?.mediaId != targetSong.videoId ||
+                        kotlin.math.abs(delta) <= 250L ||
+                        lastSeekAt > swapStartedAt
+                    ) return
+                    val from = live.currentPosition
+                    val to = (from + delta).coerceAtLeast(0L).let { pos ->
+                        if (live.duration > 0) pos.coerceAtMost(live.duration) else pos
+                    }
+                    TrackLog.d(
+                        "BitChord",
+                        "version swap late alignment seek ${from}ms -> ${to}ms (offset=${measured}ms committed=${committedShiftMs}ms)",
+                        about = targetSong.videoId,
+                    )
+                    live.seekTo(live.currentMediaItemIndex, to)
+                }
                 if (measureAlignment && measuredOffsetMs != null) {
                     VersionAudioAligner.publishPhase(
                         VersionAudioAligner.beginAttempt(sourceSong.videoId, targetSong.videoId),
@@ -2623,20 +2665,12 @@ class PlaybackService : MediaLibraryService() {
                     scope.launch {
                         val measured = runCatching { alignmentDeferred.await() }.getOrNull()
                         if (measured != null) {
-                            measuredOffsetMs = measured
                             VersionAudioAligner.publishPhase(
                                 token,
                                 VersionAudioAligner.CutPhase.ALIGNED,
                                 measured,
                             )
-                            val timing = ServiceLyrics.timing.value
-                            if (timing != null &&
-                                timing.videoId == targetSong.videoId &&
-                                timing.sourceId == sourceSong.videoId &&
-                                timing.offsetMs == null
-                            ) {
-                                ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
-                            }
+                            onMeasured(measured)
                         } else {
                             VersionAudioAligner.publishPhase(
                                 token,
@@ -2648,15 +2682,7 @@ class PlaybackService : MediaLibraryService() {
                     scope.launch {
                         val measured = runCatching { alignmentDeferred.await() }.getOrNull()
                             ?: return@launch
-                        measuredOffsetMs = measured
-                        val timing = ServiceLyrics.timing.value
-                        if (timing != null &&
-                            timing.videoId == targetSong.videoId &&
-                            timing.sourceId == sourceSong.videoId &&
-                            timing.offsetMs == null
-                        ) {
-                            ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
-                        }
+                        onMeasured(measured)
                     }
                 }
                 // Where a moment of the playing cut lands in the other one. A
@@ -2664,12 +2690,16 @@ class PlaybackService : MediaLibraryService() {
                 // map is per stretch, so a skit mid-video maps correctly too.
                 // Reads the measurement live, so one that lands while the
                 // standby buffers is the one the fade seeks on.
-                val alignedPosition: (Long) -> Long = if (officialMap != null) {
-                    { pos -> officialMap.map(pos).coerceAtLeast(0L) }
-                } else if (measureAlignment) {
-                    { pos -> (pos + (measuredOffsetMs ?: 0L)).coerceAtLeast(0L) }
-                } else {
-                    { pos -> pos.coerceAtLeast(0L) }
+                val alignedPosition: (Long) -> Long = { pos ->
+                    val aligned = if (officialMap != null) {
+                        officialMap.map(pos).coerceAtLeast(0L)
+                    } else if (measureAlignment) {
+                        (pos + (measuredOffsetMs ?: 0L)).coerceAtLeast(0L)
+                    } else {
+                        pos.coerceAtLeast(0L)
+                    }
+                    lastAlignedShiftMs = aligned - pos
+                    aligned
                 }
                 // The grace the swap itself spends waiting on the
                 // measurement, from the tap. Past it the swap lands at the
@@ -2686,6 +2716,8 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
                 fun publishLyricTiming() {
+                    swapCommitted = true
+                    committedShiftMs = lastAlignedShiftMs
                     publishVersionLyricTiming(
                         sourceSong,
                         targetSong,
@@ -2926,7 +2958,21 @@ class PlaybackService : MediaLibraryService() {
                     return@launch
                 }
                 // Adopt incoming player cleanly
+                val expectedAtAdopt = alignedPosition(activePlayer.currentPosition)
                 adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
+                // Reset guard: the incoming player once landed at ~0
+                // while the outgoing sat at 123s (Starboy convert), so
+                // the video restarted instead of continuing the song.
+                // Both players describe the same moment at the fade's
+                // end; anything else is put back before anyone hears it.
+                if (kotlin.math.abs(standbyPlayer.currentPosition - expectedAtAdopt) > 750L) {
+                    TrackLog.w(
+                        "BitChord",
+                        "version swap position reset guard: incoming=${standbyPlayer.currentPosition}ms expected=${expectedAtAdopt}ms; seeking",
+                        about = targetSong.videoId,
+                    )
+                    standbyPlayer.seekTo(currentIndex, expectedAtAdopt)
+                }
                 publishLyricTiming()
                 onSwapCommitted?.invoke()
             } finally {

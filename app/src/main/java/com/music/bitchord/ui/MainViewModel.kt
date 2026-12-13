@@ -469,7 +469,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // (the repository answers instantly from its own cache when the
         // best class is already held) and may upgrade this.
         val retainedBest = bestRetainedLyrics()
-        _lyrics.value = retainedBest?.lines
+        // Convert-to-video seeds this id's catalogue lines into
+        // ServiceLyrics.cache, but the retained key is title+artist and
+        // the video row's title differs ("(Official Video)"), so the
+        // seed was the only copy and the strip sat at lines=0 while a
+        // fresh lookup against the video duration missed. Show it; the
+        // race below may still upgrade it, never blank it.
+        val seeded = if (retainedBest == null) {
+            ServiceLyrics.cache[videoId]?.takeIf { it.isNotEmpty() }
+        } else {
+            null
+        }
+        _lyrics.value = retainedBest?.lines ?: seeded
         _lyricsSource.value = retainedBest?.source
         if (retainedBest != null) {
             ServiceLyrics.cache[videoId] = retainedBest.lines
@@ -483,7 +494,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _lyricsChecked.value = true
             return
         }
-        _lyricsChecked.value = retainedBest != null
+        _lyricsChecked.value = retainedBest != null || seeded != null
         lyricsJob = viewModelScope.launch {
             // The file first, and without the duration gate below: a length is
             // only needed to *match* a track against a stranger's database, and

@@ -2844,14 +2844,13 @@ private fun BitChordApp(
         // optimistic window the clock is still the catalogue cut's, and
         // transforming it would shift the lyrics by the intro early.
         val activeLyricTiming = lyricTiming?.takeIf {
-            it.videoId == song.videoId && player.song?.videoId == it.videoId &&
-                // Only YouTube's own time-map transforms the lyric clock.
-                // A measured alignment offset is already consumed by the
-                // swap seek landing on the aligned moment; applying it to
-                // lyrics too shifted them by exactly the measurement
-                // (52 Bars: lag 207 frames = 2070ms behind, transform
-                // landing mid-song as a visible jump back).
-                it.forwardMap != null
+            it.videoId == song.videoId && player.song?.videoId == it.videoId
+            // Both maps transform the lyric clock: catalogue lines read
+            // off the video clock run ahead by the intro (Starboy ~40s),
+            // whether the swap seek consumed the offset or the late
+            // measurement seeked the playing item by it afterwards.
+            // lyricPositionMs is pos-offset in both cases; the 1.11.25
+            // forwardMap-only gate left measured converts untransformed.
         }
         NowPlayingScreen(
             song = displayedSong,
