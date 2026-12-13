@@ -2649,7 +2649,7 @@ class PlaybackService : MediaLibraryService() {
                         fromCache = true,
                     )
                 }
-                if (alignmentDeferred != null && measureAlignment) {
+                if (alignmentDeferred != null && (measureAlignment || measureForLyrics)) {
                     val token = VersionAudioAligner.beginAttempt(
                         sourceSong.videoId,
                         targetSong.videoId,

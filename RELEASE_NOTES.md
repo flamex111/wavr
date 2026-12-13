@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.33
+
+- Official video: the artist's own Videos list is now checked alongside search/pairing and wins over a wrong strong search hit (Housewife); when no official music video exists, an official lyrics video from the artist is used instead of a third-party lyrics upload (TIT FOR TAT).
+- Search: a plain title search also checks the Songs catalogue and promotes the exact official song to the top result (Him & I), instead of a different song or covers.
+- Monochrome lossless: cancelled/timed-out searches no longer poison the cache for ten minutes, identical searches are shared instead of duplicated, and the playback session is warmed while searching so the FLAC probe is not cancelled by the race deadline.
+- Convert-to-video mid-song keeps lyrics syncing, and a video that renders no frame falls back to the cover instead of a blank/black box (Attention).
+
 ## v1.11.32
 
 - Artist profiles show their full video list (continuation pages included), and convert-to-video also looks on the artist's own Videos shelf, so bare official titles (Shawn Mendes, greedy) are found without opening the artist page.

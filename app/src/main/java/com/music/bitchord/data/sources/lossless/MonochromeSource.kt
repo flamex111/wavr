@@ -10,6 +10,13 @@ import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamRequest
 import com.music.bitchord.data.sources.TrackMatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 /**
  * The built-in Monochrome source: lossless FLAC with no account and no
@@ -46,9 +53,39 @@ class MonochromeSource(
         val cacheKey = "$limit|${query.lowercase()}"
         cachedSearch(cacheKey)?.let { return it }
         val startedAt = System.currentTimeMillis()
-        val found = runCatching { MonochromeProvider.search(query, limit) }
-            .onFailure { TrackLog.w(TAG, "Monochrome search failed: ${it.message}") }
-            .getOrDefault(emptyList())
+        // Warm the Turnstile session beside the search: minting it
+        // inside stream() put a WebView wait inside the race deadline
+        // and the probe was cancelled before it ever ran.
+        searchScope.launch { MonochromeProvider.prewarmSession() }
+        // One shared lookup per query in a detached scope: the race
+        // asks the same question from several looks at once, and a
+        // race deadline cancelling its await must not kill the search
+        // the next look is about to join (or cache its empty corpse
+        // for ten minutes, which is what "Monochrome nhi chala" was).
+        val shared = synchronized(inFlightSearches) {
+            inFlightSearches.getOrPut(cacheKey) {
+                searchScope.async { MonochromeProvider.search(query, limit) }
+            }
+        }
+        shared.invokeOnCompletion {
+            synchronized(inFlightSearches) {
+                if (inFlightSearches[cacheKey] === shared) {
+                    inFlightSearches.remove(cacheKey)
+                }
+            }
+        }
+        var failed = false
+        val found = try {
+            shared.await()
+        } catch (e: CancellationException) {
+            // Our await was cancelled (race deadline); the shared
+            // search lives on for the next look. Never cache this.
+            throw e
+        } catch (e: Exception) {
+            failed = true
+            TrackLog.w(TAG, "Monochrome search failed: ${e.message}")
+            emptyList()
+        }
             .map { track ->
                 Song(
                     videoId = SourceRegistry.trackKey(config.id, track.id),
@@ -63,7 +100,7 @@ class MonochromeSource(
                     isExplicit = track.explicit,
                 )
             }
-        rememberSearch(cacheKey, found)
+        if (!failed) rememberSearch(cacheKey, found)
         TrackLog.d(TAG, "Monochrome search '${query.take(48)}' -> ${found.size} in ${System.currentTimeMillis() - startedAt}ms")
         return found
     }
@@ -72,9 +109,14 @@ class MonochromeSource(
         val startedAt = System.currentTimeMillis()
         val providerTrackId = SourceRegistry.parseTrackKey(trackId)?.second
             ?: trackId.removePrefix("${config.id}:")
-        val stream = runCatching { MonochromeProvider.stream(providerTrackId) }
-            .onFailure { TrackLog.w(TAG, "Monochrome stream failed: ${it.message}") }
-            .getOrNull() ?: return null
+        val stream = try {
+            MonochromeProvider.stream(providerTrackId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w(TAG, "Monochrome stream failed: ${e.message}")
+            null
+        } ?: return null
         TrackLog.d(TAG, "  ✓ Monochrome ${stream.format.summary} in ${System.currentTimeMillis() - startedAt}ms")
         return SourceStream(url = stream.url, format = stream.format, headers = stream.headers)
     }
@@ -107,8 +149,15 @@ class MonochromeSource(
         }
 
         private const val SEARCH_TTL_MS = 10 * 60_000L
-        // Empty/401 answers are server-side, not track-side: re-asking
-        // every track wasted race time beside Qobuz. Ten minutes.
-        private const val EMPTY_SEARCH_TTL_MS = 10 * 60_000L
+        // A genuine empty answer is cached briefly only: the server
+        // is slow (searches landing at 6-8s, timing out at 8s), and a
+        // ten-minute empty cache turned one slow minute into
+        // Monochrome being dead for the session.
+        private const val EMPTY_SEARCH_TTL_MS = 60_000L
+
+        private val searchScope =
+            CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val inFlightSearches =
+            HashMap<String, Deferred<List<LosslessTrack>>>()
     }
 }
