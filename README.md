@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.34.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.34/wavr-mobile-v1.11.34.apk) | [1.11.34](https://github.com/flamex111/wavr/releases/tag/v1.11.34) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.34.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.34/wavr-tv-v1.11.34.apk) | [1.11.34](https://github.com/flamex111/wavr/releases/tag/v1.11.34) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.118.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-118/wavr-1.0.118.msi) · [wavr-1.0.118.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-118/wavr-1.0.118.exe) | [1.0.118](https://github.com/flamex111/wavr/releases/tag/desktop-build-118) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.35.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.35/wavr-mobile-v1.11.35.apk) | [1.11.35](https://github.com/flamex111/wavr/releases/tag/v1.11.35) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.35.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.35/wavr-tv-v1.11.35.apk) | [1.11.35](https://github.com/flamex111/wavr/releases/tag/v1.11.35) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.119.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-119/wavr-1.0.119.msi) · [wavr-1.0.119.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-119/wavr-1.0.119.exe) | [1.0.119](https://github.com/flamex111/wavr/releases/tag/desktop-build-119) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -131,8 +131,16 @@ Real captures straight off the phone — nothing here is a mock-up.
 
 ## 🆕 What's new
 
+### Android / TV 1.11.35
+- **Poster theme, easy to find** — Player theme now sits at the top of Settings → Appearance, with Poster as the second option.
+- **Lyrics sync and Monochrome lossless** — video-mode lyric timing and Monochrome session handling fixes.
+
+### Windows 1.0.119
+- The same shared Poster, lyrics and Monochrome updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
+
 ### Android / TV 1.11.34
-- **Poster player style** — a new Poster theme for the player (Settings → Player theme → Poster), inspired by ReChord.
+- **Poster player style** — a new Poster theme for the player (Settings → Appearance → Player theme → Poster), inspired by ReChord.
 
 ### Windows 1.0.118
 - The same Poster player style on desktop, in wavr's own Obsidian theme.
