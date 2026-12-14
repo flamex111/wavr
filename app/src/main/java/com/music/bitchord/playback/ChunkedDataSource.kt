@@ -56,6 +56,7 @@ class ChunkedDataSource(
 
     /** Set when the request can't be improved on, and is simply forwarded. */
     private var passthrough = false
+    private var unknownTotal = false
 
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
@@ -71,6 +72,24 @@ class ChunkedDataSource(
         position = dataSpec.position
 
         val total = dataSpec.uri.getQueryParameter("clen")?.toLongOrNull()
+        // Monochrome FLAC carries no clen, so it took the passthrough
+        // open-ended read — and tracks.monochrome.st paces that like
+        // googlevideo: bounded ranges arrived at line rate (header
+        // warm), the open-ended audition read at 1MiB trickled and
+        // the upgrade never proved (bloodline, 71s). Chunk it with an
+        // unknown total: bounded ranges until the server says 416/EOF.
+        if (total == null && dataSpec.uri.host?.contains("monochrome") == true) {
+            passthrough = false
+            unknownTotal = true
+            bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
+                Long.MAX_VALUE / 4
+            } else dataSpec.length
+            rangeBytes = chunkBytes
+            if (bytesRemaining > 0) openChunk()
+            return if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
+                C.LENGTH_UNSET.toLong()
+            } else bytesRemaining
+        }
         if (total == null) {
             passthrough = true
             chunkOpen = true
@@ -115,7 +134,15 @@ class ChunkedDataSource(
             .build()
         try {
             upstream.open(spec)
-        } catch (e: Exception) {
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            if (unknownTotal && e.responseCode == 416) {
+                bytesRemaining = 0L
+                chunkRemaining = 0L
+                chunkOpen = false
+                return
+            }
+            throw e
+          } catch (e: Exception) {
             // Which client minted the URL is the first thing worth knowing when
             // a range is refused, and it isn't recoverable from anywhere else by
             // the time this surfaces as a playback error. A cancelled read-ahead
@@ -162,6 +189,7 @@ class ChunkedDataSource(
             if (chunkRemaining == 0L) {
                 closeChunk()
                 openChunk()
+                if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
             }
             val read = upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
             if (read != C.RESULT_END_OF_INPUT) {
@@ -187,6 +215,7 @@ class ChunkedDataSource(
     override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
 
     override fun close() {
+        unknownTotal = false
         closeChunk()
         baseSpec = null
         bytesRemaining = 0L

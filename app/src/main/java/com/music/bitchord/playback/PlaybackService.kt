@@ -5978,12 +5978,16 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         val warmedThrough: Long?
+        var lastAuditionState = "none"
         try {
             warmedThrough = withTimeoutOrNull(UPGRADE_AUDITION_MS) {
                 while (true) {
                     val verdict = withContext(Dispatchers.Main) {
                         auditionVerdict(audition, at.duration, stream, meter.bytes.get(), mediaId, auditionFrom, SystemClock.elapsedRealtime() - startedAt)
                     }
+                    lastAuditionState = "state=${audition.playbackState} " +
+                        "buffered=${audition.bufferedPosition} duration=${audition.duration} " +
+                        "bytes=${meter.bytes.get()}"
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
                         is Audition.Rejected -> {
@@ -6004,7 +6008,7 @@ class PlaybackService : MediaLibraryService() {
         }
         val took = SystemClock.elapsedRealtime() - startedAt
         if (warmedThrough == null) {
-            TrackLog.d("BitChord", "upgrade for $mediaId never proved itself in ${took}ms")
+            TrackLog.d("BitChord", "upgrade for $mediaId never proved itself in ${took}ms ($lastAuditionState)")
             return null
         }
         TrackLog.d(
