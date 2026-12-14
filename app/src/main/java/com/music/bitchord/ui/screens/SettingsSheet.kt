@@ -1333,7 +1333,7 @@ fun SettingsScreen(
                 )
             }
             val playerThemeTitle = stringResource(R.string.player_theme)
-            row(playerThemeTitle, "background", "player", "mesh", "gradient", "legacy", "simple", "blur") {
+            row(playerThemeTitle, "background", "player", "theme", "poster", "mesh", "gradient", "legacy", "simple", "minimal", "blur") {
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = playerThemeTitle,

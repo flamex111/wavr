@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.35
+
+- Poster player style is now the second Player theme option and Settings search finds it by "poster" (Settings -> Appearance -> Player theme -> Poster). In 1.11.34 it sat third in a scrolling five-option control with no search keyword, so it was easy to miss.
+
 ## v1.11.34
 
 - New Poster player style (Settings -> Player theme -> Poster): full-bleed cover with a curved bottom edge, an arc of progress ticks you can tap or drag to seek, one big current lyric line, and a vertical like/menu/prev/play/next rail on the right, over the cover's own gradient. Portrait only — landscape, tablet, music video and the lyrics/queue panels keep the existing player. Adapted from ReChord's Poster style (GPL-3.0), based on the Poster concept from Mochy Music by @realidkroo; credited in NOTICE.
