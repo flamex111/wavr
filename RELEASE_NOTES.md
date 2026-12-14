@@ -1,7 +1,9 @@
-# wavr desktop: Poster theme discoverability (shared with phone 1.11.35)
+# wavr desktop: Poster theme discoverability + Monochrome session (shared with phone 1.11.35)
 
 - Video lyrics sync: duration-prior alignment ported from phone (exes near-zero alias rejected, prior lag scored, #alt substitute never measured as video) plus convert position-reset guard.
 - Poster is now the second Player theme option and Settings search finds it by "poster" (Settings -> Appearance -> Player theme -> Poster).
+- Player theme now sits second in Settings -> Appearance, right under Theme and above Font (it was buried about 13th, so Poster read as missing), with Poster as its second option.
+- Monochrome lossless: shared detached session mint, 60-second mint backoff stamped at failure (was five minutes), session usable until a minute before expiry (was 30), every session/stream null logs its reason, and an upgrade second look blocked only by the session is deferred once instead of burned.
 
 ---
 
