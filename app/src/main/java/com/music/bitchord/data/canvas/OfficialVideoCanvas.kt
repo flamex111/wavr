@@ -20,15 +20,20 @@ import kotlinx.coroutines.CancellationException
  * the still art stays up; a stranger's upload is never looped.
  *
  * The stream is the same picture [com.music.bitchord.ui.player.MusicVideoEngine]
- * would show for that video, capped lower: it plays cropped behind the
- * controls, silent, five seconds at a time.
+ * would show for that video: it plays cropped behind the controls,
+ * silent, five seconds at a time, so it is asked at full HD — the
+ * crop throws away the sides and a lower rung reads blurry.
  */
 object OfficialVideoCanvas {
 
     private const val TAG = "OfficialVideoCanvas"
 
-    /** Background art, not the video surface: 720p is plenty cropped. */
-    private const val MAX_HEIGHT = 720
+    /**
+     * Cropped to a square/portrait cover, a 720p landscape stream
+     * leaves ~720px across a 1080px+ screen and reads blurry; ask
+     * 1080p first. It is a silent 5-6s loop, cached after one fetch.
+     */
+    private const val MAX_HEIGHT = 1080
 
     /** Same still-cover guard as the video surface: below this it is a sleeve held still. */
     private const val MIN_VIDEO_ASPECT = 1.2f
@@ -64,7 +69,7 @@ object OfficialVideoCanvas {
         // Attempt ladder, each rung caught: a throw used to skip 360p
         // entirely and the 360 rung was plain-only (useless age-gated).
         var stream: InnerTubeXResolver.VideoStream? = null
-        for ((height, age) in listOf(720 to false, 720 to true, 360 to true, 360 to false)) {
+        for ((height, age) in listOf(MAX_HEIGHT to false, MAX_HEIGHT to true, 720 to false, 720 to true, 480 to true, 360 to true, 360 to false)) {
             stream = try {
                 InnerTubeXResolver.extractVideo(video.videoId, height, ageRestricted = age)
             } catch (e: CancellationException) { throw e

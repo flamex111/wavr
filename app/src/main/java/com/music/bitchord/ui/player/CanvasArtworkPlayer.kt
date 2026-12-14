@@ -1152,6 +1152,11 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
         player.repeatMode = Player.REPEAT_MODE_ONE
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+            // A 5-8s loop never lives long enough for ABR to ramp up
+            // from the lowest HLS variant, so Apple animated art sat
+            // blurry for its whole life. Start at the best variant.
+            .setMaxVideoSize(1920, 1080)
+            .setForceHighestSupportedBitrate(true)
             .apply { CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate) }
             .build()
         return player

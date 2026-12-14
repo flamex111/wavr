@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.36
+
+- Higher picture quality: an explicit HD/FullHD pick now really asks up to 1080p (it was silently clamped to 720p while the menu said FullHD), a slow resolve retries one rung down instead of straight to 360p, and extraction no longer accepts a 360p stream under a 720/1080p cap while a sharper client is still unasked.
+- Album-art loop quality: the official-video loop now asks 1080p first (720p cropped to the cover read blurry), and Apple animated art starts at its best HLS variant instead of ramping up from the lowest over a 5-8s clip.
+- Monochrome lossless: the Turnstile check now runs in a real-sized view (the old 1x1 hidden view could never pass, so the token came back empty every time); if the check wants a tap, a small sheet appears at the bottom to tap, and every failure now logs its reason.
+
 ## v1.11.35
 
 - Video lyrics sync: a near-zero alignment alias no longer wins when the video is much longer than the catalogue cut (exes) — the duration-prior lag is scored explicitly, unexplained near-zero offsets need strong agreement, and the substitute (#alt) cut is never measured as the video. Direct official-video playback now publishes/measures the lyric timing too (no swap needed). Convert position-reset guard now watches 10s and is not disarmed by its own seek.

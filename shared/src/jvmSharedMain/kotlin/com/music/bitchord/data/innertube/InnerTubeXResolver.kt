@@ -415,7 +415,18 @@ object InnerTubeXResolver {
         // WEB_CREATOR__po then TVHTML5_SIMPLY__po, both 403). Ask the
         // next client here instead, where skipping is cheap.
         val skip = (excludedFor(videoId) + skipClients).toMutableSet()
-        repeat(VIDEO_PROBE_ATTEMPTS) {
+        // Quality floor: the first probed candidate used to win even
+        // when its client only offered 360p under a 720/1080p cap —
+        // the picture then sat blurry though a better client was one
+        // ask away. A below-floor stream is kept as fallback while
+        // the remaining attempts look for a sharper one.
+        val floor = when {
+            maxHeight >= 1080 -> 720
+            maxHeight >= 720 -> 480
+            else -> 0
+        }
+        var fallback: VideoStream? = null
+        repeat(VIDEO_PROBE_ATTEMPTS) { attempt ->
             val found = try {
                 extractor.extract(
                     videoId = videoId,
@@ -453,6 +464,7 @@ object InnerTubeXResolver {
                     exhaustedUntil[videoId] = MonotonicClock.nowMs() + EXHAUSTED_TTL_MS
                     failsafeVideo(videoId, maxHeight, skip, cacheKey)?.let { return it }
                 }
+                fallback?.let { return it }
                 if (skip.isEmpty()) throw e else return null
             } ?: return failsafeVideo(videoId, maxHeight, skip, cacheKey)
             // A live broadcast's video-only URL is a window that ends in
@@ -485,6 +497,16 @@ object InnerTubeXResolver {
                         .sortedDescending(),
                     profileId = found.profileId,
                 )
+                if (height in 1 until floor && attempt < VIDEO_PROBE_ATTEMPTS - 1) {
+                    TrackLog.w(
+                        TAG,
+                        "video: ${height}p under ${maxHeight}p cap via ${found.profileId}; asking next client for sharper",
+                        about = videoId,
+                    )
+                    if (fallback == null || height > fallback!!.height) fallback = resolved
+                    skip += found.profileId
+                    return@repeat
+                }
                 if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
                 videoCache[cacheKey] = resolved to MonotonicClock.nowMs()
                 return resolved
@@ -502,7 +524,10 @@ object InnerTubeXResolver {
             }
             skip += found.profileId
         }
-        return failsafeVideo(videoId, maxHeight, skip, cacheKey)
+        return failsafeVideo(videoId, maxHeight, skip, cacheKey) ?: fallback?.also {
+            if (videoCache.size >= MAX_REMEMBERED) videoCache.clear()
+            videoCache[cacheKey] = it to MonotonicClock.nowMs()
+        }
     }
 
     private suspend fun failsafeVideo(

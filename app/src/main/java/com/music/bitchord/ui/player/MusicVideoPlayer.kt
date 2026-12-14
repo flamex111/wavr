@@ -582,14 +582,18 @@ object MusicVideoEngine {
                 val first = try {
                     withTimeoutOrNull(12_000L) { resolve(videoId, cap) }
                 } catch (e: StreamResolveException) {
-                    TrackLog.w(TAG, "video: picture resolve failed (${e.reason}); retrying at 360p", about = videoId)
+                    TrackLog.w(TAG, "video: picture resolve failed (${e.reason}); retrying one rung down", about = videoId)
                     null
                 }
                 var askedCap = cap
+                // One rung down, not straight to 360p: a slow 1080p
+                // resolve used to land a blurry 360p picture for the
+                // whole session even though 720p extracts fine.
                 val stream = first ?: if (cap > 360) {
-                    TrackLog.w(TAG, "video: picture resolve slow for $videoId; retrying at 360p", about = videoId)
-                    askedCap = 360
-                    try { withTimeoutOrNull(12_000L) { resolve(videoId, 360) } }
+                    val lower = nextLowerCap(cap)
+                    TrackLog.w(TAG, "video: picture resolve slow for $videoId; retrying at ${lower}p", about = videoId)
+                    askedCap = lower
+                    try { withTimeoutOrNull(12_000L) { resolve(videoId, lower) } }
                     catch (e: StreamResolveException) { null }
                 } else null
                 stream?.also {
@@ -753,13 +757,14 @@ object MusicVideoEngine {
         val metered = AppSettings.meteredConnection.value == true
         val auto = if (metered) METERED_HEIGHT else AUTO_HEIGHT
         val held = _quality.value.held ?: return auto
-        // A held height below the cap is the listener's explicit pick and
-        // wins (picking 480p to stop the lag must change something). A
-        // held height above it does not: held 1080p on a high-ping
-        // connection is exactly the stall/seek/refused-range loop this
-        // cap exists to stop, so the stream is asked at 720p while the
-        // held preference itself is left stored for the menu.
-        return minOf(held, AUTO_HEIGHT)
+        // A held height is the listener's explicit pick and wins, up
+        // to 1080p: clamping it to AUTO_HEIGHT made the menu say
+        // FullHD while a 720p stream played (blurry on a 1080p+
+        // screen). The stall risk is already covered — two stalls or
+        // a refusal step this video down a rung (stepDown/recoveryCap)
+        // and re-picking quality clears that. Above 1080p the codec
+        // risk (VP9/AV1-only rungs) is not worth it on a phone.
+        return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else minOf(held, 1080)
     }
 
     /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
@@ -1113,10 +1118,9 @@ object MusicVideoEngine {
     private const val MIN_VIDEO_ASPECT = 1.2f
 
     /**
-     * The smooth cap: Auto opens here and a held height above it is
-     * asked at here too (see [capFor]). 720p opens fast and holds sync;
-     * held 1080p warmed for ~9s, produced no frame, then stalled and
-     * seek-chased the audio on a high-ping connection.
+     * The smooth cap Auto opens at (see [capFor]). 720p opens fast
+     * and holds sync; an explicit held HD pick asks up to 1080p and
+     * steps back down here if it stalls.
      */
     private const val AUTO_HEIGHT = 720
     private const val METERED_HEIGHT = 720 // 480 read as broken on a phone screen; stalls step down to it
