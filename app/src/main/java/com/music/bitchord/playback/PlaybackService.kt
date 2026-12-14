@@ -6369,13 +6369,32 @@ class PlaybackService : MediaLibraryService() {
             // half the audition budget before the audition player even
             // started, and a found FLAC was discarded unproved. The
             // audition fetches the same opening through the cache anyway.
-            val warmed = withTimeoutOrNull(3_000) {
-                AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_BYTES)
-                true
+            // Hard-abandon, do not await: warmRange's CacheWriter checks
+            // cancellation only between reads, so a slow Monochrome range
+            // blocked in one read held this "3s" timeout for 45s
+            // (bloodline: 1MB header warm 21:27:42->21:28:27, audition
+            // then started 50s behind the listener and never proved in
+            // 71s). 256kB is header enough; past 1.5s the audition
+            // fetches the opening itself and the warm is cancelled
+            // without waiting for its blocked read to return.
+            val warmJob = async(Dispatchers.IO) {
+                runCatching {
+                    AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_WARM_BYTES)
+                }
             }
+            val warmed = withTimeoutOrNull(1_500) { warmJob.await(); true }
             if (warmed == null) {
-                TrackLog.w("BitChord", "upgrade header warm timed out for $mediaId (code=WARM_TIMEOUT)", about = mediaId)
+                warmJob.cancel()
+                TrackLog.w("BitChord", "upgrade header warm abandoned for $mediaId (code=WARM_TIMEOUT)", about = mediaId)
             }
+        }
+        // Seek where the listener is NOW, not where they were when the
+        // search landed: a slow header/search left the audition
+        // buffering from seconds in while the verdict demanded it catch
+        // a live position ~50s ahead on a slow FLAC link — unprovable
+        // by construction (bloodline, 71s).
+        val auditionFrom = withContext(Dispatchers.Main) {
+            swapPointFor(mediaId)?.position ?: at.position
         }
         val audition = withContext(Dispatchers.Main) {
             buildAuditionPlayer(meter).apply {
@@ -6385,7 +6404,7 @@ class PlaybackService : MediaLibraryService() {
                         .withResolvedStreamType(stream.url)
                         .build(),
                 )
-                seekTo(at.position)
+                seekTo(auditionFrom)
                 prepare()
             }
         }
@@ -6395,7 +6414,7 @@ class PlaybackService : MediaLibraryService() {
                 while (true) {
                     val verdict = withContext(Dispatchers.Main) {
                         auditionVerdict(
-                            audition, at.duration, stream, meter.bytes.get(), mediaId, at.position,
+                            audition, at.duration, stream, meter.bytes.get(), mediaId, auditionFrom,
                             SystemClock.elapsedRealtime() - startedAt,
                         )
                     }
@@ -6551,9 +6570,21 @@ class PlaybackService : MediaLibraryService() {
         // instead of faster; the swap lands on cached bytes and the
         // loader keeps ahead from there, which beats staying on opus.
         val live = livePosition ?: auditionFromMs
-        if (auditionElapsedMs >= 8_000L &&
+        if (auditionElapsedMs >= 6_000L &&
             bytesLoaded >= MIN_PROVEN_LOAD_BYTES &&
             buffered >= live + 1_500L
+        ) {
+            return Audition.Ready(buffered)
+        }
+        // Proved-but-slow accept: decoder ready on the right codec and
+        // duration (checked above), real bytes loaded, buffered past
+        // where the audition started — only the moving live target is
+        // unmet. Staying on Opus for that alone discarded a working
+        // Monochrome FLAC; the swap lands and the loader keeps going,
+        // with watchUpgrade as backstop if it truly stalls.
+        if (auditionElapsedMs >= 10_000L &&
+            bytesLoaded >= 512L * 1024 &&
+            buffered >= auditionFromMs + 3_000L
         ) {
             return Audition.Ready(buffered)
         }
@@ -11276,6 +11307,7 @@ class PlaybackService : MediaLibraryService() {
          * range that stops short of the first frame buys nothing at all.
          */
         const val UPGRADE_HEADER_BYTES = 1L * 1024 * 1024
+        const val UPGRADE_HEADER_WARM_BYTES = 256L * 1024
 
         /** Loaded media bytes an audition needs before its buffered position is believed. */
         const val MIN_PROVEN_LOAD_BYTES = 256L * 1024

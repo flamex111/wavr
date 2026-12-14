@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.37
+
+- Animated clip no longer stuck on "Searching animated clip...": the canvas lookup now has a total ~9s budget (Apple timeout + Spotify miss + no loop twin used to search through every retry for most of the song, bloodline), a provider timeout is short-cached for a minute instead of re-paying Apple's full 12s cap on each retry, and the menu searching state settles on that budget while late passes continue in the background.
+- Official-video loop consistency: when a song has no music/lyrics video, the artist's own official-audio/visualizer upload from their Videos shelf can now serve as the loop floor (exact title/artist/runtime, live/cover/remix still vetoed, search results unchanged, and it never displaces a found music video).
+- Monochrome lossless upgrade actually lands: the FLAC header warm is capped at 256kB and hard-abandoned after 1.5s (a slow range blocked it for 45s, so the audition started ~50s behind and never proved in 71s), the audition seeks to the live position, and a proved-but-slow FLAC (right codec/duration, real bytes buffered) is accepted instead of discarded back to Opus.
+
 ## v1.11.36
 
 - Higher picture quality: an explicit HD/FullHD pick now really asks up to 1080p (it was silently clamped to 720p while the menu said FullHD), a slow resolve retries one rung down instead of straight to 360p, and extraction no longer accepts a 360p stream under a 720/1080p cap while a sharper client is still unasked.

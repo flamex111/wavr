@@ -162,20 +162,21 @@ object CanvasRepository {
                 if (cache[videoKey]?.artwork == null) cache.remove(videoKey)
             }
         }
+        val startedAtMs = System.currentTimeMillis()
         return coroutineScope {
-            val loop = async {
+            val loop = detachedScope.async {
                 if (AppSettings.animatedCanvas.value) {
                     // A loop miss is cached only briefly: transient
                     // (twin not warmed yet, extraction refused once),
                     // but re-running the twin search on every player
                     // retry kept the menu "searching" for ~40s. A
                     // proved twin evicts this miss above, immediately.
-                    resolve(videoKey, withAlbum = true, missTtlMs = LOOP_MISS_TTL_MS) {
+                    resolve(videoKey, withAlbum = true, missTtlMs = { LOOP_MISS_TTL_MS }) {
                         OfficialVideoCanvas.search(song)
                     }
                 } else null
             }
-            val other = async {
+            val other = detachedScope.async {
                 resolve("$key|other", album != null) {
                     firstHit(
                         { TidalCanvas.search(title, artist, album) },
@@ -186,7 +187,7 @@ object CanvasRepository {
             // Detached: returning the floor below must not wait on this
             // lane (coroutineScope waits for every child), and it must
             // keep running to cache Apple/Spotify for the upgrade pass.
-            val publishedJob = detachedScope.async { resolve(key, album != null, shouldCache = { it != null || !publishedTimedOut }) {
+            val publishedJob = detachedScope.async { resolve(key, album != null, missTtlMs = { if (publishedTimedOut) TIMEOUT_MISS_TTL_MS else MISS_TTL_MS }) {
                 val apple: suspend () -> CanvasArtwork? = {
                     AppleMusicCanvas.search(title, artist, album)
                         ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
@@ -218,14 +219,23 @@ object CanvasRepository {
                 return@coroutineScope grace
             }
             if (publishedJob.isCompleted) {
-                val first = select<CanvasArtwork?> {
-                    loop.onAwait { it }
-                    other.onAwait { it }
+                // Published answered (miss) inside grace: loop/other get
+                // only the remaining budget, not an unbounded await.
+                val leftMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
+                    .coerceAtLeast(0L)
+                val first = withTimeoutOrNull(leftMs) {
+                    select<CanvasArtwork?> { loop.onAwait { it }; other.onAwait { it } }
                 }
                 if (first != null) {
                     loop.cancel(); other.cancel(); return@coroutineScope first
                 }
-                return@coroutineScope if (loop.isCompleted) other.await() else loop.await()
+                val lanes = listOf(loop, other).filter { !it.isCompleted }
+                if (lanes.isEmpty()) return@coroutineScope null
+                val left2Ms = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
+                    .coerceAtLeast(0L)
+                return@coroutineScope withTimeoutOrNull(left2Ms) {
+                    select<CanvasArtwork?> { lanes.forEach { lane -> lane.onAwait { it } } }
+                }
             }
             val floor = withTimeoutOrNull(1_500L) {
                 select<CanvasArtwork?> { loop.onAwait { it }; other.onAwait { it } }
@@ -235,19 +245,30 @@ object CanvasRepository {
                 loop.cancel(); other.cancel()
                 return@coroutineScope floor
             }
-            val published = publishedJob.await()
-            if (published != null) {
-                loop.cancel(); other.cancel()
-                return@coroutineScope published
+            // Total budget: past ~9s this call answers null and the
+            // detached lanes keep running into cache for the retry /
+            // upgrade pass. Awaiting published (12s Apple cap) and
+            // then loop/other unbounded is what kept bloodline on
+            // "Searching animated clip..." through every retry.
+            val remainingMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
+                .coerceAtLeast(0L)
+            val settled = withTimeoutOrNull(remainingMs) {
+                select<CanvasArtwork?> {
+                    publishedJob.onAwait { it }
+                    loop.onAwait { it }
+                    other.onAwait { it }
+                }
             }
-            val first = select<CanvasArtwork?> {
-                loop.onAwait { it }
-                other.onAwait { it }
-            }
-            if (first != null) {
-                loop.cancel(); other.cancel(); first
-            } else {
-                if (loop.isCompleted) other.await() else loop.await()
+            if (settled != null) return@coroutineScope settled
+            // One lane answered null; give the rest only the budget
+            // that is left, never a fresh unbounded await.
+            val leftMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
+                .coerceAtLeast(0L)
+            if (leftMs == 0L) return@coroutineScope null
+            withTimeoutOrNull(leftMs) {
+                val lanes = listOf(publishedJob, loop, other).filter { !it.isCompleted }
+                if (lanes.isEmpty()) null
+                else select<CanvasArtwork?> { lanes.forEach { lane -> lane.onAwait { it } } }
             }
         }
     }
@@ -352,7 +373,7 @@ object CanvasRepository {
         key: String,
         withAlbum: Boolean,
         shouldCache: (CanvasArtwork?) -> Boolean = { true },
-        missTtlMs: Long = MISS_TTL_MS,
+        missTtlMs: () -> Long = { MISS_TTL_MS },
         lookUp: suspend () -> CanvasArtwork?,
     ): CanvasArtwork? = lockFor(key).withLock {
         synchronized(cache) {
@@ -364,7 +385,7 @@ object CanvasRepository {
         }
         val found = withContext(Dispatchers.IO) { lookUp() }
         if (AppSettings.disableSpotifyCanvas.value && found?.source == CanvasSource.SPOTIFY) return@withLock null
-        if (shouldCache(found)) synchronized(cache) { cache[key] = Entry(found, withAlbum, missTtlMs = missTtlMs) }
+        if (shouldCache(found)) synchronized(cache) { cache[key] = Entry(found, withAlbum, missTtlMs = missTtlMs()) }
         found
     }
 
@@ -390,6 +411,12 @@ object CanvasRepository {
 
     private const val MISS_TTL_MS = 5L * 60 * 1000
     private const val LOOP_MISS_TTL_MS = 20_000L
+    // A provider timeout is not an answered miss, but leaving it
+    // uncached made every PlayerState retry re-pay Apple's full 12s
+    // cap (bloodline searching for most of the song). Short-cache it:
+    // retries settle fast, the provider is re-asked after a minute.
+    private const val TIMEOUT_MISS_TTL_MS = 60_000L
+    private const val CANVAS_BUDGET_MS = 9_000L
     private const val VIDEO_TTL_MS = 60L * 60 * 1000
 
     private data class Quad(
