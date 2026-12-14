@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.16.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.16/wavr-mobile-v1.11.16.apk) | [1.11.16](https://github.com/flamex111/wavr/releases/tag/v1.11.16) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.16.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.16/wavr-tv-v1.11.16.apk) | [1.11.16](https://github.com/flamex111/wavr/releases/tag/v1.11.16) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.90.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-90/wavr-1.0.90.msi) · [wavr-1.0.90.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-90/wavr-1.0.90.exe) | [1.0.90](https://github.com/flamex111/wavr/releases/tag/desktop-build-90) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.33.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.33/wavr-mobile-v1.11.33.apk) | [1.11.33](https://github.com/flamex111/wavr/releases/tag/v1.11.33) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.33.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.33/wavr-tv-v1.11.33.apk) | [1.11.33](https://github.com/flamex111/wavr/releases/tag/v1.11.33) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.117.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-117/wavr-1.0.117.msi) · [wavr-1.0.117.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-117/wavr-1.0.117.exe) | [1.0.117](https://github.com/flamex111/wavr/releases/tag/desktop-build-117) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -130,6 +130,15 @@ Real captures straight off the phone — nothing here is a mock-up.
 <a id="whats-new"></a>
 
 ## 🆕 What's new
+
+### Android / TV 1.11.33
+- **Official video, from the artist's own list** — convert-to-video now checks the artist's Videos shelf first, so the real official video (or the official lyrics video when there is no music video) plays instead of a third-party upload.
+- **Search puts the official song first** — the original track ranks above sped-up, slowed, karaoke and cover versions.
+- **Monochrome lossless, convert lyrics sync and cover fallback** — session handling, mid-song convert-to-video lyric sync, and no blank cover when a video frame is late.
+
+### Windows 1.0.117
+- The same shared official-video, search and lyrics updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
 
 ### Android / TV 1.11.16
 - **Album art loading** — cover art loads reliably again instead of staying blank or stale.
