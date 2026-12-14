@@ -232,6 +232,15 @@ internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): 
                 )
             }
         }
+        // Searching settles here, on a budget: the upgrade/late passes
+        // below are background improvement, not a reason to keep the
+        // menu on "Searching animated clip..." for most of the song
+        // (bloodline: Apple timed out, Spotify missed, no loop twin,
+        // and the row searched through the 20s late retry and beyond).
+        // A clip landing in those passes still publishes found via the
+        // hasClip effect below.
+        searched = true
+        CanvasMenuStatus.publish(song.videoId, canvas != null, searching = false)
         // Upgrade: whatever is showing must yield to a higher rank when
         // it lands — Spotify over the floor, Apple over Spotify. The
         // rank guard means this pass can never downgrade the cover.

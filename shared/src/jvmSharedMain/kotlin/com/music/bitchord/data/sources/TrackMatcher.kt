@@ -251,6 +251,41 @@ object TrackMatcher {
             minOf(drift ?: 30, 60)
     }
 
+    /**
+     * Artist-shelf floor: the artist's own official-audio / visualizer
+     * upload, only ever admitted from their Videos shelf (provenance)
+     * and only when no music/lyrics video exists (bloodline: no MV,
+     * Apple timed out, Spotify missed, and the shelf row was vetoed
+     * by the audio/visualizer reject words, so no loop ever showed).
+     * Exact core, credited artist, close runtime, and every other
+     * wrong-take word (live/cover/remix/...) still vetoes. Never used
+     * on the search path, where wording proves nothing.
+     */
+    fun artistShelfFloorScore(candidate: Song, target: Target): Int? {
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.core.isEmpty() || target.artist.isBlank()) return null
+        val got0 = parseTitle(candidate.title, candidate.artist)
+        val got1 = if (coreEq(wanted, got0)) got0
+            else parseTitle(candidate.title, target.artist)
+        val got = if (coreEq(wanted, got1)) got1
+            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
+        if (!coreEq(wanted, got)) return null
+        if (!sharesArtistStrict(target.artist, candidate.artist)) return null
+        val listing = normalize(candidate.title + " " + candidate.artist)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        if (listing.none { it in setOf("audio", "visualizer", "lyric", "lyrics") }) return null
+        if (listing.any {
+                it in VIDEO_REJECT_WORDS &&
+                    it !in setOf("audio", "visualizer", "lyric", "lyrics") &&
+                    it !in wanted.versions && it !in wanted.words
+            }) return null
+        val drift = target.durationSec?.let { expected ->
+            secondsOf(candidate.durationText)?.let { abs(expected - it) }
+        }
+        if (drift != null && drift > 90) return null
+        return 300 - minOf(drift ?: 30, 60)
+    }
+
     fun bestOfficialLyricsVideo(candidates: List<Song>, target: Target): Song? =
         candidates.mapNotNull { c ->
             officialLyricsVideoScore(c, target)?.let { c to it }

@@ -876,10 +876,16 @@ object YtMusicRepository {
                 song.videoId,
             )
             when {
-                listed != null && !listed.second ->
+                listed != null && !listed.second && !listed.third ->
                     return@coroutineScope listed.first to false
                 trustedPair != null && winner === trustedPair ->
                     return@coroutineScope winner to winnerFailed
+                // Official lyrics on the shelf beats a search-only hit,
+                // but the audio/visualizer floor only fills a total
+                // miss — it must never displace a found music video.
+                listed != null && !listed.third ->
+                    return@coroutineScope listed.first to false
+                winner != null -> winner to winnerFailed
                 listed != null ->
                     return@coroutineScope listed.first to false
                 else -> winner to winnerFailed
@@ -1087,7 +1093,8 @@ object YtMusicRepository {
      * remix reject words, version agreement), never by shelf membership
      * alone. The playing upload itself never certifies through here.
      */
-    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Pair<Song, Boolean>? {
+    /** Triple: song, isLyricsVideo, isAudioVisualizerFloor. */
+    private suspend fun artistListedVideo(song: Song, target: TrackMatcher.Target): Triple<Song, Boolean, Boolean>? {
         val ids = (listOfNotNull(song.artistId) +
             song.artists.mapNotNull { it.browseId }).distinct().toMutableList()
         if (ids.isEmpty()) {
@@ -1121,15 +1128,22 @@ object YtMusicRepository {
                     )?.let { candidate to it }
                 }.maxByOrNull { it.second }?.first
             } else null
+            val floorMatch = if (match == null && lyricMatch == null) {
+                candidates.mapNotNull { candidate ->
+                    TrackMatcher.artistShelfFloorScore(candidate, target)
+                        ?.let { candidate to it }
+                }.maxByOrNull { it.second }?.first
+            } else null
             TrackLog.d(
                 TAG,
                 "video resolve: artist-list artist=$artistId videos=${candidates.size} " +
                     "match=${match?.videoId} lyric=${lyricMatch?.videoId} " +
-                    "for '${song.title}'",
+                    "floor=${floorMatch?.videoId} for '${song.title}'",
                 song.videoId,
             )
-            if (match != null) return match.copy(isVideo = true) to false
-            if (lyricMatch != null) return lyricMatch.copy(isVideo = true) to true
+            if (match != null) return Triple(match.copy(isVideo = true), false, false)
+            if (lyricMatch != null) return Triple(lyricMatch.copy(isVideo = true), true, false)
+            if (floorMatch != null) return Triple(floorMatch.copy(isVideo = true), false, true)
         }
         return null
     }

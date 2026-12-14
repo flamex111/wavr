@@ -1,3 +1,11 @@
+# wavr desktop: animated-clip searching budget + Monochrome upgrade proof (shared with phone 1.11.37)
+
+- Canvas lookup has a hard ~9s budget and the menu searching state settles on it (bloodline stuck searching); late passes continue in background.
+- Artist-shelf official-audio/visualizer floor for the loop when no music/lyrics video exists (never displaces a found music video).
+- Upgrade audition: header warm capped 256kB and hard-abandoned after 1.5s, audition seeks to live position, proved-but-slow FLAC accepted instead of discarded after 71s. Desktop Monochrome still has no challenge minter.
+
+---
+
 # wavr desktop: higher picture quality (shared with phone 1.11.36)
 
 - Extraction no longer accepts a 360p stream under a 720/1080p cap while a sharper client is still unasked (quality floor with fallback).
