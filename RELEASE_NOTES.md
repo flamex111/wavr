@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.34
+
+- New Poster player style (Settings -> Player theme -> Poster): full-bleed cover with a curved bottom edge, an arc of progress ticks you can tap or drag to seek, one big current lyric line, and a vertical like/menu/prev/play/next rail on the right, over the cover's own gradient. Portrait only — landscape, tablet, music video and the lyrics/queue panels keep the existing player. Adapted from ReChord's Poster style (GPL-3.0), based on the Poster concept from Mochy Music by @realidkroo; credited in NOTICE.
+
 ## v1.11.33
 
 - Official video: the artist's own Videos list is now checked alongside search/pairing and wins over a wrong strong search hit (Housewife); when no official music video exists, an official lyrics video from the artist is used instead of a third-party lyrics upload (TIT FOR TAT).

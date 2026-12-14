@@ -139,6 +139,8 @@ Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr
 
 wavr is free software under the **GNU General Public License v3.0** and is based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
 
+- The Poster player style is adapted from the Poster style in [ReChord](https://github.com/dabestakoh/ReChord) (GPL-3.0), itself based on the Poster concept from Mochy Music by @realidkroo (GPL-3.0); wavr's implementation is its own subset against wavr's player controls, with no SF Pro fonts. See NOTICE.md.
+
 wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discretion and follow the terms of the services you sign in to.
 
 <a id="disclaimer"></a>
