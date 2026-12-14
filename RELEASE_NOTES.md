@@ -1,3 +1,10 @@
+# wavr desktop: higher picture quality (shared with phone 1.11.36)
+
+- Extraction no longer accepts a 360p stream under a 720/1080p cap while a sharper client is still unasked (quality floor with fallback).
+- Phone-only in this round: held HD really asks 1080p, album-art loop asks 1080p / best Apple variant, Monochrome Turnstile check runs in a real-sized view with a tap sheet if needed. Desktop Monochrome still has no challenge minter.
+
+---
+
 # wavr desktop: Poster theme discoverability + Monochrome session (shared with phone 1.11.35)
 
 - Video lyrics sync: duration-prior alignment ported from phone (exes near-zero alias rejected, prior lag scored, #alt substitute never measured as video) plus convert position-reset guard.
