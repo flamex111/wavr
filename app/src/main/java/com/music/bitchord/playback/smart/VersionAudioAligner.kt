@@ -264,10 +264,58 @@ object VersionAudioAligner {
                 corrFloor = onsetCorrelation.floor
                 corrCeiling = onsetCorrelation.ceiling
             }
-            val methodsAgree = kotlin.math.abs(
+            var methodsAgree = kotlin.math.abs(
                 correlation.lagFrames - onsetCorrelation.lagFrames,
             ) <= 30 && correlation.confidence >= 0.35 &&
                 onsetCorrelation.confidence >= 0.35
+            // Duration-prior candidate (exes: video 3:08 vs audio 2:39,
+            // measured offset -160ms, lyrics a whole intro out): the
+            // global peak can be a repetitive-beat alias near zero while
+            // the true intro lag sits near the duration difference with
+            // a slightly lower peak. Score that window explicitly and
+            // prefer it when it is anywhere near as strong — a peak
+            // where the extra time must be beats an alias where it
+            // cannot be explained.
+            if (durationDiffSec != null && kotlin.math.abs(durationDiffSec) > 8.0 &&
+                kotlin.math.abs(bestLagFrames * HOP_MS / 1000.0 - durationDiffSec) > 8.0
+            ) {
+                val priorEnv = crossCorrelate(
+                    envelopes.first, envelopes.second,
+                    minLagSec = durationDiffSec - 8.0,
+                    maxLagSec = durationDiffSec + 8.0,
+                )
+                val priorOnset = crossCorrelate(
+                    onsetEnvelope(envelopes.first), onsetEnvelope(envelopes.second),
+                    minLagSec = durationDiffSec - 8.0,
+                    maxLagSec = durationDiffSec + 8.0,
+                )
+                var priorBest = priorEnv
+                if (priorOnset.confidence > priorEnv.confidence &&
+                    priorEnv.confidence < 0.70
+                ) {
+                    priorBest = priorOnset
+                }
+                TrackLog.d(
+                    TAG,
+                    "Alignment prior candidate for '${sourceSong.title}': " +
+                        "lag=${priorBest.lagFrames * HOP_MS / 1000.0}s " +
+                        "conf=${priorBest.confidence} vs global " +
+                        "lag=${bestLagFrames * HOP_MS / 1000.0}s conf=$confidence",
+                    sourceSong.videoId,
+                )
+                if (priorBest.confidence >= MIN_CONFIDENCE &&
+                    priorBest.confidence >= confidence - 0.10
+                ) {
+                    bestLagFrames = priorBest.lagFrames
+                    confidence = priorBest.confidence
+                    corrFloor = priorBest.floor
+                    corrCeiling = priorBest.ceiling
+                    methodsAgree = kotlin.math.abs(
+                        priorEnv.lagFrames - priorOnset.lagFrames,
+                    ) <= 30 && priorEnv.confidence >= 0.35 &&
+                        priorOnset.confidence >= 0.35
+                }
+            }
             val overlapSec = overlapSeconds(
                 envelopes.first.size, envelopes.second.size, bestLagFrames,
             )
@@ -280,7 +328,21 @@ object VersionAudioAligner {
                 lagMsGate <= 5_000 -> 0.70
                 else -> 0.85
             }
+            // Extra time the lag does not explain: a near-zero lag on a
+            // video 29s longer than the catalogue cut is either an
+            // outro-only edit (correlation ~0.99, both methods agreeing)
+            // or a beat alias. The old gate gave near-zero lags the
+            // lowest bar (0.40) exactly when they were most suspicious.
+            val unexplainedSec = durationDiffSec?.let {
+                kotlin.math.abs(it - lagSec)
+            } ?: 0.0
             val acceptReason = when {
+                unexplainedSec > 10.0 ->
+                    if (confidence >= 0.85 && methodsAgree) {
+                        "unexplained duration, strong agreement"
+                    } else {
+                        null
+                    }
                 confidence >= requiredConf -> "confidence"
                 methodsAgree && overlapSec >= 12.0 &&
                     (priorConsistent || lagMsGate <= 5_000 ||
@@ -295,7 +357,7 @@ object VersionAudioAligner {
                 TAG,
                 "Alignment gate for '${sourceSong.title}': lag=${lagSec}s conf=$confidence " +
                     "required=$requiredConf agree=$methodsAgree overlap=${overlapSec}s " +
-                    "prior=$priorConsistent accept=$acceptReason",
+                    "prior=$priorConsistent unexplained=${unexplainedSec}s accept=$acceptReason",
                 sourceSong.videoId,
             )
             if (acceptReason != null) {
@@ -416,6 +478,18 @@ object VersionAudioAligner {
             sameSource.cachedPrefix >= AudioCache.MIN_ALIGNMENT_PREFIX_BYTES
         ) {
             sameSource
+        } else if (song.isVideo) {
+            // #alt is the catalogue/lossless substitute cached under
+            // this id, not the video cut: correlating it against the
+            // catalogue twin measures lag~0 at high confidence and
+            // poisons the offset cache. No video bytes, no measurement.
+            TrackLog.w(
+                TAG,
+                "Alignment for '${song.title}': only #alt substitute on disk " +
+                    "for the video cut — refusing to measure the wrong cut",
+                song.videoId,
+            )
+            return null
         } else {
             onDisk.maxByOrNull { it.cachedPrefix }
         } ?: return null

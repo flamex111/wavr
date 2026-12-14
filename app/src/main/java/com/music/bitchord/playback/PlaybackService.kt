@@ -2979,16 +2979,26 @@ class PlaybackService : MediaLibraryService() {
                 // the song actually was. A listener seek disarms it.
                 val adoptAt = SystemClock.elapsedRealtime()
                 val adoptedId = targetSong.videoId
+                // Baseline after the guard's own adopt seek: that seek
+                // stamps lastSeekAt too, so comparing against adoptAt
+                // disarmed the late guard whenever the first guard
+                // fired. Only a seek after this baseline (the
+                // listener's) disarms it. Watch 10s, not 3s: exes
+                // collapsed well after adopt.
+                val seekBaseline = lastSeekAt
                 scope.launch {
-                    repeat(6) {
+                    var playingElapsedMs = 0L
+                    var lastSampleAt = adoptAt
+                    repeat(20) {
                         delay(500L)
                         val live = player ?: return@launch
                         if (live.currentMediaItem?.mediaId != adoptedId ||
-                            lastSeekAt > adoptAt
+                            lastSeekAt > seekBaseline
                         ) return@launch
-                        val elapsed = SystemClock.elapsedRealtime() - adoptAt
-                        val expected = expectedAtAdopt +
-                            if (live.isPlaying) elapsed else 0L
+                        val now = SystemClock.elapsedRealtime()
+                        if (live.isPlaying) playingElapsedMs += now - lastSampleAt
+                        lastSampleAt = now
+                        val expected = expectedAtAdopt + playingElapsedMs
                         if (live.currentPosition < expected - 5_000L) {
                             TrackLog.w(
                                 "BitChord",
@@ -3053,6 +3063,54 @@ class PlaybackService : MediaLibraryService() {
      * for every track that plays. A pair YouTube already mapped, or one
      * already measured, costs nothing.
      */
+    /**
+     * Direct official-video playback (artist Videos list, search hit):
+     * lyric lines are looked up against the catalogue twin, but no swap
+     * ever publishes the transform, so an intro offset (exes) left the
+     * lines a whole intro out. Resolve the twin, publish the timing,
+     * and measure in the background; the surfaces pick the correction
+     * up from the flow when it lands. No seek — the video keeps playing
+     * where it is, only the lyric clock moves.
+     */
+    private fun publishDirectVideoLyricTiming(mediaItem: MediaItem) {
+        val video = mediaItem.toSong()
+        if (!video.isVideo || video.localUri != null) return
+        if (ServiceLyrics.timing.value?.videoId == video.videoId) return
+        if (!AppSettings.syncedLyrics.value) return
+        scope.launch {
+            val audio = YtMusicRepository.cachedAudioVersion(video.videoId)
+                ?: runCatching { YtMusicRepository.resolveAudio(video) }.getOrNull()
+                ?: return@launch
+            if (audio.videoId == video.videoId) return@launch
+            if (player?.currentMediaItem?.mediaId != video.videoId) return@launch
+            if (ServiceLyrics.timing.value?.videoId == video.videoId) return@launch
+            val officialMap = YtMusicRepository.versionTimeMap(audio.videoId, video.videoId)
+            val cached = VersionAudioAligner.getCachedOffsetMs(audio.videoId, video.videoId)
+            ServiceLyrics.timing.value = LyricTiming(
+                videoId = video.videoId,
+                sourceId = audio.videoId,
+                offsetMs = cached,
+                forwardMap = officialMap,
+            )
+            TrackLog.d(
+                "BitChord",
+                "direct video lyric timing: source=${audio.videoId} " +
+                    "offset=$cached map=${officialMap != null}",
+                about = video.videoId,
+            )
+            if (officialMap == null && cached == null) {
+                val measured = measureVersionAlignmentAsync(audio, video).await()
+                val current = ServiceLyrics.timing.value
+                if (measured != null && current?.videoId == video.videoId &&
+                    current.sourceId == audio.videoId &&
+                    player?.currentMediaItem?.mediaId == video.videoId
+                ) {
+                    ServiceLyrics.timing.value = current.copy(offsetMs = measured)
+                }
+            }
+        }
+    }
+
     private fun prefetchVersionAlignment(targetSong: Song) {
         val activePlayer = player ?: return
         val currentItem = activePlayer.currentMediaItem ?: return
@@ -4711,6 +4769,7 @@ class PlaybackService : MediaLibraryService() {
         if (ServiceLyrics.timing.value?.videoId != mediaItem?.mediaId) {
             ServiceLyrics.timing.value = null
         }
+        mediaItem?.let { publishDirectVideoLyricTiming(it) }
         NerdStats.onTrackTransition(mediaItem?.mediaId)
         // A rendition discarded and fetched again comes back under the same
         // URI, so a size measured for the last track isn't kept past it.
