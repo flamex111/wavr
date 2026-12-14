@@ -10,6 +10,8 @@ overrides this file.
 
 - Video lyrics sync: a near-zero alignment alias no longer wins when the video is much longer than the catalogue cut (exes) — the duration-prior lag is scored explicitly, unexplained near-zero offsets need strong agreement, and the substitute (#alt) cut is never measured as the video. Direct official-video playback now publishes/measures the lyric timing too (no swap needed). Convert position-reset guard now watches 10s and is not disarmed by its own seek.
 - Poster player style is now the second Player theme option and Settings search finds it by "poster" (Settings -> Appearance -> Player theme -> Poster). In 1.11.34 it sat third in a scrolling five-option control with no search keyword, so it was easy to miss.
+- Player theme now sits second in Settings -> Appearance, right under Theme and above Font (it was buried about 13th, so Poster read as missing), with Poster as its second option.
+- Monochrome lossless: the playback-session mint now runs detached and shared, so a race deadline cancelling one wait no longer kills the Turnstile check for the next look; a failed mint backs off for 60 seconds (was five minutes) stamped at the failure, a minted session stays usable until a minute before it expires (was 30), search cache hits also prewarm the session, every session/stream null now logs its reason, and an upgrade second look that only failed because the session was blocked is deferred once instead of burned for the track.
 
 ## v1.11.34
 

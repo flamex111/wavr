@@ -7,8 +7,10 @@ import com.music.bitchord.platform.NetHttp
 import com.music.bitchord.platform.ioDispatcher
 import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -70,53 +72,184 @@ object MonochromeProvider {
     var challengeToken: (suspend () -> String?)? = null
 
     private const val SESSION_URL = "https://apiv2.monochrome.st/session"
-    private val sessionLock = Mutex()
-    private var session: String? = null
-    private var sessionExpiresSec = 0L
-    private var lastMintFailureSec = 0L
 
-    private suspend fun ensureSession(force: Boolean = false): String? =
-        sessionLock.withLock {
-            val now = System.currentTimeMillis() / 1000
-            if (!force && sessionExpiresSec - 30 * 60 > now) return@withLock session
-            if (challengeToken == null) return@withLock null
-            if (!force && now - lastMintFailureSec < 5 * 60) return@withLock null
-            val token = challengeToken?.invoke()
-            if (token == null) {
-                lastMintFailureSec = now
-                return@withLock null
-            }
-            val r = try {
-                NetHttp.execute(
-                    HttpRequest(
-                        url = SESSION_URL, method = "POST",
-                        headers = HEADERS + ("Accept" to "application/json"),
-                        body = "{\"token\":\"$token\"}".encodeToByteArray(),
-                        contentType = "application/json", callTimeoutMs = 8_000L,
-                    ),
-                )
-            } catch (e: CancellationException) {
-                // A cancelled mint is not a failed mint: stamping the
-                // failure backoff here blocked session creation for
-                // five minutes after one race deadline.
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            if (r?.isSuccessful != true) {
-                lastMintFailureSec = now
-                TrackLog.w(TAG, "Monochrome session HTTP ${r?.code}")
-                return@withLock null
-            }
-            val root = runCatching { json.parseToJsonElement(r.text()).jsonObject }
-                .getOrNull() ?: return@withLock null
-            session = (root["session"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null }
-            sessionExpiresSec = if (session == null) 0 else
-                (root["expires"] as? JsonPrimitive)?.longOrNull
-                    ?.takeIf { it > now } ?: (now + 40 * 60)
-            TrackLog.d(TAG, "Monochrome session minted, expires=$sessionExpiresSec")
-            session
+    // A minted session is usable until a minute before its stated end.
+    // The old 30-minute margin ate most of a short grant (the fallback
+    // life below is 40 minutes), so the cache read as stale almost at
+    // once and every probe paid -- or failed -- a fresh mint.
+    private const val SESSION_MARGIN_SEC = 60L
+
+    // One failed mint blocks the next attempt for a minute, stamped when
+    // the failure actually lands (a token wait can take 12s, the POST
+    // 8s more; stamping at the start stretched the old five-minute
+    // backoff over exactly the tracks that needed the retry).
+    private const val MINT_BACKOFF_SEC = 60L
+
+    private val sessionStateLock = Any()
+    @Volatile private var session: String? = null
+    @Volatile private var sessionExpiresSec = 0L
+    @Volatile private var lastMintFailureSec = 0L
+
+    // Guarded by [sessionStateLock]. The mint runs detached in
+    // [mintScope] and every caller joins the same deferred: a race
+    // deadline cancelling one caller's await must not kill the
+    // Turnstile wait the next look is about to need (that cancellation
+    // is what left Monochrome sessionless track after track).
+    private var inFlightMint: Deferred<String?>? = null
+    private val mintScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+
+    private fun nowSec(): Long = System.currentTimeMillis() / 1000
+
+    private fun cachedSession(): String? {
+        val current = session ?: return null
+        return if (sessionExpiresSec - SESSION_MARGIN_SEC > nowSec()) current else null
+    }
+
+    private fun stampMintFailure() {
+        lastMintFailureSec = nowSec()
+    }
+
+    /**
+     * When a session-blocked caller may usefully retry, in epoch ms, or
+     * null when Monochrome is not session-blocked (a live session, no
+     * minter on this platform, or no recent failure). QualityUpgrade
+     * reads this so a second look that only failed because the mint was
+     * in backoff is deferred once instead of burned for the track.
+     */
+    fun sessionRetryAtMs(): Long? {
+        if (challengeToken == null) return null
+        if (cachedSession() != null) return null
+        val minting = synchronized(sessionStateLock) { inFlightMint?.isActive == true }
+        if (minting) return System.currentTimeMillis() + 15_000L
+        val retryAtMs = (lastMintFailureSec + MINT_BACKOFF_SEC) * 1000L
+        return retryAtMs.takeIf { lastMintFailureSec > 0 && it > System.currentTimeMillis() }
+    }
+
+    private suspend fun ensureSession(force: Boolean = false): String? {
+        if (!force) cachedSession()?.let { return it }
+        val minter = challengeToken ?: run {
+            TrackLog.w(TAG, "Monochrome session null: no challenge minter on this platform")
+            return null
         }
+        var mint: Deferred<String?>? = null
+        synchronized(sessionStateLock) {
+            if (!force) cachedSession()?.let { return it }
+            val existing = inFlightMint
+            if (existing != null && existing.isActive) {
+                mint = existing
+            } else {
+                val now = nowSec()
+                if (!force && lastMintFailureSec > 0 && now - lastMintFailureSec < MINT_BACKOFF_SEC) {
+                    TrackLog.w(
+                        TAG,
+                        "Monochrome session null: mint backoff, " +
+                            "retry in ${MINT_BACKOFF_SEC - (now - lastMintFailureSec)}s",
+                    )
+                    return null
+                }
+                val created = mintScope.async { mintSession(minter) }
+                inFlightMint = created
+                created.invokeOnCompletion {
+                    synchronized(sessionStateLock) {
+                        if (inFlightMint === created) inFlightMint = null
+                    }
+                }
+                mint = created
+            }
+        }
+        val shared = mint ?: run {
+            TrackLog.w(TAG, "Monochrome session null: no mint was started")
+            return null
+        }
+        return try {
+            shared.await()
+        } catch (e: CancellationException) {
+            // Only this wait is cancelled; the shared mint keeps running
+            // detached and its session lands in the cache for the next
+            // look. A cancelled wait is not a failed mint, so no backoff
+            // is stamped here.
+            TrackLog.d(TAG, "Monochrome session wait cancelled; mint continues in background")
+            throw e
+        }
+    }
+
+    /** The detached mint itself. Every null path logs its reason. */
+    private suspend fun mintSession(minter: suspend () -> String?): String? {
+        val token = try {
+            minter()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stampMintFailure()
+            TrackLog.w(
+                TAG,
+                "Monochrome session null: challenge token failed " +
+                    "(${e.javaClass.simpleName}: ${e.message})",
+            )
+            return null
+        }
+        if (token.isNullOrBlank()) {
+            stampMintFailure()
+            TrackLog.w(TAG, "Monochrome session null: challenge token came back empty")
+            return null
+        }
+        val r = try {
+            NetHttp.execute(
+                HttpRequest(
+                    url = SESSION_URL, method = "POST",
+                    headers = HEADERS + ("Accept" to "application/json"),
+                    body = "{\"token\":\"$token\"}".encodeToByteArray(),
+                    contentType = "application/json", callTimeoutMs = 8_000L,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            stampMintFailure()
+            TrackLog.w(
+                TAG,
+                "Monochrome session null: session request failed " +
+                    "(${e.javaClass.simpleName}: ${e.message})",
+            )
+            return null
+        }
+        if (!r.isSuccessful) {
+            stampMintFailure()
+            TrackLog.w(
+                TAG,
+                "Monochrome session null: HTTP ${r.code}, " +
+                    "body=${runCatching { r.text().take(160) }.getOrDefault("")}",
+            )
+            return null
+        }
+        val root = runCatching { json.parseToJsonElement(r.text()).jsonObject }
+            .getOrNull() ?: run {
+            stampMintFailure()
+            TrackLog.w(
+                TAG,
+                "Monochrome session null: unparseable session response, " +
+                    "body=${runCatching { r.text().take(160) }.getOrDefault("")}",
+            )
+            return null
+        }
+        val minted = (root["session"] as? JsonPrimitive)?.contentOrNull?.ifBlank { null }
+        if (minted == null) {
+            stampMintFailure()
+            TrackLog.w(
+                TAG,
+                "Monochrome session null: response carried no session, " +
+                    "body=${runCatching { r.text().take(160) }.getOrDefault("")}",
+            )
+            return null
+        }
+        val now = nowSec()
+        session = minted
+        sessionExpiresSec = (root["expires"] as? JsonPrimitive)?.longOrNull
+            ?.takeIf { it > now } ?: (now + 40 * 60)
+        lastMintFailureSec = 0L
+        TrackLog.d(TAG, "Monochrome session minted, expires=$sessionExpiresSec")
+        return minted
+    }
 
     /** Reachability for the sources screen; one tiny search, no stream probe. */
     suspend fun reachable(): Boolean = runCatching {
@@ -128,7 +261,18 @@ object MonochromeProvider {
      *  resolver's race deadline (it was cancelled there: "Monochrome
      *  stream failed: DeferredCoroutine was cancelled"). */
     suspend fun prewarmSession() {
-        runCatching { ensureSession() }
+        try {
+            if (ensureSession() == null) {
+                TrackLog.d(TAG, "Monochrome prewarm: no session yet (reason logged above)")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w(
+                TAG,
+                "Monochrome prewarm failed (${e.javaClass.simpleName}: ${e.message})",
+            )
+        }
     }
 
     suspend fun search(query: String, limit: Int): List<LosslessTrack> = withContext(ioDispatcher) {
@@ -145,8 +289,14 @@ object MonochromeProvider {
             return@withContext emptyList()
         }
         val root = runCatching { json.parseToJsonElement(response.text()).jsonObject }
-            .getOrNull() ?: return@withContext emptyList()
-        val tracks = root["tracks"] as? JsonArray ?: return@withContext emptyList()
+            .getOrNull() ?: run {
+            TrackLog.w(TAG, "Monochrome search: unparseable response, treating as no results")
+            return@withContext emptyList()
+        }
+        val tracks = root["tracks"] as? JsonArray ?: run {
+            TrackLog.w(TAG, "Monochrome search: response carried no tracks array")
+            return@withContext emptyList()
+        }
         tracks.mapNotNull { element ->
             val track = element as? JsonObject ?: return@mapNotNull null
             if ((track["playable"] as? JsonPrimitive)?.booleanOrNull == false) {
@@ -184,15 +334,24 @@ object MonochromeProvider {
         // Session rides the URL, so probe and player fetch both carry
         // it. A 401 means the session went stale: drop it, re-check
         // once, retry — never loop.
-        if (challengeToken == null) return@withContext null
+        if (challengeToken == null) {
+            TrackLog.w(TAG, "Monochrome stream null for $trackId: no challenge minter on this platform")
+            return@withContext null
+        }
         repeat(2) { attempt ->
             val s = ensureSession(force = attempt == 1)
             // No session, no probe: an unauthenticated probe is a
             // known 401 and the forced second mint duplicated a full
             // Turnstile wait inside the race deadline.
-            if (s == null) return@withContext null
-            val url = "$SERVER/track/${trackId.encodeURLParameter()}" +
-                (s?.let { "?s=${it.encodeURLParameter()}" } ?: "")
+            if (s == null) {
+                TrackLog.w(
+                    TAG,
+                    "Monochrome stream null for $trackId: no playback session " +
+                        "(attempt ${attempt + 1}, reason logged above)",
+                )
+                return@withContext null
+            }
+            val url = "$SERVER/track/${trackId.encodeURLParameter()}?s=${s.encodeURLParameter()}"
             val probe = try {
                 NetHttp.execute(
                     HttpRequest(
@@ -204,10 +363,21 @@ object MonochromeProvider {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                TrackLog.w(
+                    TAG,
+                    "Monochrome stream null for $trackId: probe failed " +
+                        "(${e.javaClass.simpleName}: ${e.message})",
+                )
                 null
             } ?: return@withContext null
             if (probe.code == 401 && attempt == 0) {
-                sessionExpiresSec = 0
+                TrackLog.w(TAG, "Monochrome track $trackId probe: HTTP 401, re-minting session once")
+                // Drop only the session that was refused; a fresher one
+                // minted beside this probe is not ours to invalidate.
+                if (session == s) {
+                    session = null
+                    sessionExpiresSec = 0
+                }
                 return@repeat
             }
             val magic = probe.body.take(4).toByteArray().decodeToString()
@@ -223,6 +393,7 @@ object MonochromeProvider {
                 url = url, format = StreamFormat(codec = "flac"), headers = HEADERS,
             )
         }
+        TrackLog.w(TAG, "Monochrome stream null for $trackId: no attempt produced a FLAC stream")
         null
     }
 

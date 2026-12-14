@@ -51,12 +51,15 @@ class MonochromeSource(
         // Same short-lived cache as LosslessSource: one play asks the same
         // question up to three times (live race, second look, upgrade).
         val cacheKey = "$limit|${query.lowercase()}"
+        // Warm the Turnstile session beside the search -- cache hits
+        // included: a hit returns at once and stream() follows
+        // immediately, so skipping the prewarm there put the whole
+        // mint back inside the race deadline. Minting inside stream()
+        // put a WebView wait inside that deadline and the probe was
+        // cancelled before it ever ran.
+        searchScope.launch { MonochromeProvider.prewarmSession() }
         cachedSearch(cacheKey)?.let { return it }
         val startedAt = System.currentTimeMillis()
-        // Warm the Turnstile session beside the search: minting it
-        // inside stream() put a WebView wait inside the race deadline
-        // and the probe was cancelled before it ever ran.
-        searchScope.launch { MonochromeProvider.prewarmSession() }
         // One shared lookup per query in a detached scope: the race
         // asks the same question from several looks at once, and a
         // race deadline cancelling its await must not kill the search
@@ -116,7 +119,14 @@ class MonochromeSource(
         } catch (e: Exception) {
             TrackLog.w(TAG, "Monochrome stream failed: ${e.message}")
             null
-        } ?: return null
+        } ?: run {
+            TrackLog.w(
+                TAG,
+                "Monochrome stream null for $providerTrackId " +
+                    "in ${System.currentTimeMillis() - startedAt}ms (reason logged above)",
+            )
+            return null
+        }
         TrackLog.d(TAG, "  ✓ Monochrome ${stream.format.summary} in ${System.currentTimeMillis() - startedAt}ms")
         return SourceStream(url = stream.url, format = stream.format, headers = stream.headers)
     }
