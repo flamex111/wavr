@@ -1,3 +1,9 @@
+# wavr desktop: Poster theme discoverability (shared with phone 1.11.35)
+
+- Poster is now the second Player theme option and Settings search finds it by "poster" (Settings -> Appearance -> Player theme -> Poster).
+
+---
+
 # wavr desktop: Poster player style (shared with phone 1.11.34)
 
 - Poster player theme mirrored from the phone build (Settings -> Player theme -> Poster on portrait windows; landscape/tablet/video/lyrics/queue keep the existing player). Adapted from ReChord's Poster style (GPL-3.0), based on the Poster concept from Mochy Music by @realidkroo; credited in NOTICE.
