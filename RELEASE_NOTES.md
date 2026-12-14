@@ -1,5 +1,6 @@
 # wavr desktop: Poster theme discoverability (shared with phone 1.11.35)
 
+- Video lyrics sync: duration-prior alignment ported from phone (exes near-zero alias rejected, prior lag scored, #alt substitute never measured as video) plus convert position-reset guard.
 - Poster is now the second Player theme option and Settings search finds it by "poster" (Settings -> Appearance -> Player theme -> Poster).
 
 ---

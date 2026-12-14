@@ -2708,7 +2708,48 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 // Adopt incoming player cleanly
+                val expectedAtAdopt = alignedPosition(activePlayer.currentPosition)
                 adoptPlayerForVersionSwap(outgoing = activePlayer, incoming = standbyPlayer)
+                // Reset guard (phone parity): incoming landed at ~0
+                // while outgoing sat mid-song; put it back, and watch
+                // 10s for a late collapse. Baseline after our own seek
+                // so it does not disarm the late guard.
+                if (kotlin.math.abs(standbyPlayer.currentPosition - expectedAtAdopt) > 750L) {
+                    TrackLog.w(
+                        "BitChord",
+                        "version swap position reset guard: incoming=${standbyPlayer.currentPosition}ms expected=${expectedAtAdopt}ms; seeking",
+                        about = targetSong.videoId,
+                    )
+                    standbyPlayer.seekTo(currentIndex, expectedAtAdopt)
+                }
+                val adoptAt = SystemClock.elapsedRealtime()
+                val adoptedId = targetSong.videoId
+                val seekBaseline = lastSeekAt
+                scope.launch {
+                    var playingElapsedMs = 0L
+                    var lastSampleAt = adoptAt
+                    repeat(20) {
+                        delay(500L)
+                        val live = player ?: return@launch
+                        if (live.currentMediaItem?.mediaId != adoptedId ||
+                            lastSeekAt > seekBaseline
+                        ) return@launch
+                        val now = SystemClock.elapsedRealtime()
+                        if (live.isPlaying) playingElapsedMs += now - lastSampleAt
+                        lastSampleAt = now
+                        val expected = expectedAtAdopt + playingElapsedMs
+                        if (live.currentPosition < expected - 5_000L) {
+                            TrackLog.w(
+                                "BitChord",
+                                "version swap position reset guard (late): " +
+                                    "pos=${live.currentPosition}ms expected=${expected}ms; seeking",
+                                about = adoptedId,
+                            )
+                            live.seekTo(live.currentMediaItemIndex, expected)
+                            return@launch
+                        }
+                    }
+                }
                 onSwapCommitted?.invoke()
             } finally {
                 loudnessA.setBlendTrim(1f)
