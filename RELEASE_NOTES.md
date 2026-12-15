@@ -3,6 +3,7 @@
 - Official video: Bollywood label "Full Video" uploads admitted under the tight label gate (Bulleya -> SonyMusicIndiaVEVO wTgrZE9RWNY), artist Videos shelf checks up to three credited artists, wanted take markers (reprise/remix) must be present in the candidate, lyrical videos are lyrics-fallback only, never the music video.
 - Extraction under a 1080p cap keeps asking sharper clients instead of accepting the first 720p.
 - Upgrade: matched lossless stream is shelved the moment the search answers, same-track reselection no longer cancels its own hunt, cancelled hunts don't block re-entry, no-swap-point streams are shelved and re-offered instead of discarded. Desktop Monochrome still has no challenge minter.
+- Tidal/Qobuz session: renewal throttle yields when the end is imminent and a session up to a day past its stated end is still silently refreshed/re-bootstrapped (Laya approach) instead of demanding captcha.
 - Phone-only in this round: video stall/commit-seek discipline, held-HD cache, lyrics provisional offset + measurement retry. Desktop video-mode lyric transform still lags phone.
 
 ---

@@ -547,7 +547,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         if (onlyIfDue &&
             lastRefreshSuccessMs > 0L &&
             now.toEpochMilliseconds() - lastRefreshSuccessMs < minIntervalMs &&
-            true
+            (remainingMs ?: Long.MAX_VALUE) > REFRESH_IMMINENT_MS
         ) return@withLock RefreshResult.Transient
         val text = buildJsonObject { put("install_id", record.installId) }.toString()
         val renewed = runCatching {
@@ -633,7 +633,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         private const val REFRESH_RETRY_MS = 30_000L
         private const val REFRESH_MIN_INTERVAL_MS = 60_000L
         private const val REFRESH_IMMINENT_MS = 90_000L
-        private const val JUST_EXPIRED_MS = 10 * 60_000L
+        // A day past the stated end the broker is still asked
+        // (Laya approach): refusing locally turned a missed alarm
+        // into a certain captcha, while a silent refresh or
+        // re-bootstrap often carries the session another day.
+        private const val JUST_EXPIRED_MS = 24L * 60 * 60_000L
         private const val BREAKER_MS = 60_000L
         private const val UNKNOWN_GRANT_MS = 55L * 60 * 1000
         private const val LOST_NOTICE_MIN_MS = 60L * 60 * 1000
