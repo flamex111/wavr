@@ -5305,6 +5305,15 @@ class PlaybackService : MediaLibraryService() {
     private var swapCutAt: Long? = null
 
     /**
+     * Earliest re-offer of a shelved upgrade that lost its swap point.
+     * Without this, every progress sample re-ran the full audition only
+     * to shelve again, with the "Upgrading quality" badge up the whole
+     * song. Mirrors the phone field of the same name.
+     */
+    private var shelvedRetryFor: String? = null
+    private var shelvedRetryAtMs: Long = 0L
+
+    /**
      * The track [ExoPlayer.getAudioFormat] is currently describing.
      *
      * `audioFormat` is a property of the *renderer*, not of the queue item, and
@@ -5375,6 +5384,11 @@ class PlaybackService : MediaLibraryService() {
             // on disk — so this goes straight to the swap and skips the ten
             // seconds of catalogue searching it would otherwise repeat.
             if (shelved != null) {
+                if (shelvedRetryFor == mediaId &&
+                    SystemClock.elapsedRealtime() < shelvedRetryAtMs
+                ) {
+                    return@launch
+                }
                 TrackLog.d("BitChord", "re-offering the upgrade already proved for $mediaId")
                 NerdStats.onLosslessRaceStart(mediaId)
                 try {
@@ -10741,6 +10755,9 @@ class PlaybackService : MediaLibraryService() {
          * be worth the break in the audio it costs.
          */
         const val UPGRADE_MIN_REMAINING_MS = 20_000L
+
+        /** Cooldown before a shelved upgrade is re-offered (one audition, after settle). */
+        const val UPGRADE_SHELVED_RETRY_MS = 10_000L
 
         /** Minimum interval between accepted listener-requested quality retries. */
         const val MANUAL_UPGRADE_COOLDOWN_MS = 30_000L
