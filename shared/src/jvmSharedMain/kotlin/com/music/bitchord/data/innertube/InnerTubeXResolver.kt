@@ -421,7 +421,10 @@ object InnerTubeXResolver {
         // ask away. A below-floor stream is kept as fallback while
         // the remaining attempts look for a sharper one.
         val floor = when {
-            maxHeight >= 1080 -> 720
+            // Held HD means HD: a probed 720p under a 1080p cap keeps
+            // asking sharper clients (fallback kept), instead of the
+            // first 720p winning and reading blurry (Bulleya).
+            maxHeight >= 1080 -> 1080
             maxHeight >= 720 -> 480
             else -> 0
         }

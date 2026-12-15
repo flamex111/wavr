@@ -1108,7 +1108,7 @@ object YtMusicRepository {
                 if (ids.isNotEmpty()) break
             }
         }
-        for (artistId in ids.distinct().take(2)) {
+        for (artistId in ids.distinct().take(3)) {
             val candidates = artistVideos(artistId, song)
                 .filter { it.videoId != song.videoId }
             val match = candidates.mapNotNull { candidate ->

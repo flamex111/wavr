@@ -2676,6 +2676,20 @@ class PlaybackService : MediaLibraryService() {
                                 token,
                                 VersionAudioAligner.CutPhase.FAILED,
                             )
+                            // One bounded retry: a rejected/timed-out
+                            // measurement used to leave transformDelta=0
+                            // for the whole play (Tu Chahiye). The
+                            // provisional estimate covers meanwhile;
+                            // a measured retry replaces it.
+                            if (measureForLyrics &&
+                                ServiceLyrics.timing.value?.offsetMs == null
+                            ) {
+                                delay(3_000L)
+                                val retry = runCatching {
+                                    measureVersionAlignmentAsync(sourceSong, targetSong).await()
+                                }.getOrNull()
+                                if (retry != null) onMeasured(retry)
+                            }
                         }
                     }
                 } else if (alignmentDeferred != null) {
@@ -3036,6 +3050,25 @@ class PlaybackService : MediaLibraryService() {
      * not audio→video, clears it. A same-id swap (quality, lossless) is
      * the same cut and leaves whatever timing stands.
      */
+    /**
+     * Duration-diff lyric estimate: video longer than catalogue by
+     * 2.5s..60s is almost always intro/skit before the singing.
+     * Below 2.5s identity is kept (correct sync must not be
+     * disturbed); a shorter video is an edited cut, no estimate.
+     */
+    private fun provisionalLyricOffsetMs(sourceSong: Song, targetSong: Song): Long? {
+        fun parseMs(text: String?): Long? {
+            val parts = text?.trim()?.split(":")?.map { it.toLongOrNull() ?: return null }
+                ?: return null
+            if (parts.isEmpty() || parts.size > 3) return null
+            return parts.fold(0L) { acc, part -> acc * 60 + part } * 1_000L
+        }
+        val sourceMs = parseMs(sourceSong.durationText) ?: return null
+        val targetMs = parseMs(targetSong.durationText) ?: return null
+        val diff = targetMs - sourceMs
+        return diff.takeIf { it in 2_500L..60_000L }
+    }
+
     private fun publishVersionLyricTiming(
         sourceSong: Song,
         targetSong: Song,
@@ -3043,16 +3076,28 @@ class PlaybackService : MediaLibraryService() {
         measuredOffsetMs: Long?,
     ) {
         if (sourceSong.videoId == targetSong.videoId) return
+        val provisional = if (measuredOffsetMs == null && officialMap == null) {
+            provisionalLyricOffsetMs(sourceSong, targetSong)
+        } else {
+            null
+        }
         ServiceLyrics.timing.value = if (targetSong.isVideo && !sourceSong.isVideo) {
             LyricTiming(
                 videoId = targetSong.videoId,
                 sourceId = sourceSong.videoId,
                 offsetMs = measuredOffsetMs,
+                provisionalOffsetMs = provisional,
                 forwardMap = officialMap,
             )
         } else {
             null
         }
+        TrackLog.d(
+            "BitChord",
+            "video lyric timing: source=${sourceSong.videoId} offset=$measuredOffsetMs " +
+                "provisional=$provisional map=${officialMap != null}",
+            about = targetSong.videoId,
+        )
     }
 
     /**
@@ -3075,7 +3120,10 @@ class PlaybackService : MediaLibraryService() {
     private fun publishDirectVideoLyricTiming(mediaItem: MediaItem) {
         val video = mediaItem.toSong()
         if (!video.isVideo || video.localUri != null) return
-        if (ServiceLyrics.timing.value?.videoId == video.videoId) return
+        val existing = ServiceLyrics.timing.value
+        if (existing?.videoId == video.videoId &&
+            (existing.offsetMs != null || existing.forwardMap != null)
+        ) return
         if (!AppSettings.syncedLyrics.value) return
         scope.launch {
             val audio = YtMusicRepository.cachedAudioVersion(video.videoId)
@@ -3083,13 +3131,21 @@ class PlaybackService : MediaLibraryService() {
                 ?: return@launch
             if (audio.videoId == video.videoId) return@launch
             if (player?.currentMediaItem?.mediaId != video.videoId) return@launch
-            if (ServiceLyrics.timing.value?.videoId == video.videoId) return@launch
+            val standing = ServiceLyrics.timing.value
+            if (standing?.videoId == video.videoId &&
+                (standing.offsetMs != null || standing.forwardMap != null)
+            ) return@launch
             val officialMap = YtMusicRepository.versionTimeMap(audio.videoId, video.videoId)
             val cached = VersionAudioAligner.getCachedOffsetMs(audio.videoId, video.videoId)
             ServiceLyrics.timing.value = LyricTiming(
                 videoId = video.videoId,
                 sourceId = audio.videoId,
                 offsetMs = cached,
+                provisionalOffsetMs = if (cached == null && officialMap == null) {
+                    provisionalLyricOffsetMs(audio, video)
+                } else {
+                    null
+                },
                 forwardMap = officialMap,
             )
             TrackLog.d(
@@ -3099,7 +3155,11 @@ class PlaybackService : MediaLibraryService() {
                 about = video.videoId,
             )
             if (officialMap == null && cached == null) {
-                val measured = measureVersionAlignmentAsync(audio, video).await()
+                var measured = measureVersionAlignmentAsync(audio, video).await()
+                if (measured == null) {
+                    delay(3_000L)
+                    measured = measureVersionAlignmentAsync(audio, video).await()
+                }
                 val current = ServiceLyrics.timing.value
                 if (measured != null && current?.videoId == video.videoId &&
                     current.sourceId == audio.videoId &&
@@ -4952,7 +5012,7 @@ class PlaybackService : MediaLibraryService() {
         // ExoPlayer preparing the next item while this one played, so
         // it is pending by now; the ones that aren't are picked up by
         // the sampler in [reportProgress].
-        cancelStaleUpgradeJob()
+        cancelStaleUpgradeJob(keepMediaId = mediaItem?.mediaId)
         lookForBetterCopy(exoPlayer)
         // Covers crossfades too: a blended advance never reaches
         // onMediaItemTransition, and [adoptPlayer] calls this handler by hand.
@@ -4986,7 +5046,12 @@ class PlaybackService : MediaLibraryService() {
      * A job still searching has nothing yet worth keeping, and is still cut
      * short — that is the whole of what this used to do unconditionally.
      */
-    private fun cancelStaleUpgradeJob() {
+    private fun cancelStaleUpgradeJob(keepMediaId: String? = null) {
+        // Same-track reselection (reason=3, playlist changed) is not
+        // the queue moving on: cancelling this track's own hunt
+        // after Monochrome had matched FLAC left playback on Opus
+        // with no audition ever running (Bulleya).
+        if (keepMediaId != null && upgradeFor == keepMediaId) return
         if (QualityUpgrade.isAuditioning(upgradeFor)) return
         upgradeJob?.cancel()
     }
@@ -5696,7 +5761,7 @@ class PlaybackService : MediaLibraryService() {
         val alreadyPending = QualityUpgrade.isPending(mediaId)
         val shelved = QualityUpgrade.shelvedFor(mediaId)
         if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) return
-        if (upgradeJob?.isActive == true) {
+        if (upgradeJob?.isActive == true && upgradeJob?.isCancelled != true) {
             // Already hunting for this track. One left over from a track the
             // queue has moved past is a different matter: it can only come
             // back with an answer about a song nobody is listening to, and
@@ -6010,7 +6075,17 @@ class PlaybackService : MediaLibraryService() {
             TrackLog.d("BitChord", "upgrade for $mediaId shelved before audition: blend busy/imminent")
             return
         }
-        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
+        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: run {
+            // No swap point right now (video item, queue moved,
+            // already upgraded): park the found stream and re-offer
+            // after a cooldown instead of silently discarding a
+            // matched lossless copy back to Opus.
+            QualityUpgrade.shelve(mediaId, stream)
+            shelvedRetryFor = mediaId
+            shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+            TrackLog.d("BitChord", "upgrade for $mediaId shelved: no swap point", about = mediaId)
+            return
+        }
         if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
             TrackLog.d("BitChord", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
             return

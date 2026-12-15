@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.38
+
+- Official video: Bollywood label "Full Video" uploads are now admitted under the same tight label gate (exact title, every credited artist named, close runtime, no wrong-take words) — Bulleya converts to SonyMusicIndiaVEVO's wTgrZE9RWNY instead of playing its own catalogue upload. The artist Videos shelf now checks up to three credited artists (composer included). A wanted take marker (reprise/remix/...) must be present in the candidate, so the plain original cannot stand in for Barbaad Reprise, and lyrical videos are treated as lyrics videos (official-only fallback), never as the music video.
+- Video quality smooth + sharp: seek-induced buffering no longer counts as a stall (Bulleya stepped 1080p down with 30s+ buffered ahead), step-down is from the actual stream height, commit seeks only arm on convert landing and lead only pays for unbuffered targets (no +-470ms oscillation), held HD is not satisfied by an Auto-warmed 720p stream, and extraction under a 1080p cap keeps asking sharper clients instead of accepting the first 720p.
+- Monochrome lossless actually plays: a matched FLAC is parked on the shelf the moment the search answers, same-track reselection no longer cancels its own upgrade hunt, a cancelled hunt no longer blocks re-entry, and a found stream with no swap point right now is shelved and re-offered instead of silently discarded back to Opus.
+- Video lyrics sync: while alignment measurement is pending or rejected, a duration-diff provisional offset (video 2.5s-60s longer than catalogue) keeps lyrics in sync instead of transformDelta=0 for the whole play (Tu Chahiye); a real measurement always replaces it, it never seeks audio, and a failed measurement retries once. Correct sync (small/no diff) is untouched.
+
 ## v1.11.37
 
 - Animated clip no longer stuck on "Searching animated clip...": the canvas lookup now has a total ~9s budget (Apple timeout + Spotify miss + no loop twin used to search through every retry for most of the song, bloodline), a provider timeout is short-cached for a minute instead of re-paying Apple's full 12s cap on each retry, and the menu searching state settles on that budget while late passes continue in the background.

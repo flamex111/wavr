@@ -184,6 +184,12 @@ object MusicVideoEngine {
     /** Mid-play buffering stalls in the current load, for the step-down in [playerListener]. */
     private var stallsThisLoad = 0
 
+    /** When the last counted stall landed; old stalls decay, they don't accumulate all song. */
+    private var lastStallAt = 0L
+
+    /** Actual height of the loaded stream (cap asked may be higher). */
+    private var loadedHeight = 0
+
     /** How far ahead of the audio a seek is aimed: what the last one took to land. */
     private var seekLeadMs = 250L
 
@@ -313,19 +319,30 @@ object MusicVideoEngine {
             // frame has shown count — the opening buffer is not a stall —
             // and the ladder floors at 360p, so this cannot loop.
             val id = loadedId
+            // A BUFFERING right after our own seek is not a network
+            // stall: ExoPlayer reports it even when the seek target
+            // sits inside 30s+ of buffer (Bulleya: stall counted with
+            // 31s and 82s buffered ahead, then 1080p stepped down to
+            // the 720p already playing). Count only real starvation:
+            // little buffered ahead, and not seek-induced.
+            val aheadMs = (player?.bufferedPosition ?: 0L) - (player?.currentPosition ?: 0L)
+            val seekAgeMs = System.currentTimeMillis() - lastSeekAt
             if (playbackState == Player.STATE_BUFFERING && id != null &&
                 _shownVideoId.value == id && controller?.isPlaying == true &&
-                loadedCap > 360
+                loadedHeight > 360 && aheadMs < 2_000L && seekAgeMs > 3_000L
             ) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastStallAt > 90_000L) stallsThisLoad = 0
+                lastStallAt = nowMs
                 stallsThisLoad++
                 TrackLog.d(
                     TAG,
-                    "video: stall $stallsThisLoad at ${loadedCap}p bufferedTo=${player?.bufferedPosition}ms",
+                    "video: stall $stallsThisLoad at ${loadedHeight}p bufferedTo=${player?.bufferedPosition}ms ahead=${aheadMs}ms seekAge=${seekAgeMs}ms",
                     about = id,
                 )
                 if (stallsThisLoad >= STALLS_BEFORE_STEP_DOWN) {
-                    val lower = nextLowerCap(loadedCap)
-                    TrackLog.w(TAG, "video: repeated stalls; stepping ${loadedCap}p -> ${lower}p", about = id)
+                    val lower = nextLowerCap(loadedHeight)
+                    TrackLog.w(TAG, "video: repeated stalls; stepping ${loadedHeight}p -> ${lower}p", about = id)
                     recoveryCap[id] = lower
                     streams.remove(id)
                     load(id)
@@ -571,7 +588,7 @@ object MusicVideoEngine {
         cap: Int,
     ): InnerTubeXResolver.VideoStream? {
         cachedStream(videoId, cap)?.let { return it }
-        val key = videoId
+        val key = "$videoId|$cap"
         val running = resolving.getOrPut(key) {
             scope.async {
                 // Hard bound: plain-then-age-restricted extraction serially
@@ -713,12 +730,16 @@ object MusicVideoEngine {
             }
             TrackLog.d(TAG, "video: resuming loaded picture, no reload", about = song.videoId)
             // The swap landed on the preload: it is the picture now.
+            val wasPreload = preloadedId != null
             preloadedId = null
             preloadedSourceId = null
             preloadExpiryJob?.cancel()
             // Convert landed: picture must jump to where audio is NOW,
-            // not where it was at tap/preload time.
-            commitSeekPending = true
+            // not where it was at tap/preload time. Only a preload
+            // landing arms this: arming it on every resume made
+            // commit seeks oscillate +-470ms and each seek's
+            // BUFFERING counted as a stall (Bulleya downgrade).
+            if (wasPreload) commitSeekPending = true
             startSync()
             sync()
             return
@@ -862,6 +883,7 @@ object MusicVideoEngine {
                 .createMediaSource(MediaItem.fromUri(stream.url))
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
+            loadedHeight = stream.height
             loadedProfile = stream.profileId
             TrackLog.d(
                 TAG,
@@ -963,7 +985,12 @@ object MusicVideoEngine {
     }
 
     private fun cachedStream(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
-        val (stream, _, at) = streams[videoId] ?: return null
+        val (stream, askedCap, at) = streams[videoId] ?: return null
+        // A stream warmed at Auto 720p must not satisfy a held
+        // 1080p load for the whole TTL (blurry HD menu): re-resolve
+        // at the held cap. Auto serving a lower warmed stream is
+        // unchanged (fast/smooth opening).
+        if (cap > 720 && stream.height in 1 until cap && askedCap < cap) return null
         if (System.currentTimeMillis() - at > STREAM_TTL_MS) {
             streams.remove(videoId)
             return null
@@ -1055,15 +1082,20 @@ object MusicVideoEngine {
         val drift0 = exo.currentPosition - audioPos
         if (commitSeekPending && kotlin.math.abs(drift0) > COMMIT_SEEK_DRIFT_MS) {
             commitSeekPending = false
-            TrackLog.d(TAG, "video: commit seek drift=${drift0}ms -> ${audioPos + seekLeadMs}ms", about = loadedId)
-            seek(exo, audioPos + seekLeadMs)
+            // Lead only pays for an unbuffered target; inside the
+            // buffer the seek lands instantly and the lead is pure
+            // overshoot (+470ms oscillation, Bulleya).
+            val lead = if (exo.bufferedPosition >= audioPos + SEEK_BUFFER_CUSHION_MS) 0L else seekLeadMs
+            TrackLog.d(TAG, "video: commit seek drift=${drift0}ms -> ${audioPos + lead}ms", about = loadedId)
+            seek(exo, audioPos + lead)
             return
         }
         if (commitSeekPending && kotlin.math.abs(drift0) <= COMMIT_SEEK_DRIFT_MS) commitSeekPending = false
         if (exo.playbackState == Player.STATE_BUFFERING) return
         val drift = exo.currentPosition - audioPos
         if (abs(drift) > SEEK_DRIFT_MS) {
-            val target = audioPos + seekLeadMs
+            val lead = if (exo.bufferedPosition >= audioPos + SEEK_BUFFER_CUSHION_MS) 0L else seekLeadMs
+            val target = audioPos + lead
             // Seeking to a moment the buffer hasn't reached throws the
             // cushion away and pays a fresh stall; when the picture is
             // only moderately behind (the usual buffering case, e.g.

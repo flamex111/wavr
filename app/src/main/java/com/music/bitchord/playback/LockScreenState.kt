@@ -30,6 +30,14 @@ data class LyricTiming(
     /** The catalogue recording the lyric lines are timed against. */
     val sourceId: String,
     val offsetMs: Long? = null,
+    /**
+     * Duration-diff estimate used only until a real measurement
+     * lands (Tu Chahiye: measurement pending/rejected left
+     * transformDelta=0 and lyrics a whole intro out). Lyric-clock
+     * only: never used to seek audio, never cached as measured,
+     * and a measured offset always replaces it.
+     */
+    val provisionalOffsetMs: Long? = null,
     /** Official source→target map, when the pair came from YouTube. */
     val forwardMap: VersionTimeMap? = null,
 ) {
@@ -38,13 +46,13 @@ data class LyricTiming(
     /** Catalogue-clock position for a raw position in the playing item. */
     fun lyricPositionMs(positionMs: Long): Long =
         inverseMap?.map(positionMs)
-            ?: offsetMs?.let { (positionMs - it).coerceAtLeast(0L) }
+            ?: (offsetMs ?: provisionalOffsetMs)?.let { (positionMs - it).coerceAtLeast(0L) }
             ?: positionMs
 
     /** Playing-item position for a catalogue-clock lyric time (seek-to-line). */
     fun seekPositionMs(lyricMs: Long): Long =
         forwardMap?.map(lyricMs)
-            ?: offsetMs?.let { (lyricMs + it).coerceAtLeast(0L) }
+            ?: (offsetMs ?: provisionalOffsetMs)?.let { (lyricMs + it).coerceAtLeast(0L) }
             ?: lyricMs
 }
 
