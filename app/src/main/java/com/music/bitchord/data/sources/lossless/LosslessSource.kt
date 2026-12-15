@@ -247,9 +247,13 @@ class LosslessSource(
                         // cadence; short ones renew ~a minute before the end.
                         val untilEnd = provider.session.expiresAtMs.value
                             ?.minus(System.currentTimeMillis())
+                        // Half-remaining wakes: a ~5-minute grant gets
+                        // several silent renewal attempts before its
+                        // end, not one shot 60s before the buzzer.
+                        // Long sessions keep the 5-minute cadence.
                         delay(
                             if (untilEnd == null) CHECK_EVERY_MS
-                            else (untilEnd - 60_000L).coerceIn(15_000L, CHECK_EVERY_MS),
+                            else (untilEnd / 2).coerceIn(15_000L, CHECK_EVERY_MS),
                         )
                     }
                 }

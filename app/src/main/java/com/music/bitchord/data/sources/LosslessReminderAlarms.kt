@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -43,10 +44,23 @@ object LosslessReminderAlarms {
         LosslessReminders.watch(
             scope,
             cancel = { provider -> (1..60).forEach { alarms(app).cancel(alarm(app, provider, it)) } },
-            // Inexact: a reminder minutes late still lands inside the
-            // session's last hour, and needs no exact-alarm permission.
+            // Exact when allowed: Doze batches inexact alarms by
+            // 9+ minutes, which kills a ~5-minute grant unseen and
+            // breaks the silent 1-day renewal chain. Inexact is the
+            // fallback when exact-alarm permission is not held.
             schedule = { provider, minutes, at ->
-                alarms(app).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(app, provider, minutes))
+                val manager = alarms(app)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    manager.canScheduleExactAlarms()
+                ) {
+                    manager.setExactAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, at, alarm(app, provider, minutes),
+                    )
+                } else {
+                    manager.setAndAllowWhileIdle(
+                        AlarmManager.RTC_WAKEUP, at, alarm(app, provider, minutes),
+                    )
+                }
             },
         )
     }
