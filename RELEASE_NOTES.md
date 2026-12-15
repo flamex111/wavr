@@ -1,3 +1,12 @@
+# wavr desktop: Bulleya official video + Monochrome upgrade shelf (shared with phone 1.11.38)
+
+- Official video: Bollywood label "Full Video" uploads admitted under the tight label gate (Bulleya -> SonyMusicIndiaVEVO wTgrZE9RWNY), artist Videos shelf checks up to three credited artists, wanted take markers (reprise/remix) must be present in the candidate, lyrical videos are lyrics-fallback only, never the music video.
+- Extraction under a 1080p cap keeps asking sharper clients instead of accepting the first 720p.
+- Upgrade: matched lossless stream is shelved the moment the search answers, same-track reselection no longer cancels its own hunt, cancelled hunts don't block re-entry, no-swap-point streams are shelved and re-offered instead of discarded. Desktop Monochrome still has no challenge minter.
+- Phone-only in this round: video stall/commit-seek discipline, held-HD cache, lyrics provisional offset + measurement retry. Desktop video-mode lyric transform still lags phone.
+
+---
+
 # wavr desktop: animated-clip searching budget + Monochrome upgrade proof (shared with phone 1.11.37)
 
 - Canvas lookup has a hard ~9s budget and the menu searching state settles on it (bloodline stuck searching); late passes continue in background.

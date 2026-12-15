@@ -549,6 +549,13 @@ object QualityUpgrade {
                 answered = true
             }
         } finally {
+            // Park a found stream the moment the search answers:
+            // a same-track reselection or queue move between match
+            // and swapIn used to lose a matched FLAC entirely
+            // (Bulleya matched, never auditioned, stayed Opus).
+            // swapIn unshelves on success via forget/unshelve paths;
+            // if it never runs, the shelf re-offers it.
+            if (answered && found != null) shelve(mediaId, found!!)
             if (answered) {
                 val monoRetryAtMs = if (found == null && mediaId !in sessionDeferred) {
                     MonochromeProvider.sessionRetryAtMs()

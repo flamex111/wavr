@@ -4611,7 +4611,7 @@ class PlaybackService : MediaLibraryService() {
         // ExoPlayer preparing the next item while this one played, so
         // it is pending by now; the ones that aren't are picked up by
         // the sampler in [reportProgress].
-        cancelStaleUpgradeJob()
+        cancelStaleUpgradeJob(keepMediaId = mediaItem?.mediaId)
         lookForBetterCopy(exoPlayer)
         // Covers crossfades too: a blended advance never reaches
         // onMediaItemTransition, and [adoptPlayer] calls this handler by hand.
@@ -4645,7 +4645,12 @@ class PlaybackService : MediaLibraryService() {
      * A job still searching has nothing yet worth keeping, and is still cut
      * short — that is the whole of what this used to do unconditionally.
      */
-    private fun cancelStaleUpgradeJob() {
+    private fun cancelStaleUpgradeJob(keepMediaId: String? = null) {
+        // Same-track reselection (reason=3, playlist changed) is not
+        // the queue moving on: cancelling this track's own hunt
+        // after Monochrome had matched FLAC left playback on Opus
+        // with no audition ever running (Bulleya).
+        if (keepMediaId != null && upgradeFor == keepMediaId) return
         if (QualityUpgrade.isAuditioning(upgradeFor)) return
         upgradeJob?.cancel()
     }
@@ -5345,7 +5350,7 @@ class PlaybackService : MediaLibraryService() {
         val alreadyPending = QualityUpgrade.isPending(mediaId)
         val shelved = QualityUpgrade.shelvedFor(mediaId)
         if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) return
-        if (upgradeJob?.isActive == true) {
+        if (upgradeJob?.isActive == true && upgradeJob?.isCancelled != true) {
             // Already hunting for this track. One left over from a track the
             // queue has moved past is a different matter: it can only come
             // back with an answer about a song nobody is listening to, and
@@ -5624,7 +5629,17 @@ class PlaybackService : MediaLibraryService() {
             TrackLog.d("BitChord", "upgrade dropped: the quality ceiling no longer allows its source", about = mediaId)
             return
         }
-        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: return
+        val at = withContext(Dispatchers.Main) { swapPointFor(mediaId) } ?: run {
+            // No swap point right now (video item, queue moved,
+            // already upgraded): park the found stream and re-offer
+            // after a cooldown instead of silently discarding a
+            // matched lossless copy back to Opus.
+            QualityUpgrade.shelve(mediaId, stream)
+            shelvedRetryFor = mediaId
+            shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+            TrackLog.d("BitChord", "upgrade for $mediaId shelved: no swap point", about = mediaId)
+            return
+        }
         if (at.duration > 0 && at.duration - at.position < UPGRADE_MIN_REMAINING_MS) {
             TrackLog.d("BitChord", "upgrade abandoned: only ${at.duration - at.position}ms of the track left")
             return

@@ -234,9 +234,9 @@ object TrackMatcher {
         if (!coreEq(wanted, got)) return null
         val listing = normalize(candidate.title + " " + candidate.artist)
             .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
-        if ("lyric" !in listing && "lyrics" !in listing) return null
+        if ("lyric" !in listing && "lyrics" !in listing && "lyrical" !in listing) return null
         if (listing.any {
-                it in VIDEO_REJECT_WORDS && it !in setOf("lyric", "lyrics") &&
+                it in VIDEO_REJECT_WORDS && it !in setOf("lyric", "lyrics", "lyrical") &&
                     it !in wanted.versions && it !in wanted.words
             }) return null
         val credited = sharesArtistStrict(target.artist, candidate.artist)
@@ -336,7 +336,7 @@ object TrackMatcher {
                 // artist named, a close runtime, and no reject words.
                 val officialPhrase = normalize(candidate.title).let {
                     it.contains("official music video") || it.contains("official video") ||
-                        it.contains("music video")
+                        it.contains("music video") || it.contains("full video")
                 }
                 val labelOfficial = officialPhrase && drift != null && drift <= 90 && (
                     got.words == wanted.words + artistWords ||
@@ -349,7 +349,8 @@ object TrackMatcher {
                 // not a different take; version/edit alone never vetoes.
                 val gotVersions = got.versions - setOf("version", "edit")
                 if ((!coreEq(wanted, got) && !labelOfficial) ||
-                    !wanted.versions.containsAll(gotVersions)
+                    !wanted.versions.containsAll(gotVersions) ||
+                    !(wanted.versions - setOf("version", "edit")).all { it in listing }
                 ) return@run null
                 // Video-shelf rows often carry no artist field at all (the
                 // channel is the credit, and it is dropped): "Starboy
@@ -507,7 +508,7 @@ object TrackMatcher {
         "performance", "concert", "stage", "tour",
         "parody", "reaction", "tutorial", "lesson", "8d", "3d", "8daudio",
         "3daudio", "bass", "boosted", "surround",
-        "audio", "lyric", "lyrics", "visualizer", "fan", "unofficial",
+        "audio", "lyric", "lyrics", "lyrical", "visualizer", "fan", "unofficial",
         "fancam", "dance", "choreography", "teaser", "trailer", "preview",
         "snippet", "loop", "spedup",
     )
