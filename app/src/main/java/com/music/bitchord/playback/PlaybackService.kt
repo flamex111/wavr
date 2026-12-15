@@ -2612,12 +2612,23 @@ class PlaybackService : MediaLibraryService() {
                 fun onMeasured(measured: Long) {
                     measuredOffsetMs = measured
                     val timing = ServiceLyrics.timing.value
+                    // Only for the pair actually playing now: a late
+                    // measurement from a swap the listener backed out
+                    // of must not publish its transform onto a later
+                    // play of the same video (Kabira stale delta).
                     if (timing != null &&
                         timing.videoId == targetSong.videoId &&
                         timing.sourceId == sourceSong.videoId &&
-                        timing.offsetMs == null
+                        timing.offsetMs == null &&
+                        player?.currentMediaItem?.mediaId == targetSong.videoId
                     ) {
                         ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
+                        TrackLog.d(
+                            "BitChord",
+                            "video lyric timing measured: source=${sourceSong.videoId} " +
+                                "offset=${measured}ms",
+                            about = targetSong.videoId,
+                        )
                     }
                     val live = player ?: return
                     // Delta, not the full offset: a measurement landing
@@ -3056,6 +3067,13 @@ class PlaybackService : MediaLibraryService() {
      * Below 2.5s identity is kept (correct sync must not be
      * disturbed); a shorter video is an edited cut, no estimate.
      */
+    /**
+     * Pairs whose lyric transform has already been revalidated once
+     * this session after a same-track restart/reselect, so repeat-one
+     * does not evict and re-measure on every loop.
+     */
+    private val lyricTimingRevalidated = mutableSetOf<Pair<String, String>>()
+
     private fun provisionalLyricOffsetMs(sourceSong: Song, targetSong: Song): Long? {
         fun parseMs(text: String?): Long? {
             val parts = text?.trim()?.split(":")?.map { it.toLongOrNull() ?: return null }
@@ -3117,13 +3135,30 @@ class PlaybackService : MediaLibraryService() {
      * up from the flow when it lands. No seek — the video keeps playing
      * where it is, only the lyric clock moves.
      */
-    private fun publishDirectVideoLyricTiming(mediaItem: MediaItem) {
+    private fun publishDirectVideoLyricTiming(
+        mediaItem: MediaItem,
+        suppressProvisional: Boolean = false,
+    ) {
         val video = mediaItem.toSong()
         if (!video.isVideo || video.localUri != null) return
         val existing = ServiceLyrics.timing.value
         if (existing?.videoId == video.videoId &&
             (existing.offsetMs != null || existing.forwardMap != null)
-        ) return
+        ) {
+            // Keep a standing transform only for the pair it was
+            // measured on. If the catalogue twin now resolves to a
+            // different source, the standing offset describes another
+            // pair and must not shift this play's lyrics.
+            val twin = YtMusicRepository.cachedAudioVersion(video.videoId)
+            if (twin == null || twin.videoId == existing.sourceId) return
+            TrackLog.w(
+                "BitChord",
+                "direct video lyric timing stale pair: standing source=" +
+                    "${existing.sourceId} twin=${twin.videoId}; republishing",
+                about = video.videoId,
+            )
+            ServiceLyrics.timing.value = null
+        }
         if (!AppSettings.syncedLyrics.value) return
         scope.launch {
             val audio = YtMusicRepository.cachedAudioVersion(video.videoId)
@@ -3133,6 +3168,7 @@ class PlaybackService : MediaLibraryService() {
             if (player?.currentMediaItem?.mediaId != video.videoId) return@launch
             val standing = ServiceLyrics.timing.value
             if (standing?.videoId == video.videoId &&
+                standing.sourceId == audio.videoId &&
                 (standing.offsetMs != null || standing.forwardMap != null)
             ) return@launch
             val officialMap = YtMusicRepository.versionTimeMap(audio.videoId, video.videoId)
@@ -3141,7 +3177,13 @@ class PlaybackService : MediaLibraryService() {
                 videoId = video.videoId,
                 sourceId = audio.videoId,
                 offsetMs = cached,
-                provisionalOffsetMs = if (cached == null && officialMap == null) {
+                // Revalidating a stale transform falls back to
+                // delta=0 until the fresh measurement lands, never
+                // to the duration-diff guess that may have caused
+                // the stale figure (Kabira outro-extra).
+                provisionalOffsetMs = if (cached == null && officialMap == null &&
+                    !suppressProvisional
+                ) {
                     provisionalLyricOffsetMs(audio, video)
                 } else {
                     null
@@ -4826,10 +4868,44 @@ class PlaybackService : MediaLibraryService() {
         // The lyric-clock transform belongs to the converted item it was
         // published for; a different track becoming current retires it, or
         // its intro offset would shift the next song's lyrics too.
+        var revalidatingLyricTiming = false
         if (ServiceLyrics.timing.value?.videoId != mediaItem?.mediaId) {
             ServiceLyrics.timing.value = null
+        } else {
+            // Same video becoming current again from the start — a
+            // repeat loop or a reselect, not a convert/crossfade
+            // adopt (alreadyAudible) and not a resume. A transform
+            // published for the earlier play used to stand forever,
+            // so one wrong offset (Kabira transformDelta=-28230ms)
+            // survived every restart. Revalidate it once per pair
+            // per session: evict the cached offset, clear the
+            // transform, and let publishDirectVideoLyricTiming
+            // re-measure (provisional covers meanwhile, a measured
+            // near-zero replaces it). Later loops keep the figure.
+            val standing = ServiceLyrics.timing.value
+            val restarted = !alreadyAudible &&
+                (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT ||
+                    (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED &&
+                        exoPlayer.currentPosition < 3_000L))
+            if (standing != null && restarted &&
+                standing.offsetMs != null &&
+                kotlin.math.abs(standing.offsetMs) > 2_500L &&
+                lyricTimingRevalidated.add(standing.sourceId to standing.videoId)
+            ) {
+                TrackLog.w(
+                    "BitChord",
+                    "video lyric timing revalidating on restart/reselect: " +
+                        "source=${standing.sourceId} staleOffset=${standing.offsetMs}ms",
+                    about = standing.videoId,
+                )
+                VersionAudioAligner.evictOffsetMs(standing.sourceId, standing.videoId)
+                ServiceLyrics.timing.value = null
+                revalidatingLyricTiming = true
+            }
         }
-        mediaItem?.let { publishDirectVideoLyricTiming(it) }
+        mediaItem?.let {
+            publishDirectVideoLyricTiming(it, suppressProvisional = revalidatingLyricTiming)
+        }
         NerdStats.onTrackTransition(mediaItem?.mediaId)
         // A rendition discarded and fetched again comes back under the same
         // URI, so a size measured for the last track isn't kept past it.

@@ -117,6 +117,19 @@ object VersionAudioAligner {
     }
 
     /**
+     * Drops a cached offset for one pair (both directions) so the next
+     * caller re-measures instead of trusting a figure published for an
+     * earlier play of the same video. Used when the same track is
+     * restarted/reselected and its lyric transform is revalidated:
+     * a wrong cached offset (Kabira +28s) otherwise survived every
+     * restart for the whole session.
+     */
+    fun evictOffsetMs(sourceVideoId: String, targetVideoId: String) {
+        offsetCache.remove(sourceVideoId to targetVideoId)
+        offsetCache.remove(targetVideoId to sourceVideoId)
+    }
+
+    /**
      * Calculates or retrieves the time offset (in milliseconds) from [sourceSong] to [targetSong].
      * Target timestamp = (source timestamp + offsetMs).
      *
@@ -268,6 +281,78 @@ object VersionAudioAligner {
                 correlation.lagFrames - onsetCorrelation.lagFrames,
             ) <= 30 && correlation.confidence >= 0.35 &&
                 onsetCorrelation.confidence >= 0.35
+            // Same-opening proof (Kabira: video 4:12 vs catalogue 3:43,
+            // extra ~29s sits after the song, not before it). The
+            // duration prior below assumes extra time is an intro and
+            // manufactured a +28s offset from a repetitive chorus
+            // alias; lyrics then ran a whole outro behind the singing
+            // and the cached figure survived every restart. If the
+            // first seconds of both cuts correlate strongly at a
+            // near-zero lag on both envelope and onset, the cuts open
+            // together whatever their total lengths say, and no
+            // duration-prior candidate may displace that. A real
+            // intro (Starboy, exes, Tu Chahiye) opens on dialogue/
+            // skit against the catalogue opening, so this proof does
+            // not fire there and the prior still works.
+            var sameOpeningProven = false
+            if (durationDiffSec != null && kotlin.math.abs(durationDiffSec) > 8.0 &&
+                kotlin.math.abs(startTargetSec - startSourceSec) < 0.5 &&
+                envelopes.first.size >= 800 && envelopes.second.size >= 800
+            ) {
+                val openingSource = envelopes.first.copyOfRange(
+                    0, min(1_200, envelopes.first.size),
+                )
+                val openingTarget = envelopes.second.copyOfRange(
+                    0, min(1_450, envelopes.second.size),
+                )
+                val openingEnv = crossCorrelate(
+                    openingSource, openingTarget,
+                    minLagSec = -2.5, maxLagSec = 2.5,
+                )
+                val openingOnset = crossCorrelate(
+                    onsetEnvelope(openingSource), onsetEnvelope(openingTarget),
+                    minLagSec = -2.5, maxLagSec = 2.5,
+                )
+                var openingBest = openingEnv
+                if (openingOnset.confidence > openingEnv.confidence &&
+                    openingEnv.confidence < 0.70
+                ) {
+                    openingBest = openingOnset
+                }
+                val openingAgree = kotlin.math.abs(
+                    openingEnv.lagFrames - openingOnset.lagFrames,
+                ) <= 30 && openingEnv.confidence >= 0.35 &&
+                    openingOnset.confidence >= 0.35
+                sameOpeningProven = openingAgree &&
+                    openingBest.confidence >= 0.75 &&
+                    kotlin.math.abs(openingBest.lagFrames * HOP_MS) <= 2_500.0
+                TrackLog.d(
+                    TAG,
+                    "Alignment opening check for '${sourceSong.title}': " +
+                        "lag=${openingBest.lagFrames * HOP_MS / 1000.0}s " +
+                        "conf=${openingBest.confidence} agree=$openingAgree " +
+                        "proven=$sameOpeningProven globalLag=" +
+                        "${bestLagFrames * HOP_MS / 1000.0}s conf=$confidence",
+                    sourceSong.videoId,
+                )
+                if (sameOpeningProven) {
+                    if (kotlin.math.abs(bestLagFrames * HOP_MS) > 2_500.0) {
+                        TrackLog.w(
+                            TAG,
+                            "Alignment for '${sourceSong.title}': same opening " +
+                                "proven, rejecting far lag " +
+                                "${bestLagFrames * HOP_MS / 1000.0}s " +
+                                "(extra duration is not an intro)",
+                            sourceSong.videoId,
+                        )
+                        bestLagFrames = openingBest.lagFrames
+                        corrFloor = openingBest.floor
+                        corrCeiling = openingBest.ceiling
+                    }
+                    confidence = max(confidence, openingBest.confidence)
+                    methodsAgree = true
+                }
+            }
             // Duration-prior candidate (exes: video 3:08 vs audio 2:39,
             // measured offset -160ms, lyrics a whole intro out): the
             // global peak can be a repetitive-beat alias near zero while
@@ -276,7 +361,8 @@ object VersionAudioAligner {
             // prefer it when it is anywhere near as strong — a peak
             // where the extra time must be beats an alias where it
             // cannot be explained.
-            if (durationDiffSec != null && kotlin.math.abs(durationDiffSec) > 8.0 &&
+            if (!sameOpeningProven &&
+                durationDiffSec != null && kotlin.math.abs(durationDiffSec) > 8.0 &&
                 kotlin.math.abs(bestLagFrames * HOP_MS / 1000.0 - durationDiffSec) > 8.0
             ) {
                 val priorEnv = crossCorrelate(
@@ -337,6 +423,12 @@ object VersionAudioAligner {
                 kotlin.math.abs(it - lagSec)
             } ?: 0.0
             val acceptReason = when {
+                // Same opening proven above: the unexplained extra
+                // duration sits after the song (outro/dialogue), so a
+                // near-zero lag is the measured answer, not an alias.
+                // Accepting it also stops the duration-diff provisional
+                // lyric offset from re-inventing the intro (Kabira).
+                sameOpeningProven && lagMsGate <= 2_500 -> "same opening proven"
                 unexplainedSec > 10.0 ->
                     if (confidence >= 0.85 && methodsAgree) {
                         "unexplained duration, strong agreement"
