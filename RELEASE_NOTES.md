@@ -1,3 +1,16 @@
+# wavr desktop: macOS + Linux builds, Windows player hardening (shared with phone 1.11.39)
+
+- macOS .dmg (Apple silicon + Intel) and Linux .deb + AppImage + portable tar.gz now build in the same desktop workflow as Windows MSI/EXE, BitChord-PC style. All unsigned: Windows SmartScreen "More info -> Run anyway", macOS right-click -> Open (or Privacy & Security -> Open Anyway). First macOS/Linux builds are best-effort and never block the Windows release.
+- macOS/Linux need mpv installed for playback (brew install mpv on macOS, your distro mpv package on Linux); Windows keeps its bundled, SHA-256-pinned mpv.exe + libmpv-2.dll, now verified inside the packaged app before publishing so a missing player binary fails the build instead of shipping a mute player.
+- Package version is stamped from the build run number (1.0.<run>, matching the desktop-build-<run> tag); the old version sed anchor had gone stale.
+- A portable Windows zip is always published, and one SHA256SUMS.txt now covers every release asset.
+- Side panel, Apple-Music style with wavr branding: Search / Home / New, Library (Recently Played, Artists, Albums, Songs, Made for You, Downloads), Playlists (All Playlists, Liked Songs), Profile + Settings, with smooth animated selection.
+- Windows player: a refused/expired stream now re-resolves once and resumes where it died instead of stopping on an error; seek is exact (no keyframe jump aage-peeche), clamped inside the track, and a seek asked while mpv is still starting lands on load instead of snapping back; a dead mpv pipe no longer reads as connected. Queue: mpv's double end-of-track signal no longer skips a song; autoplay radio prefetches earlier.
+- 3-dot menu panel is more transparent frosted glass. Karaoke toggle in the lyrics panel (centre-cut vocal reduction in mpv) over the word-synced lyrics; clicking a lyric line still seeks.
+- Official video hard rule: official music video first, else the official lyrics video, else nothing — no third-party, catalogue or visualizer substitute. Film-label uploads like Bulleya (Full Video) on SonyMusicIndiaVEVO (wTgrZE9RWNY) are now admitted by the tight label gate instead of the catalogue upload (9MhxA1pafso) playing; the artist-shelf audio/visualizer floor no longer substitutes in video mode, and a track only self-certifies as its own official video on YouTube's own OMV answer.
+
+---
+
 # wavr desktop: Bulleya official video + Monochrome upgrade shelf (shared with phone 1.11.38)
 
 - Official video: Bollywood label "Full Video" uploads admitted under the tight label gate (Bulleya -> SonyMusicIndiaVEVO wTgrZE9RWNY), artist Videos shelf checks up to three credited artists, wanted take markers (reprise/remix) must be present in the candidate, lyrical videos are lyrics-fallback only, never the music video.

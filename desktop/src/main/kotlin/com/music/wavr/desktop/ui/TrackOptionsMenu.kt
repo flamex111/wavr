@@ -142,7 +142,7 @@ fun TrackOptionsButton(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
                 shape = RoundedCornerShape(18.dp),
-                containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.72f else 0.82f),
+                containerColor = colors.surfaceElevated.copy(alpha = if (colors.isDark) 0.52f else 0.62f),
                 shadowElevation = 24.dp,
                 border = BorderStroke(1.dp, colors.glassBorder),
                 modifier = Modifier.width(288.dp).wavrFrostedGlass(RoundedCornerShape(18.dp)),

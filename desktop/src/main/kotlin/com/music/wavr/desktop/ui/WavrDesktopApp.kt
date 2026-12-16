@@ -294,6 +294,7 @@ fun WavrDesktopRoot(
                                     if (songs.isNotEmpty()) onPlayTracks(songs, 0)
                                     else onShowToast("No liked songs yet — tap the heart on a song")
                                 },
+                                onPlayTracks = onPlayTracks,
                             )
 
                             WavrTab.SEARCH -> SearchScreen(

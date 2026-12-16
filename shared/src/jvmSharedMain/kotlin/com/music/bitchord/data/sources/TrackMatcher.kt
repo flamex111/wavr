@@ -338,13 +338,21 @@ object TrackMatcher {
                     it.contains("official music video") || it.contains("official video") ||
                         it.contains("music video") || it.contains("full video")
                 }
-                val labelOfficial = officialPhrase && drift != null && drift <= 90 && (
-                    got.words == wanted.words + artistWords ||
-                    got.words == artistWords + wanted.words ||
-                    got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords ||
-                    (coreEq(wanted, got) && artistWords.isNotEmpty() &&
-                        artistWords.all { it in listing })
-                    )
+                val vevoChannel = normalize(candidate.artist)
+                    .replace(NON_ALNUM, "").endsWith("vevo")
+                val filmLabelOfficial = officialPhrase && drift != null && drift <= 240 &&
+                    wanted.words.isNotEmpty() &&
+                    got.words.take(wanted.words.size) == wanted.words &&
+                    (vevoChannel ||
+                        (artistWords.isNotEmpty() && artistWords.all { it in listing }))
+                val labelOfficial = filmLabelOfficial ||
+                    (officialPhrase && drift != null && drift <= 90 && (
+                        got.words == wanted.words + artistWords ||
+                        got.words == artistWords + wanted.words ||
+                        got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords ||
+                        (coreEq(wanted, got) && artistWords.isNotEmpty() &&
+                            artistWords.all { it in listing })
+                        ))
                 // "(Official Video Version)" / "(Radio Edit)" packaging is
                 // not a different take; version/edit alone never vetoes.
                 val gotVersions = got.versions - setOf("version", "edit")
@@ -358,8 +366,9 @@ object TrackMatcher {
                 // convert said no video version exists. A blank credit is
                 // admitted only when the listing itself says official and
                 // the core title already matched exactly above.
-                val blankCreditOfficial = (candidate.artist.isBlank() ||
-                    candidate.artist.equals("Unknown artist", ignoreCase = true)) &&
+                val blankCreditOfficial = candidate.isOfficialVideoType &&
+                    (candidate.artist.isBlank() ||
+                        candidate.artist.equals("Unknown artist", ignoreCase = true)) &&
                     "official" in normalize(candidate.title).split(WORD_SPLIT)
                         .map { it.replace(NON_ALNUM, "") }
                 // The credit/channel must be the artist. The title naming

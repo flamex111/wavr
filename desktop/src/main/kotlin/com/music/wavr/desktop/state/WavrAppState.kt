@@ -52,8 +52,14 @@ enum class WavrTab {
 }
 
 enum class LibrarySegment {
+    RECENT,
+    ARTISTS,
     ALBUMS,
+    SONGS,
+    MADE_FOR_YOU,
+    DOWNLOADS,
     PLAYLISTS,
+    LIKED,
 }
 
 data class LyricsUiState(

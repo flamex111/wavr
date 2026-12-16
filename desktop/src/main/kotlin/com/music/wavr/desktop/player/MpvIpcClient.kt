@@ -131,7 +131,7 @@ class MpvIpcClient(
         }.toString() + "\n"
 
         synchronized(writeLock) {
-            runCatching {
+            val wrote = runCatching {
                 if (DesktopPaths.os == DesktopOs.WINDOWS) {
                     winPipe?.write(payload.toByteArray(StandardCharsets.UTF_8))
                 } else {
@@ -148,6 +148,10 @@ class MpvIpcClient(
                     }
                 }
             }
+            // A dead pipe must not read as connected forever: seek /
+            // pause commands were silently swallowed on Windows while
+            // the UI believed mpv was listening.
+            if (wrote.isFailure) connected = false
         }
         return reqId
     }

@@ -47,6 +47,7 @@ data class DesktopPlaybackState(
     val mpvStatus: MpvStatus = MpvStatus(false, null, null, "Checking mpv..."),
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    val karaokeEnabled: Boolean = false,
 )
 
 /**
@@ -73,6 +74,13 @@ class MpvPlayerEngine(
     private var autoplayEnabled: Boolean = true
     private var gaplessEnabled: Boolean = true
     private var currentStreamUrl: String? = null
+    /** Seek asked for while mpv/IPC was not up yet; applied on file-loaded. */
+    @Volatile private var pendingSeekMs: Long? = null
+    /** One fresh-stream retry per track load, never a retry loop. */
+    @Volatile private var errorRetriedFor: String? = null
+    /** Guards the eof-reached + end-file double next() (queue skip). */
+    @Volatile private var lastEofAdvanceAtMs: Long = 0L
+    @Volatile private var lastEofTrackId: String? = null
 
     fun refreshMpvStatus(customPath: String = customMpvPath): MpvStatus {
         customMpvPath = customPath
@@ -106,6 +114,8 @@ class MpvPlayerEngine(
 
     fun playTracks(tracks: List<Song>, startIndex: Int = 0) {
         if (tracks.isEmpty()) return
+        errorRetriedFor = null
+        pendingSeekMs = null
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         _state.update {
             it.copy(
@@ -296,12 +306,47 @@ class MpvPlayerEngine(
     }
 
     fun seekTo(positionMs: Long) {
-        val clamped = positionMs.coerceAtLeast(0L)
+        val duration = _state.value.durationMs
+        // Clamp inside the track: seeking to/past the end reads as a
+        // stuck player or an instant skip, never as a seek. Unknown
+        // duration (still resolving) only clamps at zero.
+        val clamped = if (duration > 1_000L) {
+            positionMs.coerceIn(0L, duration - 500L)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
         playbackPosition.seeks += 1
         playbackPosition.advancing = false
         playbackPosition.report(clamped, System.nanoTime(), _state.value.isPlaying)
         _state.update { it.copy(positionMs = clamped) }
-        ipc?.sendCommand("seek", clamped / 1000.0, "absolute")
+        val activeIpc = ipc
+        if (activeIpc != null && activeIpc.connected) {
+            // exact: keyframe seeking lands seconds away from where the
+            // listener dropped the scrubber (seek aage-peeche dikkat).
+            activeIpc.sendCommand("seek", clamped / 1000.0, "absolute+exact")
+        } else {
+            // Never silently drop a seek because mpv is still starting:
+            // it lands on file-loaded instead of snapping back to 0.
+            pendingSeekMs = clamped
+        }
+    }
+
+    /** Karaoke vocal reduction (centre-cut) via mpv's pan filter. */
+    fun setKaraoke(enabled: Boolean) {
+        _state.update { it.copy(karaokeEnabled = enabled) }
+        applyKaraokeFilter()
+    }
+
+    fun toggleKaraoke() = setKaraoke(!_state.value.karaokeEnabled)
+
+    private fun applyKaraokeFilter() {
+        val activeIpc = ipc ?: return
+        if (!activeIpc.connected) return
+        if (_state.value.karaokeEnabled) {
+            activeIpc.sendCommand("af", "set", "pan=stereo|c0=c0-c1|c1=c1-c0")
+        } else {
+            activeIpc.sendCommand("af", "clr", "")
+        }
     }
 
     fun seekRelative(deltaMs: Long) {
@@ -513,7 +558,7 @@ class MpvPlayerEngine(
             }
 
             // Pre-extend radio queue in the background if we are near the end
-            if (autoplayEnabled && index >= queue.lastIndex - 1) {
+            if (autoplayEnabled && index >= queue.lastIndex - 2) {
                 prefetchRadio(song)
             }
         }
@@ -574,7 +619,10 @@ class MpvPlayerEngine(
             "--audio-fallback-to-null=yes",
             "--ytdl=no",
             "--cache=yes",
-            "--demuxer-max-bytes=32MiB",
+            "--demuxer-max-bytes=64MiB",
+            "--demuxer-max-back-bytes=32MiB",
+            "--hr-seek=yes",
+            "--cache-pause=no",
             "--input-ipc-server=$ipcPath",
             "--volume=${_state.value.volume}",
         )
@@ -650,12 +698,7 @@ class MpvPlayerEngine(
                     }
                     "eof-reached" -> {
                         val eof = data?.jsonPrimitive?.booleanOrNull ?: return
-                        if (eof) {
-                            scope.launch {
-                                delay(120)
-                                next()
-                            }
-                        }
+                        if (eof) advanceOnceOnEof()
                     }
                 }
             }
@@ -664,26 +707,64 @@ class MpvPlayerEngine(
             }
             "file-loaded" -> {
                 _state.update { it.copy(isBuffering = false, isPlaying = true, statusMessage = null) }
+                applyKaraokeFilter()
+                pendingSeekMs?.let { target ->
+                    pendingSeekMs = null
+                    if (target > 0L) seekTo(target)
+                }
             }
             "end-file" -> {
                 val reason = obj["reason"]?.jsonPrimitive?.content
                 if (reason == "eof") {
-                    scope.launch {
-                        delay(120)
-                        next()
-                    }
+                    advanceOnceOnEof()
                 } else if (reason == "error") {
                     val fileErr = obj["file_error"]?.jsonPrimitive?.content ?: "playback error"
                     currentStreamUrl?.let { StreamResolver.onPlaybackRefused(it, 403) }
-                    _state.update {
-                        it.copy(
-                            isBuffering = false,
-                            isPlaying = false,
-                            errorMessage = "mpv: $fileErr",
-                        )
+                    val track = _state.value.currentTrack
+                    val resumeAt = _state.value.positionMs
+                    if (track != null && errorRetriedFor != track.videoId) {
+                        // Windows player error path: a refused/expired
+                        // stream URL is not the end — re-resolve once
+                        // and resume where it died instead of stopping
+                        // on an error message.
+                        errorRetriedFor = track.videoId
+                        _state.update {
+                            it.copy(
+                                isBuffering = true,
+                                statusMessage = "Stream refused — retrying ${track.title}…",
+                                errorMessage = null,
+                            )
+                        }
+                        pendingSeekMs = resumeAt.takeIf { it > 3_000L }
+                        loadIndex(_state.value.queueIndex.coerceAtLeast(0))
+                    } else {
+                        _state.update {
+                            it.copy(
+                                isBuffering = false,
+                                isPlaying = false,
+                                errorMessage = "mpv: $fileErr",
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * mpv reports a natural end twice (eof-reached property and
+     * end-file/eof event); answering both skipped a queue track.
+     * One advance per track end, however many signals arrive.
+     */
+    private fun advanceOnceOnEof() {
+        val trackId = _state.value.currentTrack?.videoId
+        val now = System.currentTimeMillis()
+        if (trackId != null && trackId == lastEofTrackId && now - lastEofAdvanceAtMs < 2_000L) return
+        lastEofTrackId = trackId
+        lastEofAdvanceAtMs = now
+        scope.launch {
+            delay(120)
+            next()
         }
     }
 

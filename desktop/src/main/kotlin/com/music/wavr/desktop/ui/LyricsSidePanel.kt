@@ -1,6 +1,8 @@
 package com.music.wavr.desktop.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,6 +90,32 @@ fun LyricsSidePanel(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Karaoke: centre-cut vocal reduction in mpv, so the
+                // synced words on screen are the ones to sing over.
+                val karaokeOn = playback.karaokeEnabled
+                Box(
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(
+                            if (karaokeOn) colors.accentMuted
+                            else androidx.compose.ui.graphics.Color.Transparent,
+                        )
+                        .border(
+                            1.dp,
+                            if (karaokeOn) colors.accent else colors.divider,
+                            androidx.compose.foundation.shape.CircleShape,
+                        )
+                        .clickable { TrackMenuHost.app?.player?.toggleKaraoke() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = "Karaoke",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (karaokeOn) colors.accent else colors.textSecondary,
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
                 // Share the current lyrics as a card image; only once lines
                 // for this exact track are loaded, so the card never carries
                 // the previous track's words.

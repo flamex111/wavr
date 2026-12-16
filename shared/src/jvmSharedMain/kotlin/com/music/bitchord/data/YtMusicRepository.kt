@@ -936,7 +936,7 @@ object YtMusicRepository {
             TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
             // OMV type is the authority; a strict-score veto (blank
             // artist, own packaging words) must not overrule YouTube.
-            if (selfIsVideo == true || song.isOfficialVideoType) {
+            if (selfIsVideo == true) {
                 match = song.copy(isVideo = true, isOfficialVideoType = true)
             } else if (selfIsVideo == null) {
                 // Unknown is transient, never a definitive miss.
@@ -1128,12 +1128,10 @@ object YtMusicRepository {
                     )?.let { candidate to it }
                 }.maxByOrNull { it.second }?.first
             } else null
-            val floorMatch = if (match == null && lyricMatch == null) {
-                candidates.mapNotNull { candidate ->
-                    TrackMatcher.artistShelfFloorScore(candidate, target)
-                        ?.let { candidate to it }
-                }.maxByOrNull { it.second }?.first
-            } else null
+            // Hard rule: official MV, else official lyrics video, else
+            // nothing. No audio/visualizer floor substitute in video
+            // mode (that floor remains a cover-art loop concern only).
+            val floorMatch: Song? = null
             TrackLog.d(
                 TAG,
                 "video resolve: artist-list artist=$artistId videos=${candidates.size} " +
