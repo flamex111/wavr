@@ -19,6 +19,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.changedToUp
+import androidx.compose.foundation.gestures.changedToUpOrCanceled
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,7 +194,11 @@ internal fun PosterPlayer(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val pointer = event.changes.firstOrNull { it.id == down.id }
-                                if (pointer == null || pointer.isCanceled) {
+                                // isCanceled is not in this Compose version;
+                                // up-or-canceled minus up is the cancel case.
+                                if (pointer == null ||
+                                    (pointer.changedToUpOrCanceled() && !pointer.changedToUp())
+                                ) {
                                     cancelled = true
                                     break
                                 }

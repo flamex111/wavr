@@ -19,6 +19,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.changedToUp
+import androidx.compose.foundation.gestures.changedToUpOrCanceled
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -190,7 +192,10 @@ fun ThinSlider(
                                 cancelled = true
                                 break
                             }
-                            if (pointer.isCanceled) {
+                            // PointerInputChange.isCanceled is not in this
+                            // Compose version; up-or-canceled minus up is
+                            // exactly the cancel case.
+                            if (pointer.changedToUpOrCanceled() && !pointer.changedToUp()) {
                                 cancelled = true
                                 break
                             }
