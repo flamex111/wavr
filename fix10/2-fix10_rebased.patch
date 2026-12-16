@@ -423,7 +423,7 @@ index 00000000..03ea07df
 +    }
 +}
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-index 6ae2b043..43af9634 100644
+index f8a00cf..ae54a43 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
 @@ -6,6 +6,7 @@ import com.music.bitchord.data.model.Song
@@ -434,8 +434,7 @@ index 6ae2b043..43af9634 100644
  import com.music.wavr.desktop.storage.DesktopOs
  import com.music.wavr.desktop.storage.DesktopPaths
  import kotlinx.coroutines.CoroutineScope
-@@ -85,7 +86,68 @@ class MpvPlayerEngine(
-     private var fadeJob: Job? = null
+@@ -96,6 +97,67 @@ class MpvPlayerEngine(
      private var lastPrefetchedId: String? = null
      @Volatile private var fading: Boolean = false
  
@@ -503,7 +502,7 @@ index 6ae2b043..43af9634 100644
      /** Mirrored into :sharedUi ("Mixing" label) via DesktopPlayerHost. */
      private val _mixing = MutableStateFlow(false)
      val mixing: StateFlow<Boolean> = _mixing.asStateFlow()
-@@ -130,7 +192,10 @@ class MpvPlayerEngine(
+@@ -141,7 +203,10 @@ class MpvPlayerEngine(
      /** Set by the app: a downloaded song's file, so it plays offline. */
      var localPathFor: (String) -> String? = { null }
  
@@ -515,7 +514,7 @@ index 6ae2b043..43af9634 100644
  
      private var fxChain: String = ""
      private var fxSpeed: Double = 1.0
-@@ -141,6 +206,8 @@ class MpvPlayerEngine(
+@@ -152,6 +217,8 @@ class MpvPlayerEngine(
          fxSpeed = speed.coerceIn(0.5, 2.0)
          applyFx(ipc)
          applyFx(standbyIpc)
@@ -524,7 +523,7 @@ index 6ae2b043..43af9634 100644
      }
  
      private fun applyFx(c: MpvIpcClient?) {
-@@ -156,6 +223,7 @@ class MpvPlayerEngine(
+@@ -167,6 +234,7 @@ class MpvPlayerEngine(
      fun setAutomix(enabled: Boolean) {
          automixEnabled = enabled
          if (!enabled) cancelCrossfade()
@@ -532,7 +531,7 @@ index 6ae2b043..43af9634 100644
      }
  
      fun playTracks(tracks: List<Song>, startIndex: Int = 0) {
-@@ -266,6 +334,10 @@ class MpvPlayerEngine(
+@@ -341,6 +409,10 @@ class MpvPlayerEngine(
              loadIndex(s.queueIndex.coerceAtLeast(0))
              return
          }
@@ -543,7 +542,7 @@ index 6ae2b043..43af9634 100644
          val activeIpc = ipc
          if (activeIpc != null && activeIpc.connected) {
              val nextPause = s.isPlaying
-@@ -324,6 +396,10 @@ class MpvPlayerEngine(
+@@ -407,6 +479,10 @@ class MpvPlayerEngine(
          playbackPosition.advancing = false
          playbackPosition.report(clamped, System.nanoTime(), _state.value.isPlaying)
          _state.update { it.copy(positionMs = clamped) }
@@ -551,10 +550,10 @@ index 6ae2b043..43af9634 100644
 +            fallback?.seekTo(clamped)
 +            return
 +        }
-         ipc?.sendCommand("seek", clamped / 1000.0, "absolute")
-     }
- 
-@@ -337,12 +413,14 @@ class MpvPlayerEngine(
+         val activeIpc = ipc
+         if (activeIpc != null && activeIpc.connected) {
+             // exact: keyframe seeking lands seconds away from where the
+@@ -447,12 +523,14 @@ class MpvPlayerEngine(
          _state.update { it.copy(volume = clamped, isMuted = clamped == 0) }
          ipc?.sendCommand("set_property", "volume", clamped)
          ipc?.sendCommand("set_property", "mute", clamped == 0)
@@ -569,7 +568,7 @@ index 6ae2b043..43af9634 100644
      }
  
      fun toggleShuffle() {
-@@ -371,6 +449,7 @@ class MpvPlayerEngine(
+@@ -524,6 +602,7 @@ class MpvPlayerEngine(
      fun stop() {
          cancelCrossfade()
          loadJob?.cancel()
@@ -577,7 +576,7 @@ index 6ae2b043..43af9634 100644
          ipc?.sendCommand("stop")
          _state.update {
              it.copy(
-@@ -462,7 +541,9 @@ class MpvPlayerEngine(
+@@ -615,7 +694,9 @@ class MpvPlayerEngine(
  
              currentStreamUrl = resolvedUrl
              com.music.wavr.desktop.CrashLog.log("play: stream resolved, starting mpv")
@@ -588,7 +587,7 @@ index 6ae2b043..43af9634 100644
                  com.music.wavr.desktop.CrashLog.log("play: mpv IPC failed")
                  _state.update {
                      it.copy(
-@@ -474,6 +555,12 @@ class MpvPlayerEngine(
+@@ -627,6 +708,12 @@ class MpvPlayerEngine(
                  }
                  return@launch
              }
@@ -601,7 +600,7 @@ index 6ae2b043..43af9634 100644
  
              // Forward InnerTubeX / NewPipe headers to mpv so YouTube CDN accepts the request
              val headers = StreamResolver.mediaHeadersFor(resolvedUrl)
-@@ -860,6 +947,7 @@ class MpvPlayerEngine(
+@@ -1068,6 +1155,7 @@ class MpvPlayerEngine(
          }
          fading = false
          _mixing.value = false
@@ -609,7 +608,7 @@ index 6ae2b043..43af9634 100644
      }
  
      /** The standby deck: a second mpv process mirroring the primary's launch. */
-@@ -932,6 +1020,7 @@ class MpvPlayerEngine(
+@@ -1140,6 +1228,7 @@ class MpvPlayerEngine(
          standbyIpcFile = null
          loadJob?.cancel()
          radioJob?.cancel()

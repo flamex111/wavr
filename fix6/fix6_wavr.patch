@@ -661,12 +661,12 @@ index b7d132a7..ca2dc620 100644
  
              // 2. System PATH
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-index 34dae88b..313c9bfd 100644
+index 2a833f9..196269b 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-@@ -74,6 +74,24 @@ class MpvPlayerEngine(
-     private var gaplessEnabled: Boolean = true
-     private var currentStreamUrl: String? = null
+@@ -82,6 +82,24 @@ class MpvPlayerEngine(
+     @Volatile private var lastEofAdvanceAtMs: Long = 0L
+     @Volatile private var lastEofTrackId: String? = null
  
 +    // --- Automix: real two-deck crossfade -----------------------------------
 +    // One standby mpv process preloads the next track; at the fade window both
@@ -689,7 +689,7 @@ index 34dae88b..313c9bfd 100644
      fun refreshMpvStatus(customPath: String = customMpvPath): MpvStatus {
          customMpvPath = customPath
          val status = MpvDiscovery.discover(customPath)
-@@ -88,10 +106,15 @@ class MpvPlayerEngine(
+@@ -96,10 +114,15 @@ class MpvPlayerEngine(
          autoplay: Boolean,
          videoMode: Boolean,
          volume: Int,
@@ -705,7 +705,7 @@ index 34dae88b..313c9bfd 100644
          StreamResolver.maxKbps = { audioQualityKbps }
          val status = MpvDiscovery.discover(customMpvPath)
          _state.update {
-@@ -104,7 +127,14 @@ class MpvPlayerEngine(
+@@ -112,7 +135,14 @@ class MpvPlayerEngine(
          ipc?.sendCommand("set_property", "volume", volume.coerceIn(0, 100))
      }
  
@@ -718,9 +718,9 @@ index 34dae88b..313c9bfd 100644
      fun playTracks(tracks: List<Song>, startIndex: Int = 0) {
 +        cancelCrossfade()
          if (tracks.isEmpty()) return
-         val idx = startIndex.coerceIn(0, tracks.lastIndex)
-         _state.update {
-@@ -177,6 +207,7 @@ class MpvPlayerEngine(
+         errorRetriedFor = null
+         pendingSeekMs = null
+@@ -249,6 +279,7 @@ class MpvPlayerEngine(
      }
  
      fun togglePlayPause() {
@@ -728,15 +728,15 @@ index 34dae88b..313c9bfd 100644
          val s = _state.value
          if (s.currentTrack == null && s.queue.isNotEmpty()) {
              loadIndex(s.queueIndex.coerceAtLeast(0))
-@@ -234,6 +265,7 @@ class MpvPlayerEngine(
+@@ -306,6 +337,7 @@ class MpvPlayerEngine(
      }
  
      fun seekTo(positionMs: Long) {
 +        cancelCrossfade()
-         val clamped = positionMs.coerceAtLeast(0L)
-         playbackPosition.seeks += 1
-         playbackPosition.advancing = false
-@@ -284,6 +316,7 @@ class MpvPlayerEngine(
+         val duration = _state.value.durationMs
+         // Clamp inside the track: seeking to/past the end reads as a
+         // stuck player or an instant skip, never as a seek. Unknown
+@@ -434,6 +466,7 @@ class MpvPlayerEngine(
      }
  
      fun stop() {
@@ -744,7 +744,7 @@ index 34dae88b..313c9bfd 100644
          loadJob?.cancel()
          ipc?.sendCommand("stop")
          _state.update {
-@@ -313,6 +346,7 @@ class MpvPlayerEngine(
+@@ -463,6 +496,7 @@ class MpvPlayerEngine(
      }
  
      private fun loadIndex(index: Int) {
@@ -752,7 +752,7 @@ index 34dae88b..313c9bfd 100644
          val queue = _state.value.queue
          val song = queue.getOrNull(index) ?: return
  
-@@ -492,20 +526,27 @@ class MpvPlayerEngine(
+@@ -645,20 +679,27 @@ class MpvPlayerEngine(
              runCatching { started.inputStream.bufferedReader().forEachLine { /* consume */ } }
          }
  
@@ -789,7 +789,7 @@ index 34dae88b..313c9bfd 100644
          return true
      }
  
-@@ -523,6 +564,7 @@ class MpvPlayerEngine(
+@@ -676,6 +717,7 @@ class MpvPlayerEngine(
                          playbackPosition.advancing = playing
                          playbackPosition.report(ms, System.nanoTime(), playing)
                          _state.update { it.copy(positionMs = ms, isBuffering = false) }
@@ -797,33 +797,34 @@ index 34dae88b..313c9bfd 100644
                      }
                      "duration" -> {
                          val secs = data?.jsonPrimitive?.doubleOrNull ?: return
-@@ -545,10 +587,11 @@ class MpvPlayerEngine(
+@@ -698,7 +740,8 @@ class MpvPlayerEngine(
                      }
                      "eof-reached" -> {
                          val eof = data?.jsonPrimitive?.booleanOrNull ?: return
--                        if (eof) {
+-                        if (eof) advanceOnceOnEof()
 +                        // A crossfade in flight owns the advance itself.
-+                        if (eof && !fading) {
-                             scope.launch {
-                                 delay(120)
--                                next()
-+                                if (!fading) next()
-                             }
-                         }
++                        if (eof && !fading) advanceOnceOnEof()
                      }
-@@ -563,9 +606,10 @@ class MpvPlayerEngine(
+                 }
+             }
+@@ -716,6 +759,7 @@ class MpvPlayerEngine(
              "end-file" -> {
                  val reason = obj["reason"]?.jsonPrimitive?.content
                  if (reason == "eof") {
 +                    if (fading) return
-                     scope.launch {
-                         delay(120)
--                        next()
-+                        if (!fading) next()
-                     }
+                     advanceOnceOnEof()
                  } else if (reason == "error") {
                      val fileErr = obj["file_error"]?.jsonPrimitive?.content ?: "playback error"
-@@ -592,7 +636,224 @@ class MpvPlayerEngine(
+@@ -764,7 +808,7 @@ class MpvPlayerEngine(
+         lastEofAdvanceAtMs = now
+         scope.launch {
+             delay(120)
+-            next()
++            if (!fading) next()
+         }
+     }
+ 
+@@ -778,7 +822,224 @@ class MpvPlayerEngine(
          ipcFile = null
      }
  

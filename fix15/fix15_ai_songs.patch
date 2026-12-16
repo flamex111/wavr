@@ -138,10 +138,10 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt 
 +import androidx.compose.material.icons.rounded.Replay
  import androidx.compose.material.icons.rounded.Search
  import androidx.compose.material.icons.rounded.Settings
- import androidx.compose.material.icons.rounded.Shuffle
+ import androidx.compose.material.icons.rounded.AccountCircle
 @@ -161,6 +162,13 @@
  
-         Spacer(modifier = Modifier.weight(1f))
+         Spacer(modifier = Modifier.height(18.dp))
  
 +        SidebarNavItem(
 +            icon = Icons.Rounded.Replay,

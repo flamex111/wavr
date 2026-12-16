@@ -222,10 +222,10 @@ index 836eb73a..f4937446 100644
 +    }
 +}
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-index 2027be6f..6ae2b043 100644
+index 68b310e..fe6eb85 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/player/MpvPlayerEngine.kt
-@@ -424,7 +424,10 @@ class MpvPlayerEngine(
+@@ -574,7 +574,10 @@ class MpvPlayerEngine(
          onTrackStarted(song)
  
          loadJob = scope.launch {
@@ -236,7 +236,7 @@ index 2027be6f..6ae2b043 100644
              if (!status.available) {
                  _state.update {
                      it.copy(
-@@ -458,7 +461,9 @@ class MpvPlayerEngine(
+@@ -608,7 +611,9 @@ class MpvPlayerEngine(
              }
  
              currentStreamUrl = resolvedUrl
@@ -246,7 +246,7 @@ index 2027be6f..6ae2b043 100644
                  _state.update {
                      it.copy(
                          isBuffering = false,
-@@ -484,6 +489,7 @@ class MpvPlayerEngine(
+@@ -634,6 +639,7 @@ class MpvPlayerEngine(
  
              ipc?.sendCommand("set_property", "volume", _state.value.volume)
              ipc?.sendCommand("set_property", "mute", _state.value.isMuted)
@@ -254,8 +254,8 @@ index 2027be6f..6ae2b043 100644
              ipc?.sendCommand("loadfile", resolvedUrl, "replace")
              ipc?.sendCommand("set_property", "pause", false)
  
-@@ -498,6 +504,13 @@ class MpvPlayerEngine(
-             if (autoplayEnabled && index >= queue.lastIndex - 1) {
+@@ -648,6 +654,13 @@ class MpvPlayerEngine(
+             if (autoplayEnabled && index >= queue.lastIndex - 2) {
                  prefetchRadio(song)
              }
 +            com.music.wavr.desktop.CrashLog.log("play: started")
@@ -268,7 +268,7 @@ index 2027be6f..6ae2b043 100644
          }
      }
  
-@@ -576,7 +589,7 @@ class MpvPlayerEngine(
+@@ -729,7 +742,7 @@ class MpvPlayerEngine(
          process = started
          // Drain stdout/stderr so mpv never blocks on a full pipe buffer
          scope.launch(Dispatchers.IO) {
@@ -277,7 +277,7 @@ index 2027be6f..6ae2b043 100644
          }
  
          // Route events by CURRENT ownership: after a crossfade swaps decks,
-@@ -771,54 +784,62 @@ class MpvPlayerEngine(
+@@ -957,54 +970,62 @@ class MpvPlayerEngine(
              deckB.sendCommand("set_property", "pause", false)
              val target = _state.value.volume
              val steps = (fadeMs / 100L).toInt().coerceAtLeast(10)
@@ -297,7 +297,7 @@ index 2027be6f..6ae2b043 100644
                  debugListener?.invoke("crossfade step $i/$steps: primary=$primaryVol incoming=$nextVol")
 -                delay(fadeMs / steps)
 -            }
--
+ 
 -            // No suspension points in here: the swap is atomic against cancel.
 -            val oldProcess = process
 -            val oldIpc = ipc
@@ -318,7 +318,7 @@ index 2027be6f..6ae2b043 100644
 -                c.sendCommand("observe_property", 4, "paused-for-cache")
 -                c.sendCommand("observe_property", 5, "eof-reached")
 -            }
- 
+-
 -            currentStreamUrl = url
 -            _state.update {
 -                it.copy(

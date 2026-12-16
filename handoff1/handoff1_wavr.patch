@@ -918,10 +918,10 @@ index 2a36ed4..93a22c4 100644
      val updateDismissed: StateFlow<Boolean> = _updateDismissed.asStateFlow()
  
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
-index ce38f96..dc8c6ea 100644
+index 7e66db5..4d2bda0 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
-@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
+@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
  import androidx.compose.material.icons.rounded.LightMode
  import androidx.compose.material.icons.rounded.Lyrics
  import androidx.compose.material.icons.rounded.Pause
@@ -929,7 +929,7 @@ index ce38f96..dc8c6ea 100644
  import androidx.compose.material.icons.rounded.PlayArrow
  import androidx.compose.material.icons.rounded.PlaylistPlay
  import androidx.compose.material.icons.rounded.Repeat
-@@ -117,6 +118,12 @@ fun WavrSidebar(
+@@ -139,6 +140,12 @@ fun WavrSidebar(
              selected = activeTab == WavrTab.SEARCH,
              onClick = { onSelectTab(WavrTab.SEARCH) },
          )
@@ -940,8 +940,8 @@ index ce38f96..dc8c6ea 100644
 +            onClick = { onSelectTab(WavrTab.RECEIVE) },
 +        )
          SidebarNavItem(
-             icon = Icons.Rounded.GridView,
-             label = "Library",
+             icon = Icons.Rounded.Home,
+             label = "Home",
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/ReceiveScreen.kt
 new file mode 100644
 index 0000000..25e89db

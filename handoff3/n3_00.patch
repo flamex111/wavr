@@ -1582,19 +1582,19 @@ index 4e2d6051..477b10f0 100644
 +        modifier = Modifier.border(1.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 2.dp))
 +}
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
-index dc8c6eac..b4ba94d0 100644
+index 4d2bda0..00ef86e 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/DesktopChrome.kt
-@@ -97,7 +97,7 @@ fun WavrSidebar(
+@@ -118,7 +118,7 @@ fun WavrSidebar(
          modifier = modifier
              .width(232.dp)
              .fillMaxHeight()
 -            .background(colors.backgroundElevated)
 +            .wavrGlassSidebar()
+             .verticalScroll(rememberScrollState())
              .padding(top = 24.dp, bottom = 14.dp),
      ) {
-         WavrWordmark(
-@@ -160,6 +160,18 @@ fun WavrSidebar(
+@@ -220,6 +220,18 @@ fun WavrSidebar(
              selected = activeTab == WavrTab.SPOTIFY,
              onClick = { onSelectTab(WavrTab.SPOTIFY) },
          )
