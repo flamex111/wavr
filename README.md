@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.36.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.36/wavr-mobile-v1.11.36.apk) | [1.11.36](https://github.com/flamex111/wavr/releases/tag/v1.11.36) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.36.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.36/wavr-tv-v1.11.36.apk) | [1.11.36](https://github.com/flamex111/wavr/releases/tag/v1.11.36) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.120.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-120/wavr-1.0.120.msi) · [wavr-1.0.120.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-120/wavr-1.0.120.exe) | [1.0.120](https://github.com/flamex111/wavr/releases/tag/desktop-build-120) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.39.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.39/wavr-mobile-v1.11.39.apk) | [1.11.39](https://github.com/flamex111/wavr/releases/tag/v1.11.39) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.39.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.39/wavr-tv-v1.11.39.apk) | [1.11.39](https://github.com/flamex111/wavr/releases/tag/v1.11.39) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.126.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-126/wavr-1.0.126.msi) · [wavr-1.0.126.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-126/wavr-1.0.126.exe) | [1.0.126](https://github.com/flamex111/wavr/releases/tag/desktop-build-126) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -130,6 +130,29 @@ Real captures straight off the phone — nothing here is a mock-up.
 <a id="whats-new"></a>
 
 ## 🆕 What's new
+
+### Android / TV 1.11.39
+- **Official video and smoother playback** — Bulleya official-only video selection (official MV first, then official lyrics video), plus Barbaad lag/buffer/seek and long-press fixes.
+- **Video and queue** — video minimize/expand glitch fix, BitChord side panel, and a playlist queue fix.
+
+### Windows 1.0.126
+- The same shared official-video, playback and queue updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
+
+### Android / TV 1.11.38
+- **Official video, quality and lyrics** — official-video selection fixes, steadier HD video quality, and lyric-sync fixes.
+- **Lossless playback and sessions** — Monochrome FLAC playback and Tidal/Qobuz session-renewal fixes.
+
+### Windows 1.0.123
+- The same shared official-video, quality, lyrics and lossless updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
+
+### Android / TV 1.11.37
+- **Animated album art and Monochrome lossless** — fixes for animated cover art getting stuck on “searching”, and for Monochrome FLAC upgrades not taking over playback.
+
+### Windows 1.0.121
+- The same shared animated-art and Monochrome updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
 
 ### Android / TV 1.11.36
 - **Sharper album-art loop and video** — higher-quality streams for the animated cover loop and video playback, so HD looks less blurry.
