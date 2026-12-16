@@ -173,24 +173,45 @@ fun ThinSlider(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Claim the finger at once: unconsumed, the player's
+                    // skip-swipe / dismiss / panel drags above this bar
+                    // also tracked it and stole the gesture at touch
+                    // slop, so a scrub (or a long hold on the bar) died
+                    // mid-drag and the handle snapped back.
+                    down.consume()
                     dragging = true
                     currentOnValueChange((down.position.x / size.width).coerceIn(0f, 1f))
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!pointer.pressed) {
-                            pointer.consume()
-                            break
+                    var cancelled = false
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id }
+                            if (pointer == null) {
+                                cancelled = true
+                                break
+                            }
+                            if (pointer.isCanceled) {
+                                cancelled = true
+                                break
+                            }
+                            if (!pointer.pressed) {
+                                pointer.consume()
+                                break
+                            }
+                            if (pointer.positionChanged()) {
+                                currentOnValueChange(
+                                    (pointer.position.x / size.width).coerceIn(0f, 1f),
+                                )
+                                pointer.consume()
+                            }
                         }
-                        if (pointer.positionChanged()) {
-                            currentOnValueChange((pointer.position.x / size.width).coerceIn(0f, 1f))
-                            pointer.consume()
-                        }
+                    } finally {
+                        dragging = false
                     }
-
-                    dragging = false
-                    currentOnValueChangeFinished?.invoke()
+                    // A cancelled gesture (parent stole it, finger left
+                    // the window) is not a drop: seeking to wherever it
+                    // died read as the bar jumping on its own.
+                    if (!cancelled) currentOnValueChangeFinished?.invoke()
                 }
             },
         contentAlignment = Alignment.Center,

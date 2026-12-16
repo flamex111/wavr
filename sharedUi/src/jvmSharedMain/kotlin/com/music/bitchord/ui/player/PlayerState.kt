@@ -593,8 +593,18 @@ internal fun rememberPlayerScrub(trackId: String, position: PlaybackPosition, du
     LaunchedEffect(durationMs, pendingSeek) {
         val target = pendingSeek ?: return@LaunchedEffect
         if (durationMs <= 0) return@LaunchedEffect
+        val targetMs = (target * durationMs).toLong()
+        // Direction matters: a forward seek whose landing sample steps
+        // straight over the tolerance window (coarse ticks while a
+        // FLAC/video rendition buffers) used to sit frozen until the
+        // timeout, then snap. Crossing the target in the seek's own
+        // direction is agreement too; the pre-seek position on the
+        // other side of a backward seek is not.
+        val startMs = position.positionMs
         snapshotFlow { position.positionMs }.first { positionMs ->
-            abs(positionMs - (target * durationMs).toLong()) < SEEK_SETTLE_TOLERANCE_MS
+            abs(positionMs - targetMs) < SEEK_SETTLE_TOLERANCE_MS ||
+                (targetMs >= startMs && positionMs >= targetMs) ||
+                (targetMs < startMs && positionMs <= targetMs)
         }
         pendingSeek = null
     }

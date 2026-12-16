@@ -233,7 +233,12 @@ internal const val SEEK_SETTLE_TOLERANCE_MS = 1_500L
  * long a seek that never settles can freeze the bar for. Generous enough that a
  * slow buffer still hands over smoothly rather than snapping back.
  */
-internal const val SEEK_SETTLE_TIMEOUT_MS = 4_000L
+// 9s, not 4: a seek into an unbuffered FLAC/video stretch legitimately
+// buffers longer than 4s (Barbaad Reprise), and handing the handle back
+// mid-buffer snapped it to the pre-seek position and then jumped it
+// forward when the seek landed. Agreement/crossing above still releases
+// it the moment the seek actually lands.
+internal const val SEEK_SETTLE_TIMEOUT_MS = 9_000L
 
 private val THUMB_SIZE = 54.dp
 private val HEADER_HEIGHT = 60.dp
@@ -2009,6 +2014,11 @@ fun NowPlayingScreen(
         if (!scrubControlsLocked.value) PlayerPlatform.host.onAutoMixScrubIntent()
         scrub.drag(fraction)
     }
+    // Hold previous/next: seek from the live playhead, clamped by the
+    // host's onSeek. Locked controls hold-seek nowhere, like a tap.
+    val seekRelative: (Long) -> Unit = { deltaMs ->
+        if (!controlsLocked) onSeek(position.positionMs + deltaMs)
+    }
     val onScrubFinished: () -> Unit = {
         // On release only. Ticking the whole way along the bar turns a scrub
         // into a rattle, and the beat that matters is the one that says where
@@ -2452,6 +2462,7 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
+                            onSeekRelative = seekRelative,
                             compact = true,
                         )
                     },
@@ -2732,6 +2743,7 @@ fun NowPlayingScreen(
                                     onPrevious = onPrevious,
                                     onPlayPause = onPlayPause,
                                     onNext = onNext,
+                                    onSeekRelative = seekRelative,
                                     compact = compact,
                                     animationsActive = !panelOpen,
                                 )
@@ -2865,6 +2877,7 @@ fun NowPlayingScreen(
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onSeekFraction = onSeekFraction,
+                onSeekRelative = seekRelative,
                 onOpenLyrics = openLyrics,
                 actions = playerActions,
                 scrubber = {
@@ -4822,6 +4835,7 @@ fun NowPlayingScreen(
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
+                            onSeekRelative = seekRelative,
                             animationsActive = !lyricPicker.picking &&
                                 (!lyricsOpen || lyricsControlsOpen) &&
                                 (!queueOpen || queueControlsOpen) &&

@@ -15,8 +15,10 @@ package com.music.bitchord.ui.player
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,7 +44,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +61,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,6 +115,8 @@ internal fun PosterPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onSeekFraction: (Float) -> Unit,
+    /** Hold prev/next to seek -/+15s, same as the main transport. */
+    onSeekRelative: (Long) -> Unit = {},
     onOpenLyrics: () -> Unit,
     /** The existing bottom action row (lyrics / queue / shuffle / repeat / output). */
     actions: @Composable () -> Unit,
@@ -116,7 +124,10 @@ internal fun PosterPlayer(
     scrubber: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fraction = shown().coerceIn(0f, 1f)
+    // While a finger is on the arc the ticks follow the finger, not
+    // the playhead; the seek itself is sent once, on release.
+    var arcDrag by remember { mutableStateOf<Float?>(null) }
+    val fraction = (arcDrag ?: shown()).coerceIn(0f, 1f)
     val lyricPos = lyricPositionMs()
     val currentLine = remember(lyrics, lyricPos / 500L) {
         lyrics.orEmpty().lastOrNull { it.timeMs <= lyricPos && it.text.isNotBlank() }?.text
@@ -158,23 +169,48 @@ internal fun PosterPlayer(
             Modifier
                 .fillMaxWidth()
                 .height(artHeight)
+                // One gesture loop, rim band only, seek once on release.
+                // Before: a tap detector AND a drag detector stacked on
+                // the whole artwork, the drag seeking on EVERY move
+                // event — a seek storm (each one a fresh range request /
+                // rebuffer, Barbaad Reprise lag/buffer) — and any tap
+                // anywhere on the cover seeked, eating taps/long-presses
+                // meant for the artwork. Now only the tick rim answers,
+                // ticks track the finger locally, and one seek lands
+                // where it was dropped. A cancelled gesture seeks nowhere.
                 .pointerInput(durationMs) {
-                    detectTapGestures { offset ->
-                        if (size.width > 0) onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
-                    }
-                }
-                .pointerInput(durationMs) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            if (size.width > 0) onSeekFraction((offset.x / size.width).coerceIn(0f, 1f))
-                        },
-                        onDrag = { change, _ ->
-                            if (size.width > 0) {
-                                onSeekFraction((change.position.x / size.width).coerceIn(0f, 1f))
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (size.width <= 0 || down.position.y < size.height * 0.68f) {
+                            return@awaitEachGesture
+                        }
+                        down.consume()
+                        var at = (down.position.x / size.width).coerceIn(0f, 1f)
+                        arcDrag = at
+                        var cancelled = false
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val pointer = event.changes.firstOrNull { it.id == down.id }
+                                if (pointer == null || pointer.isCanceled) {
+                                    cancelled = true
+                                    break
+                                }
+                                if (!pointer.pressed) {
+                                    pointer.consume()
+                                    break
+                                }
+                                if (pointer.positionChanged()) {
+                                    at = (pointer.position.x / size.width).coerceIn(0f, 1f)
+                                    arcDrag = at
+                                    pointer.consume()
+                                }
                             }
-                            change.consume()
-                        },
-                    )
+                        } finally {
+                            arcDrag = null
+                        }
+                        if (!cancelled) onSeekFraction(at)
+                    }
                 },
         ) {
             val ticks = 56
@@ -221,7 +257,7 @@ internal fun PosterPlayer(
                 contentDescription = "More",
                 onClick = onOpenMenu,
             )
-            PosterRailButton(Icons.Rounded.SkipPrevious, "Previous", previousEnabled, onPrevious)
+            PosterRailButton(Icons.Rounded.SkipPrevious, "Previous", previousEnabled, onPrevious, onLongClick = { onSeekRelative(-15_000L) })
             if (isLoading) {
                 Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
@@ -235,7 +271,7 @@ internal fun PosterPlayer(
                     big = true,
                 )
             }
-            PosterRailButton(Icons.Rounded.SkipNext, "Next", nextEnabled, onNext)
+            PosterRailButton(Icons.Rounded.SkipNext, "Next", nextEnabled, onNext, onLongClick = { onSeekRelative(15_000L) })
         }
         // Big lyric line, title/artist, then the preserved bottom controls.
         Column(
@@ -283,6 +319,7 @@ internal fun PosterPlayer(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PosterRailButton(
     icon: ImageVector,
@@ -290,6 +327,7 @@ private fun PosterRailButton(
     enabled: Boolean,
     onClick: () -> Unit,
     big: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val size = if (big) 52.dp else 44.dp
     Box(
@@ -297,11 +335,12 @@ private fun PosterRailButton(
             .size(size)
             .clip(CircleShape)
             .background(Color.Black.copy(alpha = if (big) 0.55f else 0.38f))
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = enabled,
                 onClick = onClick,
+                onLongClick = onLongClick,
             ),
         contentAlignment = Alignment.Center,
     ) {

@@ -47,7 +47,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -650,6 +652,8 @@ fun TransportRow(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
+    /** Hold previous/next to seek -/+15s instead of skipping. */
+    onSeekRelative: (Long) -> Unit = {},
     compact: Boolean = false,
     animationsActive: Boolean = true,
 ) {
@@ -680,6 +684,7 @@ fun TransportRow(
             touchSize = PLAYER_SKIP_TOUCH_SIZE,
             heightScale = PLAYER_SKIP_HEIGHT_SCALE,
             onClick = onPrevious,
+            onLongClick = { onSeekRelative(-15_000L) },
             enabled = previousEnabled,
             haptic = Haptic.SkipPrevious,
             skipMotion = previousMotion,
@@ -713,6 +718,7 @@ fun TransportRow(
             touchSize = PLAYER_SKIP_TOUCH_SIZE,
             heightScale = PLAYER_SKIP_HEIGHT_SCALE,
             onClick = onNext,
+            onLongClick = { onSeekRelative(15_000L) },
             enabled = nextEnabled,
             haptic = Haptic.SkipNext,
             skipMotion = nextMotion,
@@ -1158,6 +1164,7 @@ internal fun Modifier.glassRim(shape: Shape): Modifier = border(
  * never on the [Icon] — clipping the icon itself shaves the corners off wide
  * glyphs like fast-forward and the queue list.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransportGlyph(
     icon: DrawableResource,
@@ -1165,6 +1172,7 @@ private fun TransportGlyph(
     size: androidx.compose.ui.unit.Dp,
     touchSize: androidx.compose.ui.unit.Dp = size,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     enabled: Boolean = true,
     haptic: Haptic = Haptic.Tap,
     /** Vertical squash of the glyph alone; its width and touch box are untouched. */
@@ -1199,16 +1207,28 @@ private fun TransportGlyph(
                     diameter = PLAYER_PRESS_CIRCLE_DIAMETER,
                 ) else Modifier,
             )
-            .clickable(
+            // combinedClickable, not clickable: a held skip button had
+            // no long-press at all, so holding it did nothing until the
+            // release fired a skip ("long button not working"). A hold
+            // now seeks; a tap still skips, and the hold does not also
+            // fire the tap on release.
+            .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
-            ) {
-                haptics.play(haptic)
-                skipMotion?.onTap()
-                playPauseMotion?.onTap()
-                onClick()
-            },
+                onClick = {
+                    haptics.play(haptic)
+                    skipMotion?.onTap()
+                    playPauseMotion?.onTap()
+                    onClick()
+                },
+                onLongClick = onLongClick?.let { hold ->
+                    {
+                        haptics.play(haptic)
+                        hold()
+                    }
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (skipMotion != null) {

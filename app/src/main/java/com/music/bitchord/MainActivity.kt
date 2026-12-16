@@ -610,6 +610,11 @@ private fun BitChordApp(
     // wavr side panel (BitChord-style drawer): Search/Home/New/Library
     // over the existing tabs and routes — no new navigation stack.
     var showSidePanel by remember { mutableStateOf(false) }
+    // The panel is a full-screen scrim over the page. Left open while
+    // the player sheet rose over it, it was still open on minimize —
+    // its scrim silently eating every tap and long-press on the song
+    // rows underneath ("long button not working"). Opening the player
+    // (or a track menu) closes it, like any drawer.
     // Explore loads the first time it's shown, not at launch beside Home.
     LaunchedEffect(selectedTab) {
         if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
@@ -621,6 +626,7 @@ private fun BitChordApp(
      * permanent pane.
      */
     var showNowPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(showNowPlaying) { if (showNowPlaying) showSidePanel = false }
     // The DAC's own volume while direct USB output owns it; the full player
     // has its own bar for that, so the HUD stays out of its way.
     androidx.compose.runtime.SideEffect { VolumeHud.suppressed = showNowPlaying }
@@ -2927,16 +2933,24 @@ private fun BitChordApp(
             currentPlaybackSong = { controller?.currentMediaItem?.toSong() },
             onBlockedControl = showHostOnlyNotice,
             onSeekFraction = { fraction ->
-                controller?.let { player ->
+                controller?.let { ctl ->
                     // Read at the moment of the seek, not from the
                     // polled snapshot the screen draws with: a track
                     // change updates the current item before it updates
                     // the duration, so a fraction dropped seconds after
                     // a transition would otherwise be scaled by the
                     // previous song's length.
-                    val duration = player.duration
+                    // Controller duration is briefly unknown (<=0) while
+                    // a rendition (FLAC upgrade / video swap) re-prepares;
+                    // dropping the seek then made the bar snap back as if
+                    // the scrub never happened. The polled duration the
+                    // bar was drawn with is the same track's length.
+                    val duration = ctl.duration.takeIf { it > 0 }
+                        ?: player.durationMs.takeIf {
+                            ctl.currentMediaItem?.mediaId == player.song?.videoId
+                        } ?: 0L
                     if (duration > 0) {
-                        player.seekTo(
+                        ctl.seekTo(
                             (fraction * duration).toLong()
                                 .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
                         )
@@ -2944,7 +2958,7 @@ private fun BitChordApp(
                 }
             },
             onSeek = { target ->
-                controller?.let { player ->
+                controller?.let { ctl ->
                     // Clamped here rather than at each caller because
                     // not every caller can clamp. The scrubber's target
                     // is a fraction of the duration and cannot overrun,
@@ -2957,8 +2971,11 @@ private fun BitChordApp(
                     // final millisecond, which ends the track and starts
                     // the next one: tapping the last line of a song
                     // skipped it.
-                    val duration = player.duration
-                    player.seekTo(
+                    val duration = ctl.duration.takeIf { it > 0 }
+                        ?: player.durationMs.takeIf {
+                            ctl.currentMediaItem?.mediaId == player.song?.videoId
+                        } ?: 0L
+                    ctl.seekTo(
                         if (duration > 0) {
                             target.coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L))
                         } else {

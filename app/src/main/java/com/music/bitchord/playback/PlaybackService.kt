@@ -1250,6 +1250,7 @@ class PlaybackService : MediaLibraryService() {
         // Nothing follows the last track, so there is no transition to
         // pause on — the queue simply runs out and the timer is spent.
         override fun onPlaybackStateChanged(state: Int) {
+            if (state == Player.STATE_BUFFERING) armBufferingStallWatchdog()
             if (state == Player.STATE_IDLE) crossfade?.cancelAutoMixVisual()
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
@@ -5146,6 +5147,69 @@ class PlaybackService : MediaLibraryService() {
      * transition it describes, the same way [swappingMediaId] is.
      */
     private var retryingMediaId: String? = null
+
+    /** Buffering-stall watchdog: one job, and when it last reloaded a track. */
+    private var bufferingStallJob: Job? = null
+    private var bufferingStallReloadAtMs = 0L
+    private var bufferingStallReloadMediaId: String? = null
+
+    /**
+     * A stall with no error used to buffer forever: load errors recover
+     * ([recoverFrom]) and a bad upgrade reverts ([watchUpgrade]), but a
+     * plain STATE_BUFFERING that never fills — a dead range, a seek into
+     * an unbuffered FLAC stretch whose request trickles — had no way
+     * back except the listener skipping. If nine seconds pass with the
+     * buffered position essentially unmoved, reload the same item at
+     * the live position once (cache serves what already arrived; an
+     * expired URL then errors into the ordinary fresh-resolve recovery
+     * instead of spinning). Never during a version swap or crossfade —
+     * those own the player and have their own backstops — and at most
+     * once per track per 30s, so a genuinely slow connection is not
+     * restarted in a loop.
+     */
+    private fun armBufferingStallWatchdog() {
+        val exoPlayer = player ?: return
+        if (!exoPlayer.playWhenReady) return
+        val mediaId = exoPlayer.currentMediaItem?.mediaId ?: return
+        val bufferedAtArm = exoPlayer.bufferedPosition
+        bufferingStallJob?.cancel()
+        bufferingStallJob = scope.launch {
+            delay(BUFFERING_STALL_MS)
+            val current = player ?: return@launch
+            if (current !== exoPlayer) return@launch
+            if (current.playbackState != Player.STATE_BUFFERING) return@launch
+            if (!current.playWhenReady) return@launch
+            if (current.currentMediaItem?.mediaId != mediaId) return@launch
+            if (current.bufferedPosition - bufferedAtArm > BUFFERING_STALL_PROGRESS_MS) {
+                // It is filling, just slowly: re-arm rather than reload.
+                armBufferingStallWatchdog()
+                return@launch
+            }
+            if (swappingMediaId == mediaId || versionSwapJob?.isActive == true ||
+                crossfade?.isTransitioning() == true
+            ) return@launch
+            val now = SystemClock.elapsedRealtime()
+            if (bufferingStallReloadMediaId == mediaId &&
+                now - bufferingStallReloadAtMs < BUFFERING_STALL_COOLDOWN_MS
+            ) return@launch
+            bufferingStallReloadMediaId = mediaId
+            bufferingStallReloadAtMs = now
+            val item = current.currentMediaItem ?: return@launch
+            val position = current.currentPosition
+            TrackLog.w(
+                "BitChord",
+                "buffering stall: no buffered progress in ${BUFFERING_STALL_MS}ms " +
+                    "at ${position}ms (buffered=${current.bufferedPosition}ms); reloading item",
+                about = mediaId,
+            )
+            // Same guard a quality swap uses, so the reload's playlist
+            // change is not booked as the queue moving on.
+            swappingMediaId = mediaId
+            current.replaceMediaItem(current.currentMediaItemIndex, item)
+            current.seekTo(current.currentMediaItemIndex, position)
+            current.prepare()
+        }
+    }
 
     /**
      * Media3's retry budget, with one thing added: a load error that cannot
@@ -11309,8 +11373,21 @@ class PlaybackService : MediaLibraryService() {
         /** Past any song, so the byte ceiling is what stops loading. */
         const val FAR_BUFFER_MS = 15 * 60 * 1000
 
+        /** No buffered progress for this long = a stall, not a slow fill. */
+        const val BUFFERING_STALL_MS = 9_000L
+        const val BUFFERING_STALL_PROGRESS_MS = 1_500L
+        const val BUFFERING_STALL_COOLDOWN_MS = 30_000L
+
         /** ~6 minutes at 160kbps: a whole track, for all but the longest. */
-        const val FAR_BUFFER_BYTES = 8 * 1024 * 1024
+        // 24MB, not 8: at FLAC rates (~1Mbps+) 8MB is ~60s of audio and
+        // the 30s back buffer alone spends half the ceiling, so read-ahead
+        // collapsed exactly as the load-control comment warns — stalls
+        // every few seconds and every seek a fresh network wait
+        // (Barbaad Reprise after its Monochrome FLAC upgrade). 24MB is
+        // the audition player's ceiling too; it is a cap, allocated only
+        // as bytes actually arrive, and opus tracks simply hold the
+        // whole song as before.
+        const val FAR_BUFFER_BYTES = 24 * 1024 * 1024
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling

@@ -263,6 +263,16 @@ object MusicVideoEngine {
 
     private val _aspect = MutableStateFlow(16f / 9f)
 
+    /**
+     * Last known aspect per video. [_aspect] alone carried the previous
+     * track's shape into the next surface: expanding (or a track change)
+     * laid the picture out at the old aspect, then jumped when
+     * onVideoSizeChanged landed — the thumbnail size-jump glitch.
+     * Restoring the video's own shape at claim/load makes the first
+     * layout the final one.
+     */
+    private val aspectById = HashMap<String, Float>()
+
     /** The picture's width over its height. */
     val aspect: StateFlow<Float> = _aspect.asStateFlow()
 
@@ -302,6 +312,7 @@ object MusicVideoEngine {
             val width = videoSize.width * videoSize.pixelWidthHeightRatio
             if (width > 0f && videoSize.height > 0) {
                 _aspect.value = width / videoSize.height
+                loadedId?.let { aspectById[it] = _aspect.value }
                 _quality.value = _quality.value.copy(activeHeight = videoSize.height)
             }
         }
@@ -442,6 +453,7 @@ object MusicVideoEngine {
             }
         }
         val exo = ensurePlayer(app)
+        loadedId?.let { id -> aspectById[id]?.let { _aspect.value = it } }
         if (top() === view) {
             exo.setVideoTextureView(view)
             // Wanted-check first: a parked picture whose track is no
@@ -477,6 +489,18 @@ object MusicVideoEngine {
             val next = top()
             if (next != null) {
                 exo.setVideoTextureView(next)
+                // Minimizing: hand the frame claim to the mini surface
+                // at once, symmetric with claim()'s expand path. It was
+                // only cleared, so the thumbnail fell back to the cover
+                // and popped back to video when/if a first-frame event
+                // re-fired on the new surface — the minimize flicker.
+                // The composable fades over the cover underneath, so a
+                // frame that has not landed yet is never a black box.
+                if (loadedId != null && decoderId == loadedId &&
+                    _shownVideoId.value == loadedId
+                ) {
+                    _frameOn.value = next
+                }
                 repaint()
             } else {
                 exo.clearVideoTextureView(view)
@@ -881,7 +905,10 @@ object MusicVideoEngine {
                     androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy(2),
                 )
                 .createMediaSource(MediaItem.fromUri(stream.url))
-            if (stream.aspect > 0f) _aspect.value = stream.aspect
+            if (stream.aspect > 0f) {
+                _aspect.value = stream.aspect
+                aspectById[videoId] = stream.aspect
+            }
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedHeight = stream.height
             loadedProfile = stream.profileId
@@ -1214,9 +1241,15 @@ internal fun AndroidMusicVideo(
     LaunchedEffect(rendered) { report(rendered) }
     DisposableEffect(Unit) { onDispose { report(false) } }
 
+    // A short fade over the cover underneath, not a 0ms pop: a fresh
+    // TextureView (every expand/minimize mounts one) has no frame for
+    // its first moments, and snapping alpha to 1 showed that empty
+    // surface as a black/transparent flash over the artwork. 180ms
+    // covers the first frame landing; the cover is the fallback
+    // throughout, and a parked picture is never reloaded for this.
     val alpha by animateFloatAsState(
         targetValue = if (rendered) 1f else 0f,
-        animationSpec = tween(durationMillis = 0),
+        animationSpec = tween(durationMillis = 180),
         label = "musicVideoAlpha",
     )
 
