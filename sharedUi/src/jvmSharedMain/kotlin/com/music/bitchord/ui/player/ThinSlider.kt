@@ -19,8 +19,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.changedToUp
-import androidx.compose.foundation.gestures.changedToUpOrCanceled
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -192,13 +190,13 @@ fun ThinSlider(
                                 cancelled = true
                                 break
                             }
-                            // PointerInputChange.isCanceled is not in this
-                            // Compose version; up-or-canceled minus up is
-                            // exactly the cancel case.
-                            if (pointer.changedToUpOrCanceled() && !pointer.changedToUp()) {
-                                cancelled = true
-                                break
-                            }
+                            // No isCanceled / changedToUpOrCanceled in
+                            // this Compose version (both unresolved in
+                            // CI), so only core pressed state is read
+                            // here. A real scope cancellation throws
+                            // out of awaitPointerEvent and never reaches
+                            // the finished callback below; a vanished
+                            // pointer is the cancelled case above.
                             if (!pointer.pressed) {
                                 pointer.consume()
                                 break
