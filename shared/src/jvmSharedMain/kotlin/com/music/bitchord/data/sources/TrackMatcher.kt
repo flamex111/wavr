@@ -200,11 +200,82 @@ object TrackMatcher {
         val scored = candidates.mapNotNull { c ->
             strictVideoScore(c, target)?.let { c to it }
         }.filter { it.second >= 500 }
-        // Credited artist-channel matches first; blank-credit / label
-        // admissions are fallback only, so a blank "(Official Video)"
-        // fake can never beat the bare official MV (Circles).
-        val credited = scored.filter { sharesArtistStrict(target.artist, it.first.artist) }
-        return (credited.ifEmpty { scored }).maxByOrNull { it.second }?.first
+        // Tier before score (Krishna's hard rule: official MV, else
+        // official lyrics video, else nothing). The old credited-only
+        // pool silently dropped a label/VEVO official upload whenever
+        // ANY credited row scored >=500 — Bulleya's SonyMusicIndiaVEVO
+        // "Full Video" (wTgrZE9RWNY) lost to the credited catalogue
+        // twin 9MhxA1pafso before scores were ever compared. Tiers:
+        // credited+official evidence > label/VEVO official > credited
+        // bare (presumed MV) > blank-credit official wording, so a
+        // blank "(Official Video)" fake still cannot beat the bare
+        // official MV (Circles / 52 Bars), and a catalogue twin can
+        // never beat an explicit official upload.
+        fun tier(c: Song): Int = when {
+            sharesArtistStrict(target.artist, c.artist) &&
+                hasOfficialVideoEvidence(c) -> 4
+            isLabelOfficialVideo(c, target) -> 3
+            sharesArtistStrict(target.artist, c.artist) -> 2
+            else -> 1
+        }
+        return scored.maxWithOrNull(
+            compareBy<Pair<Song, Int>> { tier(it.first) }.thenBy { it.second },
+        )?.first
+    }
+
+    /** Explicit official-video evidence on the row itself: official /
+     * full-video / music-video wording, a VEVO channel, or YouTube's
+     * own OMV typing. A bare credited catalogue row has none of these,
+     * which is exactly how a catalogue twin is told from the official
+     * upload when both pass the strict gates. */
+    fun hasOfficialVideoEvidence(candidate: Song): Boolean {
+        val title = normalize(candidate.title)
+        return candidate.isOfficialVideoType ||
+            title.contains("official music video") ||
+            title.contains("official video") ||
+            title.contains("music video") ||
+            title.contains("full video") ||
+            normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
+    }
+
+    /**
+     * Label/VEVO official shape, judged on its own so ranking can tier
+     * it above a bare credited twin: official/full-video wording, the
+     * song title first (or exact core), every credited artist named in
+     * the listing, close runtime, and a VEVO channel or the artist's
+     * own credit. Bollywood label titles carry film + cast between the
+     * song and the singers ("Bulleya Full Video | Ae Dil Hai Mushkil |
+     * Ranbir Kapoor, Anushka Sharma | Pritam, Amit Mishra, Shilpa Rao"
+     * on SonyMusicIndiaVEVO), so exact/prefix word equality with
+     * song+artists — the only shapes admitted before — never matched.
+     */
+    fun isLabelOfficialVideo(candidate: Song, target: Target): Boolean {
+        if (!hasOfficialVideoEvidence(candidate)) return false
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.words.isEmpty() || target.artist.isBlank()) return false
+        val got0 = parseTitle(candidate.title, candidate.artist)
+        val got1 = if (coreEq(wanted, got0)) got0
+            else parseTitle(candidate.title, target.artist)
+        val got = if (coreEq(wanted, got1)) got1
+            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
+        val listing = normalize(candidate.title + " " + candidate.artist)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        if (listing.any {
+                it in VIDEO_REJECT_WORDS && it !in wanted.versions &&
+                    it !in wanted.words
+            }) return false
+        val artistWords = artistNames(target.artist).flatten()
+        if (artistWords.isEmpty() || !artistWords.all { it in listing }) return false
+        val drift = target.durationSec?.let { expected ->
+            secondsOf(candidate.durationText)?.let { abs(expected - it) }
+        }
+        if (drift == null || drift > 90) return false
+        val vevo = normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
+        if (!vevo && !sharesArtistStrict(target.artist, candidate.artist)) return false
+        return coreEq(wanted, got) ||
+            got.words.take(wanted.words.size) == wanted.words ||
+            got.words == wanted.words + artistWords ||
+            got.words == artistWords + wanted.words
     }
 
     /**
@@ -249,41 +320,6 @@ object TrackMatcher {
         val provenance = if (fromArtistList) 200 else 0
         return 400 + official + provenance + (if (credited) 100 else 0) -
             minOf(drift ?: 30, 60)
-    }
-
-    /**
-     * Artist-shelf floor: the artist's own official-audio / visualizer
-     * upload, only ever admitted from their Videos shelf (provenance)
-     * and only when no music/lyrics video exists (bloodline: no MV,
-     * Apple timed out, Spotify missed, and the shelf row was vetoed
-     * by the audio/visualizer reject words, so no loop ever showed).
-     * Exact core, credited artist, close runtime, and every other
-     * wrong-take word (live/cover/remix/...) still vetoes. Never used
-     * on the search path, where wording proves nothing.
-     */
-    fun artistShelfFloorScore(candidate: Song, target: Target): Int? {
-        val wanted = parseTitle(target.title, target.artist)
-        if (wanted.core.isEmpty() || target.artist.isBlank()) return null
-        val got0 = parseTitle(candidate.title, candidate.artist)
-        val got1 = if (coreEq(wanted, got0)) got0
-            else parseTitle(candidate.title, target.artist)
-        val got = if (coreEq(wanted, got1)) got1
-            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
-        if (!coreEq(wanted, got)) return null
-        if (!sharesArtistStrict(target.artist, candidate.artist)) return null
-        val listing = normalize(candidate.title + " " + candidate.artist)
-            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
-        if (listing.none { it in setOf("audio", "visualizer", "lyric", "lyrics") }) return null
-        if (listing.any {
-                it in VIDEO_REJECT_WORDS &&
-                    it !in setOf("audio", "visualizer", "lyric", "lyrics") &&
-                    it !in wanted.versions && it !in wanted.words
-            }) return null
-        val drift = target.durationSec?.let { expected ->
-            secondsOf(candidate.durationText)?.let { abs(expected - it) }
-        }
-        if (drift != null && drift > 90) return null
-        return 300 - minOf(drift ?: 30, 60)
     }
 
     fun bestOfficialLyricsVideo(candidates: List<Song>, target: Target): Song? =
@@ -338,11 +374,21 @@ object TrackMatcher {
                     it.contains("official music video") || it.contains("official video") ||
                         it.contains("music video") || it.contains("full video")
                 }
+                val vevoChannel = normalize(candidate.artist)
+                    .replace(NON_ALNUM, "").endsWith("vevo")
                 val labelOfficial = officialPhrase && drift != null && drift <= 90 && (
                     got.words == wanted.words + artistWords ||
                     got.words == artistWords + wanted.words ||
                     got.words.take(wanted.words.size + artistWords.size) == wanted.words + artistWords ||
                     (coreEq(wanted, got) && artistWords.isNotEmpty() &&
+                        artistWords.all { it in listing }) ||
+                    // Bollywood label shape: song first, then film/cast,
+                    // then every credited artist, on a VEVO channel
+                    // (Bulleya wTgrZE9RWNY). VEVO-only here: the same
+                    // wording on a stranger channel proves nothing.
+                    (vevoChannel &&
+                        got.words.take(wanted.words.size) == wanted.words &&
+                        artistWords.isNotEmpty() &&
                         artistWords.all { it in listing })
                     )
                 // "(Official Video Version)" / "(Radio Edit)" packaging is
@@ -476,7 +522,14 @@ object TrackMatcher {
         if (listing.any { it in VIDEO_REJECT_WORDS && it !in wanted.versions && it !in wanted.words }) return false
         val artistWords = artistNames(target.artist).flatten()
         return coreEq(wanted, got) || got.words == wanted.words + artistWords ||
-            got.words == artistWords + wanted.words
+            got.words == artistWords + wanted.words ||
+            // Label "Full Video | film | cast | artists" pairing
+            // (Bulleya): title first, every artist named, official
+            // evidence on the row — never wording alone.
+            (hasOfficialVideoEvidence(candidate) &&
+                got.words.take(wanted.words.size) == wanted.words &&
+                artistWords.isNotEmpty() &&
+                artistWords.all { it in listing })
     }
 
     /** Core equality allowing a leading "the" on either side

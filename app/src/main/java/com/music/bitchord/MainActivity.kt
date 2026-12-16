@@ -31,6 +31,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -591,6 +607,9 @@ private fun BitChordApp(
     // and the page is a sibling of the bar rather than a child.
     val navBarScroll = rememberFloatingTabBarScrollConnection()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // wavr side panel (BitChord-style drawer): Search/Home/New/Library
+    // over the existing tabs and routes — no new navigation stack.
+    var showSidePanel by remember { mutableStateOf(false) }
     // Explore loads the first time it's shown, not at launch beside Home.
     LaunchedEffect(selectedTab) {
         if (selectedTab == TAB_EXPLORE) viewModel.onExploreShown()
@@ -2220,12 +2239,22 @@ private fun BitChordApp(
                     c.addMediaItems(
                         at,
                         toAdd.map {
+                            // Spotify-style whole-playlist queue: the
+                            // list keeps its own order AND its own
+                            // source (the playlist it came from, stamped
+                            // by withBrowseSongs) instead of inheriting
+                            // whatever happens to be playing — the old
+                            // copy made a queued playlist read as part
+                            // of the current track's context.
                             it.copy(
-                                radioName = current?.radioName,
-                                playbackSource = current?.playbackSource ?: queueLabel,
-                                playbackSourceType = current?.playbackSourceType
+                                radioName = it.radioName ?: current?.radioName,
+                                playbackSource = it.playbackSource
+                                    ?: current?.playbackSource ?: queueLabel,
+                                playbackSourceType = it.playbackSourceType
+                                    ?: current?.playbackSourceType
                                     ?: PlaybackSourceType.QUEUE,
-                                playbackSourceId = current?.playbackSourceId,
+                                playbackSourceId = it.playbackSourceId
+                                    ?: current?.playbackSourceId,
                             ).asQueueEntry(QueueTier.USER_QUEUE).toMediaItem()
                         },
                     )
@@ -4310,6 +4339,15 @@ private fun BitChordApp(
                         }
                     } else null,
                     actions = {
+                        if (route == null && detail == null) {
+                            IconButton(onClick = { showSidePanel = true }) {
+                                Icon(
+                                    Icons.Rounded.Menu,
+                                    contentDescription = "wavr menu",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                         // This is intentionally scoped to Listen together: the
                         // round-trip time is meaningful while coordinating a
                         // party, but would be noise in the rest of the app.
@@ -6602,6 +6640,178 @@ private fun BitChordApp(
             )
         }
 
+
+        // ---- wavr side panel ----
+        // BitChord-style drawer over the existing tabs/routes, wavr
+        // branding, smooth slide+fade. Every row is a place the app
+        // already has: tabs for Search/Home/New(Explore)/Library,
+        // History for Recently Played, Downloads, Liked Music's own
+        // page, Settings; Artists/Albums/Songs/Made for You/All
+        // Playlists land on the Library tab that holds those shelves.
+        BackHandler(enabled = showSidePanel) { showSidePanel = false }
+        AnimatedVisibility(
+            visible = showSidePanel,
+            enter = fadeIn(androidx.compose.animation.core.tween(220)),
+            exit = fadeOut(androidx.compose.animation.core.tween(220)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable { showSidePanel = false },
+            )
+        }
+        AnimatedVisibility(
+            visible = showSidePanel,
+            enter = slideInHorizontally(
+                animationSpec = androidx.compose.animation.core.tween(300),
+                initialOffsetX = { -it },
+            ) + fadeIn(androidx.compose.animation.core.tween(300)),
+            exit = slideOutHorizontally(
+                animationSpec = androidx.compose.animation.core.tween(260),
+                targetOffsetX = { -it },
+            ) + fadeOut(androidx.compose.animation.core.tween(260)),
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            val goTab: (Int) -> Unit = { index ->
+                showSidePanel = false
+                navigator.clear()
+                viewModel.closeMoodGenre()
+                selectedTab = index
+                if (index == TAB_SEARCH) {
+                    viewModel.onQueryChange("")
+                    searchFocusRequested = true
+                }
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth(0.82f),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(
+                        text = "wavr",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 16.dp),
+                    )
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        SidePanelRow(Icons.Rounded.Search, "Search", selectedTab == TAB_SEARCH) { goTab(TAB_SEARCH) }
+                        SidePanelRow(Icons.Rounded.Home, "Home", selectedTab == TAB_HOME) { goTab(TAB_HOME) }
+                        SidePanelRow(Icons.Rounded.Explore, "New", selectedTab == TAB_EXPLORE) { goTab(TAB_EXPLORE) }
+                        SidePanelSection("Library")
+                        SidePanelRow(Icons.Rounded.History, "Recently Played", false) {
+                            showSidePanel = false
+                            navigator.push(AppRoute.History)
+                            viewModel.loadHistory()
+                        }
+                        SidePanelRow(Icons.Rounded.Person, "Artists", false) { goTab(TAB_LIBRARY) }
+                        SidePanelRow(Icons.Rounded.Album, "Albums", false) { goTab(TAB_LIBRARY) }
+                        SidePanelRow(Icons.Rounded.MusicNote, "Songs", false) { goTab(TAB_LIBRARY) }
+                        SidePanelRow(Icons.Rounded.LibraryMusic, "Made for You", selectedTab == TAB_RADIO) { goTab(TAB_RADIO) }
+                        SidePanelRow(Icons.Rounded.Download, "Downloads", false) {
+                            showSidePanel = false
+                            navigator.push(AppRoute.Downloads)
+                        }
+                        SidePanelSection("Playlists")
+                        SidePanelRow(Icons.Rounded.QueueMusic, "All Playlists", selectedTab == TAB_LIBRARY) { goTab(TAB_LIBRARY) }
+                        SidePanelRow(Icons.Rounded.Favorite, "Liked Music", false) {
+                            showSidePanel = false
+                            viewModel.openDetail(
+                                YtMusicRepository.LIKED_MUSIC,
+                                "Liked Music",
+                                "",
+                                null,
+                                BrowseType.PLAYLIST,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    SidePanelRow(
+                        Icons.Rounded.Person,
+                        account?.name?.takeIf { it.isNotBlank() } ?: "Profile",
+                        false,
+                    ) {
+                        showSidePanel = false
+                        if (signedIn) {
+                            viewModel.loadChannels()
+                            showAccountSelector = true
+                        } else {
+                            navigator.push(AppRoute.Settings)
+                        }
+                    }
+                    SidePanelRow(Icons.Rounded.Settings, "Settings", false) {
+                        showSidePanel = false
+                        navigator.push(AppRoute.Settings)
+                    }
+                }
+            }
+        }
+
+    }
+}
+
+@Composable
+private fun SidePanelSection(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 12.dp, top = 18.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SidePanelRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    Color.Transparent
+                },
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
