@@ -340,6 +340,19 @@ object VersionAudioAligner {
                 unexplainedSec > 10.0 ->
                     if (confidence >= 0.85 && methodsAgree) {
                         "unexplained duration, strong agreement"
+                    } else if (confidence >= 0.92 && overlapSec >= 20.0 &&
+                        lagMsGate <= 5_000
+                    ) {
+                        // Barbaad: lag -2.43s at conf 0.945 was rejected
+                        // only because onset disagreed, then the
+                        // duration-diff provisional invented a large
+                        // intro and video lyrics ran out of sync. A
+                        // near-zero lag this strong over a long overlap
+                        // is measured evidence the extra duration is
+                        // not an intro; accepting it also suppresses
+                        // that provisional. Correct small-diff sync and
+                        // real-intro prior paths are untouched.
+                        "unexplained duration, very strong near-zero lag"
                     } else {
                         null
                     }

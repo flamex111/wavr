@@ -1,5 +1,6 @@
 # wavr desktop: Monochrome slow probe retry (shared with phone 1.11.42)
 
+- Video-mode lyrics sync (Barbaad): very strong measured near-zero alignment accepted despite onset disagreement, so no invented intro offset; correct sync untouched.
 - A timed-out Monochrome FLAC probe retries once slower before giving up (Barbaad). Desktop Monochrome still has no challenge minter.
 
 ---
