@@ -1,3 +1,9 @@
+# wavr desktop: Monochrome audition retry (shared with phone 1.11.41)
+
+- Slow-but-proved lossless audition keeps its cache and retries once instead of discarding the found FLAC; header warm skipped early in track; Monochrome ranges 256kB.
+
+---
+
 # wavr desktop: playback hotfix (shared with phone 1.11.40)
 
 - BitChord v1.11.1 hotfix ideas, reimplemented (GPL-3.0, credit to BitChord): expired stream URLs are never handed out or served from cache, and after a stream refusal the shared transport prefers IPv4 for the session. Note desktop media bytes are fetched by mpv, which resolves DNS itself, so the IPv4 preference covers minting/probing here.
