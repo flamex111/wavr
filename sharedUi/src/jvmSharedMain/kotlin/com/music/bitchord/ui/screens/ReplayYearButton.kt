@@ -102,13 +102,8 @@ fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Mo
         }
         rollIn.snapTo(0f)
         rollIn.animateTo(inEnd, tween(inEnd.toInt(), easing = LinearEasing))
-        while (true) {
-            delay(LOOP_PAUSE_MS)
-            rollOut.animateTo(outEnd, tween(outEnd.toInt(), easing = LinearEasing))
-            rollIn.snapTo(0f)
-            rollOut.snapTo(0f)
-            rollIn.animateTo(inEnd, tween(inEnd.toInt(), easing = LinearEasing))
-        }
+        // No repeating roll: on device the 5s loop read as letters
+        // overlapping/clipping inside the pill (recording 2026-12-17).
     }
 
     val interaction = remember { MutableInteractionSource() }
@@ -145,10 +140,11 @@ fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Mo
                 style = style,
                 maxLines = 1,
                 modifier = Modifier.graphicsLayer {
-                    val span = size.height + 4.dp.toPx()
+                    val span = size.height * 0.55f
                     val p = window(rollIn.value, index * GLYPH_STAGGER, GLYPH_MS)
                     val q = window(rollOut.value, index * OUT_STAGGER, OUT_MS)
                     translationY = from * span * (1f - backOut(p)) - from * span * q * q
+                    alpha = 0.25f + 0.75f * p
                 },
             )
         }
