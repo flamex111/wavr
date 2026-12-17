@@ -84,7 +84,10 @@ class ChunkedDataSource(
             bytesRemaining = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
                 Long.MAX_VALUE / 4
             } else dataSpec.length
-            rangeBytes = chunkBytes
+            // 256kB ranges: a 1MB Monochrome range on a slow/contended
+            // link sat uncompleted until read-timeout (Janiye range
+            // 1114112-2162687 refused), so buffered never advanced.
+            rangeBytes = minOf(chunkBytes, 256L * 1024)
             if (bytesRemaining > 0) openChunk()
             return if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
                 C.LENGTH_UNSET.toLong()

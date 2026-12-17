@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.41
+
+- Monochrome FLAC no longer discarded when its audition buffers slowly (Janiye: FLAC matched and proved, but under video/canvas contention it buffered 3.8s in 30s, timed out and opus kept playing): a slow-but-proved audition keeps its cached bytes and retries once from the live position, the header warm no longer competes with the audition early in a track, and Monochrome streams fetch in 256kB ranges so a slow range cannot sit uncompleted until read-timeout.
+
 ## v1.11.40
 
 - Playback hotfix ideas from BitChord v1.11.1 (GPL-3.0, reimplemented in wavr's own code, credit to BitChord): a stream URL whose own expire stamp has passed is never handed to the player or served from cache; after a playing stream is refused, the shared transport prefers IPv4 for the session (some networks refuse every stream over IPv6); Direct Source Stream now warms the YouTube resolve alongside the addon lookup so a slow addon no longer means a cold start after the timeout.

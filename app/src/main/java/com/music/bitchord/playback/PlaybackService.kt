@@ -5855,6 +5855,9 @@ class PlaybackService : MediaLibraryService() {
     private var shelvedRetryFor: String? = null
     private var shelvedRetryAtMs: Long = 0L
 
+    /** Track whose last audition proved codec/duration but buffered too slowly (Janiye). */
+    private var auditionSlowProvedFor: String? = null
+
     /**
      * The track [ExoPlayer.getAudioFormat] is currently describing.
      *
@@ -6243,10 +6246,28 @@ class PlaybackService : MediaLibraryService() {
         // reaches its bytes through the same resolving data source the real one
         // does, and that is where a marked URI is turned back into a stream.
         QualityUpgrade.force(mediaId, stream)
-        val warmedThrough = auditionUpgrade(mediaId, at, upgradedUri, stream, alreadyFilled)
-            // The audition takes seconds, long enough for the ceiling to drop
-            // under it; treated as a failed one, so nothing is cut.
-            ?.takeIf { SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
+        // Janiye (1.11.40): Monochrome FLAC matched, decoder/duration proved,
+        // but under video-warm/canvas/alignment contention it buffered only
+        // 3.8s in 30s, timed out, and the found FLAC was discarded for good
+        // (opus kept playing). A slow-but-proved audition now keeps its
+        // cached bytes and retries once after the contention passes, from
+        // the live position; only a rejected/dead stream is discarded.
+        var warmedThrough: Long? = null
+        var auditionAttempt = 0
+        while (true) {
+            auditionSlowProvedFor = null
+            warmedThrough = auditionUpgrade(
+                mediaId, at, upgradedUri, stream,
+                alreadyFilled || auditionAttempt > 0,
+            )?.takeIf { SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
+            if (warmedThrough != null) break
+            if (auditionSlowProvedFor != mediaId || auditionAttempt >= 1) break
+            auditionAttempt++
+            TrackLog.d("BitChord", "upgrade for $mediaId slow but proved; keeping FLAC cache, retrying audition in 12s")
+            delay(12_000L)
+            if (withContext(Dispatchers.Main) { swapPointFor(mediaId) } == null) break
+            QualityUpgrade.force(mediaId, stream)
+        }
         if (warmedThrough == null) {
             // Nothing was cut, so there is nothing to put back: the listener
             // keeps the stream they already had and never learns this
@@ -6592,14 +6613,17 @@ class PlaybackService : MediaLibraryService() {
             // 71s). 256kB is header enough; past 1.5s the audition
             // fetches the opening itself and the warm is cancelled
             // without waiting for its blocked read to return.
-            val warmJob = async(Dispatchers.IO) {
+            // Early in the track the audition itself fills the header;
+            // warming first only competes for the same cache writer/CDN
+            // (Janiye WARM_TIMEOUT, audition starved behind it).
+            val warmJob = if (at.position >= 15_000L) async(Dispatchers.IO) {
                 runCatching {
                     AudioCache.warmRange(Uri.parse(upgradedUri), 0, UPGRADE_HEADER_WARM_BYTES)
                 }
-            }
-            val warmed = withTimeoutOrNull(1_500) { warmJob.await(); true }
+            } else null
+            val warmed = warmJob?.let { withTimeoutOrNull(1_500) { it.await(); true } } ?: true
             if (warmed == null) {
-                warmJob.cancel()
+                warmJob?.cancel()
                 TrackLog.w("BitChord", "upgrade header warm abandoned for $mediaId (code=WARM_TIMEOUT)", about = mediaId)
             }
         }
@@ -6657,6 +6681,13 @@ class PlaybackService : MediaLibraryService() {
         }
         val took = SystemClock.elapsedRealtime() - startedAt
         if (warmedThrough == null) {
+            // READY + real duration + >=256kB loaded means codec/duration
+            // already proved in auditionVerdict; only buffering lost.
+            if (lastAuditionState.startsWith("state=3") &&
+                meter.bytes.get() >= MIN_PROVEN_LOAD_BYTES
+            ) {
+                auditionSlowProvedFor = mediaId
+            }
             TrackLog.d("BitChord", "upgrade for $mediaId never proved itself in ${took}ms ($lastAuditionState)")
             return null
         }
