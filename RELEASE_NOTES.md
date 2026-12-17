@@ -8,6 +8,7 @@ overrides this file.
 
 ## v1.11.42
 
+- Video-mode lyrics sync (Barbaad): a very strong measured near-zero alignment (lag -2.43s, confidence 0.945) is no longer rejected just because the onset method disagreed while extra duration was unexplained — that rejection let the duration-diff provisional invent a large intro offset. Correct lyrics/small-diff sync and real-intro offsets are untouched.
 - Monochrome slow-search race fixed (Barbaad: search took 11.9s, the 15s upgrade deadline cancelled the FLAC probe, and the single 6s probe timed out again on manual retry, so opus kept playing): the background upgrade race now allows 40s for a slow search plus probe (audio already playing, ends at once on FLAC), and a timed-out Monochrome probe retries once slower before giving up.
 
 ## v1.11.41
