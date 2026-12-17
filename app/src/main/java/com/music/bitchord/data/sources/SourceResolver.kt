@@ -606,7 +606,12 @@ object SourceResolver {
             requireSharedArtist = true,
             driftSec = upgradeSlackSec(),
             stopOnLossless = true,
-            timeoutMs = 15_000,
+            // Barbaad: Monochrome search alone took 11.9s, so a 15s
+            // race deadline cancelled the FLAC probe before it could
+            // answer. Audio is already playing; give the upgrade race
+            // room for a slow search plus probe retry. stopOnLossless
+            // still ends it the moment FLAC lands.
+            timeoutMs = 40_000,
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
                 // Named rather than skipped silently. This is the one refusal

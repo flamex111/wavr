@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.42
+
+- Monochrome slow-search race fixed (Barbaad: search took 11.9s, the 15s upgrade deadline cancelled the FLAC probe, and the single 6s probe timed out again on manual retry, so opus kept playing): the background upgrade race now allows 40s for a slow search plus probe (audio already playing, ends at once on FLAC), and a timed-out Monochrome probe retries once slower before giving up.
+
 ## v1.11.41
 
 - Monochrome FLAC no longer discarded when its audition buffers slowly (Janiye: FLAC matched and proved, but under video/canvas contention it buffered 3.8s in 30s, timed out and opus kept playing): a slow-but-proved audition keeps its cached bytes and retries once from the live position, the header warm no longer competes with the audition early in a track, and Monochrome streams fetch in 256kB ranges so a slow range cannot sit uncompleted until read-timeout.

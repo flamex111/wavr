@@ -357,7 +357,7 @@ object MonochromeProvider {
                     HttpRequest(
                         url = url,
                         headers = HEADERS + ("Range" to "bytes=0-41"),
-                        callTimeoutMs = 6_000L,
+                        callTimeoutMs = if (attempt == 0) 8_000L else 12_000L,
                     ),
                 )
             } catch (e: CancellationException) {
@@ -369,7 +369,18 @@ object MonochromeProvider {
                         "(${e.javaClass.simpleName}: ${e.message})",
                 )
                 null
-            } ?: return@withContext null
+            }
+            if (probe == null) {
+                // Barbaad: search took 11.9s, then the single 6s probe timed
+                // out under video/canvas contention and the found FLAC was
+                // dropped to opus; manual retry hit the same single probe.
+                // One slower retry, same session, before giving up.
+                if (attempt == 0) {
+                    TrackLog.w(TAG, "Monochrome track $trackId probe timed out; retrying once slower")
+                    return@repeat
+                }
+                return@withContext null
+            }
             if (probe.code == 401 && attempt == 0) {
                 TrackLog.w(TAG, "Monochrome track $trackId probe: HTTP 401, re-minting session once")
                 // Drop only the session that was refused; a fresher one
