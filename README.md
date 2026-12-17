@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.41.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.41/wavr-mobile-v1.11.41.apk) | [1.11.41](https://github.com/flamex111/wavr/releases/tag/v1.11.41) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.41.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.41/wavr-tv-v1.11.41.apk) | [1.11.41](https://github.com/flamex111/wavr/releases/tag/v1.11.41) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.130.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-130/wavr-1.0.130.msi) · [wavr-1.0.130.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-130/wavr-1.0.130.exe) | [1.0.130](https://github.com/flamex111/wavr/releases/tag/desktop-build-130) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.42.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.42/wavr-mobile-v1.11.42.apk) | [1.11.42](https://github.com/flamex111/wavr/releases/tag/v1.11.42) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.42.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.42/wavr-tv-v1.11.42.apk) | [1.11.42](https://github.com/flamex111/wavr/releases/tag/v1.11.42) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.131.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-131/wavr-1.0.131.msi) · [wavr-1.0.131.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-131/wavr-1.0.131.exe) | [1.0.131](https://github.com/flamex111/wavr/releases/tag/desktop-build-131) | About 331 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -130,6 +130,13 @@ Real captures straight off the phone — nothing here is a mock-up.
 <a id="whats-new"></a>
 
 ## 🆕 What's new
+
+### Android / TV 1.11.42
+- **Monochrome lossless and video lyrics** — slow Monochrome searches no longer miss the upgrade window, and lyrics stay in sync in video mode.
+
+### Windows 1.0.131
+- The same shared Monochrome lossless and video-lyrics updates on desktop, in wavr's own Obsidian theme.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
 
 ### Android / TV 1.11.41
 - **Monochrome lossless** — a slow-but-found FLAC is no longer discarded; it keeps its cache and retries, with less early-track bandwidth contention, so lossless can still take over instead of staying on opus.
