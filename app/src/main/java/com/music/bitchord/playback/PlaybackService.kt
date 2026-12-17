@@ -7157,10 +7157,20 @@ class PlaybackService : MediaLibraryService() {
      * short cut before the first note rather than a YouTube start and a seam.
      */
     private suspend fun resolveDirect(videoId: String, target: TrackMatcher.Target): Resolved {
+        // Slow-start hedge (BitChord v1.11.1 idea): warm the YouTube resolve
+        // alongside the addon lookup instead of starting it cold after the
+        // lookup timeout. Only awaited if no addon answers; if one does, the
+        // walk finishes into StreamResolver's cache and costs nothing later.
+        val hedge = scope.async(Dispatchers.IO + TrackLog.about(videoId)) {
+            runCatching { StreamResolver.resolve(videoId) }
+        }
         val direct = runCatching { DirectSourceGate.lookup(videoId, target) }
             .onFailure { if (it is CancellationException) throw it }
             .getOrNull()
-        if (direct != null) return Resolved.Module(direct)
+        if (direct != null) {
+            hedge.cancel()
+            return Resolved.Module(direct)
+        }
         val running = DirectSourceGate.stillLooking(videoId)
         TrackLog.d(
             "BitChord",
@@ -7173,7 +7183,7 @@ class PlaybackService : MediaLibraryService() {
             about = videoId,
         )
         val url = try {
-            StreamResolver.resolve(videoId)
+            hedge.await().getOrThrow()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             // YouTube cannot serve it, so a lookup still running is all that

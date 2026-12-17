@@ -6,6 +6,11 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.40
+
+- Playback hotfix ideas from BitChord v1.11.1 (GPL-3.0, reimplemented in wavr's own code, credit to BitChord): a stream URL whose own expire stamp has passed is never handed to the player or served from cache; after a playing stream is refused, the shared transport prefers IPv4 for the session (some networks refuse every stream over IPv6); Direct Source Stream now warms the YouTube resolve alongside the addon lookup so a slow addon no longer means a cold start after the timeout.
+- Already in wavr and verified against the same changelog, unchanged: dropped-stream recovery, fallback source ladder, signed-in upload escalation, official-video-only fallbacks, refusal reasons in Copy Log, non-blocking Discord presence, background-vocal and syllable-timed lyrics. Video fallbacks were deliberately not loosened — official video, else official lyrics video, else nothing.
+
 ## v1.11.39
 
 - Seek / buffer / long-press (Barbaad Reprise): the scrubber now claims the finger at once (the player's swipe/dismiss drags could steal a scrub or a long hold mid-drag and snap the handle back), a cancelled gesture no longer seeks, the dropped handle is held through a buffering seek instead of snapping back at 4s, and a seek is no longer dropped while a FLAC/video rendition briefly reports no duration. Poster arc: one rim-only gesture that seeks once on release (it seeked on every drag move, anywhere on the cover — a rebuffer storm). Holding previous/next now seeks -/+15s (main transport and Poster rail; a hold had no long-press at all and the release skipped). The side panel closes when the player opens, so its scrim no longer eats taps/long-presses on song rows after minimizing. Buffering: the audio buffer ceiling rises 8MB -> 24MB (at FLAC rates the 30s back buffer spent half of 8MB and read-ahead collapsed into stalls), and a buffering stall with no progress for 9s reloads the item at the live position once instead of spinning forever (never during a swap/crossfade).
