@@ -532,7 +532,7 @@ object StreamResolver {
                 // Never hand out (or probe) a link googlevideo already retired.
                 TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an already-expired URL for $videoId; skipping")
                 skip += found.profileId
-                continue
+                return@repeat
             }
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
             if (verdict == Probe.OK) {
