@@ -1,3 +1,9 @@
+# wavr desktop: Monochrome slow probe retry (shared with phone 1.11.42)
+
+- A timed-out Monochrome FLAC probe retries once slower before giving up (Barbaad). Desktop Monochrome still has no challenge minter.
+
+---
+
 # wavr desktop: Monochrome audition retry (shared with phone 1.11.41)
 
 - Slow-but-proved lossless audition keeps its cache and retries once instead of discarding the found FLAC; header warm skipped early in track; Monochrome ranges 256kB.
