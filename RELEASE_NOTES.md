@@ -1,3 +1,10 @@
+# wavr desktop: playback hotfix (shared with phone 1.11.40)
+
+- BitChord v1.11.1 hotfix ideas, reimplemented (GPL-3.0, credit to BitChord): expired stream URLs are never handed out or served from cache, and after a stream refusal the shared transport prefers IPv4 for the session. Note desktop media bytes are fetched by mpv, which resolves DNS itself, so the IPv4 preference covers minting/probing here.
+- Already present and unchanged: fresh-stream retry on refusal, official-video-only rule, background-vocal/syllable lyrics.
+
+---
+
 # wavr desktop: macOS + Linux builds, Windows player hardening (shared with phone 1.11.39)
 
 - macOS .dmg (Apple silicon + Intel) and Linux .deb + AppImage + portable tar.gz now build in the same desktop workflow as Windows MSI/EXE, BitChord-PC style. All unsigned: Windows SmartScreen "More info -> Run anyway", macOS right-click -> Open (or Privacy & Security -> Open Anyway). First macOS/Linux builds are best-effort and never block the Windows release.

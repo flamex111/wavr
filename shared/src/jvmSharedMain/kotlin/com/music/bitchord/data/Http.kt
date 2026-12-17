@@ -1,6 +1,7 @@
 package com.music.bitchord.data
 
 import okhttp3.ConnectionPool
+import okhttp3.Dns
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.ResponseBody
@@ -9,6 +10,7 @@ import okio.BufferedSource
 import okio.ForwardingSource
 import okio.Source
 import okio.buffer
+import java.net.Inet4Address
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -133,7 +135,32 @@ object Http {
         chain.proceed(request)
     }
 
+    /**
+     * Some networks get every googlevideo stream refused over IPv6 while the
+     * same request over IPv4 plays (BitChord v1.11.1 hotfix idea, reimplemented).
+     * Once a playing stream is refused, prefer IPv4 for the rest of the
+     * session: mint and media fetch share this transport, so both move
+     * together and the URL's connection binding still matches. Sorting only —
+     * IPv6 stays as fallback when no IPv4 answer exists or it fails.
+     */
+    @Volatile
+    private var preferIpv4 = false
+
+    fun noteStreamRefused() {
+        if (!preferIpv4) {
+            preferIpv4 = true
+            DebugLog.d(USAGE_TAG, "stream refused; preferring IPv4 for this session")
+        }
+    }
+
+    private val dns = Dns { hostname ->
+        val addresses = Dns.SYSTEM.lookup(hostname)
+        if (!preferIpv4) addresses
+        else addresses.sortedByDescending { it is Inet4Address }
+    }
+
     private val baseClient: OkHttpClient = OkHttpClient.Builder()
+        .dns(dns)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)

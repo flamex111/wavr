@@ -279,7 +279,7 @@ object StreamResolver {
         init
 
         recent[videoId]
-            ?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS }
+            ?.takeIf { MonotonicClock.nowMs() - it.at < URL_TTL_MS && !isExpiredStreamUrl(it.url) }
             ?.let { return it.url }
 
         // A verdict, not a failure: asking again cannot change the answer, so
@@ -528,6 +528,12 @@ object StreamResolver {
                 TrackLog.w(TAG, "InnerTubeX failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
                 return null
             } ?: return null
+            if (isExpiredStreamUrl(found.url)) {
+                // Never hand out (or probe) a link googlevideo already retired.
+                TrackLog.w(TAG, "InnerTubeX ${found.profileId} minted an already-expired URL for $videoId; skipping")
+                skip += found.profileId
+                continue
+            }
             val verdict = timed("$videoId InnerTubeX ${found.profileId} probe") { probe(found.url) }
             if (verdict == Probe.OK) {
                 TrackLog.d(TAG, "resolved $videoId via InnerTubeX ${found.profileId} @ ${found.kbps}kbps")
@@ -974,6 +980,7 @@ object StreamResolver {
         // them. A module's stream URL answering 404 is that server's business,
         // and must not bench a YouTube client.
         if (url.toHttpUrlOrNull()?.host?.endsWith("googlevideo.com") != true) return
+        Http.noteStreamRefused()
         val videoId = InnerTubeXResolver.onRefused(url)
             // The map is a latency cache of a few dozen entries, so finding the
             // way back from a URL costs nothing worth measuring.
@@ -1334,6 +1341,16 @@ object StreamResolver {
     private val recent = ConcurrentHashMap<String, Resolved>()
 
     private const val URL_TTL_MS = 20 * 60 * 1000L
+
+    /**
+     * True when [url]'s own `expire=` stamp is past (or within a minute of
+     * it), whatever the cache TTL says — some clients mint short-lived URLs,
+     * and handing one out is a guaranteed refusal. No stamp, no verdict.
+     */
+    private fun isExpiredStreamUrl(url: String): Boolean {
+        val expire = url.toHttpUrlOrNull()?.queryParameter("expire")?.toLongOrNull() ?: return false
+        return expire * 1000L <= System.currentTimeMillis() + 60_000L
+    }
 
     /** Enough for the queue in hand; this is a latency cache, not a store. */
     private const val MAX_REMEMBERED = 32
