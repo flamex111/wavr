@@ -305,7 +305,11 @@ object QualityUpgrade {
         // it had to start on YouTube is still looked for, as it is with the
         // setting off. Asking by hand always works: that is the listener
         // overruling the copy, not a background hunt.
-        if (mediaId !in handAsked && DirectSourceGate.isActive() && !StreamChoice.isYouTube(mediaId)) {
+        // Only a pinned substitute blocks the second look. No pin at all
+        // (cache/crossfade track the direct lookup never settled) used to
+        // block it too, because isYouTube() is false when nothing was
+        // chosen — the track then played Opus with no lossless search.
+        if (mediaId !in handAsked && DirectSourceGate.isActive() && StreamChoice.isSubstitute(mediaId)) {
             return false
         }
         // Same widening as [settledForLess]: a track playing off the cache is

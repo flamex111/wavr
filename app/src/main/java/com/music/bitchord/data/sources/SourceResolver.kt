@@ -298,7 +298,7 @@ object SourceResolver {
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
         val (source, stream) = bestAcross(
-            rankedAbove(youtube.configId, active), target, request, timeoutMs = 8_000,
+            aboveOrLossless(active), target, request, timeoutMs = 8_000,
         ) ?: return null
         // Says what was found, not what the caller will do with it. This
         // line used to read "substituted" unconditionally, including for
@@ -340,11 +340,8 @@ object SourceResolver {
      * [StreamChoice][com.music.bitchord.playback.StreamChoice] exists to
      * prevent, so nothing below YouTube is ever asked here.
      */
-    fun directSources(): List<MusicSource> {
-        val active = SourceRegistry.activeForPlayback()
-        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return emptyList()
-        return rankedAbove(youtube.configId, active)
-    }
+    fun directSources(): List<MusicSource> =
+        aboveOrLossless(SourceRegistry.activeForPlayback())
 
     /**
      * The higher-ranked copy of a YouTube-queued track, for Direct Source
@@ -383,6 +380,7 @@ object SourceResolver {
     ): SourceStream? = coroutineScope {
         if (target.title.isBlank() || target.isVideo) return@coroutineScope null
         val sources = directSources()
+        TrackLog.d(TAG, "direct lookup: '${target.title}' asking ${sources.joinToString { it.displayName }}")
         if (sources.isEmpty()) return@coroutineScope null
         // Never allowed to fail: a child of this scope that throws takes the
         // addon search down with it, and a missing runtime is not worth that.
@@ -479,7 +477,7 @@ object SourceResolver {
         if (target.title.isBlank() || target.isVideo) return null
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
-        val quick = rankedAbove(youtube.configId, active).filter { it.kind.worthPrefetching }
+        val quick = aboveOrLossless(active).filter { it.kind.worthPrefetching }
         if (quick.isEmpty()) return null
         // A fast lossy answer must not pin the track before the lossless
         // source beside it has had its few seconds: pinning JioSaavn's 320
@@ -589,7 +587,7 @@ object SourceResolver {
         // and the seam then landed mid-song rather than near its start. Raced,
         // the same swap happens inside a second.
         val upgradeStartedAt = System.currentTimeMillis()
-        val ranked = rankedAbove(youtube.configId, active).filterNot { it.configId == servedBy }
+        val ranked = aboveOrLossless(active).filterNot { it.configId == servedBy }
         // Lossless asked: only lossless-capable sources. Asking lossy ones too
         // bought a lossy swap and then a whole second lossless pass under the
         // same "Upgrading quality" badge — the badge outlived two lookups.
@@ -759,7 +757,7 @@ object SourceResolver {
         // an absent YouTube means everything enabled outranks it, which is
         // already what [rankedAbove] says about a config that isn't in the list.
         val youtubeId = active.firstOrNull { it.kind == SourceKind.YOUTUBE }?.configId
-        val ranked = rankedAbove(youtubeId.orEmpty(), active)
+        val ranked = aboveOrLossless(active)
         val strictLength = target.durationSec != null
 
         // Who is in the bit-exact walk, and who is left to the race below it.
@@ -993,8 +991,28 @@ object SourceResolver {
      * [AudioCache][com.music.bitchord.playback.AudioCache] decide how to treat
      * a YouTube id before anyone has asked a source for it.
      */
-    fun canSubstituteForYouTube(): Boolean =
-        SourceRegistry.activeForPlayback().indexOfFirst { it.kind == SourceKind.YOUTUBE } > 0
+    fun canSubstituteForYouTube(): Boolean {
+        val active = SourceRegistry.activeForPlayback()
+        return active.indexOfFirst { it.kind == SourceKind.YOUTUBE } > 0 ||
+            active.any { it.kind.isLossless }
+    }
+
+    /**
+     * Sources asked for a YouTube-queued track: everything ranked above
+     * YouTube, plus the built-in lossless trio wherever they sit. Rank
+     * must never silently gate lossless — with YouTube first in the
+     * stored order, direct/substitute/upgrade all asked nobody and a
+     * Spotify track played Opus with no lossless search in the log
+     * (Wavy, 1.11.52). Spotishit-style: lossless sources are always
+     * asked when they are on.
+     */
+    private fun aboveOrLossless(active: List<MusicSource>): List<MusicSource> {
+        val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE }
+            ?: return active.filter { it.kind.isLossless }
+        val above = rankedAbove(youtube.configId, active)
+        val extra = active.filter { it.kind.isLossless && above.none { a -> a.configId == it.configId } }
+        return above + extra
+    }
 
     /**
      * The sources ranked above [configId], in order.

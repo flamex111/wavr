@@ -6,6 +6,11 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.53
+
+- Wavy wala Opus fix: Spotify song ab YouTube Opus pe chup-chaap nahi rukta — Spotify row audio track hai, video flag lossless search ko rok nahi sakta; Qobuz/Tidal/Monochrome order mein kahin bhi hon, lossless hamesha poochha jata hai (Spotishit behaviour, dost ki permission + credit). Cache/crossfade track pe bhi dusri lossless look chalti hai. Sources teeno phir se ON.
+- Log mein ab "direct lookup: ... asking Qobuz, Tidal, Monochrome" dikhta hai, taaki pata chale lossless poochha gaya ya nahi.
+
 ## v1.11.52
 
 - Artist page 429 pe khali nahi: Spotify rate-limit pe cooldown ruk ke retry, discography walk paced — top tracks/albums/songs aate hain. Search bhi 429 pe ek retry karta hai, khali nahi chhodta. (Spotishit behaviour, dost ki permission + credit.)
