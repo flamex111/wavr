@@ -594,7 +594,12 @@ object SourceResolver {
         // bought a lossy swap and then a whole second lossless pass under the
         // same "Upgrading quality" badge — the badge outlived two lookups.
         val asked = if (request is StreamRequest.Lossless) {
-            ranked.filter { it.kind.canServeLossless }.ifEmpty { ranked }
+            // NoteBurner AAC256 is asked too: it is not lossless, but it
+            // beats YouTube Opus and sits in the lossless order for exactly
+            // that fallback. worthSwapping still judges the gain, and a
+            // FLAC answer still wins via stopOnLossless/preferred.
+            ranked.filter { it.kind.canServeLossless || it.kind == SourceKind.NOTEBURNER }
+                .ifEmpty { ranked }
         } else ranked
         TrackLog.d(TAG, "upgrade lookup start: '${target.title}' asking ${asked.joinToString { it.displayName }}")
         val (source, chosen) = bestAcross(

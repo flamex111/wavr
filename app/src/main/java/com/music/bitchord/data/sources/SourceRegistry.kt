@@ -43,7 +43,7 @@ data class SourceConfig(
      * JioSaavn is opt-in because catalogue matches can select the wrong recording;
      * the lossless kinds are off until verified on the sources screen.
      */
-    val enabled: Boolean = kind != SourceKind.JIOSAAVN && !kind.isLossless,
+    val enabled: Boolean = kind != SourceKind.JIOSAAVN && !kind.isLossless && kind != SourceKind.NOTEBURNER,
     /**
      * The addon's `allowDownloads`, as its manifest last said. Stored rather
      * than asked each time so the answer is there without a request — see
@@ -160,10 +160,12 @@ object SourceRegistry {
         val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
         val losslessOrderDone = prefs.getBoolean(KEY_LOSSLESS_ORDER_V1, false)
+        val monochromeDefaultOnDone = prefs.getBoolean(KEY_MONOCHROME_DEFAULT_ON_V1, false)
         val after = sourcesForInit(
             stored,
             forceJioSaavnOff = !jioOptInMigrationDone,
             orderLosslessDefault = !losslessOrderDone,
+            enableMonochromeDefault = !monochromeDefaultOnDone,
         )
 
         // Publish state and the migration marker in one preferences edit. If a
@@ -171,11 +173,12 @@ object SourceRegistry {
         // disabled source, the next launch would otherwise believe the forced
         // opt-out had already happened and silently restore the old on state.
         publish(after, persist = false)
-        if (after != stored || !jioOptInMigrationDone || !losslessOrderDone) {
+        if (after != stored || !jioOptInMigrationDone || !losslessOrderDone || !monochromeDefaultOnDone) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
                 .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
                 .putBoolean(KEY_LOSSLESS_ORDER_V1, true)
+                .putBoolean(KEY_MONOCHROME_DEFAULT_ON_V1, true)
                 .apply()
         }
     }
@@ -192,6 +195,7 @@ object SourceRegistry {
         stored: List<SourceConfig>,
         forceJioSaavnOff: Boolean,
         orderLosslessDefault: Boolean = false,
+        enableMonochromeDefault: Boolean = false,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so a build adding a new
         // built-in kind picks it up for existing installs too. SourceConfig's
@@ -207,6 +211,14 @@ object SourceRegistry {
             .map { config ->
                 when {
                     config.kind == SourceKind.YOUTUBE && !config.enabled -> config.copy(enabled = true)
+                    // Lossless-first (1.11.49): Monochrome needs no account or
+                    // verification, so it is on by default — otherwise every
+                    // Spotify track fell through to YouTube Opus because no
+                    // lossless source was ever asked. One-time only: turning
+                    // it off afterwards sticks. Tidal/Qobuz still verify on
+                    // enable and are not force-enabled.
+                    enableMonochromeDefault && config.kind == SourceKind.MONOCHROME ->
+                        config.copy(enabled = true)
                     config.kind == SourceKind.JIOSAAVN && forceJioSaavnOff -> config.copy(enabled = false)
                     else -> config
                 }
@@ -216,12 +228,12 @@ object SourceRegistry {
         // then Monochrome (1.11.44). The stored list order is the priority
         // among same-rank kinds, and the Sources screen drag rewrites it
         // from here on — this only sets the starting order once.
-        val lossless = migrated.filter { it.kind.isLossless }
+        val lossless = migrated.filter { it.kind.isInLosslessOrder }
             .sortedBy { LOSSLESS_DEFAULT_ORDER.indexOf(it.kind) }
         if (lossless.isEmpty()) return migrated
         var next = 0
         return migrated.map { config ->
-            if (config.kind.isLossless) lossless[next++] else config
+            if (config.kind.isInLosslessOrder) lossless[next++] else config
         }
     }
 
@@ -502,7 +514,7 @@ object SourceRegistry {
      * rank with a stable sort, so same-rank lossless kinds keep this order.
      */
     fun reorderLossless(orderedIds: List<String>) {
-        val lossless = configs.value.filter { it.kind.isLossless }
+        val lossless = configs.value.filter { it.kind.isInLosslessOrder }
         if (lossless.size < 2) return
         val byId = lossless.associateBy { it.id }
         val moved = orderedIds.mapNotNull(byId::get)
@@ -511,7 +523,7 @@ object SourceRegistry {
         if (reordered.map { it.id } == lossless.map { it.id }) return
         var next = 0
         publish(configs.value.map { config ->
-            if (config.kind.isLossless) reordered[next++] else config
+            if (config.kind.isInLosslessOrder) reordered[next++] else config
         })
     }
 
@@ -562,7 +574,13 @@ object SourceRegistry {
         return when (detected) {
             is DetectedFormat.Addon -> Result.success(
                 (existing ?: SourceConfig(kind = SourceKind.ADDON)).copy(
-                    kind = SourceKind.ADDON,
+                    // Editing the NoteBurner row keeps its kind (and its place
+                    // in the lossless order); the protocol is the addon one.
+                    kind = if (existing?.kind == SourceKind.NOTEBURNER) {
+                        SourceKind.NOTEBURNER
+                    } else {
+                        SourceKind.ADDON
+                    },
                     baseUrl = detected.baseUrl,
                     label = detected.manifest.displayName,
                     allowDownloads = detected.manifest.downloadsAllowed,
@@ -651,6 +669,9 @@ object SourceRegistry {
         SourceKind.TIDAL -> LosslessSource(config)
         SourceKind.QOBUZ -> LosslessSource(config)
         SourceKind.MONOCHROME -> com.music.bitchord.data.sources.lossless.MonochromeSource(config)
+        // NoteBurner AAC256 over the existing addon protocol; incomplete
+        // (no URL) configs never reach the resolver — see enabledConfigs.
+        SourceKind.NOTEBURNER -> AddonSource(config)
         SourceKind.YOUTUBE -> YouTubeSource(config)
     }
 
@@ -695,17 +716,19 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME, SourceKind.NOTEBURNER, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
 
     /** Default lossless walk order: Qobuz first, then Tidal, then Monochrome. */
     private val LOSSLESS_DEFAULT_ORDER =
-        listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME)
+        listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME, SourceKind.NOTEBURNER)
 
     private const val KEY_SOURCES = "sources"
     /** One-shot migration: existing users must explicitly opt in again. */
     private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
     /** One-shot migration: lossless default order Qobuz, Tidal, Monochrome. */
     private const val KEY_LOSSLESS_ORDER_V1 = "lossless_order_v1"
+    /** One-shot migration: Monochrome on by default for lossless-first playback. */
+    private const val KEY_MONOCHROME_DEFAULT_ON_V1 = "monochrome_default_on_v1"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }

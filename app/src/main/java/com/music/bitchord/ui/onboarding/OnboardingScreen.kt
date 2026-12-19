@@ -132,6 +132,18 @@ fun OnboardingScreen(
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_CONNECT) }
     var muted by rememberSaveable { mutableStateOf(false) }
+    // Reference intro: ring draws centre-screen, album cards drift in dim,
+    // then the sheet rises and the hero settles small. Outro mirrors it.
+    var introDone by remember { mutableStateOf(false) }
+    var outro by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_600); introDone = true }
+    LaunchedEffect(outro) {
+        if (outro) { kotlinx.coroutines.delay(1_100); ZenFlute.stop(); onFinish() }
+    }
+    val sheetIn by animateFloatAsState(
+        targetValue = if (introDone && !outro) 1f else 0f,
+        animationSpec = tween(720, easing = FastOutSlowInEasing), label = "sheetIn",
+    )
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
 
     // Zen flute loop: starts audibly with the welcome; mute pauses it,
@@ -153,7 +165,7 @@ fun OnboardingScreen(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Gold.copy(alpha = 0.20f),
+                        Gold.copy(alpha = 0.10f),
                         Color.Transparent,
                     ),
                 ),
@@ -162,7 +174,7 @@ fun OnboardingScreen(
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.25f),
+                    0f to Color.Black.copy(alpha = 0.45f),
                     0.45f to Color.Transparent,
                     1f to Color.Black.copy(alpha = 0.60f),
                 ),
@@ -171,7 +183,7 @@ fun OnboardingScreen(
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
             // Hero: gold glow, ring + wordmark, orbiting real album cards.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Hero(page = page)
+                Hero(page = page, intro = !introDone, outro = outro)
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 18.dp)
                         .size(40.dp).clip(CircleShape)
@@ -191,6 +203,10 @@ fun OnboardingScreen(
             // Bottom sheet.
             Box(
                 Modifier.fillMaxWidth().fillMaxHeight(0.60f)
+                    .graphicsLayer {
+                        translationY = (1f - sheetIn) * 900f
+                        alpha = sheetIn
+                    }
                     .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
                     .background(SheetBg.copy(alpha = 0.97f))
                     .border(
@@ -232,16 +248,22 @@ fun OnboardingScreen(
                                 else -> GettingReadyPage(
                                     signedIn = signedIn,
                                     onBack = { page = PAGE_ALMOST },
-                                    onFinish = {
-                                        ZenFlute.stop()
-                                        onFinish()
-                                    },
+                                    onFinish = { outro = true },
                                 )
                             }
                         }
                     }
                 }
             }
+        }
+        if (outro) {
+            Text(
+                text = "SPOTIFY  ·  LOSSLESS  ·  YOURS",
+                fontFamily = SFProDisplay, fontSize = 11.sp,
+                fontWeight = FontWeight.W700, letterSpacing = 3.sp,
+                color = Gold.copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.Center).offset(y = 150.dp),
+            )
         }
     }
 }
@@ -253,7 +275,7 @@ fun OnboardingScreen(
  * the ring settles smaller, as in the reference.
  */
 @Composable
-private fun Hero(page: Int) {
+private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "hero")
     val angle by transition.animateFloat(
         initialValue = 0f, targetValue = (2 * PI).toFloat(),
@@ -273,12 +295,12 @@ private fun Hero(page: Int) {
         label = "ringDraw",
     )
     val ringSize by animateDpAsState(
-        targetValue = if (page == PAGE_CONNECT) 138.dp else 92.dp,
+        targetValue = if (intro || outro) 150.dp else if (page == PAGE_CONNECT) 104.dp else 84.dp,
         animationSpec = tween(560, easing = FastOutSlowInEasing),
         label = "ringSize",
     )
     val cardsAlpha by animateFloatAsState(
-        targetValue = if (page == PAGE_CONNECT) 1f else 0f,
+        targetValue = if (intro || outro) 0.85f else if (page == PAGE_CONNECT) 0.35f else 0f,
         animationSpec = tween(420),
         label = "cardsAlpha",
     )
@@ -303,14 +325,14 @@ private fun Hero(page: Int) {
         listOf(GoldDeep, Color(0xFF3A2C1A)), listOf(Champagne, Bronze), listOf(Bronze, Color(0xFF171208)),
     )
     // One ellipse for every card: same centre, same radii, evenly spaced.
-    val orbitX = 122f
-    val orbitY = 82f
+    val orbitX = 132f
+    val orbitY = 76f
     Box(Modifier.fillMaxWidth().height(252.dp), contentAlignment = Alignment.Center) {
         // Breathing gold glow behind the ring.
         Box(
-            Modifier.size(ringSize * (2.1f + 0.22f * pulse)).clip(CircleShape).background(
+            Modifier.size(ringSize * (1.9f + 0.18f * pulse)).clip(CircleShape).background(
                 Brush.radialGradient(
-                    listOf(Gold.copy(alpha = 0.26f + 0.10f * pulse), Color.Transparent),
+                    listOf(Gold.copy(alpha = 0.14f + 0.06f * pulse), Color.Transparent),
                 ),
             ),
         )
@@ -325,7 +347,7 @@ private fun Hero(page: Int) {
             cardGradients.forEachIndexed { i, colors ->
                 val a = angle + i * (2 * PI / cardGradients.size).toFloat()
                 val depth = (sin(a) + 1f) / 2f // 0 far side, 1 near side
-                val cardSize = 44f + 15f * depth
+                val cardSize = 36f + 13f * depth
                 AlbumCard(
                     colors = colors,
                     imageUrl = artUrls.getOrNull(i),
@@ -333,7 +355,7 @@ private fun Hero(page: Int) {
                         .offset(x = (cos(a) * orbitX).dp, y = (sin(a) * orbitY).dp)
                         .size(cardSize.dp)
                         .graphicsLayer {
-                            alpha = cardsAlpha * (0.40f + 0.60f * depth) * ringDraw
+                            alpha = cardsAlpha * (0.30f + 0.55f * depth) * ringDraw
                             rotationZ = -6f + 12f * depth
                         },
                 )
@@ -366,7 +388,7 @@ private fun Hero(page: Int) {
                 fontFamily = SFProDisplay,
                 fontStyle = FontStyle.Italic,
                 fontWeight = FontWeight.W600,
-                fontSize = if (page == PAGE_CONNECT) 30.sp else 21.sp,
+                fontSize = if (intro || outro) 32.sp else 22.sp,
                 letterSpacing = (-0.5).sp,
                 color = Champagne.copy(alpha = 0f),
                 modifier = Modifier.graphicsLayer { alpha = ringDraw },
@@ -425,14 +447,11 @@ private fun ColumnScope.ConnectPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(72.dp).clip(CircleShape).border(2.dp, Gold, CircleShape)
+                Modifier.size(44.dp).clip(CircleShape).border(2.dp, Gold, CircleShape)
                     .background(Brush.linearGradient(listOf(Champagne, GoldDeep))),
                 contentAlignment = Alignment.Center,
             ) {
-                if (!accountImage.isNullOrBlank()) {
-                    AsyncImage(model = accountImage, contentDescription = "Spotify profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                }
-                Canvas(Modifier.size(24.dp)) {
+                Canvas(Modifier.size(18.dp)) {
                     val path = Path().apply {
                         moveTo(size.width * 0.14f, size.height * 0.54f)
                         lineTo(size.width * 0.40f, size.height * 0.80f)
@@ -521,7 +540,16 @@ private fun ColumnScope.ConnectPage(
         PillButton("Sign in with Google", onSignIn, primary = false)
         Spacer(Modifier.height(12.dp))
         PillButton("More ways to sign in", onSignIn, primary = false)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "Sign-in happens on Spotify's own page — wavr never sees your password.",
+            fontFamily = SFProDisplay,
+            fontSize = 12.sp, lineHeight = 16.sp,
+            color = Color.White.copy(alpha = 0.42f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
         Text(
             text = "New to Spotify? Sign up on the next screen — it takes a minute.",
             fontFamily = SFProDisplay,
@@ -534,8 +562,8 @@ private fun ColumnScope.ConnectPage(
     Text(
         text = "Skip — add Spotify later",
         fontFamily = SFProDisplay,
-        fontSize = 16.sp, fontWeight = FontWeight.W600,
-        color = Color.White.copy(alpha = 0.62f),
+        fontSize = 14.sp, fontWeight = FontWeight.W600,
+        color = Color.White.copy(alpha = 0.50f),
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth().clip(CircleShape)
             .clickable(onClick = onSkip).padding(vertical = 14.dp),

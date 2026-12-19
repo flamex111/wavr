@@ -249,8 +249,8 @@ fun SourcesScreen(
             // The lossless trio keeps stored-list order (Qobuz, Tidal,
             // Monochrome by default) and is drag-reorderable like addons:
             // that order is the order they are tried in.
-            val lossless = configs.filter { it.kind.isLossless }
-            val fixed = configs.filterNot { it.kind.isUserAdded || it.kind.isLossless }
+            val lossless = configs.filter { it.kind.isInLosslessOrder }
+            val fixed = configs.filterNot { it.kind.isUserAdded || it.kind.isInLosslessOrder }
                 .sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
@@ -937,6 +937,7 @@ private fun SourceRow(
                 SourceKind.TIDAL -> SfIcons.GraphicEq
                 SourceKind.QOBUZ -> SfIcons.GraphicEq
                 SourceKind.MONOCHROME -> SfIcons.GraphicEq
+                SourceKind.NOTEBURNER -> SfIcons.GraphicEq
                 SourceKind.JIOSAAVN -> SfIcons.GraphicEq // or some other icon
                 SourceKind.YOUTUBE -> SfIcons.PlayCircle
             },
@@ -1119,6 +1120,8 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
 @Composable
 private fun SourceConfig.statusLine(health: SourceHealth?): String = when {
     kind == SourceKind.YOUTUBE -> "Official-video fallback · always on"
+    kind == SourceKind.NOTEBURNER && !isComplete ->
+        "AAC 256 kbps · not lossless · tap to add a NoteBurner/addon server URL"
     !isComplete -> stringResource(R.string.source_setup_required)
     kind == SourceKind.JIOSAAVN -> stringResource(R.string.jiosaavn_mismatch_warning)
     // Downloads are a line of their own under this one — see [SourceRow].

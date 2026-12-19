@@ -173,6 +173,29 @@ enum class SourceKind(
         rank = 1,
     ),
 
+    /**
+     * NoteBurner, as in Spotishit's source list: an AAC 256 kbps option in
+     * the lossless order — after the FLAC trio by default, before the
+     * YouTube fallback. AAC 256 is NOT lossless and is never labelled so.
+     * No NoteBurner backend is bundled in wavr: this row is wired to the
+     * existing addon protocol (see SourceRegistry.build), so it serves
+     * audio only once the listener points it at a compatible NoteBurner /
+     * addon server URL. Until then it is incomplete, off, and skipped by
+     * the resolver — present in the list, honest about needing setup.
+     */
+    NOTEBURNER(
+        label = "NoteBurner",
+        detail = "AAC 256 kbps (not lossless). Needs a compatible NoteBurner/addon " +
+            "server URL — no backend is bundled in wavr yet.",
+        labels = listOf("AAC", "256 kbps", "Not lossless"),
+        needsServer = true,
+        canServeLossless = false,
+        worthPrefetching = true,
+        // Same rank as the FLAC trio so its place in the drag order on the
+        // Sources screen is the order the resolver actually walks.
+        rank = 1,
+    ),
+
     JIOSAAVN(
         label = "JioSaavn",
         detail = "Optional JioSaavn streams up to 320kbps AAC/MP4. Catalogue matching can select the wrong song.",
@@ -200,8 +223,11 @@ enum class SourceKind(
     ),
     ;
 
-    /** The built-in lossless sources. Off by default; permitted on the High rung. */
+    /** The built-in lossless (FLAC) sources. NoteBurner is deliberately not one. */
     val isLossless: Boolean get() = this == TIDAL || this == QOBUZ || this == MONOCHROME
+
+    /** Rows shown/dragged in the lossless order: the FLAC trio plus NoteBurner AAC256. */
+    val isInLosslessOrder: Boolean get() = isLossless || this == NOTEBURNER
 
     /** The broker-backed pair, which verify through the one-time captcha. Monochrome does not. */
     val isBrokerLossless: Boolean get() = this == TIDAL || this == QOBUZ

@@ -406,7 +406,7 @@ object AppSettings {
      * of its transition — see [DirectSourceGate][com.music.bitchord.playback.DirectSourceGate].
      * Automix analysis is untouched: it keeps reading its own YouTube Opus copy.
      */
-    val directSourceStream = MutableStateFlow(false)
+    val directSourceStream = MutableStateFlow(true)
 
     /**
      * The listener's word that their YouTube account has Premium, and that
@@ -1159,7 +1159,17 @@ object AppSettings {
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
         dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
-        directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
+        // Lossless-first is the default (1.11.49): a Spotify track waits for
+        // the lossless sources ranked above YouTube instead of starting on
+        // YouTube Opus and swapping up. One-time migration turns it on for
+        // existing installs too; turning it off afterwards sticks.
+        if (!prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM_DEFAULT_ON_V1, false)) {
+            prefs.edit()
+                .putBoolean(KEY_DIRECT_SOURCE_STREAM, true)
+                .putBoolean(KEY_DIRECT_SOURCE_STREAM_DEFAULT_ON_V1, true)
+                .apply()
+        }
+        directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, true)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
@@ -1322,7 +1332,10 @@ object AppSettings {
         discordStatus.value = prefs.getString(KEY_DISCORD_STATUS, "online").orEmpty()
         discordActivityType.value = prefs.getString(KEY_DISCORD_ACTIVITY_TYPE, "listening").orEmpty()
         discordActivityName.value = prefs.getString(KEY_DISCORD_ACTIVITY_NAME, "").orEmpty()
+        // The old shipped default named YouTube Music; a stored copy of it is
+        // not a user customisation, so clear it and let the Spotify default show.
         discordButton1Text.value = prefs.getString(KEY_DISCORD_BUTTON_1_TEXT, "").orEmpty()
+            .takeUnless { it == "Listen on YouTube Music" }.orEmpty()
         discordButton1Visible.value = prefs.getBoolean(KEY_DISCORD_BUTTON_1_VISIBLE, true)
         discordButton2Text.value = prefs.getString(KEY_DISCORD_BUTTON_2_TEXT, "").orEmpty()
         discordButton2Visible.value = prefs.getBoolean(KEY_DISCORD_BUTTON_2_VISIBLE, true)
@@ -2606,6 +2619,7 @@ object AppSettings {
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
     private const val KEY_DOLBY_ATMOS = "dolby_atmos"
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
+    private const val KEY_DIRECT_SOURCE_STREAM_DEFAULT_ON_V1 = "direct_source_stream_default_on_v1"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"

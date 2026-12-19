@@ -54,8 +54,8 @@ buildscript {
  * Deriving it here cannot drift. Local builds keep the hand-bumped code.
  */
 extra["bitchordVersionCode"] =
-    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000) ?: 65
-extra["bitchordVersionName"] = "1.11.48"
+    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000) ?: 66
+extra["bitchordVersionName"] = "1.11.49"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
