@@ -80,6 +80,8 @@ import androidx.compose.ui.unit.sp
 import com.music.bitchord.sharedui.resources.Res
 import com.music.bitchord.sharedui.resources.ic_logo
 import com.music.bitchord.ui.icons.BitChordIcons
+import com.music.bitchord.ui.player.MeshGradientBackground
+import com.music.bitchord.ui.player.WelcomeMeshPalettes
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
 import kotlin.math.sin
@@ -111,6 +113,11 @@ fun OnboardingScreen(
         modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
     ) {
+        MeshGradientBackground(
+            palette = WelcomeMeshPalettes.first(),
+            modifier = Modifier.fillMaxSize(),
+        )
+        // The mesh carries its own light scrim; wavr waves ride on top.
         AnimatedWaves(page)
         Box(
             Modifier.fillMaxSize().background(
