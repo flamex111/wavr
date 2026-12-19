@@ -1,3 +1,4 @@
+# wavr desktop 1.11.51: Spotify catalog/sources Spotishit-style with author permission + credit (shared catalog), UI/theme unchanged; phone Discord-all, login albums, zen music.
 # wavr desktop 1.11.50: signed-out Spotify public home (anonymous token), Podcasts/Radio/Artists shelves, 429 cooldown cap; phone Recently/Discord fixes.
 # wavr desktop 1.11.49: Discord Listen on Spotify + Spotify share link + lossless-first playback mirrored; phone login intro/outro reference flow.
 # wavr desktop 1.11.48: phone login real album covers + colourful badge centre notes — desktop unchanged.
