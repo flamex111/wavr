@@ -404,10 +404,10 @@ class WavrAppState(
                     }
                     buildList {
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
-                            add(HomeShelf("Recently played on Spotify", tracks.map { it.asShelfItem() }))
+                            add(HomeShelf("Recently played", tracks.map { it.asShelfItem() }))
                         }
                         top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
-                            add(HomeShelf("Your top tracks", tracks.map { it.asShelfItem() }))
+                            add(HomeShelf("Top artists & tracks", tracks.map { it.asShelfItem() }))
                         }
                         playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(
@@ -442,13 +442,13 @@ class WavrAppState(
                             )
                         }
                         newReleases.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(HomeShelf("New releases", list.map { album ->
+                            add(HomeShelf("New releases for you", list.map { album ->
                                 ShelfItem(album.name, album.artist, album.imageUrl, null,
                                     SPOTIFY_ALBUM_PREFIX + album.id)
                             }))
                         }
                         trending.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(HomeShelf("Trending on Spotify", list.map { playlist ->
+                            add(HomeShelf("Charts", list.map { playlist ->
                                 ShelfItem(playlist.name, playlist.owner.orEmpty(),
                                     playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
                             }))
@@ -516,7 +516,7 @@ class WavrAppState(
                         SavedAlbum(
                             id = item.browseId ?: "yt-$idx",
                             title = item.title,
-                            artist = item.subtitle.substringBefore("•").trim().ifBlank { "YouTube Music" },
+                            artist = item.subtitle.substringBefore("•").trim().ifBlank { "Spotify" },
                             year = Regex("""\b(19|20)\d{2}\b""").find(item.subtitle)?.value ?: "",
                             trackCount = 0,
                             thumbnailUrl = item.thumbnailUrl,
@@ -550,7 +550,7 @@ class WavrAppState(
                 _ui.update {
                     it.copy(
                         homeLoading = false,
-                        homeError = err.message ?: "Unable to reach YouTube Music",
+                        homeError = err.message ?: "Sign in with Spotify",
                     )
                 }
             }
@@ -1265,7 +1265,7 @@ class WavrAppState(
                         spotifyImport = it.spotifyImport.copy(
                             playlistName = name,
                             total = tracks.size,
-                            stageText = "Matching ${tracks.size} tracks on YouTube Music…",
+                            stageText = "Matching ${tracks.size} tracks…",
                         ),
                     )
                 }

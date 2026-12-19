@@ -98,7 +98,7 @@ fun SearchScreen(
             Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.accent, modifier = Modifier.size(19.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 if (ui.searchQuery.isEmpty()) {
-                    Text("Search songs, albums, artists on YouTube Music…", fontSize = 14.sp, color = colors.textTertiary)
+                    Text("Search songs, albums, artists on Spotify…", fontSize = 14.sp, color = colors.textTertiary)
                 }
                 BasicTextField(
                     value = ui.searchQuery,
@@ -192,7 +192,7 @@ fun SearchScreen(
             ui.searchResults.isEmpty() -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (ui.searchQuery.isBlank()) "Type anything and press Enter to search YouTube Music." else "No results found.",
+                        text = if (ui.searchQuery.isBlank()) "Type anything and press Enter to search Spotify." else "No results found.",
                         fontSize = 14.sp,
                         color = colors.textTertiary,
                     )

@@ -217,7 +217,7 @@ fun SettingsScreen(
                 )
                 SettingsSwitchRow(
                     title = "Autoplay radio",
-                    subtitle = "Extend queue with related YouTube Music tracks via QueueBuilder",
+                    subtitle = "Extend queue with related tracks",
                     checked = settings.autoplayEnabled,
                     onCheckedChange = onToggleAutoplay,
                 )
@@ -268,7 +268,7 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Spotify is the catalogue",
                     subtitle = "Home and Search come from Spotify when connected. " +
-                        "YouTube is only for the official video and audio fallback.",
+                        "Convert plays the artist's official video.",
                     checked = settings.spotifyPrimaryCatalog,
                     onCheckedChange = onToggleSpotifyPrimary,
                 )

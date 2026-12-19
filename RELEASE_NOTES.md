@@ -1,3 +1,4 @@
+# wavr desktop 1.11.46: Connect Spotify flow mirrored in shelf names (Recently played, Top artists & tracks, Charts, New releases for you); desktop login remains sp_dc paste.
 # wavr desktop: Spotify-only presented catalogue (shared with phone 1.11.46)
 
 - Signed-out Home/Search present Spotify sign-in/sections only; Spotify failure no longer falls back to YouTube shelves/search. YouTube stays internal for official-video convert. Desktop Spotify login is still sp_dc paste in Settings.
