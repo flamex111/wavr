@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
 import com.music.bitchord.R
+import com.music.bitchord.data.spotify.SpotifyCatalog
+import com.music.bitchord.ui.theme.SFProDisplay
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.WelcomeMeshPalettes
@@ -207,6 +211,19 @@ private fun AlbumOrbit() {
         animationSpec = infiniteRepeatable(tween(3_400, easing = LinearEasing), RepeatMode.Reverse),
         label = "badgeGlow",
     )
+    // Real song album art orbiting: Spotify new releases first, then
+    // trending/featured playlist covers. Pre-login Spotify may refuse;
+    // then cards stay gold-gradient with the badge fallback (never fake art).
+    var artUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        artUrls = runCatching {
+            val albums = runCatching { SpotifyCatalog.newReleases(12) }.getOrDefault(emptyList())
+                .mapNotNull { it.imageUrl }
+            val playlists = runCatching { SpotifyCatalog.featuredPlaylists(12) }.getOrDefault(emptyList())
+                .mapNotNull { it.imageUrl }
+            (albums + playlists).distinct().take(6)
+        }.getOrDefault(emptyList())
+    }
     val cardGradients = listOf(
         listOf(Champagne, GoldDeep), listOf(Gold, Bronze), listOf(Color(0xFF2A2118), GoldDeep),
         listOf(GoldDeep, Color(0xFF3A2C1A)), listOf(Champagne, Bronze), listOf(Bronze, Color(0xFF171208)),
@@ -223,6 +240,7 @@ private fun AlbumOrbit() {
             val cardSize = 52f + 16f * depth
             AlbumCard(
                 colors = colors,
+                imageUrl = artUrls.getOrNull(i),
                 modifier = Modifier
                     .offset(x = (cos(a) * 126f).dp, y = (sin(a) * 88f).dp)
                     .size(cardSize.dp)
@@ -238,13 +256,22 @@ private fun AlbumOrbit() {
 
 /** One gold-gradient album placeholder: vinyl disc, track lines. */
 @Composable
-private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier) {
+private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageUrl: String? = null) {
     Box(
         modifier.clip(RoundedCornerShape(14.dp))
             .background(Brush.linearGradient(colors))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp))
-            .padding(9.dp),
+            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(14.dp)),
     ) {
+        if (!imageUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            return@Box
+        }
+        Box(Modifier.fillMaxSize().padding(9.dp)) {
         Box(
             Modifier.size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f))
                 .border(1.dp, Gold.copy(alpha = 0.55f), CircleShape),
@@ -258,6 +285,7 @@ private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier) {
         ) {
             Box(Modifier.width(30.dp).height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)))
             Box(Modifier.width(20.dp).height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.30f)))
+        }
         }
     }
 }
@@ -494,7 +522,7 @@ private fun TopBar(page: Int, onBack: (() -> Unit)?) {
             Text(
                 text = "wavr",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontStyle = FontStyle.Italic, letterSpacing = (-0.4).sp,
+                    fontFamily = SFProDisplay, fontStyle = FontStyle.Italic, letterSpacing = (-0.4).sp,
                 ),
                 fontWeight = FontWeight.W600, color = Gold,
             )
@@ -517,7 +545,7 @@ private fun Title(text: String, centered: Boolean = false) {
     Text(
         text = text,
         style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.2).sp,
+            fontFamily = SFProDisplay, fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.2).sp,
         ),
         color = Color.White,
         textAlign = if (centered) TextAlign.Center else TextAlign.Start,
@@ -619,7 +647,7 @@ fun WavrLoginHeader(onClose: () -> Unit) {
                 Text(
                     text = "wavr",
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp,
+                        fontFamily = SFProDisplay, fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp,
                     ),
                     fontWeight = FontWeight.W600, color = Gold,
                 )

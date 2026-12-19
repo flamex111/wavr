@@ -338,3 +338,5 @@ overrides this file.
 - Lossless (Tidal/Qobuz) arrives automatically and faster; lyrics load faster.
 - Lock-screen player is opt-in now; output pill tap switches device.
 - Fast convert-to-video with synced lyrics; Smart Radio; Spotify tab removed from search.
+
+- Login orbit cards now show real Spotify album art (new releases, then trending/featured covers); gold badge fallback when Spotify refuses pre-login. SF Pro Display (bundled) on login titles/wordmark.
