@@ -1,9 +1,16 @@
 package com.music.bitchord.ui.onboarding
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -21,6 +28,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -78,6 +86,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,7 +95,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.music.bitchord.R
+import com.music.bitchord.data.LocalMediaRepository
+import com.music.bitchord.data.settings.AppSettings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -384,22 +401,15 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
             }
-            AsyncImage(
-                model = "https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-wavr-badge.png",
+            // The real wavr app icon Kris sent, bundled on the branch, drawn
+            // inside the ring. Local, so the reveal is never a blank ring while
+            // a network image loads.
+            Image(
+                painter = painterResource(R.drawable.wavr_icon_round),
                 contentDescription = "wavr",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
                     .graphicsLayer { alpha = ringDraw },
-            )
-            Text(
-                text = "wavr",
-                fontFamily = SFProDisplay,
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.W600,
-                fontSize = if (intro || outro) 32.sp else 22.sp,
-                letterSpacing = (-0.5).sp,
-                color = Champagne.copy(alpha = 0f),
-                modifier = Modifier.graphicsLayer { alpha = ringDraw },
             )
         }
     }
@@ -581,9 +591,57 @@ private fun ColumnScope.ConnectPage(
 
 @Composable
 private fun ColumnScope.AlmostPage(onBack: () -> Unit, onNext: () -> Unit) {
-    var notifications by rememberSaveable { mutableStateOf(true) }
-    var backgroundPlay by rememberSaveable { mutableStateOf(true) }
-    var musicFiles by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    // Notifications: the switch is Android's own permission, not a local flag.
+    // Turning it on asks the system. Once it has been refused, or when it is on
+    // and somebody wants it off, only the system page can change it.
+    fun notificationsGranted() =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+    var notificationsOn by remember { mutableStateOf(notificationsGranted()) }
+    var notificationsDenied by remember { mutableStateOf(false) }
+    val askNotifications = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationsOn = granted
+        notificationsDenied = !granted
+    }
+    // Back from that system page: read the answer rather than trust the switch.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val now = notificationsGranted()
+        notificationsOn = now
+        if (now) notificationsDenied = false
+    }
+    val openNotificationSettings = {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+            )
+        }
+    }
+
+    // Music files: the row is the app's own folder picker, the same
+    // OpenDocumentTree flow Settings > Local music uses, so the persisted grant
+    // and the stored URI are the ones the library already reads.
+    val localMusicFolder by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { folder ->
+        if (folder == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                folder,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        AppSettings.setLocalMusicFolderUri(folder.toString())
+    }
+
     Spacer(Modifier.height(26.dp))
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -596,18 +654,29 @@ private fun ColumnScope.AlmostPage(onBack: () -> Unit, onNext: () -> Unit) {
     Spacer(Modifier.height(26.dp))
     ToggleRow(
         Icons.Rounded.Notifications, "Notifications",
-        "New releases, downloads and replies", notifications,
-    ) { notifications = it }
+        "New releases, downloads and replies", notificationsOn,
+    ) { want ->
+        if (want && !notificationsDenied &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (want && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            notificationsOn = true
+        } else {
+            openNotificationSettings()
+        }
+    }
     Spacer(Modifier.height(12.dp))
-    ToggleRow(
+    NoteRow(
         Icons.Rounded.PlayArrow, "Background play",
-        "Keeps playing with the screen off", backgroundPlay,
-    ) { backgroundPlay = it }
+        "Music keeps playing with the screen off.",
+    )
     Spacer(Modifier.height(12.dp))
-    ToggleRow(
+    TapRow(
         Icons.Rounded.Folder, "Music files on this device",
-        "Show local songs in your library", musicFiles,
-    ) { musicFiles = it }
+        LocalMediaRepository.selectedFolderLabel(localMusicFolder)
+            ?: "Show local songs in your library",
+    ) { folderPicker.launch(null) }
     Spacer(Modifier.height(16.dp))
     Text(
         text = "No background-run popup: wavr asks the system only when a feature needs it.",
@@ -666,6 +735,77 @@ private fun ToggleRow(
                 uncheckedBorderColor = Color.Transparent,
             ),
         )
+    }
+}
+
+/** Same card as a toggle, but the whole row is the action and a chevron says so. */
+@Composable
+private fun TapRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(Gold.copy(alpha = 0.12f))
+                .border(1.dp, Gold.copy(alpha = 0.28f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, fontFamily = SFProDisplay,
+                fontSize = 16.sp, fontWeight = FontWeight.W700, color = Color.White,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                subtitle, fontFamily = SFProDisplay,
+                fontSize = 13.sp, color = Color.White.copy(alpha = 0.52f),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Icon(
+            BitChordIcons.ChevronRight, contentDescription = null,
+            tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+/** A row that has nothing to choose: it states what the app does. */
+@Composable
+private fun NoteRow(icon: ImageVector, title: String, body: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(Gold.copy(alpha = 0.12f)).border(1.dp, Gold.copy(alpha = 0.28f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                title, fontFamily = SFProDisplay,
+                fontSize = 16.sp, fontWeight = FontWeight.W700, color = Color.White,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                body, fontFamily = SFProDisplay,
+                fontSize = 13.sp, color = Color.White.copy(alpha = 0.52f),
+            )
+        }
     }
 }
 
