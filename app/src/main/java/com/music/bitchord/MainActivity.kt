@@ -155,6 +155,7 @@ import com.music.bitchord.data.listentogether.JamInviteLink
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.NerdStats
+import com.music.bitchord.data.discord.discordAudioQualityLine
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
@@ -1171,17 +1172,52 @@ private fun BitChordApp(
     val discordContext = LocalContext.current
     val discordToken by AppSettings.discordToken.collectAsStateWithLifecycle()
     val discordEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
+    val discordUseDetails by AppSettings.discordUseDetails.collectAsStateWithLifecycle()
+    val discordShowQuality by AppSettings.discordShowAudioQuality.collectAsStateWithLifecycle()
+    val discordStatus by AppSettings.discordStatus.collectAsStateWithLifecycle()
+    val discordActivityType by AppSettings.discordActivityType.collectAsStateWithLifecycle()
+    val discordActivityName by AppSettings.discordActivityName.collectAsStateWithLifecycle()
+    val discordButton1Text by AppSettings.discordButton1Text.collectAsStateWithLifecycle()
+    val discordButton1Visible by AppSettings.discordButton1Visible.collectAsStateWithLifecycle()
+    val discordButton2Text by AppSettings.discordButton2Text.collectAsStateWithLifecycle()
+    val discordButton2Visible by AppSettings.discordButton2Visible.collectAsStateWithLifecycle()
+    val discordNerdStats by NerdStats.current.collectAsStateWithLifecycle()
+    val discordQualityLine = if (discordShowQuality) discordAudioQualityLine(discordNerdStats) else null
     // One gateway instance, reused: a fresh DiscordRPC per track/play
     // toggle leaked connections and duplicated presences.
     val discordRpc = remember(discordContext, discordToken) {
         if (discordToken.isBlank()) null
         else com.music.bitchord.data.discord.DiscordRPC(discordContext, discordToken)
     }
-    LaunchedEffect(player.song?.videoId, player.isPlaying, discordRpc, discordEnabled) {
+    // Every Discord setting reaches the card (1.11.51): status, activity
+    // type/name, both buttons, details/state and the audio-quality line —
+    // before this the sender used defaults whatever the screen showed.
+    // Re-sends on resume and on any setting change; pause sends nothing new
+    // (timestamps would keep counting), resume re-syncs the bar.
+    LaunchedEffect(
+        player.song?.videoId, player.isPlaying, discordRpc, discordEnabled,
+        discordUseDetails, discordShowQuality, discordStatus,
+        discordActivityType, discordActivityName, discordButton1Text,
+        discordButton1Visible, discordButton2Text, discordButton2Visible,
+        discordQualityLine,
+    ) {
         val song = player.song ?: return@LaunchedEffect
         if (!discordEnabled || discordRpc == null || !player.isPlaying) return@LaunchedEffect
         runCatching {
-            discordRpc.updateSong(song, player.position.positionMs, player.durationMs)
+            discordRpc.updateSong(
+                song = song,
+                currentPlaybackTimeMillis = player.position.positionMs,
+                durationMillis = player.durationMs,
+                useDetails = discordUseDetails,
+                status = discordStatus.ifEmpty { "online" },
+                button1Text = discordButton1Text,
+                button1Visible = discordButton1Visible,
+                button2Text = discordButton2Text,
+                button2Visible = discordButton2Visible,
+                activityType = discordActivityType.ifEmpty { "listening" },
+                activityName = discordActivityName,
+                audioQuality = discordQualityLine,
+            )
         }.onFailure { android.util.Log.w("BitChord", "Discord presence failed: ${it.message}") }
     }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()

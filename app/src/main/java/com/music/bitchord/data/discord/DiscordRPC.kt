@@ -23,13 +23,13 @@ import java.util.Locale
  * The presence Discord renders from one [updateSong] call:
  *
  * ```
- *   Listening to BitChord          <- activityName, or the app's own name
+ *   Listening to wavr          <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
  *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
  *   [ Listen on Spotify       ]    <- button 1
- *   [ Visit BitChord           ]   <- button 2
+ *   [ Visit wavr           ]   <- button 2
  * ```
  */
 class DiscordRPC(
@@ -72,17 +72,18 @@ class DiscordRPC(
     ) = runCatching {
         val currentTime = System.currentTimeMillis()
 
-        val adjustedPlaybackTime = (currentPlaybackTimeMillis / playbackSpeed).toLong()
+        val speed = if (playbackSpeed > 0f) playbackSpeed else 1.0f
+        val adjustedPlaybackTime = (currentPlaybackTimeMillis.coerceAtLeast(0) / speed).toLong()
         val calculatedStartTime = currentTime - adjustedPlaybackTime
 
-        val songTitleWithRate = if (playbackSpeed != 1.0f) {
-            "${song.title} [${String.format(Locale.ROOT, "%.2fx", playbackSpeed)}]"
+        val songTitleWithRate = if (speed != 1.0f) {
+            "${song.title} [${String.format(Locale.ROOT, "%.2fx", speed)}]"
         } else {
             song.title
         }
 
-        val remainingDuration = durationMillis - currentPlaybackTimeMillis
-        val adjustedRemainingDuration = (remainingDuration / playbackSpeed).toLong()
+        val remainingDuration = (durationMillis - currentPlaybackTimeMillis).coerceAtLeast(0)
+        val adjustedRemainingDuration = (remainingDuration / speed).toLong()
 
         val buttonsList = mutableListOf<Pair<String, String>>()
         if (button1Visible) {
@@ -90,14 +91,14 @@ class DiscordRPC(
                 button1Text.ifEmpty { DEFAULT_BUTTON_1 },
                 song,
             )
-            buttonsList.add(resolvedText to spotifyUrl(song))
+            buttonsList.add(resolvedText.take(32) to spotifyUrl(song))
         }
         if (button2Visible) {
             val resolvedText = resolveVariables(
                 button2Text.ifEmpty { DEFAULT_BUTTON_2 },
                 song,
             )
-            buttonsList.add(resolvedText to PROJECT_URL)
+            buttonsList.add(resolvedText.take(32) to PROJECT_URL)
         }
 
         val type = when (activityType) {
@@ -110,9 +111,9 @@ class DiscordRPC(
         val name = activityName.ifEmpty { appName() }
 
         setActivity(
-            name = name,
-            details = songTitleWithRate,
-            state = song.artist,
+            name = name.take(128),
+            details = songTitleWithRate.take(128),
+            state = song.artist.take(128),
             detailsUrl = spotifyUrl(song),
             // Asked for at a size Discord's own card actually draws — the row
             // thumbnail our lists use is 160px and reads soft blown up to the
@@ -131,7 +132,7 @@ class DiscordRPC(
             // The card's optional third information line. Kept absent for
             // ordinary lossy streams so Discord only calls attention to a
             // measured premium format.
-            largeText = audioQuality,
+            largeText = audioQuality?.take(128),
             smallText = null,
             buttons = if (buttonsList.isNotEmpty()) buttonsList else null,
             type = type,
@@ -142,6 +143,8 @@ class DiscordRPC(
             applicationId = DiscordApplication.ID,
             status = status,
         )
+    }.onFailure {
+        android.util.Log.w("BitChord", "Discord presence failed: ${it.message}")
     }
 
     /**
@@ -154,10 +157,10 @@ class DiscordRPC(
         context.getString(R.string.app_name).removeSuffix(" Dev")
 
     companion object {
-        const val PROJECT_URL = "https://github.com/kushagrasinghx/BitChord"
+        const val PROJECT_URL = "https://github.com/flamex111/wavr"
 
         const val DEFAULT_BUTTON_1 = "Listen on Spotify"
-        const val DEFAULT_BUTTON_2 = "Visit BitChord"
+        const val DEFAULT_BUTTON_2 = "Visit wavr"
 
         /** Discord draws the sleeve at roughly 96dp; 480px covers it on any density. */
         private const val ART_PX = 480

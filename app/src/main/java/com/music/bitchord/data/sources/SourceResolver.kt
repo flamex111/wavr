@@ -920,7 +920,7 @@ object SourceResolver {
      * hand an undescribed URL to the decoder and let it work the codec out.
      */
     internal fun beatsYouTubeAac(candidate: StreamFormat): Boolean =
-        (candidate.kbps ?: 0) > YOUTUBE_BEST_AAC_KBPS
+        (candidate.kbps ?: 0) >= YOUTUBE_BEST_AAC_KBPS
 
     /**
      * Whether [candidate] is enough better than [playing] to be worth the
@@ -1698,5 +1698,5 @@ object SourceResolver {
      * which lands around 160, and a lossy module tier, which is 320. Anything
      * much smaller would start firing on differences no one can hear.
      */
-    private const val UPGRADE_MIN_GAIN_KBPS = 96
+    private const val UPGRADE_MIN_GAIN_KBPS = 64 // NoteBurner AAC256 over Opus ~171 clears
 }

@@ -300,7 +300,7 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
         label = "ringSize",
     )
     val cardsAlpha by animateFloatAsState(
-        targetValue = if (intro || outro) 0.85f else if (page == PAGE_CONNECT) 0.35f else 0f,
+        targetValue = if (intro || outro) 0.95f else if (page == PAGE_CONNECT) 0.80f else 0.30f,
         animationSpec = tween(420),
         label = "cardsAlpha",
     )
@@ -316,17 +316,17 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
                 .mapNotNull { it.imageUrl }
             val playlists = runCatching { SpotifyCatalog.featuredPlaylists(12) }.getOrDefault(emptyList())
                 .mapNotNull { it.imageUrl }
-            (albums + playlists).distinct().take(6)
+            (albums + playlists).distinct().take(10)
         }.getOrDefault(emptyList())
-        if (live.size >= 3) artUrls = live + BUNDLED_COVERS.drop(live.size)
+        if (live.size >= 3) artUrls = (live + BUNDLED_COVERS).distinct().take(10)
     }
     val cardGradients = listOf(
         listOf(Champagne, GoldDeep), listOf(Gold, Bronze), listOf(Color(0xFF2A2118), GoldDeep),
         listOf(GoldDeep, Color(0xFF3A2C1A)), listOf(Champagne, Bronze), listOf(Bronze, Color(0xFF171208)),
     )
     // One ellipse for every card: same centre, same radii, evenly spaced.
-    val orbitX = 132f
-    val orbitY = 76f
+    val orbitX = 150f
+    val orbitY = 88f
     Box(Modifier.fillMaxWidth().height(252.dp), contentAlignment = Alignment.Center) {
         // Breathing gold glow behind the ring.
         Box(
@@ -344,18 +344,22 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
             )
         }
         if (cardsAlpha > 0.01f) {
-            cardGradients.forEachIndexed { i, colors ->
-                val a = angle + i * (2 * PI / cardGradients.size).toFloat()
+            // Ten real album covers on the one ellipse (1.11.51): bundled
+            // chart art first frame, live Spotify covers replace/add.
+            val cardCount = maxOf(artUrls.size, 6).coerceAtMost(10)
+            repeat(cardCount) { i ->
+                val colors = cardGradients[i % cardGradients.size]
+                val a = angle + i * (2 * PI / cardCount).toFloat()
                 val depth = (sin(a) + 1f) / 2f // 0 far side, 1 near side
-                val cardSize = 36f + 13f * depth
+                val cardSize = 42f + 20f * depth
                 AlbumCard(
                     colors = colors,
-                    imageUrl = artUrls.getOrNull(i),
+                    imageUrl = artUrls.getOrNull(i % artUrls.size),
                     modifier = Modifier
                         .offset(x = (cos(a) * orbitX).dp, y = (sin(a) * orbitY).dp)
                         .size(cardSize.dp)
                         .graphicsLayer {
-                            alpha = cardsAlpha * (0.30f + 0.55f * depth) * ringDraw
+                            alpha = cardsAlpha * (0.45f + 0.55f * depth) * ringDraw
                             rotationZ = -6f + 12f * depth
                         },
                 )
@@ -963,7 +967,7 @@ private object ZenFlute {
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .build(),
                 )
@@ -972,7 +976,7 @@ private object ZenFlute {
                 .build()
         }.getOrNull() ?: return
         runCatching { audioTrack.write(pcm, 0, pcm.size) }
-        runCatching { audioTrack.setLoopPoints(0, pcm.size, -1) }
+        runCatching { audioTrack.setLoopPoints(0, pcm.size / 2, -1) }
         runCatching { audioTrack.setVolume(1.0f) }
         track = audioTrack
         if (!muted) runCatching { audioTrack.play() }
@@ -993,15 +997,23 @@ private object ZenFlute {
         track = null
     }
 
-    // Pre-render one full loop so playback starts instantly and never
-    // starves on a writer thread. Peak level is clearly audible (~0.75).
+    // Pre-render one full loop, stereo, so playback starts instantly and
+    // never starves on a writer thread. Proper zen voicing (1.11.51): the
+    // old mono render was harsh — loud drone, 0.35 breath noise and hard
+    // linear envelopes. Now: smoothstep attack/release, soft harmonics,
+    // whisper-quiet breath, a low drone, gentle stereo echo (temple-room
+    // feel) and soft clipping. Original phrase, nothing sampled.
     private fun renderLoop(sampleRate: Int): ShortArray {
         val totalSeconds = phrase.sumOf { it.second }
         val total = (totalSeconds * sampleRate).toInt()
-        val out = ShortArray(total)
+        val mono = DoubleArray(total)
         var phase = 0.0
         var noise = 0.0
         var seed = 12_345L
+        fun smooth(x: Double): Double {
+            val c = x.coerceIn(0.0, 1.0)
+            return c * c * (3.0 - 2.0 * c)
+        }
         for (sample in 0 until total) {
             val t = sample.toDouble() / sampleRate
             var pos = t
@@ -1014,29 +1026,40 @@ private object ZenFlute {
             }
             var flute = 0.0
             if (freq > 0.0) {
-                val attack = minOf(1.0, noteT / 0.22)
-                val release = minOf(1.0, (noteLen - noteT) / 0.7)
-                val env = attack * release
-                val vibDepth = 0.004 * minOf(1.0, noteT / 1.2)
-                val vib = 1.0 + vibDepth * sin(2 * PI * 4.6 * t)
-                val scoop = 1.0 - 0.012 * kotlin.math.exp(-noteT * 3.0)
+                // Long breath in, longer breath out — shakuhachi, not synth.
+                val env = smooth(noteT / 0.55) * smooth((noteLen - noteT) / 1.1)
+                val vibDepth = 0.0035 * smooth((noteT - 0.7) / 1.4)
+                val vib = 1.0 + vibDepth * sin(2 * PI * 4.4 * t)
+                val scoop = 1.0 - 0.008 * kotlin.math.exp(-noteT * 2.2)
                 phase += 2 * PI * freq * vib * scoop / sampleRate
                 seed = seed * 6_364_136_223_846_793_005L + 1_442_695_040_888_963_407L
                 val white = ((seed ushr 33).toDouble() / (Int.MAX_VALUE.toDouble() / 2.0)) - 1.0
-                noise += 0.06 * (white - noise)
+                noise += 0.025 * (white - noise)
                 flute = env * (
                     sin(phase) +
-                        0.30 * sin(2 * phase) +
-                        0.10 * sin(3 * phase) +
-                        0.35 * noise
+                        0.16 * sin(2 * phase) +
+                        0.04 * sin(3 * phase) +
+                        0.10 * noise
                     )
             }
-            val drone = 0.20 * sin(2 * PI * DRONE * t) +
-                0.06 * sin(2 * PI * DRONE * 2 * t)
-            // Short 0.35s fade only, so the first note is heard right away.
-            val fadeIn = minOf(1.0, t / 0.35)
-            val level = (flute * 0.52 + drone) * fadeIn
-            out[sample] = (level * Short.MAX_VALUE).toInt()
+            val drone = 0.07 * sin(2 * PI * DRONE * t) +
+                0.02 * sin(2 * PI * DRONE * 2 * t)
+            val fadeIn = smooth(t / 0.8)
+            mono[sample] = (flute * 0.42 + drone) * fadeIn
+        }
+        // Stereo echo: two quiet taps, slightly different per ear.
+        val out = ShortArray(total * 2)
+        val tapL = (0.31 * sampleRate).toInt()
+        val tapR = (0.43 * sampleRate).toInt()
+        for (sample in 0 until total) {
+            val dry = mono[sample]
+            val echoL = if (sample >= tapL) mono[sample - tapL] * 0.22 else 0.0
+            val echoR = if (sample >= tapR) mono[sample - tapR] * 0.18 else 0.0
+            val left = kotlin.math.tanh((dry + echoL) * 1.15) * 0.72
+            val right = kotlin.math.tanh((dry + echoR) * 1.15) * 0.72
+            out[sample * 2] = (left * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            out[sample * 2 + 1] = (right * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return out

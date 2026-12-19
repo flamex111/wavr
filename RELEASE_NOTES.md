@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.51
+
+- Spotify playback/catalog/sources Spotishit (obeliskbots/spotishit) jaisa, author ki permission ke saath, credit Spotishit ko: Spotify catalog (home/search/artist/library pathfinder), lossless sources pehle (Qobuz/Tidal/Monochrome sab ON, verify nahi, NoteBurner AAC 256 uske baad), YouTube sirf official video/fallback. UI/theme wavr wala hi, koi change nahi.
+- Discord sab: card pe status, activity type/name, dono buttons, details/state, audio quality line — jo Discord screen pe set hai wahi card pe jata hai; Listen on Spotify + Visit wavr.
+- Login pe album covers zyada (10), bade aur saaf dikhte hain; Japanese zen flute music proper soft stereo, ghatiya wala gaya.
+
 ## v1.11.50
 
 - Recently Played ab Spotify session se khulta hai, sign-in wala gate gaya; Home pe bhi wahi list.

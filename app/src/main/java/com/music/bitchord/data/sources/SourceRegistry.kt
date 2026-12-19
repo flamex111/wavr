@@ -160,7 +160,7 @@ object SourceRegistry {
         val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
         val losslessOrderDone = prefs.getBoolean(KEY_LOSSLESS_ORDER_V1, false)
-        val monochromeDefaultOnDone = prefs.getBoolean(KEY_MONOCHROME_DEFAULT_ON_V1, false)
+        val monochromeDefaultOnDone = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V2, false)
         val after = sourcesForInit(
             stored,
             forceJioSaavnOff = !jioOptInMigrationDone,
@@ -178,7 +178,7 @@ object SourceRegistry {
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
                 .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
                 .putBoolean(KEY_LOSSLESS_ORDER_V1, true)
-                .putBoolean(KEY_MONOCHROME_DEFAULT_ON_V1, true)
+                .putBoolean(KEY_LOSSLESS_ALL_ON_V2, true)
                 .apply()
         }
     }
@@ -727,8 +727,10 @@ object SourceRegistry {
     private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
     /** One-shot migration: lossless default order Qobuz, Tidal, Monochrome. */
     private const val KEY_LOSSLESS_ORDER_V1 = "lossless_order_v1"
-    /** One-shot migration: Monochrome on by default for lossless-first playback. */
-    private const val KEY_MONOCHROME_DEFAULT_ON_V1 = "monochrome_default_on_v1"
+    /** One-shot migration v2 (1.11.51): Qobuz+Tidal+Monochrome all on, no
+     * verify, Spotishit-style. New key because v1 may already have run when
+     * only Monochrome was forced on, leaving Tidal/Qobuz off. */
+    private const val KEY_LOSSLESS_ALL_ON_V2 = "lossless_all_on_v2"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }
