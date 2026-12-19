@@ -1,0 +1,120 @@
+/*
+ * Ported from Spotishit's ConnectManager (github.com/obeliskbots/spotishit,
+ * AGPL-3.0) with the author's permission. Slimmed to wavr's needs: register
+ * this phone as a Spotify Connect device, report what it plays, and obey the
+ * transport commands Spotify's own apps send back.
+ */
+package com.music.bitchord.data.spotify.connect
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import com.music.bitchord.BuildConfig
+import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.spotify.connect.auth.ClientTokenClient
+import com.music.bitchord.data.spotify.connect.auth.WavrSpotifyTokenProvider
+
+/**
+ * Application-scoped entry point for Spotify Connect. Call [init] once from the
+ * application; everything else is safe to call from any thread.
+ */
+object SpotifyConnect {
+
+    private const val TAG = "SpotifyConnect"
+    private const val PREFS_NAME = "wavr_spotify_connect"
+    private const val SAMPLE_INTERVAL_MS = 1_000L
+
+    private val lock = Any()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @Volatile private var storage: SharedPreferencesConnectStorage? = null
+    @Volatile private var host: WavrConnectHost? = null
+    @Volatile private var coordinator: ConnectSessionCoordinator? = null
+    @Volatile private var sampling = false
+
+    private val sampleTick = object : Runnable {
+        override fun run() {
+            val h = host ?: return
+            val c = coordinator ?: return
+            runCatching { c.onPlaybackSnapshot(h.currentSnapshot()) }
+                .onFailure { Log.w(TAG, "snapshot failed: ${it.message}") }
+            if (sampling) mainHandler.postDelayed(this, SAMPLE_INTERVAL_MS)
+        }
+    }
+
+    @JvmStatic
+    fun init(context: Context) {
+        val app = context.applicationContext
+        synchronized(lock) {
+            if (coordinator != null) return
+            val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val store = SharedPreferencesConnectStorage(prefs)
+            storage = store
+            val clientToken = ClientTokenClient(
+                store = store,
+                softwareVersion = "${BuildConfig.VERSION_NAME}.wavr",
+            )
+            val bridge = WavrConnectHost(app)
+            host = bridge
+            val coord = ConnectSessionCoordinator(
+                storage = store,
+                tokenProvider = WavrSpotifyTokenProvider(app),
+                clientTokenClient = clientToken,
+                softwareVersion = BuildConfig.VERSION_NAME,
+                displayName = ConnectDeviceName.of(app),
+                isModeEnabled = { SpotifyMode.enabled(app) },
+            )
+            coordinator = coord
+            coord.initialize(control = bridge) { status ->
+                Log.d(TAG, "status: ${status.statusText} ready=${status.ready} auth=${status.authenticated}")
+            }
+            startSampling()
+            Log.d(TAG, "initialized as '${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)}")
+        }
+    }
+
+    private fun startSampling() {
+        if (sampling) return
+        sampling = true
+        mainHandler.postDelayed(sampleTick, SAMPLE_INTERVAL_MS)
+    }
+
+    @JvmStatic
+    fun onAuthChanged(context: Context) {
+        init(context)
+        coordinator?.onAuthenticationOrModeChanged()
+    }
+
+    @JvmStatic
+    fun onScreenStateChanged(interactive: Boolean) {
+        coordinator?.onScreenStateChanged(interactive)
+    }
+
+    @JvmStatic
+    fun isEnabled(context: Context): Boolean {
+        val store = storage ?: SharedPreferencesConnectStorage(
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        )
+        return store.isConnectEnabled()
+    }
+
+    @JvmStatic
+    fun setEnabled(context: Context, enabled: Boolean) {
+        init(context)
+        coordinator?.setConnectEnabled(enabled)
+    }
+
+    @JvmStatic
+    fun queryStatus(): ConnectStatus = coordinator?.queryStatus() ?: ConnectStatus()
+
+    @JvmStatic
+    fun getRemoteDevices(): List<ConnectDevice> = coordinator?.getRemoteDevices().orEmpty()
+
+    @JvmStatic
+    fun logs(): List<String> = coordinator?.logsSnapshot().orEmpty()
+
+    @JvmStatic
+    fun reconnect() {
+        coordinator?.reconnectNow()
+    }
+}
