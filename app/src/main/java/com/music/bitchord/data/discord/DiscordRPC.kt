@@ -111,6 +111,20 @@ class DiscordRPC(
 
         val name = activityName.ifEmpty { appName() }
 
+        // What actually goes out, and over which socket. "sent" below only says
+        // the frame was handed to the gateway, so a card that never appears needs
+        // these facts to tell a dead session from a rejected payload.
+        val artworkUrl = song.artworkAt(ART_PX)
+            ?.let { youTubeThumbnailFallback(it) ?: it }
+            ?.takeIf { it.startsWith("http") }
+        TrackLog.d(
+            "BitChord",
+            "Discord presence push: socket=${isRpcRunning()} app=${DiscordApplication.ID} " +
+                "type=$type art=${artworkUrl?.let { "external" } ?: "none"} " +
+                "button1=${buttonsList.firstOrNull()?.second ?: "-"}",
+            about = song.videoId,
+        )
+
         setActivity(
             name = name.take(128),
             details = songTitleWithRate.take(128),
@@ -125,10 +139,7 @@ class DiscordRPC(
             // draws the BitChord application's own icon in its place.
             // Discord fetches it with no fallback, so a YouTube cover goes at
             // the size every video has rather than one an old upload 404s on.
-            largeImage = song.artworkAt(ART_PX)
-                ?.let { youTubeThumbnailFallback(it) ?: it }
-                ?.takeIf { it.startsWith("http") }
-                ?.let(RpcImage::ExternalImage),
+            largeImage = artworkUrl?.let(RpcImage::ExternalImage),
             smallImage = null,
             // The card's optional third information line. Kept absent for
             // ordinary lossy streams so Discord only calls attention to a
