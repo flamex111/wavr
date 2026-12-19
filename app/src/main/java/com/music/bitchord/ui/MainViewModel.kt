@@ -4096,18 +4096,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             artistName = title,
                         )
                         setSongs(UiState.Success(page.allTracks.map { it.asPendingSong() }))
-                        val albumShelf = page.albums.takeIf { it.isNotEmpty() }?.let { albums ->
-                            HomeShelf("Albums", albums.map { album ->
-                                ShelfItem(
-                                    title = album.name,
-                                    subtitle = album.artist,
-                                    thumbnailUrl = album.imageUrl,
-                                    videoId = null,
-                                    browseId = SPOTIFY_ALBUM_PREFIX + album.id,
-                                )
-                            })
-                        }
-                        if (albumShelf != null) setSections(listOf(albumShelf))
+                        // Spotify-style discography shelves (1.11.54):
+                        // Albums, then Singles & EPs, then Compilations.
+                        fun releaseShelf(title: String, albums: List<com.music.bitchord.data.spotify.SpotifyAlbum>) =
+                            albums.takeIf { it.isNotEmpty() }?.let { list ->
+                                HomeShelf(title, list.map { album ->
+                                    ShelfItem(
+                                        title = album.name,
+                                        subtitle = listOfNotNull(
+                                            album.releaseType?.lowercase()
+                                                ?.replaceFirstChar { it.uppercase() },
+                                            album.artist.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · "),
+                                        thumbnailUrl = album.imageUrl,
+                                        videoId = null,
+                                        browseId = SPOTIFY_ALBUM_PREFIX + album.id,
+                                    )
+                                })
+                            }
+                        val albumShelves = listOfNotNull(
+                            releaseShelf("Albums", page.albums.filter {
+                                it.releaseType == null || it.releaseType == "ALBUM"
+                            }),
+                            releaseShelf("Singles & EPs", page.albums.filter {
+                                it.releaseType == "SINGLE" || it.releaseType == "EP"
+                            }),
+                            releaseShelf("Compilations", page.albums.filter {
+                                it.releaseType == "COMPILATION"
+                            }),
+                        )
+                        val albumShelf = albumShelves.firstOrNull()
+                        if (albumShelves.isNotEmpty()) setSections(albumShelves)
                         launch {
                             val videos = YtMusicRepository.artistOfficialVideos(title)
                                 .getOrDefault(emptyList())
@@ -4127,7 +4146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                         durationText = video.durationText,
                                     )
                                 })
-                                setSections(listOfNotNull(albumShelf, videoShelf))
+                                setSections(albumShelves + videoShelf)
                             }
                         }
                         page.allTracks

@@ -345,8 +345,41 @@ object SpotifyLibrary {
         }
     }
 
+    // 1.11.54 pacing: Home fires a dozen shelves at once; back-to-back
+    // Pathfinder starts tripped Spotify's 429 (libraryV3 screenshot).
+    // Reserve start slots 250ms apart; calls still overlap in flight.
+    private val paceLock = Any()
+    private var nextSlotMs = 0L
+
+    private fun pace() {
+        val wait = synchronized(paceLock) {
+            val now = System.currentTimeMillis()
+            val start = maxOf(now, nextSlotMs)
+            nextSlotMs = start + 250L
+            start - now
+        }
+        if (wait > 0) Thread.sleep(wait)
+    }
+
     private fun gql(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>): JsonObject {
+        // One in-place 429 retry: wait out a short cooldown and ask
+        // again instead of surfacing "rate-limited; retry in 6s" raw.
+        var retried = false
+        while (true) {
+            try {
+                return gqlOnce(operation, hash, variables, headers)
+            } catch (limited: SpotifyRateLimitedException) {
+                if (retried || limited.retryAfterMs > 10_000L) throw limited
+                retried = true
+                Log.w(TAG, "$operation 429; waiting ${limited.retryAfterMs}ms, one retry")
+                Thread.sleep(limited.retryAfterMs + 250L)
+            }
+        }
+    }
+
+    private fun gqlOnce(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>): JsonObject {
         throwIfRateLimited(operation)
+        pace()
         val body = buildJsonObject {
             put("variables", variables)
             put("operationName", operation)

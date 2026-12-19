@@ -556,6 +556,18 @@ private fun RichPresencePreview(
     button2Visible: Boolean,
 ) {
     val context = LocalContext.current
+    // Preview button resolves the real Spotify track too (1.11.54),
+    // never an artist-name search.
+    var resolvedSpotifyId by remember(song?.videoId) { mutableStateOf(song?.spotifyId) }
+    LaunchedEffect(song?.videoId) {
+        val current = song ?: return@LaunchedEffect
+        if (current.spotifyId.isNullOrBlank()) {
+            resolvedSpotifyId = runCatching {
+                com.music.bitchord.data.spotify.SpotifyCatalog
+                    .findTrackId(current.title, current.artist)
+            }.getOrNull()
+        }
+    }
     val title = song?.title ?: stringResource(R.string.widget_preview_title)
     val artist = song?.artist ?: stringResource(R.string.widget_preview_artist)
 
@@ -632,8 +644,11 @@ private fun RichPresencePreview(
                 enabled = song != null,
                 onClick = {
                     song?.let {
+                        val target = if (resolvedSpotifyId != null) {
+                            it.copy(spotifyId = resolvedSpotifyId)
+                        } else it
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, DiscordRPC.spotifyUrl(it).toUri()),
+                            Intent(Intent.ACTION_VIEW, DiscordRPC.spotifyUrl(target).toUri()),
                         )
                     }
                 },

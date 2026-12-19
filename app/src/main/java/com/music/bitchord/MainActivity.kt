@@ -1206,9 +1206,21 @@ private fun BitChordApp(
         discordActivityType, discordActivityName, discordButton1Text,
         discordButton1Visible, discordButton2Text, discordButton2Visible,
     ) {
-        val song = player.song ?: return@LaunchedEffect
+        val rawSong = player.song ?: return@LaunchedEffect
         if (!discordEnabled || discordRpc == null || !player.isPlaying) return@LaunchedEffect
         delay(900L)
+        // Listen on Spotify must open the TRACK, not a Spotify search
+        // for the artist (1.11.54): rows that arrived without a
+        // Spotify id (radio/queue) resolve one by exact title+artist.
+        val song = if (rawSong.spotifyId.isNullOrBlank()) {
+            val resolvedId = runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                    com.music.bitchord.data.spotify.SpotifyCatalog
+                        .findTrackId(rawSong.title, rawSong.artist)
+                }
+            }.getOrNull()
+            if (resolvedId != null) rawSong.copy(spotifyId = resolvedId) else rawSong
+        } else rawSong
         withContext(NonCancellable) {
         runCatching {
             discordRpc.updateSong(

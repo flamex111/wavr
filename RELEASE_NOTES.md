@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.54
+
+- Artist page fast: naam pe click karte hi top songs + Albums / Singles & EPs / Compilations shelves Spotify jaisi — poori discography ek-ek karke load nahi hoti, isliye 20-25 second wala wait gaya. (Spotishit behaviour, dost ki permission + credit.)
+- Recently played box aur Home shelf ab bhara aata hai: Spotify recents seedha pehle, phir home, phir top — khali "Nothing played yet" nahi.
+- 429 wala error gaya: Spotify calls paced hain, rate-limit aaye toh chup-chaap ruk ke ek retry — screen pe raw "libraryV3 rate-limited" nahi dikhta, Retry button hai.
+- Discord Listen on Spotify ab seedha usi track pe khulta hai, artist naam search pe nahi — bina Spotify id wale song ka id pehle resolve hota hai.
+
 ## v1.11.53
 
 - Wavy wala Opus fix: Spotify song ab YouTube Opus pe chup-chaap nahi rukta — Spotify row audio track hai, video flag lossless search ko rok nahi sakta; Qobuz/Tidal/Monochrome order mein kahin bhi hon, lossless hamesha poochha jata hai (Spotishit behaviour, dost ki permission + credit). Cache/crossfade track pe bhi dusri lossless look chalti hai. Sources teeno phir se ON.

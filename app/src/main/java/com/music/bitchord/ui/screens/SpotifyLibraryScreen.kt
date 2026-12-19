@@ -66,8 +66,9 @@ fun SpotifyLibraryScreen(
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableStateOf(0) }
 
-    LaunchedEffect(cookie) {
+    LaunchedEffect(cookie, reload) {
         if (cookie.isBlank()) {
             playlists = emptyList()
             error = null
@@ -77,7 +78,16 @@ fun SpotifyLibraryScreen(
         error = null
         runCatching { SpotifyLibrary.playlists() }
             .onSuccess { playlists = it }
-            .onFailure { error = it.message }
+            .onFailure {
+                // Never raw "libraryV3 rate-limited (HTTP 429)" on screen.
+                error = if (it.message?.contains("429") == true ||
+                    it.message?.contains("rate-limit", ignoreCase = true) == true
+                ) {
+                    "Spotify is busy right now — tap Retry in a few seconds."
+                } else {
+                    it.message
+                }
+            }
         loading = false
     }
 
@@ -179,11 +189,14 @@ fun SpotifyLibraryScreen(
             }
             error?.let { message ->
                 item {
-                    Text(
-                        text = message,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
+                    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+                        Text(
+                            text = message,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { reload++ }) { Text("Retry") }
+                    }
                 }
             }
             item {
