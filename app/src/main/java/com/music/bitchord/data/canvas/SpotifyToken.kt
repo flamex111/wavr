@@ -56,6 +56,7 @@ object SpotifyToken {
     private const val TAG = "SpotifyToken"
     private const val BRIDGE_NAME = "BitChordSpotifyTokenBridge"
     private const val HARVEST_TIMEOUT_MS = 20_000L
+    private const val HARVEST_FAILURE_BACKOFF_MS = 60_000L
     private const val DEFAULT_TOKEN_LIFETIME_MS = 3_600_000L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -66,6 +67,9 @@ object SpotifyToken {
     @Volatile private var cachedAccessToken: String? = null
     @Volatile private var accessTokenExpiresAtMs = 0L
     @Volatile private var cachedClientId: String? = null
+
+    /** Last failed harvest, so an expired cookie is not re-harvested every track. */
+    @Volatile private var lastHarvestFailureAtMs = 0L
 
     @Volatile private var cachedSession: SessionInfo? = null
     @Volatile private var cachedClientToken: String? = null
@@ -107,6 +111,14 @@ object SpotifyToken {
         return harvestMutex.withLock {
             val stillNow = System.currentTimeMillis()
             cachedAccessToken?.let { if (stillNow < accessTokenExpiresAtMs - 30_000) return@withLock it }
+            // Silent renew, not a login loop: a failed mint (expired cookie,
+            // no network) backs off instead of loading the web player again
+            // for every track in the queue. The stored cookie itself is
+            // long-lived; the bearer is re-minted from it without the
+            // listener ever seeing a sign-in again.
+            if (stillNow - lastHarvestFailureAtMs < HARVEST_FAILURE_BACKOFF_MS) {
+                return@withLock null
+            }
 
             val context = appContext
             if (context == null) {
@@ -116,15 +128,39 @@ object SpotifyToken {
 
             val harvested = withContext(Dispatchers.Main) { harvestViaWebView(context, cookie) }
             if (harvested == null) {
+                lastHarvestFailureAtMs = System.currentTimeMillis()
                 Log.w(TAG, "token harvest failed or timed out")
                 return@withLock null
             }
+            lastHarvestFailureAtMs = 0L
+            captureRotatedCookie(cookie)
 
             cachedAccessToken = harvested.token
             accessTokenExpiresAtMs = harvested.expiresAt
             harvested.clientId?.let { cachedClientId = it }
             Log.d(TAG, "harvested access token, good until ${java.util.Date(harvested.expiresAt)}")
             harvested.token
+        }
+    }
+
+    /**
+     * Spotify rotates `sp_dc` from time to time. The harvest loads the real
+     * player with the stored cookie, so a rotated value is sitting in the
+     * WebView jar afterwards — keep it, or the stored copy ages out and the
+     * listener is asked to sign in again for no reason.
+     */
+    private fun captureRotatedCookie(previous: String) {
+        runCatching {
+            val raw = CookieManager.getInstance().getCookie("https://open.spotify.com")
+                ?: return
+            val rotated = raw.split(";")
+                .map { it.trim() }
+                .firstOrNull { it.startsWith("sp_dc=") }
+                ?.substringAfter("=")
+                ?.takeIf { it.isNotBlank() && it != previous }
+                ?: return
+            Log.d(TAG, "spotify session cookie rotated; keeping the new one")
+            AppSettings.setSpotifySpdcToken(rotated)
         }
     }
 

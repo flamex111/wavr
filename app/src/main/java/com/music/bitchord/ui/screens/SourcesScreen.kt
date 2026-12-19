@@ -244,7 +244,11 @@ fun SourcesScreen(
             // under a second heading would break the one thing this screen is
             // for.
             val addons = configs.filter { it.kind.isUserAdded }
-            val fixed = configs.filterNot { it.kind.isUserAdded }
+            // The lossless trio keeps stored-list order (Qobuz, Tidal,
+            // Monochrome by default) and is drag-reorderable like addons:
+            // that order is the order they are tried in.
+            val lossless = configs.filter { it.kind.isLossless }
+            val fixed = configs.filterNot { it.kind.isUserAdded || it.kind.isLossless }
                 .sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
@@ -310,6 +314,11 @@ fun SourcesScreen(
                             })
                         },
                         handle = handle,
+                        onToggleAutoDownload = if (config.kind.isLossless) {
+                            ({ enabled -> SourceRegistry.setAutoDownload(config.id, enabled) })
+                        } else {
+                            null
+                        },
                     )
                 }
 
@@ -319,12 +328,23 @@ fun SourcesScreen(
                 row = row,
             )
 
+            // Lossless sources in the listener's order, numbered on from
+            // the addons. Dragging rewrites the stored order the resolver
+            // walks; enabling one is its install/verify step, as before.
+            ReorderableAddons(
+                addons = lossless,
+                onReorder = { SourceRegistry.reorderLossless(it.map(SourceConfig::id)) },
+                row = { position, config, handle ->
+                    row(addons.size + position, config, handle)
+                },
+            )
+
             // No leading divider when addons came first: each of those wrappers
             // ends with one, which is what makes them all the same height for
             // the drag to measure against.
             fixed.forEachIndexed { index, config ->
                 if (index > 0) RowDivider()
-                row(addons.size + index + 1, config, null)
+                row(addons.size + lossless.size + index + 1, config, null)
             }
 
             // The one shut-out an addon can't tell apart from "not lossless":
@@ -826,6 +846,8 @@ private fun SourceRow(
      * rank is fixed by its kind.
      */
     handle: (@Composable () -> Unit)? = null,
+    /** Automatic lossless download switch; only the lossless kinds carry one. */
+    onToggleAutoDownload: ((Boolean) -> Unit)? = null,
 ) {
     // Dimmed for the same reason an off source is: it is not in the walk. The
     // switch stays where the user left it, so the row reads "on, but not
@@ -961,6 +983,32 @@ private fun SourceRow(
             // rather than found out from where a downloaded file came from.
             // Read off the stored manifest, so it holds while the server is
             // down too.
+            if (onToggleAutoDownload != null) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SfIcons.Download,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = "Auto-download FLAC when proved",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    IosSwitch(
+                        checked = config.autoDownload,
+                        onCheckedChange = onToggleAutoDownload,
+                    )
+                }
+            }
             if (config.kind == SourceKind.ADDON && config.isComplete) {
                 Row(
                     modifier = Modifier.padding(top = 2.dp),

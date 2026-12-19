@@ -103,6 +103,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // so those votes buy nothing — and they kept resetting that request.
         ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
         // The Spotify library and import live in the shared module; the tokens are the WebView's.
+        com.music.bitchord.data.spotify.SpotifyPlayMirror.init(this)
         SpotifyLibrary.auth = SpotifyLibrary.Auth {
             SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
         }

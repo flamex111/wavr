@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,6 +61,8 @@ fun SpotifyLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val cookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val primaryCatalog by AppSettings.spotifyPrimaryCatalog.collectAsStateWithLifecycle()
+    val playCountMirror by AppSettings.spotifyPlayCountMirror.collectAsStateWithLifecycle()
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -99,6 +102,53 @@ fun SpotifyLibraryScreen(
                     style = MaterialTheme.typography.displayLarge,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+            }
+        }
+        item {
+            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Spotify is the catalogue",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "Home, Search and Library come from Spotify. " +
+                                "YouTube is only for the official video and audio fallback.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = primaryCatalog,
+                        onCheckedChange = { AppSettings.setSpotifyPrimaryCatalog(it) },
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "Mirror plays to Spotify",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = "Plays the same track muted in a hidden Spotify " +
+                                "Web Player so Spotify registers the listen. " +
+                                "Best-effort mirroring — wavr cannot prove Spotify " +
+                                "counted a play, and Spotify's terms may treat " +
+                                "automated playback as misuse.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = playCountMirror,
+                        onCheckedChange = { AppSettings.setSpotifyPlayCountMirror(it) },
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
             }
         }
         if (cookie.isBlank()) {

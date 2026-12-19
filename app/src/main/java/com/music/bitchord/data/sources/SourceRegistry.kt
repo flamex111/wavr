@@ -74,6 +74,14 @@ data class SourceConfig(
      * the manifest is next read.
      */
     val bitchordAuth: Boolean? = null,
+    /**
+     * Automatic lossless download (1.11.44): when this source's FLAC is
+     * proved in playback (audition passed, swap landed), the track is
+     * queued for download without a tap. On by default for the built-in
+     * lossless kinds — installing/verifying one is the opt-in — and
+     * switchable per source on the Sources screen.
+     */
+    val autoDownload: Boolean = kind.isLossless,
 ) {
     /** The entry of [qualityOptions] in force: the pick while the addon still lists it, else its first. */
     val activeQuality: AddonQualityOption?
@@ -98,6 +106,7 @@ data class SourceConfig(
             checkValidLossless = other.checkValidLossless,
             qualityOptions = other.qualityOptions,
             bitchordAuth = other.bitchordAuth,
+            autoDownload = other.autoDownload,
         )
 
     /** What the sources screen and the player show. Never blank. */
@@ -150,17 +159,23 @@ object SourceRegistry {
 
         val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
-        val after = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
+        val losslessOrderDone = prefs.getBoolean(KEY_LOSSLESS_ORDER_V1, false)
+        val after = sourcesForInit(
+            stored,
+            forceJioSaavnOff = !jioOptInMigrationDone,
+            orderLosslessDefault = !losslessOrderDone,
+        )
 
         // Publish state and the migration marker in one preferences edit. If a
         // process dies after recording the marker but before recording the
         // disabled source, the next launch would otherwise believe the forced
         // opt-out had already happened and silently restore the old on state.
         publish(after, persist = false)
-        if (after != stored || !jioOptInMigrationDone) {
+        if (after != stored || !jioOptInMigrationDone || !losslessOrderDone) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
                 .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
+                .putBoolean(KEY_LOSSLESS_ORDER_V1, true)
                 .apply()
         }
     }
@@ -176,6 +191,7 @@ object SourceRegistry {
     internal fun sourcesForInit(
         stored: List<SourceConfig>,
         forceJioSaavnOff: Boolean,
+        orderLosslessDefault: Boolean = false,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so a build adding a new
         // built-in kind picks it up for existing installs too. SourceConfig's
@@ -186,7 +202,7 @@ object SourceRegistry {
 
         // The retired built-in module is removed, while a custom module entered
         // by the user is preserved.
-        return seeded
+        val migrated = seeded
             .filterNot { it.kind == SourceKind.MODULE }
             .map { config ->
                 when {
@@ -195,6 +211,18 @@ object SourceRegistry {
                     else -> config
                 }
             }
+        if (!orderLosslessDefault) return migrated
+        // One-time default order for the lossless walk: Qobuz, then Tidal,
+        // then Monochrome (1.11.44). The stored list order is the priority
+        // among same-rank kinds, and the Sources screen drag rewrites it
+        // from here on — this only sets the starting order once.
+        val lossless = migrated.filter { it.kind.isLossless }
+            .sortedBy { LOSSLESS_DEFAULT_ORDER.indexOf(it.kind) }
+        if (lossless.isEmpty()) return migrated
+        var next = 0
+        return migrated.map { config ->
+            if (config.kind.isLossless) lossless[next++] else config
+        }
     }
 
     /**
@@ -460,6 +488,33 @@ object SourceRegistry {
         publish(reordered + configs.value.filterNot { it.kind.isUserAdded })
     }
 
+    /** Per-source automatic lossless download switch (Sources screen). */
+    fun setAutoDownload(configId: String, enabled: Boolean) {
+        publish(configs.value.map {
+            if (it.id == configId) it.copy(autoDownload = enabled) else it
+        })
+    }
+
+    /**
+     * Puts the built-in lossless sources in [orderedIds] — Qobuz/Tidal/
+     * Monochrome in whichever order the listener dragged them. Same
+     * stored-list-is-priority rule as [reorderAddons]: [active] sorts by
+     * rank with a stable sort, so same-rank lossless kinds keep this order.
+     */
+    fun reorderLossless(orderedIds: List<String>) {
+        val lossless = configs.value.filter { it.kind.isLossless }
+        if (lossless.size < 2) return
+        val byId = lossless.associateBy { it.id }
+        val moved = orderedIds.mapNotNull(byId::get)
+        val missed = lossless.filterNot { config -> moved.any { it.id == config.id } }
+        val reordered = moved + missed
+        if (reordered.map { it.id } == lossless.map { it.id }) return
+        var next = 0
+        publish(configs.value.map { config ->
+            if (config.kind.isLossless) reordered[next++] else config
+        })
+    }
+
     private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
         configs.value = next
         // Rebuilt against the previous map so that an untouched source keeps
@@ -640,11 +695,17 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.TIDAL, SourceKind.QOBUZ, SourceKind.MONOCHROME, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME, SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+
+    /** Default lossless walk order: Qobuz first, then Tidal, then Monochrome. */
+    private val LOSSLESS_DEFAULT_ORDER =
+        listOf(SourceKind.QOBUZ, SourceKind.TIDAL, SourceKind.MONOCHROME)
 
     private const val KEY_SOURCES = "sources"
     /** One-shot migration: existing users must explicitly opt in again. */
     private const val KEY_JIOSAAVN_OPT_IN_V1 = "jiosaavn_opt_in_v1"
+    /** One-shot migration: lossless default order Qobuz, Tidal, Monochrome. */
+    private const val KEY_LOSSLESS_ORDER_V1 = "lossless_order_v1"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }

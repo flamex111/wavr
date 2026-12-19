@@ -190,10 +190,10 @@ enum class SourceKind(
      * radio station or a related-tracks queue.
      */
     YOUTUBE(
-        label = "YouTube Music",
-        detail = "The full catalogue, at Opus up to about 171 kbps. Lossy — there is no " +
-            "lossless rendition to ask for.",
-        labels = listOf("Lossy", "Full catalogue", "Radio"),
+        label = "YouTube",
+        detail = "Audio fallback at Opus up to about 171 kbps, and the official " +
+            "music/lyrics video on convert. The catalogue is Spotify when connected.",
+        labels = listOf("Lossy", "Official video", "Fallback"),
         needsServer = false,
         canServeLossless = false,
         rank = 3,

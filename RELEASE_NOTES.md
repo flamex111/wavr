@@ -6,6 +6,16 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.44
+
+- Spotify is now the primary catalogue (idea credited to Spotishit by obeliskbots, AGPL-3.0 — reimplemented, no code copied): when Spotify is connected, Home (recently played, top tracks, your playlists, saved albums, followed artists), Search (songs/artists/albums/playlists) and Library (Liked Songs, playlists, albums, artists) all read from your Spotify account, and YouTube Music's catalogue is gated off those tabs. Not connected, or the new "Spotify is the catalogue" toggle off, falls back to the old catalogue so the app is never dead; a Spotify request failure also falls back, logged.
+- YouTube is now only for the official video: convert-to-video still uses wavr's strict rule — official music video first, else the official lyrics video, else nothing — plus the audio fallback. No third-party/lyrics-upload substitute was added.
+- Spotify account actions work from wavr: Liked Songs like/unlike from the heart, add to your Spotify playlists, create a Spotify playlist, remove from a Spotify playlist, imports unchanged. Login stays persistent: the session cookie is kept encrypted, the bearer is silently re-minted, a rotated cookie is captured, and a failed mint backs off instead of looping a sign-in.
+- Play-count mirroring (Spotishit mechanism, reimplemented): while a Spotify track plays, a hidden muted Spotify Web Player mirrors it so Spotify registers the listen. This is best-effort mirroring, not a guarantee — wavr cannot prove Spotify counted a play, and Spotify's terms may treat automated playback as misuse. Toggle: Spotify screen, "Mirror plays to Spotify" (on by default).
+- Automatic lossless download: when a FLAC is proved in playback (audition passed, swap landed), the track queues for download automatically if that source's auto-download switch is on. Sources screen: Qobuz, Tidal, Monochrome in that order by default, drag to reorder, per-source auto-download toggle; enabling a source is still its install/verify step.
+- Lossless gaps (Janiye/Barbaad class): the proved-FLAC point now also queues the download, and the lossless walk order is Qobuz -> Tidal -> Monochrome. Desktop Monochrome still has no challenge minter.
+- 1.11.43 smart shuffle artist spacing is preserved unchanged, as are Poster, Liquid Glass, 52 Bars and Mood lyrics paths (untouched).
+
 ## v1.11.43
 
 - Smart shuffle artist spacing (idea from Spotishit by obeliskbots, AGPL-3.0 — reimplemented in wavr's own code, no Spotishit code copied, credit to Spotishit): shuffle no longer clumps one artist back-to-back. The random order is kept as far as spacing allows, the picked/playing artist is avoided first when anyone else is queued, and user-queued tracks stay pinned exactly as before. Desktop shuffle gets the same spacing.

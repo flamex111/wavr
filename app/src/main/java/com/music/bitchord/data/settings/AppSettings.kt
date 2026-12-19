@@ -859,6 +859,24 @@ object AppSettings {
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
     val spotifySpdcToken = MutableStateFlow("")
 
+    /**
+     * Spotify is the primary catalogue (1.11.44): when connected, Home,
+     * Search and Library read from the Spotify account and YouTube Music's
+     * catalogue is gated off those tabs. YouTube stays only as the audio
+     * match target and for the official music/lyrics video convert.
+     * Turning this off restores the old YouTube Music catalogue.
+     */
+    val spotifyPrimaryCatalog = MutableStateFlow(true)
+
+    /**
+     * Mirror playback in a hidden, muted Spotify Web Player so Spotify
+     * itself registers the play (the Spotishit mechanism, reimplemented).
+     * Best-effort only: wavr cannot prove Spotify counted a play, and
+     * Spotify's terms may treat automated mirroring as misuse — the toggle
+     * is the listener's call and is labelled as mirroring in the UI.
+     */
+    val spotifyPlayCountMirror = MutableStateFlow(true)
+
     // ── Discord Rich Presence ───────────────────────────────────────────
 
     /**
@@ -1257,6 +1275,8 @@ object AppSettings {
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
+        spotifyPrimaryCatalog.value = prefs.getBoolean(KEY_SPOTIFY_PRIMARY_CATALOG, true)
+        spotifyPlayCountMirror.value = prefs.getBoolean(KEY_SPOTIFY_PLAY_COUNT_MIRROR, true)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
@@ -2052,6 +2072,20 @@ object AppSettings {
         SpotifyToken.invalidate()
     }
 
+    fun setSpotifyPrimaryCatalog(value: Boolean) {
+        spotifyPrimaryCatalog.value = value
+        prefs.edit().putBoolean(KEY_SPOTIFY_PRIMARY_CATALOG, value).apply()
+    }
+
+    fun setSpotifyPlayCountMirror(value: Boolean) {
+        spotifyPlayCountMirror.value = value
+        prefs.edit().putBoolean(KEY_SPOTIFY_PLAY_COUNT_MIRROR, value).apply()
+    }
+
+    /** Spotify connected and primary: the catalogue gate every tab checks. */
+    val spotifyPrimaryActive: Boolean
+        get() = spotifyPrimaryCatalog.value && spotifySpdcToken.value.isNotBlank()
+
     fun setLastfmScrobbleEnabled(value: Boolean) {
         lastfmScrobbleEnabled.value = value
         if (!value) lastfmNowPlaying.value = false
@@ -2674,6 +2708,8 @@ object AppSettings {
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
+    private const val KEY_SPOTIFY_PRIMARY_CATALOG = "spotify_primary_catalog"
+    private const val KEY_SPOTIFY_PLAY_COUNT_MIRROR = "spotify_play_count_mirror"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"
     private const val KEY_DISCORD_NAME = "discord_name"

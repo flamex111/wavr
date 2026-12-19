@@ -218,6 +218,8 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
 import com.music.bitchord.ui.screens.SpotifyLibraryScreen
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.data.spotify.SpotifyImporter
+import com.music.bitchord.data.spotify.SpotifyTrack
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.LinkRequest
 import com.music.bitchord.playback.MusicLink
@@ -962,6 +964,9 @@ private fun BitChordApp(
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
+    val spotifyPrimaryCatalog by AppSettings.spotifyPrimaryCatalog.collectAsStateWithLifecycle()
+    val spotifySpdcToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spotifyPrimary = spotifyPrimaryCatalog && spotifySpdcToken.isNotBlank()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
@@ -1894,6 +1899,35 @@ private fun BitChordApp(
         activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
+            // A Spotify-catalogue row is pending until its audio match is
+            // found; the tap is when that match is worth paying for.
+            val playable = if (song.isUnresolvedSpotify) {
+                val trackId = song.spotifyId
+                    ?: song.videoId.substringAfter(":", "")
+                val matched = runCatching {
+                    SpotifyImporter.matchTrack(
+                        SpotifyTrack(
+                            id = trackId,
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.albumName,
+                            durationMs = 0,
+                            imageUrl = song.thumbnailUrl,
+                        ),
+                    )
+                }.getOrNull()
+                if (matched == null) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.no_tracks_here),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@launch
+                }
+                matched
+            } else {
+                song
+            }
             val c = controller ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
@@ -1901,7 +1935,7 @@ private fun BitChordApp(
             val oneOffQueue = QueueCoordinator.buildOneOffQueue(
                 currentTimeline = currentTimeline,
                 currentIndex = currentIndex,
-                tappedSong = song,
+                tappedSong = playable,
                 source = source,
             )
             c.playSongs(oneOffQueue, 0)
@@ -2402,9 +2436,17 @@ private fun BitChordApp(
             Song(
                 videoId = videoId,
                 title = item.title,
-                artist = InnertubeParser.artistFromSubtitle(item.subtitle),
+                // Spotify shelf subtitles are the plain credit, not
+                // YouTube's "Song • Artist" billing.
+                artist = if (item.spotifyId != null) {
+                    item.subtitle
+                } else {
+                    InnertubeParser.artistFromSubtitle(item.subtitle)
+                },
                 thumbnailUrl = item.thumbnailUrl,
                 isVideo = item.isVideo,
+                durationText = item.durationText,
+                spotifyId = item.spotifyId,
             )
         }
     }
@@ -4074,7 +4116,11 @@ private fun BitChordApp(
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
-                                            stringResource(R.string.search_source_youtube),
+                                            if (spotifyPrimary) {
+                                                stringResource(R.string.spotify)
+                                            } else {
+                                                stringResource(R.string.search_source_youtube)
+                                            },
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
                                         ),

@@ -166,7 +166,7 @@ object SpotifyImporter {
             ?.filterIsInstance<SearchResult.Track>()
             ?.map { it.song }
             .orEmpty()
-        return TrackMatcher.best(
+        val matched = TrackMatcher.best(
             candidates,
             TrackMatcher.Target(
                 title = track.title,
@@ -175,6 +175,14 @@ object SpotifyImporter {
                 album = track.album,
             ),
         ) ?: candidates.firstOrNull()
+        // Keep the Spotify identity on the matched row: playback/downloads
+        // key on the video id, Liked Songs / playlist adds / the play-count
+        // mirror key on this. Spotify's own cover wins when the match has none.
+        return matched?.copy(
+            spotifyId = track.id,
+            thumbnailUrl = matched.thumbnailUrl ?: track.imageUrl,
+            albumName = matched.albumName ?: track.album,
+        )
     }
 
     /** Tracks the embed page lists before it cuts off. */

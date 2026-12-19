@@ -121,6 +121,7 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.spotify.SpotifyPlayMirror
 import com.music.bitchord.download.Downloads
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -1060,6 +1061,13 @@ class PlaybackService : MediaLibraryService() {
             val song = exoPlayer.currentMediaItem?.toSong()
             val durationMs = exoPlayer.duration.takeIf { it > 0 }
             scrobbleManager?.onPlayerStateChanged(isPlaying, song, durationMs)
+            // Play-count mirror: same track, muted, in Spotify's own web
+            // player. Best-effort; see SpotifyPlayMirror.
+            if (isPlaying) {
+                SpotifyPlayMirror.onTrackCurrent(song?.spotifyId, isPlaying = true)
+            } else {
+                SpotifyPlayMirror.onPlayingChanged(isPlaying = false)
+            }
 
             // The listening record has to be told a pause happened, not merely
             // stop being told about play: its sampler measures the gap between
@@ -6445,6 +6453,27 @@ class PlaybackService : MediaLibraryService() {
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
+            // Automatic lossless download: the FLAC is proved (audition
+            // passed, swap landed), so queue the download now if this
+            // source's auto-download switch is on. Downloads.enqueue is a
+            // no-op for a track already saved/queued, and the Wi-Fi rule
+            // inside it still applies.
+            if (stream.format.isLossless == true) {
+                val config = stream.sourceConfigId?.let { SourceRegistry.config(it) }
+                if (config?.autoDownload == true) {
+                    val song = now.item.toSong()
+                    if (!song.videoId.startsWith("sp:") &&
+                        !song.videoId.startsWith("sp-miss:")
+                    ) {
+                        TrackLog.d(
+                            "BitChord",
+                            "auto-download: FLAC proved via $upgradedSourceName, queueing download",
+                            about = mediaId,
+                        )
+                        Downloads.enqueue(this@PlaybackService, song, upgradedSourceName)
+                    }
+                }
+            }
             watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat, stream.durationSec)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
