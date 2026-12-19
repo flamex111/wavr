@@ -2425,9 +2425,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun loadSpotifyHomeNow(refresh: Boolean) {
         val generation = homeLoadGeneration.incrementAndGet()
-        if (!refresh) _home.value = UiState.Loading
-        if (refresh) SpotifyCatalog.expireShelfCaches()
         val previousShelves = (_home.value as? UiState.Success)?.data.orEmpty()
+        // Never blank a page that already has shelves: the slowest of the
+        // twelve requests used to hold first paint even when a cached copy was
+        // on screen. A cold start with nothing to show still gets its skeleton.
+        if (!refresh && previousShelves.isEmpty()) _home.value = UiState.Loading
+        if (refresh) SpotifyCatalog.expireShelfCaches()
+        // First paint, on purpose: Recently played is the shelf at the head of
+        // the page and the one the listener looks at first, so it is published
+        // the moment it lands instead of waiting for the other eleven. The call
+        // is served from the catalogue's own short-lived cache by the time the
+        // full load asks for it again below.
+        if (previousShelves.none { it.title == "Recently played" }) {
+            viewModelScope.launch {
+                val first = runCatching { SpotifyCatalog.recentlyPlayed() }.getOrNull().orEmpty()
+                if (first.isEmpty() || generation != homeLoadGeneration.get()) return@launch
+                val head = HomeShelf("Recently played", first.map { it.asShelfItem() })
+                _home.value = UiState.Success(
+                    listOf(head) + ((_home.value as? UiState.Success)?.data.orEmpty())
+                        .filterNot { it.title == "Recently played" },
+                )
+            }
+        }
         homeContinuation = null
         _homeLoadingMore.value = false
         // Skeleton only when no Recently played shelf is on screen yet;
