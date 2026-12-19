@@ -102,7 +102,9 @@ object SpotifyLibrary {
     internal fun noteRateLimited(retryAfterMs: Long?): Long {
         val attempt = ++consecutive429
         val exponential = minOf(60_000L, 2_000L shl minOf(attempt - 1, 5))
-        val cooldown = maxOf(retryAfterMs ?: 0L, exponential)
+        // Cap Retry-After too: an uncapped hour-long header parked
+        // every Spotify call (Home included) dead on cold start.
+        val cooldown = minOf(maxOf(retryAfterMs ?: 0L, exponential), 60_000L)
         rateLimitedUntilMs = System.currentTimeMillis() + cooldown
         Log.w(TAG, "Spotify 429 #$attempt: cooling down ${cooldown}ms (Retry-After=${retryAfterMs}ms)")
         return cooldown
@@ -285,8 +287,52 @@ object SpotifyLibrary {
             .also { Log.d(TAG, "libraryItems filter=$filter limit=$limit ok") }
     }
 
+    // ---- Anonymous (signed-out / Skip) catalogue token ----
+    // Skip sign-in must not mean an empty Home/Search: the web player
+    // itself browses signed-out with an anonymous bearer from
+    // open.spotify.com/get_access_token. Personal reads (library,
+    // recently played) still fail honestly with it; public shelves,
+    // categories and search answer.
+    @Volatile
+    private var anonymousCache: Pair<Long, Tokens>? = null
+
+    internal suspend fun tokensOrAnonymous(): Tokens? =
+        auth?.tokens() ?: anonymousTokens()
+
+    private suspend fun anonymousTokens(): Tokens? {
+        anonymousCache?.let { (expiresAt, tokens) ->
+            if (System.currentTimeMillis() < expiresAt - 60_000L) return tokens
+        }
+        return runCatching {
+            val request = Request.Builder()
+                .url("https://open.spotify.com/get_access_token?reason=transport&productType=web_player")
+                .header("User-Agent", USER_AGENT)
+                .header("Accept", "application/json")
+                .get()
+                .build()
+            Http.client.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    Log.w(TAG, "anonymous token HTTP ${response.code}")
+                    return@use null
+                }
+                val root = json.parseToJsonElement(payload).jsonObject
+                val bearer = root["accessToken"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() } ?: return@use null
+                val expiresAt = root["accessTokenExpirationTimestampMs"]
+                    ?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+                    ?: (System.currentTimeMillis() + 30 * 60 * 1000L)
+                Tokens(bearer, null).also {
+                    anonymousCache = expiresAt to it
+                    Log.d(TAG, "anonymous Spotify token minted (signed-out catalogue)")
+                }
+            }
+        }.onFailure { Log.w(TAG, "anonymous token failed: ${it.message}") }
+            .getOrNull()
+    }
+
     private suspend fun authHeaders(): Map<String, String> {
-        val tokens = auth?.tokens()
+        val tokens = tokensOrAnonymous()
             ?: throw IllegalStateException("Spotify sign-in expired")
         return buildMap {
             put("Authorization", "Bearer ${tokens.bearer}")

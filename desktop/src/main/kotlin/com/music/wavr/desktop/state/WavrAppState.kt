@@ -366,15 +366,9 @@ class WavrAppState(
     }
 
     fun refreshHome() {
-        if (spotifyPrimary()) {
-            refreshSpotifyHome()
-            return
-        }
-        // Signed out: Spotify connect state, never YouTube shelves.
-        _ui.update {
-            it.copy(homeLoading = false, homeShelves = emptyList(), rankedItems = emptyList(),
-                homeError = "Sign in with Spotify")
-        }
+        // Signed out too: Spotify public shelves on the anonymous
+        // token, never an empty page, never YouTube shelves.
+        refreshSpotifyHome()
     }
 
     /** Home from Spotify; falls back to the old home if Spotify refuses. */
@@ -411,6 +405,15 @@ class WavrAppState(
                     }
                     val trending = async {
                         runCatching { SpotifyCatalog.featuredPlaylists() }.getOrDefault(emptyList())
+                    }
+                    val podcasts = async {
+                        runCatching { SpotifyCatalog.podcasts() }.getOrDefault(emptyList())
+                    }
+                    val radio = async {
+                        runCatching { SpotifyCatalog.radioPlaylists() }.getOrDefault(emptyList())
+                    }
+                    val homeArtists = async {
+                        runCatching { SpotifyCatalog.homeArtists() }.getOrDefault(emptyList())
                     }
                     buildList {
                         // Recently played FIRST, Made For You second.
@@ -468,6 +471,24 @@ class WavrAppState(
                             add(HomeShelf("Charts", list.map { playlist ->
                                 ShelfItem(playlist.name, playlist.owner.orEmpty(),
                                     playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
+                        }
+                        podcasts.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Podcasts", list.map { show ->
+                                ShelfItem(show.name, show.publisher ?: "Podcast",
+                                    show.imageUrl, null, SPOTIFY_PAGE_PREFIX + show.id)
+                            }))
+                        }
+                        radio.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Radio", list.map { playlist ->
+                                ShelfItem(playlist.name, playlist.owner.orEmpty(),
+                                    playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
+                        }
+                        homeArtists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Artists", list.map { artist ->
+                                ShelfItem(artist.name, "Artist", artist.imageUrl, null,
+                                    SPOTIFY_ARTIST_PREFIX + artist.id)
                             }))
                         }
                         artists.await().takeIf { it.isNotEmpty() }?.let { list ->
