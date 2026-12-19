@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.42.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.42/wavr-mobile-v1.11.42.apk) | [1.11.42](https://github.com/flamex111/wavr/releases/tag/v1.11.42) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.42.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.42/wavr-tv-v1.11.42.apk) | [1.11.42](https://github.com/flamex111/wavr/releases/tag/v1.11.42) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.131.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-131/wavr-1.0.131.msi) · [wavr-1.0.131.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-131/wavr-1.0.131.exe) | [1.0.131](https://github.com/flamex111/wavr/releases/tag/desktop-build-131) | About 331 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.47.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.47/wavr-mobile-v1.11.47.apk) | [1.11.47](https://github.com/flamex111/wavr/releases/tag/v1.11.47) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.47.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.47/wavr-tv-v1.11.47.apk) | [1.11.47](https://github.com/flamex111/wavr/releases/tag/v1.11.47) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.137.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-137/wavr-1.0.137.msi) · [wavr-1.0.137.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-137/wavr-1.0.137.exe) | [1.0.137](https://github.com/flamex111/wavr/releases/tag/desktop-build-137) | About 661 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -130,6 +130,21 @@ Real captures straight off the phone — nothing here is a mock-up.
 <a id="whats-new"></a>
 
 ## 🆕 What's new
+
+### Android / TV 1.11.47
+- **Premium Connect Spotify login** — real album art orbiting the wavr ring in SF Pro, bottom-sheet sign-in (email & password, email code, Google and more on Spotify's own page; sign in once, no name page, no background popup), Spotify connected account row, Almost there toggles, then Getting things ready with honest source states and a soft Japanese zen flute loop (mute on the login screen).
+- **Spotify catalogue that fills in** — live search as you type, Home and Explore shelves (Recently played, Charts, New releases, Trending and categories), your playlists and Liked Songs as a normal playlist. YouTube is only for the official music video now — no YouTube/Google login anywhere. Sources show FLAC Bridge Multi, Qobuz, Tidal and Monochrome with Hi-Res badges; downloads happen only when you press download.
+
+### Windows 1.0.137
+- The same Spotify catalogue, search and Home/Explore updates on desktop, YouTube only for official video; desktop Spotify login is still sp_dc paste in Settings.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
+
+### Android / TV 1.11.46
+- **Connect Spotify** — welcome is name, then Connect your Spotify account (email & password, email sign-in code, Google and more, all on Spotify's own login page; sign in once, session re-minted silently), Almost there optional toggles with no background popup, then Getting things ready with honest source states. Home shelves: Recently played, Top artists & tracks, Charts, New releases for you, Popular radio. Library recents with Liked pinned first. Signed-out Home/Explore/Library/Search/Radio present Spotify only, never a YouTube fallback; the official-video convert rule is unchanged.
+
+### Windows 1.0.134
+- The same Spotify-presented catalogue on desktop: signed-out Home/Search show Spotify sign-in/sections only (Recently played, Top artists & tracks, Charts, New releases for you); desktop Spotify login is still sp_dc paste in Settings.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
 
 ### Android / TV 1.11.42
 - **Monochrome lossless and video lyrics** — slow Monochrome searches no longer miss the upgrade window, and lyrics stay in sync in video mode.
