@@ -6,6 +6,11 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.43
+
+- Smart shuffle artist spacing (idea from Spotishit by obeliskbots, AGPL-3.0 — reimplemented in wavr's own code, no Spotishit code copied, credit to Spotishit): shuffle no longer clumps one artist back-to-back. The random order is kept as far as spacing allows, the picked/playing artist is avoided first when anyone else is queued, and user-queued tracks stay pinned exactly as before. Desktop shuffle gets the same spacing.
+- Already in wavr and verified against Spotishit's feature list, unchanged: gapless/crossfade with standby player, sleep timer with fade-out, skip-silence, playback speed, loudness levelling with peak limiter, spatial widening/crossfeed, 10-band EQ with balance, word-synced lyrics, lock-screen lyrics, Liquid Glass, Android Auto, offline downloads, backup, Replay, lossless/Hi-Res with quality label. Not added: Spotishit's extension/plugin host and AI DJ (large new systems; wavr keeps its own sources), and no fake lossless-verified analysis label.
+
 ## v1.11.42
 
 - Video-mode lyrics sync (Barbaad): a very strong measured near-zero alignment (lag -2.43s, confidence 0.945) is no longer rejected just because the onset method disagreed while extra duration was unexplained — that rejection let the duration-diff provisional invent a large intro offset. Correct lyrics/small-diff sync and real-intro offsets are untouched.

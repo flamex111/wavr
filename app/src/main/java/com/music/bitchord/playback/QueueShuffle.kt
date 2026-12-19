@@ -213,10 +213,14 @@ object QueueShuffle {
         val userQueue = rest.filter { it.queueTier == QueueTier.USER_QUEUE }
         val context = rest.filter { it.queueTier == QueueTier.CONTEXT }
         val shuffledContext = if (context.size > 1) {
-            val s = context.shuffled()
+            val s = artistSpaced(context.shuffled(), { it.artist }, songs[start].artist)
             if (s == context) s.drop(1) + s.first() else s
         } else context
-        val autoplay = rest.filter { it.queueTier == QueueTier.AUTOPLAY }.shuffled()
+        val autoplay = artistSpaced(
+            rest.filter { it.queueTier == QueueTier.AUTOPLAY }.shuffled(),
+            { it.artist },
+            shuffledContext.lastOrNull()?.artist ?: songs[start].artist,
+        )
         return listOf(songs[start]) + userQueue + shuffledContext + autoplay
     }
 
@@ -263,18 +267,66 @@ object QueueShuffle {
         val autoplayIndices = upcoming.indices.filter { upcoming[it].queueTier == QueueTier.AUTOPLAY }
 
         val shuffledContext = if (contextIndices.size > 1) {
-            avoidIdentityShuffle(contextIndices, contextIndices.shuffled())
+            avoidIdentityShuffle(
+                contextIndices,
+                artistSpaced(
+                    contextIndices.shuffled(),
+                    { upcoming[it].mediaMetadata.artist?.toString().orEmpty() },
+                    items[currentIndex].mediaMetadata.artist?.toString(),
+                ),
+            )
         } else {
             contextIndices
         }
+        val spacedAutoplay = artistSpaced(
+            autoplayIndices.shuffled(),
+            { upcoming[it].mediaMetadata.artist?.toString().orEmpty() },
+            shuffledContext.lastOrNull()
+                ?.let { upcoming[it].mediaMetadata.artist?.toString() }
+                ?: items[currentIndex].mediaMetadata.artist?.toString(),
+        )
 
-        val order = userQueueIndices + shuffledContext + autoplayIndices
+        val order = userQueueIndices + shuffledContext + spacedAutoplay
         val ok = reorder(player, from, order.toIntArray())
         if (ok) {
             _enabled.value = true
             AppSettings.setShuffleEnabled(true)
         }
     }
+
+    /**
+     * Smart shuffle artist spacing (idea from Spotishit, AGPL-3.0;
+     * reimplemented here, no Spotishit code): a plain random order clumps
+     * one artist back-to-back, which reads as broken shuffle. Greedily take
+     * the earliest remaining track whose primary artist differs from the
+     * previous one, so the random order is preserved as far as spacing
+     * allows. When every remaining track is that artist, spacing is
+     * impossible and the random order stands. Only the primary credit is
+     * compared, so a featured guest does not block the lead artist.
+     */
+    internal fun <T> artistSpaced(
+        shuffled: List<T>,
+        artistOf: (T) -> String,
+        leadArtist: String?,
+    ): List<T> {
+        if (shuffled.size <= 1) return shuffled
+        val remaining = shuffled.toMutableList()
+        val out = ArrayList<T>(shuffled.size)
+        var last = primaryArtist(leadArtist)
+        while (remaining.isNotEmpty()) {
+            val pick = remaining.indexOfFirst { primaryArtist(artistOf(it)) != last }
+                .takeIf { it >= 0 } ?: 0
+            val item = remaining.removeAt(pick)
+            out += item
+            last = primaryArtist(artistOf(item))
+        }
+        return out
+    }
+
+    private fun primaryArtist(artist: String?): String =
+        artist.orEmpty().lowercase()
+            .split(Regex("[,&/]| feat\\.? | ft\\.? | x "))
+            .firstOrNull()?.trim().orEmpty()
 
     /**
      * Randomises one queue section but never returns its unchanged order when
