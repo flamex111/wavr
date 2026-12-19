@@ -5688,7 +5688,22 @@ class PlaybackService : MediaLibraryService() {
                 mediaId, at, upgradedUri, stream,
                 alreadyFilled || auditionAttempt > 0,
             )?.takeIf { SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
-            if (warmedThrough != null) break
+            if (warmedThrough != null) {
+                // Landing must be inside the warmed buffer (1.11.55,
+                // Tension): proved through 16811ms, swap landed at
+                // 22190ms past it, stalled and reverted to Opus.
+                // Re-audition from the live position (cache keeps
+                // filling) instead of cutting past the buffer.
+                val live = withContext(Dispatchers.Main) {
+                    swapPointFor(mediaId)?.position ?: at.position
+                }
+                TrackLog.d("BitChord", "upgrade landing check: live=${live}ms buffered=${warmedThrough}ms attempt=$auditionAttempt")
+                if (warmedThrough >= live + 1_000L || auditionAttempt >= 2) break
+                auditionAttempt++
+                TrackLog.d("BitChord", "upgrade landing past warmed buffer; re-auditioning before swap")
+                QualityUpgrade.force(mediaId, stream)
+                continue
+            }
             if (auditionSlowProvedFor != mediaId || auditionAttempt >= 1) break
             auditionAttempt++
             TrackLog.d("BitChord", "upgrade for $mediaId slow but proved; keeping FLAC cache, retrying audition in 12s")
@@ -5852,7 +5867,7 @@ class PlaybackService : MediaLibraryService() {
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat)
+            watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat, stream.durationSec)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a
                 // slower lossless source is checked against its higher-quality
@@ -6257,7 +6272,14 @@ class PlaybackService : MediaLibraryService() {
         position: Long,
         previousDuration: Long,
         previousFormat: StreamFormat?,
+        streamDurationSec: Int? = null,
     ) {
+        val knownDriftMs = streamDurationSec?.let { abs(it * 1_000L - previousDuration) } ?: 0L
+        val allowedDriftMs = when {
+            streamDurationSec != null && knownDriftMs <= 60_000L -> 60_000L
+            knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L -> 30_000L
+            else -> upgradeLengthSlackMs
+        }
         if (previousDuration <= 0) return
         scope.launch(TrackLog.about(mediaId)) {
             val agreed = withTimeoutOrNull(UPGRADE_PROVE_MS) {
@@ -6265,7 +6287,7 @@ class PlaybackService : MediaLibraryService() {
                     val current = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
                         ?: return@withTimeoutOrNull false
                     val now = current.duration
-                    if (now > 0) return@withTimeoutOrNull abs(now - previousDuration) <= upgradeLengthSlackMs
+                    if (now > 0) return@withTimeoutOrNull abs(now - previousDuration) <= allowedDriftMs
                     // The failure this whole check exists for, caught when it
                     // happens rather than at the ceiling: a replacement that
                     // came up short does not raise an error, it reaches the
@@ -6277,7 +6299,10 @@ class PlaybackService : MediaLibraryService() {
                 }
                 @Suppress("UNREACHABLE_CODE") false
             }
-            if (agreed == true) return@launch
+            if (agreed == true) {
+                TrackLog.d("BitChord", "upgrade stay: replacement duration agrees (allowedDrift=${allowedDriftMs}ms), staying on ${streamDurationSec?.let { "FLAC ${it}s" } ?: "upgrade"}")
+                return@launch
+            }
             val player = player ?: return@launch
             val item = player.currentMediaItem ?: return@launch
             if (item.mediaId != mediaId) return@launch

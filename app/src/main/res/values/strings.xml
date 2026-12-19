@@ -43,7 +43,7 @@
     <string name="on_device">On Device</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">New playlist</string>
-    <string name="saved_to_youtube_music">Saved to YouTube Music</string>
+    <string name="saved_to_youtube_music">Saved to Spotify</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_out">Sign out</string>
     <string name="signed_in">Signed in</string>
@@ -56,7 +56,7 @@
     <string name="auto_quick_picks">Quick picks</string>
     <string name="auto_recents">Recent</string>
     <string name="auto_liked">Liked songs</string>
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
+    <string name="auto_login_title">Sign in to Spotify on your phone</string>
     <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
     <string name="auto_empty_recents_title">No recent songs</string>
     <string name="auto_empty_recents_subtitle">Songs you play will appear here</string>
@@ -99,7 +99,7 @@
     <string name="artists">Artists</string>
     <string name="albums">Albums</string>
     <string name="no_album_metadata">None of these tracks say what album they are from.</string>
-    <string name="search_empty">Search millions of songs on YouTube Music.</string>
+    <string name="search_empty">Search millions of songs on Spotify.</string>
     <string name="recent_searches">Recent searches</string>
     <string name="clear">Clear</string>
     <string name="search_hint">Artists, Songs, Lyrics and More</string>
@@ -128,16 +128,16 @@
     <string name="testing">Testing…</string>
     <string name="connected">Connected</string>
     <string name="account_integrations">Account &amp; integrations</string>
-    <string name="youtube_premium_audio">YouTube Premium audio</string>
+    <string name="youtube_premium_audio">Premium audio</string>
     <string name="youtube_premium_audio_subtitle">I have Premium: stream the higher-quality ~256 kbps Opus instead of the standard 160 kbps</string>
     <string name="spotify">Spotify</string>
-    <string name="spotify_connect_subtitle">Sign in to load your playlists. Playback uses YouTube Music.</string>
+    <string name="spotify_connect_subtitle">Sign in to load your playlists, Liked Songs and mixes.</string>
     <string name="spotify_sign_in">Sign in with Spotify</string>
     <string name="spotify_use_spdc_token">Use sp_dc token</string>
     <string name="spotify_disconnect">Disconnect</string>
     <string name="spotify_empty_playlists">No playlists on this account</string>
     <string name="spotify_empty_tracks">This playlist has no tracks</string>
-    <string name="spotify_track_unavailable">Couldn\'t find that song on YouTube Music</string>
+    <string name="spotify_track_unavailable">Couldn\'t find that song on Spotify</string>
     <string name="account_scrobbling">Account &amp; scrobbling</string>
     <string name="rich_presence">Rich presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -169,9 +169,9 @@
     <string name="open_releases_page">Open Releases Page</string>
     <string name="whats_new">What’s new</string>
     <string name="log_copied">Log copied · %1$d lines</string>
-    <string name="sign_in_youtube_music">Sign in to YouTube Music</string>
+    <string name="sign_in_youtube_music">Sign in to Spotify</string>
     <string name="choose_a_channel">Choose a channel</string>
-    <string name="channel_session_unavailable">No session on this page yet — open YouTube Music first</string>
+    <string name="channel_session_unavailable">No session on this page yet — open Spotify first</string>
     <string name="channel_switch_instructions">Switch with the avatar, then tap Use this channel</string>
     <string name="use_this_channel">Use this channel</string>
     <string name="sign_in_discord">Sign in to Discord</string>
@@ -501,7 +501,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord account</string>
     <string name="discord_button_variables">{song_name}, {artist_name} and {album_name} are replaced with the current track.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} and {album_name} are replaced with the track. The first button opens the song on YouTube Music and the second opens this project.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} and {album_name} are replaced with the track. The first button opens the song on Spotify and the second opens this project.</string>
     <string name="discord_presence_footer">The card updates when the track, position or playback state changes. It clears when playback stops.</string>
     <string name="discord_show_audio_quality">Show audio quality</string>
     <string name="discord_show_audio_quality_subtitle">Hi-Res, lossless and Dolby specs on the presence card</string>
@@ -569,7 +569,7 @@
     <string name="wifi_only_download_refusal">Downloads are limited to Wi-Fi. Turn that off in Settings to use mobile data.</string>
     <string name="pinned_playlist_limit">Only %1$d playlists can be pinned</string>
     <string name="downloaded_playlist">Downloaded playlist</string>
-    <string name="library_sign_in_description">Sign in to your Google account to see your liked songs, playlists, and YouTube Music history.</string>
+    <string name="library_sign_in_description">Sign in to Spotify to see your Liked Songs, playlists and listening history.</string>
     <string name="downloads_progress">Downloads · %1$d%%</string>
     <string name="downloads_finished">Downloads · finished</string>
     <string name="downloading_progress">Downloading · %1$d%%</string>
@@ -581,7 +581,7 @@
     <string name="saved_to_bitchord_folder">Saved to Music/BitChord</string>
     <string name="nothing_downloading">Nothing downloading</string>
     <string name="nothing_to_explore">Nothing to explore right now</string>
-    <string name="no_youtube_music_results">No results from YouTube Music</string>
+    <string name="no_youtube_music_results">No results from Spotify</string>
     <string name="library_empty">Nothing in your library yet</string>
     <string name="history_sign_in_required">Sign in to see what you have been listening to</string>
     <string name="history_empty">Nothing played yet</string>
@@ -589,7 +589,7 @@
     <string name="downloaded_playlist_empty">Nothing from this playlist remains on this device</string>
     <string name="no_local_audio_found">No audio files found on this device</string>
     <string name="no_internet_connection">No internet connection</string>
-    <string name="youtube_request_rejected">YouTube Music rejected the request. Try signing in again.</string>
+    <string name="youtube_request_rejected">Spotify rejected the request. Try signing in again.</string>
     <string name="something_went_wrong">Something went wrong</string>
     <string name="unknown_artist">Unknown artist</string>
     <plurals name="downloads_failed_count">
@@ -708,7 +708,7 @@
     <string name="save_name">Save name</string>
     <string name="save_order">Save</string>
     <string name="saved_to_downloads">Saved to Downloads</string>
-    <string name="saved_to_youtube_music_account">Saved to your YouTube Music account</string>
+    <string name="saved_to_youtube_music_account">Saved to your Spotify account</string>
     <string name="scrobble_delay">Scrobble delay</string>
     <string name="scrobble_delay_subtitle">How far into a song to scrobble it</string>
     <string name="scrobble_timing">Scrobble timing</string>
@@ -953,8 +953,8 @@
     <string name="swipe_plays_next">Swiping a song plays it next</string>
     <string name="swipe_adds_to_queue">When disabled, swiping adds the song to the end of the queue</string>
     <string name="import_backup_warning">This replaces this device’s settings and listening history with the contents of the file. Export the current data first if you want to keep it.</string>
-    <string name="youtube_music_account">YouTube Music account</string>
-    <string name="tap_to_sign_in_google">Tap to sign in with Google</string>
+    <string name="youtube_music_account">Spotify account</string>
+    <string name="tap_to_sign_in_google">Tap to sign in to Spotify</string>
     <string name="export_succeeded">Exported settings and %1$s</string>
     <string name="export_failed">Export failed: %1$s</string>
     <string name="import_succeeded">Imported %1$s from v%2$s</string>
@@ -987,8 +987,8 @@
     <string name="current_profile">Current profile</string>
     <string name="selected_account">Selected account</string>
     <string name="listen_as">Listen as</string>
-    <string name="default_youtube_profile">YouTube Music default profile</string>
-    <string name="account_profiles_help">A Google account can have Personal and Brand profiles. Each has its own library, likes and history.</string>
+    <string name="default_youtube_profile">Spotify default profile</string>
+    <string name="account_profiles_help">Your Spotify account library, likes and history.</string>
     <string name="choose_profile">Choose a profile</string>
     <string name="use_this_profile">Use this profile</string>
     <string name="switch_profile_hint">Switch using the avatar, then use this profile.</string>
@@ -1245,7 +1245,7 @@
 
     <string name="shelf_from_the_community">From the community</string>
 
-    <string name="shelf_youtube_charts">YouTube Charts</string>
+    <string name="shelf_youtube_charts">Charts</string>
 
     <string name="shelf_trending">Trending</string>
 
@@ -1287,18 +1287,18 @@
     <string name="import_spotify">Import Spotify</string>
     <string name="import_spotify_subtitle">From a playlist link</string>
     <string name="spotify_import_title">Import Spotify playlist</string>
-    <string name="spotify_import_description">Paste a public playlist link. Songs are matched on YouTube Music.</string>
-    <string name="spotify_import_description_local">Paste a public playlist link. Songs are matched on YouTube Music and saved on this device.</string>
+    <string name="spotify_import_description">Paste a public playlist link. Songs are matched on Spotify.</string>
+    <string name="spotify_import_description_local">Paste a public playlist link. Songs are matched on Spotify and saved on this device.</string>
     <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
     <string name="spotify_import_invalid">That isn\'t a Spotify playlist link.</string>
     <string name="spotify_import_fetching">Reading the Spotify playlist…</string>
     <string name="spotify_import_matching">Matching songs %1$d of %2$d</string>
-    <string name="spotify_import_none">None of those songs were found on YouTube Music.</string>
+    <string name="spotify_import_none">None of those songs were found on Spotify.</string>
     <string name="spotify_import_failed">Couldn\'t import the playlist: %1$s</string>
     <string name="spotify_import_button">Import</string>
-    <string name="spotify_import_local_fallback">Couldn\'t create it on YouTube Music, so \'%1$s\' was saved on this device instead.</string>
+    <string name="spotify_import_local_fallback">Couldn\'t create it on Spotify, so \'%1$s\' was saved on this device instead.</string>
     <string name="spotify_import_done">Imported \'%1$s\'</string>
-    <string name="spotify_import_unmatched">%1$d songs weren\'t found on YouTube Music</string>
+    <string name="spotify_import_unmatched">%1$d songs weren\'t found on Spotify</string>
     <string name="local_playlist_subtitle">%1$d songs · On this device</string>
     <!-- Local Music's own playlists and folders: the offline player. -->
     <string name="folders">Folders</string>
@@ -1318,7 +1318,7 @@
     <string name="onboarding_next">Next</string>
     <string name="onboarding_connect_title">Connect your YouTube account</string>
     <string name="onboarding_connect_body">Bring your library, playlists and mixes with you, and start a Listen Together party with friends.</string>
-    <string name="onboarding_sign_in_google">Sign in with Google</string>
+    <string name="onboarding_sign_in_google">Sign in to Spotify</string>
     <string name="onboarding_skip_sign_in">Skip sign in</string>
     <string name="onboarding_back">Back</string>
     <string name="song_info">Song Info</string>

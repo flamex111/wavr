@@ -207,7 +207,7 @@ object QualityUpgrade {
         // lookup that was still running got cancelled outright the moment
         // YouTube won the race, so a 320kbps source never finished and never
         // played. [SourceResolver.upgradeFor] applies the real quality bar.
-        if (target.title.isBlank() || target.isVideo ||
+        if (target.title.isBlank() ||
             mediaId in refused ||
             !SourceResolver.canSubstituteForYouTube()
         ) {

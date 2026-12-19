@@ -169,7 +169,7 @@ object MonochromeProvider {
             // detached and its session lands in the cache for the next
             // look. A cancelled wait is not a failed mint, so no backoff
             // is stamped here.
-            TrackLog.d(TAG, "Monochrome session wait cancelled; mint continues in background")
+            TrackLog.d(TAG, "Monochrome session wait cancelled state=${sessionState()}; mint continues in background")
             throw e
         }
     }
@@ -261,10 +261,22 @@ object MonochromeProvider {
      *  the stream probe is not paying the Turnstile mint inside the
      *  resolver's race deadline (it was cancelled there: "Monochrome
      *  stream failed: DeferredCoroutine was cancelled"). */
+    /** Session state for logs: ready, minting, backoff, or none. */
+    fun sessionState(): String = when {
+        cachedSession() != null -> "ready"
+        synchronized(sessionStateLock) { inFlightMint?.isActive == true } -> "minting"
+        sessionRetryAtMs() != null -> "backoff"
+        challengeToken == null -> "no-minter"
+        else -> "none"
+    }
+
     suspend fun prewarmSession() {
         try {
+            TrackLog.d(TAG, "Monochrome prewarm: session state=${sessionState()}")
             if (ensureSession() == null) {
-                TrackLog.d(TAG, "Monochrome prewarm: no session yet (reason logged above)")
+                TrackLog.d(TAG, "Monochrome prewarm: no session yet state=${sessionState()} (reason logged above)")
+            } else {
+                TrackLog.d(TAG, "Monochrome prewarm: session ready")
             }
         } catch (e: CancellationException) {
             throw e

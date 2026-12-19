@@ -84,6 +84,12 @@ data class SpotifyArtistPage(
     /** Top tracks first, then every discography album's tracks, deduped. */
     val allTracks: List<SpotifyTrack>,
     val albums: List<SpotifyAlbum>,
+    /** Spotify artist sections (1.11.55): pick, popular, featuring, about. */
+    val artistPick: SpotifyAlbum? = null,
+    val popularReleases: List<SpotifyAlbum> = emptyList(),
+    val featuring: List<SpotifyPlaylist> = emptyList(),
+    val about: String? = null,
+    val playCounts: Map<String, Long> = emptyMap(),
 )
 
 data class SpotifyAccount(
@@ -620,7 +626,7 @@ object SpotifyCatalog {
      * browse page id (`page:<id>` / `genre:<id>`, as [categories] stores
      * it) or a legacy REST category slug.
      */
-    suspend fun categoryPlaylists(categoryId: String, limit: Int = 30): List<SpotifyPlaylist> =
+    suspend fun categoryPlaylists(categoryId: String, limit: Int = 30, categoryName: String? = null): List<SpotifyPlaylist> =
         cachedShelf("categoryPlaylists:$categoryId:$limit", SHELF_TTL_MS) {
             withContext(Dispatchers.IO) {
                 val capped = limit.coerceIn(1, 50)
@@ -658,12 +664,37 @@ object SpotifyCatalog {
                     put("limit", capped)
                     put("includeEpisodeContentRatingsV2", true)
                 }
-                // No REST fallback (deprecated browse endpoint, 429
-                // source): browseSection is the last word, stale cache
-                // covers a refusal.
-                val fromSection = collect(gql("browseSection", sectionVariables)).playlists.values.toList()
-                Log.d(TAG, "categoryPlaylists $uri via browseSection count=${fromSection.size}")
-                fromSection.take(capped)
+                // browseSection hash may be unknown (Podcasts/
+                // Audiobooks, 1.11.54 screenshot): never surface that
+                // raw error. Fall back to working Spotify search /
+                // home shelves so the category still populates.
+                val fromSection = runCatching {
+                    collect(gql("browseSection", sectionVariables)).playlists.values.toList()
+                }.onFailure {
+                    if (it is SpotifyRateLimitedException) throw it
+                    Log.w(TAG, "categoryPlaylists browseSection $uri failed: ${it.message}; search fallback")
+                }.getOrDefault(emptyList())
+                if (fromSection.isNotEmpty()) {
+                    Log.d(TAG, "categoryPlaylists $uri via browseSection count=${fromSection.size}")
+                    return@withContext fromSection.take(capped)
+                }
+                val query = categoryName?.takeIf { it.isNotBlank() }
+                    ?: categoryId.substringAfterLast(':').replace('-', ' ')
+                val lower = query.lowercase()
+                if (lower.contains("podcast") || lower.contains("audiobook")) {
+                    val shows = runCatching { podcasts(capped) }.getOrDefault(emptyList())
+                    if (shows.isNotEmpty()) {
+                        Log.d(TAG, "categoryPlaylists '$query' via podcasts home count=${shows.size}")
+                        return@withContext shows.map {
+                            SpotifyPlaylist(it.id, it.name, it.publisher, it.imageUrl)
+                        }.take(capped)
+                    }
+                }
+                val found = runCatching { search(query, capped).playlists }
+                    .onFailure { Log.w(TAG, "categoryPlaylists search '$query' failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                Log.d(TAG, "categoryPlaylists '$query' via search count=${found.size}")
+                found.take(capped)
             }
         }
 
@@ -822,7 +853,52 @@ object SpotifyCatalog {
                         "${albums.count { it.releaseType in setOf("SINGLE", "EP") }} " +
                         "walked=${walk.size} tracks=${all.size}",
                 )
-                SpotifyArtistPage(top, all.values.toList().take(ARTIST_TRACK_CAP), albums)
+                // Spotify artist sections from the same overview
+                // payload (1.11.55): Artist Pick, Popular releases,
+                // Featuring playlists, About, Popular play counts.
+                val bag = collect(root)
+                val pickNode = findObject(root) {
+                    it.obj("artistPick") != null || it.obj("pinnedItem") != null
+                }
+                val artistPick = pickNode?.let {
+                    collect(it.obj("artistPick") ?: it.obj("pinnedItem")).albums.values.firstOrNull()
+                }
+                val popularReleases = albums.take(6)
+                val featuring = bag.playlists.values.filter { playlist ->
+                    val name = playlist.name.lowercase()
+                    (!artistName.isNullOrBlank() && name.contains(artistName.lowercase())) ||
+                        name.contains("this is") || name.contains("radio")
+                }.distinctBy { it.id }.take(10)
+                val about = findObject(root) {
+                    it.str("biography") != null || it.obj("biography")?.str("text") != null
+                }?.let { it.str("biography") ?: it.obj("biography")?.str("text") }
+                val playCounts = HashMap<String, Long>()
+                fun scanCounts(element: JsonElement?, depth: Int) {
+                    if (element == null || depth > 30) return
+                    when (element) {
+                        is JsonObject -> {
+                            val uri = element.str("uri")
+                            val count = element.long("playcount") ?: element.long("playCount")
+                                ?: element.str("playcount")?.toLongOrNull()
+                            if (uri != null && count != null && uri.startsWith("spotify:track:")) {
+                                playCounts[uri.substringAfterLast(':')] = count
+                            }
+                            element.values.forEach { scanCounts(it, depth + 1) }
+                        }
+                        is JsonArray -> element.forEach { scanCounts(it, depth + 1) }
+                        else -> Unit
+                    }
+                }
+                scanCounts(root, 0)
+                Log.d(TAG, "artistPage sections pick=${artistPick?.name} popular=${popularReleases.size} featuring=${featuring.size} about=${about != null} playCounts=${playCounts.size}")
+                SpotifyArtistPage(
+                    top, all.values.toList().take(ARTIST_TRACK_CAP), albums,
+                    artistPick = artistPick,
+                    popularReleases = popularReleases,
+                    featuring = featuring,
+                    about = about,
+                    playCounts = playCounts,
+                )
             }
         }
 

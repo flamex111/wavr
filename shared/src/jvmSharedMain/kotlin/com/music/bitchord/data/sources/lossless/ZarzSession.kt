@@ -77,6 +77,11 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // record must not bootstrap-attempt on every watcher tick.
         @SerialName("had_session") val hadSession: Boolean = false,
         @SerialName("issued_at_ms") val issuedAtMs: Long = 0L,
+        // Persisted silent-bootstrap state (1.11.55): a captcha answer
+        // backs off across restarts instead of being re-asked every
+        // track, and the state names why in the log exactly once.
+        @SerialName("bootstrap_backoff_until_ms") val bootstrapBackoffUntilMs: Long = 0L,
+        @SerialName("bootstrap_state") val bootstrapState: String = "",
     ) {
         fun expiry(): Instant? = parseExpiry(expiresAt)
         fun usable(now: Instant) = sessionId.isNotBlank() && sessionSecret.isNotBlank() && (expiry()?.let { now < it } ?: true)
@@ -170,14 +175,22 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // kept the install flagged). One attempt an hour; a manual
         // verify resets it via save().
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        if (nowMs - lastCaptchaRebootstrapMs < 10L * 60 * 1000) return false
-        // A cleared record (session lost, install_id retained) can still
-        // be re-granted outright; only a never-verified install is held
-        // back, so the watcher does not bootstrap a source nobody turned on.
-        if (record.sessionId.isBlank() && !record.hadSession && !_expired.value) {
-            TrackLog.d(TAG, "$appVersion: silent re-bootstrap skipped, never verified")
+        val backoffUntil = maxOf(lastCaptchaRebootstrapMs + 10L * 60 * 1000, record.bootstrapBackoffUntilMs)
+        if (nowMs < backoffUntil) {
+            TrackLog.d(TAG, "$appVersion: silent bootstrap backoff state=${record.bootstrapState.ifBlank { "captcha-required" }} retryInMs=${backoffUntil - nowMs}")
             return false
         }
+        // First-time bootstrap is allowed (1.11.55, Tension log): the
+        // never-verified guard meant Qobuz/Tidal could never get a
+        // first session silently, so every track logged verification
+        // refused and settled none. The broker either grants outright
+        // here or answers captcha, which backs off persisted below.
+        TrackLog.d(TAG, "$appVersion: silent bootstrap attempt state=" +
+            when {
+                record.sessionId.isNotBlank() -> "held-session"
+                record.hadSession -> "lost-session"
+                else -> "never-verified"
+            })
         // Every outcome is logged: failure used to be silent, so a Copy
         // log could not tell captcha-demanded from network error from
         // the blank-session guard — exactly the Qobuz 428 report.
@@ -186,15 +199,23 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            TrackLog.w(TAG, "$appVersion: silent re-bootstrap failed: ${e.message}")
+            save(record.copy(
+                bootstrapBackoffUntilMs = Clock.System.now().toEpochMilliseconds() + 2L * 60 * 1000,
+                bootstrapState = "failed:${e.message}",
+            ), keepBootstrapState = true)
+            TrackLog.w(TAG, "$appVersion: silent bootstrap failed: ${e.message}; backoff 2m")
             return false
         }
         if (url.isNotEmpty()) {
             lastCaptchaRebootstrapMs = Clock.System.now().toEpochMilliseconds()
-            TrackLog.w(TAG, "$appVersion: silent re-bootstrap needs the browser check (captcha); verify needed in Settings > Sources, not retrying silently for 10m")
+            save(record.copy(
+                bootstrapBackoffUntilMs = lastCaptchaRebootstrapMs + 10L * 60 * 1000,
+                bootstrapState = "captcha-required",
+            ), keepBootstrapState = true)
+            TrackLog.w(TAG, "$appVersion: silent bootstrap needs the browser check (captcha-required); no verify UI shown, other sources serve, retry after 10m")
             return false
         }
-        TrackLog.d(TAG, "$appVersion: silent re-bootstrap granted, verified until ${record.expiresAt}")
+        TrackLog.d(TAG, "$appVersion: silent bootstrap granted state=verified until ${record.expiresAt}")
         consecutiveRefusals = 0
         breakerOpenUntilMs = 0L
         return true
@@ -238,8 +259,12 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // The expiry watcher's renewOrCheck decides, after asking.
     }
 
-    private fun save(next: Record, manualVerify: Boolean = false) {
-        record = if (next.usable(Clock.System.now())) next.copy(hadSession = true) else next
+    private fun save(next: Record, manualVerify: Boolean = false, keepBootstrapState: Boolean = false) {
+        record = if (next.usable(Clock.System.now()) && !keepBootstrapState) {
+            next.copy(hadSession = true, bootstrapBackoffUntilMs = 0L, bootstrapState = "verified")
+        } else if (next.usable(Clock.System.now())) {
+            next.copy(hadSession = true)
+        } else next
         LosslessStore.write(key, json.encodeToString(Record.serializer(), record))
         _verified.value = record.usable(Clock.System.now())
         _expiresAt.value = record.expiry()?.takeIf { _verified.value }?.toEpochMilliseconds()
@@ -354,6 +379,10 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
                         RefreshResult.Refused -> if (trySilentRebootstrap()) continue
                     }
                 }
+                // No usable session: one silent first-time bootstrap
+                // before refusing (1.11.55). Captcha answers back off
+                // inside trySilentRebootstrap, so this cannot loop.
+                if (trySilentRebootstrap()) continue
                 mutex.withLock { lose(current) }
                 throw VerificationRequired()
             }
