@@ -178,8 +178,21 @@ object SpotifyImporter {
         // Keep the Spotify identity on the matched row: playback/downloads
         // key on the video id, Liked Songs / playlist adds / the play-count
         // mirror key on this. Spotify's own cover wins when the match has none.
+        // A Spotify row is an audio track, never a video row: the matched
+        // YouTube id is only its audio carrier. Keeping a matched row's
+        // isVideo=true here silently gated every lossless path
+        // (direct/substitute/upgrade all refuse video targets), so a
+        // Spotify song played YouTube Opus with no lossless search at all
+        // (Wavy, 1.11.52). Spotify's own title/artist/duration also win:
+        // they are what the lossless match is made on.
         return matched?.copy(
             spotifyId = track.id,
+            title = track.title.ifBlank { matched.title },
+            artist = track.artist.ifBlank { matched.artist },
+            durationText = track.durationMs.takeIf { it > 0 }?.let { ms ->
+                "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+            } ?: matched.durationText,
+            isVideo = false,
             thumbnailUrl = matched.thumbnailUrl ?: track.imageUrl,
             albumName = matched.albumName ?: track.album,
         )
