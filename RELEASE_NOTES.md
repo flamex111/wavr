@@ -130,3 +130,5 @@ Default home, default lyrics look, app icon (kris's current one) and installer s
 
 ## Added on the wavr side before release
 - Discord presence: shows the new song right away on track change, no clear while the next track buffers (pause clears after 4 s), re-sent once the duration is known, status line shows the song, "Visit wavr" button. Compile-checked in CI only, never run against Discord.
+
+- Login album-art + SF Pro style round mirrored in notes; desktop has no onboarding orbit.
