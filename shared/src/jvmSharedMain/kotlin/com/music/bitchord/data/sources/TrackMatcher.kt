@@ -207,6 +207,62 @@ object TrackMatcher {
         return (credited.ifEmpty { scored }).maxByOrNull { it.second }?.first
     }
 
+    /** Explicit official-video evidence on the row itself: official /
+     * full-video / music-video wording, a VEVO channel, or YouTube's
+     * own OMV typing. A bare credited catalogue row has none of these,
+     * which is exactly how a catalogue twin is told from the official
+     * upload when both pass the strict gates. */
+    fun hasOfficialVideoEvidence(candidate: Song): Boolean {
+        val title = normalize(candidate.title)
+        return candidate.isOfficialVideoType ||
+            title.contains("official music video") ||
+            title.contains("official video") ||
+            title.contains("music video") ||
+            title.contains("full video") ||
+            normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
+    }
+
+    /**
+     * Label/VEVO official shape, judged on its own so ranking can tier
+     * it above a bare credited twin: official/full-video wording, the
+     * song title first (or exact core), every credited artist named in
+     * the listing, close runtime, and a VEVO channel or the artist's
+     * own credit. Bollywood label titles carry film + cast between the
+     * song and the singers ("Bulleya Full Video | Ae Dil Hai Mushkil |
+     * Ranbir Kapoor, Anushka Sharma | Pritam, Amit Mishra, Shilpa Rao"
+     * on SonyMusicIndiaVEVO), so exact/prefix word equality with
+     * song+artists — the only shapes admitted before — never matched.
+     */
+    fun isLabelOfficialVideo(candidate: Song, target: Target): Boolean {
+        if (!hasOfficialVideoEvidence(candidate)) return false
+        val wanted = parseTitle(target.title, target.artist)
+        if (wanted.words.isEmpty() || target.artist.isBlank()) return false
+        val got0 = parseTitle(candidate.title, candidate.artist)
+        val got1 = if (coreEq(wanted, got0)) got0
+            else parseTitle(candidate.title, target.artist)
+        val got = if (coreEq(wanted, got1)) got1
+            else parseTitle(candidate.title, target.artist + ", " + candidate.artist)
+        val listing = normalize(candidate.title + " " + candidate.artist)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        if (listing.any {
+                it in VIDEO_REJECT_WORDS && it !in wanted.versions &&
+                    it !in wanted.words
+            }) return false
+        val artistWords = artistNames(target.artist).flatten()
+        if (artistWords.isEmpty() || !artistWords.all { it in listing }) return false
+        val drift = target.durationSec?.let { expected ->
+            secondsOf(candidate.durationText)?.let { abs(expected - it) }
+        }
+        if (drift == null || drift > 90) return false
+        val vevo = normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
+        if (!vevo && !sharesArtistStrict(target.artist, candidate.artist)) return false
+        return coreEq(wanted, got) ||
+            got.words.take(wanted.words.size) == wanted.words ||
+            got.words == wanted.words + artistWords ||
+            got.words == artistWords + wanted.words
+    }
+
+
     /**
      * Official lyrics-video fallback, used only when no official music
      * video exists (Krishna: TIT FOR TAT played a stranger's lyrics

@@ -680,7 +680,7 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
         trimmed.equals("YouTube Charts", ignoreCase = true) ||
             trimmed.equals("Bảng xếp hạng YouTube", ignoreCase = true) ||
             trimmed.equals("YouTube チャート", ignoreCase = true) ->
-            stringResource(Res.string.shelf_youtube_charts)
+            "Charts"
         else -> subtitle
     }
 }

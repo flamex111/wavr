@@ -275,8 +275,8 @@ fun SettingsScreen(
             }
         }
 
-        // Lossless sources: the broker's one-time browser check, as on Android.
-        // The switch is the session — on means a verified session is held.
+        // Lossless sources: no verification step is shown — sessions
+        // renew silently, as on Android. The switch is the session.
         // Order: Qobuz, Tidal, Monochrome (1.11.44).
         item {
             SettingsCard(title = "Lossless Sources") {
@@ -292,8 +292,8 @@ fun SettingsScreen(
                 )
                 LosslessSourceRow(provider = LosslessProvider.Qobuz)
                 LosslessSourceRow(provider = LosslessProvider.Tidal)
-                // Monochrome: third lossless source, no verification, independent
-                // of the Tidal/Qobuz sessions above.
+                // Monochrome: third lossless source, independent of the
+                // Tidal/Qobuz sessions above.
                 val monochromeEnabled by DesktopEchoPreferences.monochromeEnabled.collectAsState()
                 SettingsSwitchRow(
                     title = "Monochrome",
@@ -522,10 +522,10 @@ fun SettingsScreen(
 
 /**
  * One broker-backed lossless source's switch, mirroring the Android sources
- * screen: turning it on drops any old session and runs the one-time check in
- * the listener's real browser (see [WavrDesktopLossless.verify]); the switch
- * itself reads the session, so it turns back off on its own when no session
- * was granted or a held one is lost.
+ * screen: no verification is asked of the listener — turning it on connects
+ * silently and the session renews itself (see [WavrDesktopLossless.verify]);
+ * the switch itself reads the session, so it turns back off on its own when
+ * no session was granted or a held one is lost.
  */
 @Composable
 private fun LosslessSourceRow(provider: LosslessProvider) {
@@ -535,10 +535,12 @@ private fun LosslessSourceRow(provider: LosslessProvider) {
     val until by provider.session.expiresAtMs.collectAsState()
     var verifying by remember { mutableStateOf(false) }
     val status = when {
-        verifying -> "Waiting for the check in your browser…"
-        verified -> until?.let { "Verified · until ${losslessVerifiedUntilText(it)}" } ?: "Verified"
-        expired -> "Verification expired · turn on again"
-        else -> "Verifies when turned on"
+        verifying -> "Lossless FLAC · connecting silently…"
+        verified -> until?.let {
+            "Lossless FLAC · session renews silently · until ${losslessVerifiedUntilText(it)}"
+        } ?: "Lossless FLAC · session renews silently"
+        expired -> "Lossless FLAC · no verification — session renews silently"
+        else -> "Lossless FLAC · no verification — session renews silently"
     }
     SettingsSwitchRow(
         title = provider.label,

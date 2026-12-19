@@ -371,7 +371,7 @@ class WavrAppState(
         refreshSpotifyHome()
     }
 
-    /** Home from Spotify; falls back to the old home if Spotify refuses. */
+    /** Home from Spotify; a refusal keeps the previous shelves. */
     private fun refreshSpotifyHome() {
         scope.launch {
             _ui.update { it.copy(homeLoading = true, homeError = null) }
@@ -551,73 +551,29 @@ class WavrAppState(
         spotifyId = id,
     )
 
-    private fun refreshYouTubeHome() {
-        scope.launch {
-            _ui.update { it.copy(homeLoading = true, homeError = null) }
-            val result = YtMusicRepository.home()
-            result.onSuccess { feed ->
-                val shelves = feed.shelves
-                val albumCards = shelves.flatMap { it.items }
-                    .filter { !it.browseId.isNullOrBlank() && !it.thumbnailUrl.isNullOrBlank() }
-                    .distinctBy { it.browseId }
-                    .take(18)
-                    .mapIndexed { idx, item ->
-                        SavedAlbum(
-                            id = item.browseId ?: "yt-$idx",
-                            title = item.title,
-                            artist = item.subtitle.substringBefore("•").trim().ifBlank { "Spotify" },
-                            year = Regex("""\b(19|20)\d{2}\b""").find(item.subtitle)?.value ?: "",
-                            trackCount = 0,
-                            thumbnailUrl = item.thumbnailUrl,
-                            browseId = item.browseId,
-                        )
-                    }
-
-                val ranked = shelves.flatMap { it.items }
-                    .filter { !it.thumbnailUrl.isNullOrBlank() }
-                    .distinctBy { it.videoId ?: it.browseId ?: it.title }
-                    .take(8)
-
-                _ui.update { s ->
-                    val mergedCoverflow = if (s.savedAlbums.size >= 5) {
-                        s.savedAlbums
-                    } else {
-                        (s.savedAlbums + albumCards).distinctBy { it.id }.take(12)
-                    }
-                    // Also seed library grid view with live browsed albums if user has not saved any yet
-                    val gridAlbums = if (s.savedAlbums.isNotEmpty()) s.savedAlbums else albumCards
-                    s.copy(
-                        homeLoading = false,
-                        homeShelves = shelves,
-                        coverflowAlbums = mergedCoverflow,
-                        activeCoverflowIndex = (mergedCoverflow.size / 2).coerceIn(0, (mergedCoverflow.size - 1).coerceAtLeast(0)),
-                        rankedItems = ranked,
-                        savedAlbums = gridAlbums,
-                    )
-                }
-            }.onFailure { err ->
-                _ui.update {
-                    it.copy(
-                        homeLoading = false,
-                        homeError = err.message ?: "Sign in with Spotify",
-                    )
-                }
-            }
-        }
-    }
-
     fun onSearchQueryChanged(query: String) {
         _ui.update { it.copy(searchQuery = query) }
         suggestJob?.cancel()
-        if (query.trim().length < 2) {
+        val clean = query.trim()
+        if (clean.length < 2) {
             _ui.update { it.copy(searchSuggestions = emptyList()) }
             return
         }
-        return
-        @Suppress("UNREACHABLE_CODE")
+        // Live typeahead from Spotify (anonymous token signed out too);
+        // each keystroke cancels the previous ask.
         suggestJob = scope.launch {
-            val sug = YtMusicRepository.searchSuggestions(query.trim()).getOrNull().orEmpty()
-            _ui.update { it.copy(searchSuggestions = sug.take(6)) }
+            val results = runCatching { SpotifyCatalog.search(clean, limit = 8) }.getOrNull()
+            if (_ui.value.searchQuery.trim() != clean) return@launch
+            val sug = if (results == null) {
+                emptyList()
+            } else {
+                (results.tracks.map { it.title } + results.artists.map { it.name })
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+                    .take(6)
+            }
+            _ui.update { it.copy(searchSuggestions = sug) }
         }
     }
 
@@ -644,24 +600,26 @@ class WavrAppState(
         }
         searchJob?.cancel()
         searchJob = scope.launch {
-            if (spotifyPrimary()) {
-                val rows = runCatching { spotifySearchRows(clean, filter) }.getOrNull()
-                if (!rows.isNullOrEmpty()) {
-                    _ui.update { it.copy(searchLoading = false, searchResults = rows) }
-                    return@launch
+            // Spotify search signed in or out (anonymous token), like Home.
+            // An empty answer is a real answer, not a sign-in wall.
+            val rows = runCatching { spotifySearchRows(clean, filter) }.getOrNull()
+            if (rows != null) {
+                _ui.update {
+                    it.copy(searchLoading = false, searchResults = rows, searchError = null)
                 }
-                System.err.println("wavr: Spotify search failed/empty; no YouTube fallback presented")
+            } else {
+                System.err.println("wavr: Spotify search failed")
+                _ui.update {
+                    it.copy(
+                        searchLoading = false,
+                        searchError = if (spotifyPrimary()) {
+                            "Search failed — try again"
+                        } else {
+                            "Sign in with Spotify"
+                        },
+                    )
+                }
             }
-            _ui.update { it.copy(searchLoading = false, searchError = "Sign in with Spotify") }
-            return@launch
-            @Suppress("UNREACHABLE_CODE")
-            YtMusicRepository.search(clean, filter)
-                .onSuccess { results ->
-                    _ui.update { it.copy(searchLoading = false, searchResults = results) }
-                }
-                .onFailure { err ->
-                    _ui.update { it.copy(searchLoading = false, searchError = err.message ?: "Search failed") }
-                }
         }
     }
 
@@ -1231,7 +1189,7 @@ class WavrAppState(
         showToast("Created '$name' with '${song.title}'")
     }
 
-    /** Share: the track's YouTube Music link on the system clipboard. */
+    /** Share: the track's Spotify link on the system clipboard. */
     fun copyTrackLink(song: Song) {
         val link = song.localUri?.takeIf { it.isNotBlank() }
             ?: song.spotifyShareUrl()
