@@ -24,6 +24,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 /** Page-id prefixes for Spotify collections opened as ordinary detail pages. */
 const val SPOTIFY_ALBUM_PREFIX = "spotify:album:"
 const val SPOTIFY_ARTIST_PREFIX = "spotify:artist:"
+const val SPOTIFY_CATEGORY_PREFIX = "spotify:category:"
 
 data class SpotifyAlbum(
     val id: String,
@@ -33,6 +34,12 @@ data class SpotifyAlbum(
 )
 
 data class SpotifyArtist(
+    val id: String,
+    val name: String,
+    val imageUrl: String?,
+)
+
+data class SpotifyCategory(
     val id: String,
     val name: String,
     val imageUrl: String?,
@@ -126,6 +133,55 @@ object SpotifyCatalog {
             items.mapNotNull { it.jsonObject.obj("track")?.let(::parseTrack) }
                 .distinctBy { it.id }
         }
+
+/** New releases (albums) for Home — Spotify browse, market from token. */
+    suspend fun newReleases(limit: Int = 20): List<SpotifyAlbum> =
+        withContext(Dispatchers.IO) {
+            get("$API/browse/new-releases?limit=${limit.coerceIn(1, 50)}")
+                .obj("albums")?.arr("items").orEmpty()
+                .mapNotNull { parseAlbum(it.jsonObject) }
+        }
+
+    /** Trending/featured playlists for Home. Empty when Spotify refuses. */
+    suspend fun featuredPlaylists(limit: Int = 20): List<SpotifyPlaylist> =
+        withContext(Dispatchers.IO) {
+            get("$API/browse/featured-playlists?limit=${limit.coerceIn(1, 50)}")
+                .obj("playlists")?.arr("items").orEmpty()
+                .mapNotNull { parsePlaylist(it.jsonObject) }
+        }
+
+    /** Explore categories (Mood, Workout, Party, ...). */
+    suspend fun categories(limit: Int = 50): List<SpotifyCategory> =
+        withContext(Dispatchers.IO) {
+            get("$API/browse/categories?limit=${limit.coerceIn(1, 50)}")
+                .obj("categories")?.arr("items").orEmpty()
+                .mapNotNull { element ->
+                    val item = element.jsonObject
+                    val id = item.str("id") ?: return@mapNotNull null
+                    val name = item.str("name")?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    SpotifyCategory(id, name, item.arr("icons")?.firstImageUrl())
+                }
+        }
+
+    /** Playlists inside one Explore category. */
+    suspend fun categoryPlaylists(categoryId: String, limit: Int = 30): List<SpotifyPlaylist> =
+        withContext(Dispatchers.IO) {
+            get("$API/browse/categories/$categoryId/playlists?limit=${limit.coerceIn(1, 50)}")
+                .obj("playlists")?.arr("items").orEmpty()
+                .mapNotNull { parsePlaylist(it.jsonObject) }
+        }
+
+    private fun parsePlaylist(item: JsonObject): SpotifyPlaylist? {
+        val id = item.str("id") ?: return null
+        val name = item.str("name")?.takeIf { it.isNotBlank() } ?: return null
+        return SpotifyPlaylist(
+            id = id,
+            name = name,
+            owner = item.obj("owner")?.str("display_name"),
+            imageUrl = item.arr("images")?.firstImageUrl(),
+        )
+    }
 
     suspend fun savedAlbums(limit: Int = 30): List<SpotifyAlbum> =
         withContext(Dispatchers.IO) {

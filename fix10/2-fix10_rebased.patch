@@ -553,7 +553,7 @@ index f8a00cf..ae54a43 100644
          val activeIpc = ipc
          if (activeIpc != null && activeIpc.connected) {
              // exact: keyframe seeking lands seconds away from where the
-@@ -447,12 +523,14 @@ class MpvPlayerEngine(
+@@ -447,17 +523,19 @@ class MpvPlayerEngine(
          _state.update { it.copy(volume = clamped, isMuted = clamped == 0) }
          ipc?.sendCommand("set_property", "volume", clamped)
          ipc?.sendCommand("set_property", "mute", clamped == 0)
@@ -566,6 +566,11 @@ index f8a00cf..ae54a43 100644
          ipc?.sendCommand("set_property", "mute", nextMuted)
 +        fallback?.setMuted(nextMuted)
      }
+ 
+     private fun primaryArtist(artist: String?): String =
+         artist.orEmpty().lowercase()
+             .split(Regex("[,&/]| feat\\.? | ft\\.? | x "))
+             .firstOrNull()?.trim().orEmpty()
  
      fun toggleShuffle() {
 @@ -524,6 +602,7 @@ class MpvPlayerEngine(

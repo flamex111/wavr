@@ -1424,8 +1424,10 @@ index 89775c74..2e326005 100644
  import com.music.wavr.desktop.storage.DesktopSettings
  import com.music.wavr.desktop.storage.WavrThemeMode
  import com.music.wavr.desktop.theme.WavrFonts
-@@ -60,6 +65,9 @@ fun SettingsScreen(
+@@ -60,8 +65,11 @@ fun SettingsScreen(
      onToggleAutoplay: (Boolean) -> Unit,
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
 +    onToggleAutomixArt: (Boolean) -> Unit = {},
@@ -1544,8 +1546,10 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 index 820cd282..89bba010 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
-@@ -127,28 +127,31 @@ fun WavrDesktopApp(
+@@ -127,30 +127,33 @@ fun WavrDesktopApp(
          onToggleAutoplay = appState::setAutoplay,
+         onSpotifySpdcChange = appState::setSpotifySpdc,
+         onToggleSpotifyPrimary = appState::setSpotifyPrimaryCatalog,
          onShowToast = appState::showToast,
          onMoveQueueIndex = appState.player::moveInQueue,
          onListenTogether = {
@@ -1576,8 +1580,10 @@ index 820cd282..89bba010 100644
          updateStatus = updateStatusText(updateState, appState.updates.runningVersion),
          onCheckUpdates = appState::checkForUpdates,
          updateState = updateState,
-@@ -219,13 +222,16 @@ fun WavrDesktopRoot(
+@@ -219,15 +222,18 @@ fun WavrDesktopRoot(
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
      onShowToast: (String) -> Unit = {},
      onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
      onListenTogether: () -> Unit = {},
@@ -1593,8 +1599,10 @@ index 820cd282..89bba010 100644
  ) {
      WavrTheme(mode = ui.settings.theme) {
          val colors = WavrThemeTokens.colors
-@@ -376,6 +382,9 @@ fun WavrDesktopRoot(
+@@ -376,8 +382,11 @@ fun WavrDesktopRoot(
                                  onToggleAutoplay = onToggleAutoplay,
+                                 onSpotifySpdcChange = onSpotifySpdcChange,
+                                 onToggleSpotifyPrimary = onToggleSpotifyPrimary,
                                  onToggleAnimatedArtwork = onToggleAnimatedArtwork,
                                  onToggleAutomix = onToggleAutomix,
 +                                onToggleAutomixArt = onToggleAutomixArt,

@@ -39,10 +39,12 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 index 2e32600..8f0b73c 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
-@@ -63,6 +63,7 @@ fun SettingsScreen(
+@@ -63,8 +63,9 @@ fun SettingsScreen(
      onRedetectMpv: () -> Unit,
      onToggleGapless: (Boolean) -> Unit,
      onToggleAutoplay: (Boolean) -> Unit,
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
 +    onToggleHideAiSongs: (Boolean) -> Unit = {},
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
@@ -64,10 +66,12 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 index 89bba01..eb8ea41 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/WavrDesktopApp.kt
-@@ -125,28 +125,29 @@ fun WavrDesktopApp(
+@@ -125,30 +125,31 @@ fun WavrDesktopApp(
          onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
          onToggleGapless = appState::setGapless,
          onToggleAutoplay = appState::setAutoplay,
+         onSpotifySpdcChange = appState::setSpotifySpdc,
+         onToggleSpotifyPrimary = appState::setSpotifyPrimaryCatalog,
          onShowToast = appState::showToast,
          onMoveQueueIndex = appState.player::moveInQueue,
          onListenTogether = {
@@ -94,10 +98,12 @@ index 89bba01..eb8ea41 100644
          onToggleAnimatedArtwork = appState::setAnimatedArtwork,
          onToggleAutomix = appState::setAutomix,
          onToggleAutomixArt = appState::setAutomixArtTransition,
-@@ -220,13 +221,14 @@ fun WavrDesktopRoot(
+@@ -220,15 +221,16 @@ fun WavrDesktopRoot(
      onRedetectMpv: () -> Unit = {},
      onToggleGapless: (Boolean) -> Unit = {},
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
      onShowToast: (String) -> Unit = {},
      onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
      onListenTogether: () -> Unit = {},
@@ -109,10 +115,12 @@ index 89bba01..eb8ea41 100644
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
      onToggleAutomixArt: (Boolean) -> Unit = {},
-@@ -380,6 +382,7 @@ fun WavrDesktopRoot(
+@@ -380,8 +382,9 @@ fun WavrDesktopRoot(
                                  onRedetectMpv = onRedetectMpv,
                                  onToggleGapless = onToggleGapless,
                                  onToggleAutoplay = onToggleAutoplay,
+                                 onSpotifySpdcChange = onSpotifySpdcChange,
+                                 onToggleSpotifyPrimary = onToggleSpotifyPrimary,
 +                                onToggleHideAiSongs = onToggleHideAiSongs,
                                  onToggleAnimatedArtwork = onToggleAnimatedArtwork,
                                  onToggleAutomix = onToggleAutomix,
@@ -1197,10 +1205,20 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
          },
          onPrefetchNext = { song -> prefetchNext(song) },
      )
-@@ -932,6 +934,8 @@
+@@ -932,16 +934,18 @@
          _ui.update { it.copy(likedSongs = updated) }
          persist()
          showToast(if (exists) "Removed from Liked Songs" else "Added to Liked Songs")
+         // Spotify-primary: the heart also writes to Spotify Liked Songs.
+         val spotifyId = song.spotifyId
+         if (spotifyPrimary() && spotifyId != null) {
+             scope.launch {
+                 runCatching { SpotifyCatalog.setLiked(spotifyId, !exists) }
+                     .onFailure {
+                         System.err.println("wavr: Spotify like failed: ${it.message}")
+                     }
+             }
+         }
 +        // After the toast, so a download notice from the hook is not overwritten.
 +        if (!exists) com.music.wavr.desktop.services.DesktopMissing.onLikedChanged(this)
      }
@@ -1538,29 +1556,32 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
-@@ -86,6 +86,9 @@
+@@ -86,7 +86,10 @@
      val albumName: String? = null,
      val isVideo: Boolean = false,
      val trackNumber: Int? = null,
+     val spotifyId: String? = null,
 +    /** Local-file identity, so imported files stay playable after a restart. */
 +    val localUri: String? = null,
 +    val localPath: String? = null,
  ) {
      fun toSong(): Song = Song(
          videoId = videoId,
-@@ -98,6 +101,8 @@
+@@ -98,7 +101,9 @@
          albumName = albumName,
          isVideo = isVideo,
          trackNumber = trackNumber,
+         spotifyId = spotifyId,
 +        localUri = localUri,
 +        localPath = localPath,
      )
  
      companion object {
-@@ -112,6 +117,8 @@
+@@ -112,7 +117,9 @@
              albumName = song.albumName,
              isVideo = song.isVideo,
              trackNumber = song.trackNumber,
+             spotifyId = song.spotifyId,
 +            localUri = song.localUri,
 +            localPath = song.localPath,
          )

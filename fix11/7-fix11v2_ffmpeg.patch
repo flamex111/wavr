@@ -2830,12 +2830,17 @@ index 43af9634..5dd658e2 100644
      }
  
      fun toggleMute() {
-@@ -421,6 +499,7 @@ class MpvPlayerEngine(
+@@ -421,11 +499,12 @@ class MpvPlayerEngine(
          _state.update { it.copy(isMuted = nextMuted) }
          ipc?.sendCommand("set_property", "mute", nextMuted)
          fallback?.setMuted(nextMuted)
 +        ffmpegEngine?.setMuted(nextMuted)
      }
+ 
+     private fun primaryArtist(artist: String?): String =
+         artist.orEmpty().lowercase()
+             .split(Regex("[,&/]| feat\\.? | ft\\.? | x "))
+             .firstOrNull()?.trim().orEmpty()
  
      fun toggleShuffle() {
 @@ -450,6 +529,7 @@ class MpvPlayerEngine(

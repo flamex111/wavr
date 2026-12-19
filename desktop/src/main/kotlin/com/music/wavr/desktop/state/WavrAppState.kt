@@ -393,6 +393,12 @@ class WavrAppState(
                     val artists = async {
                         runCatching { SpotifyCatalog.followedArtists() }.getOrDefault(emptyList())
                     }
+                    val newReleases = async {
+                        runCatching { SpotifyCatalog.newReleases() }.getOrDefault(emptyList())
+                    }
+                    val trending = async {
+                        runCatching { SpotifyCatalog.featuredPlaylists() }.getOrDefault(emptyList())
+                    }
                     buildList {
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Recently played on Spotify", tracks.map { it.asShelfItem() }))
@@ -431,6 +437,18 @@ class WavrAppState(
                                     },
                                 ),
                             )
+                        }
+                        newReleases.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("New releases", list.map { album ->
+                                ShelfItem(album.name, album.artist, album.imageUrl, null,
+                                    SPOTIFY_ALBUM_PREFIX + album.id)
+                            }))
+                        }
+                        trending.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Trending on Spotify", list.map { playlist ->
+                                ShelfItem(playlist.name, playlist.owner.orEmpty(),
+                                    playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
                         }
                         artists.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(

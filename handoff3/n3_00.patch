@@ -1399,10 +1399,14 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore
 index 79e627ff..36f73345 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/storage/LibraryStore.kt
-@@ -33,6 +33,40 @@ data class DesktopSettings(
+@@ -33,10 +33,44 @@ data class DesktopSettings(
      val libraryGridColumns: Int = 5,
      val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,
      val volume: Int = 85,
+     /** Spotify session cookie pasted in Settings; empty = not connected. */
+     val spotifySpdc: String = "",
+     /** Spotify primary catalogue when connected (1.11.44). */
+     val spotifyPrimaryCatalog: Boolean = true,
 +    val extras: ExtraSettings = ExtraSettings(),
 +)
 +
@@ -2060,8 +2064,10 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 index 17328af7..cd6fe240 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/ui/SettingsScreen.kt
-@@ -57,6 +57,8 @@ fun SettingsScreen(
+@@ -57,8 +57,10 @@ fun SettingsScreen(
      onToggleAutoplay: (Boolean) -> Unit,
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
      onToggleAnimatedArtwork: (Boolean) -> Unit = {},
      onToggleAutomix: (Boolean) -> Unit = {},
 +    lyricsThemeId: String? = null,

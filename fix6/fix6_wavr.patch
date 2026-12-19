@@ -1185,10 +1185,13 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
 index 75186e13..2a36ed45 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
-@@ -34,11 +34,15 @@ import kotlinx.coroutines.Dispatchers
+@@ -43,14 +43,18 @@ import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.Job
  import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.async
+ import kotlinx.coroutines.awaitAll
  import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.coroutineScope
 +import kotlinx.coroutines.delay
  import kotlinx.coroutines.flow.MutableStateFlow
  import kotlinx.coroutines.flow.StateFlow
@@ -1258,8 +1261,8 @@ index 75186e13..2a36ed45 100644
          }
      }
  
-@@ -255,6 +298,16 @@ class WavrAppState(
-         )
+@@ -292,6 +335,16 @@ class WavrAppState(
+         refreshHome()
      }
  
 +    fun setAnimatedArtwork(enabled: Boolean) {
@@ -1327,7 +1330,7 @@ index 53c94e53..17328af7 100644
  import androidx.compose.foundation.layout.widthIn
  import androidx.compose.foundation.lazy.LazyColumn
  import androidx.compose.foundation.shape.CircleShape
-@@ -46,12 +47,16 @@ import com.music.wavr.desktop.theme.WavrThemeTokens
+@@ -58,14 +59,18 @@ import com.music.wavr.desktop.theme.WavrThemeTokens
  fun SettingsScreen(
      settings: DesktopSettings,
      mpvStatus: MpvStatus,
@@ -1339,6 +1342,8 @@ index 53c94e53..17328af7 100644
      onRedetectMpv: () -> Unit,
      onToggleGapless: (Boolean) -> Unit,
      onToggleAutoplay: (Boolean) -> Unit,
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
 +    onToggleAnimatedArtwork: (Boolean) -> Unit = {},
 +    onToggleAutomix: (Boolean) -> Unit = {},
  ) {
@@ -1679,7 +1684,7 @@ index 493f30b8..744a17f7 100644
  
      LaunchedEffect(ui.toastMessage) {
          if (ui.toastMessage != null) {
-@@ -106,35 +109,54 @@ fun WavrDesktopApp(
+@@ -106,37 +109,56 @@ fun WavrDesktopApp(
          onSpotifyUrlChange = appState::onSpotifyUrlChanged,
          onStartSpotifyImport = appState::startSpotifyImport,
          onSaveSpotifyPlaylist = appState::saveImportedSpotifyPlaylist,
@@ -1690,6 +1695,8 @@ index 493f30b8..744a17f7 100644
          onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
          onToggleGapless = appState::setGapless,
          onToggleAutoplay = appState::setAutoplay,
+         onSpotifySpdcChange = appState::setSpotifySpdc,
+         onToggleSpotifyPrimary = appState::setSpotifyPrimaryCatalog,
          onShowToast = appState::showToast,
          onMoveQueueIndex = appState.player::moveInQueue,
          onListenTogether = {
@@ -1745,10 +1752,12 @@ index 493f30b8..744a17f7 100644
      onBack: () -> Unit = {},
      onToggleTheme: () -> Unit = {},
      onSelectTab: (WavrTab) -> Unit = {},
-@@ -172,13 +196,15 @@ fun WavrDesktopRoot(
+@@ -172,15 +196,17 @@ fun WavrDesktopRoot(
      onRedetectMpv: () -> Unit = {},
      onToggleGapless: (Boolean) -> Unit = {},
      onToggleAutoplay: (Boolean) -> Unit = {},
+     onSpotifySpdcChange: (String) -> Unit = {},
+     onToggleSpotifyPrimary: (Boolean) -> Unit = {},
      onShowToast: (String) -> Unit = {},
      onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
      onListenTogether: () -> Unit = {},
@@ -1761,7 +1770,7 @@ index 493f30b8..744a17f7 100644
  ) {
      WavrTheme(mode = ui.settings.theme) {
          val colors = WavrThemeTokens.colors
-@@ -279,12 +305,16 @@ fun WavrDesktopRoot(
+@@ -279,14 +305,18 @@ fun WavrDesktopRoot(
                              WavrTab.SETTINGS -> SettingsScreen(
                                  settings = ui.settings,
                                  mpvStatus = playback.mpvStatus,
@@ -1773,6 +1782,8 @@ index 493f30b8..744a17f7 100644
                                  onRedetectMpv = onRedetectMpv,
                                  onToggleGapless = onToggleGapless,
                                  onToggleAutoplay = onToggleAutoplay,
+                                 onSpotifySpdcChange = onSpotifySpdcChange,
+                                 onToggleSpotifyPrimary = onToggleSpotifyPrimary,
 +                                onToggleAnimatedArtwork = onToggleAnimatedArtwork,
 +                                onToggleAutomix = onToggleAutomix,
                              )
