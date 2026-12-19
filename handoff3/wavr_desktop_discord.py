@@ -11,6 +11,8 @@ n = 0
 a = 'const val DEFAULT_APP_ID = "1521756469433991299"'
 if a in s:
     s = s.replace(a, 'const val DEFAULT_APP_ID = "1579825880635670591"'); n += 1
+elif 'const val DEFAULT_APP_ID = "1579825880635670591"' in s:
+    pass  # n3_00 already carries wavr's own app id
 else:
     print("desktop-discord appid anchor MISS")
 a = '                put("type", 2)\n'
