@@ -8,7 +8,7 @@ overrides this file.
 
 ## v1.11.47
 
-- Login sundar premium, pehle wala black-gold theme hi: real wavr badge gold ring/glow, album cards orbit, no moving-lines, no name page (name Spotify account se), Connect Spotify options, Almost there, Getting ready. Login ek baar.
+- Login bilkul reference video jaisa: dark gold glow, italic wavr gold ring draw hota hai, asli album cards perfect orbit alignment mein ghumte hain, neeche bottom sheet mein Connect Spotify (gold button + options), Spotify connected naam account se, Almost there toggles, Getting things ready sources ticks, Start listening. SF Pro har jagah. Soft original ambient music login pe, mute toggle, Start listening pe band.
 - Spotify catalog fix: search/home/explore ab pathfinder GraphQL se (library wala rasta jo chal raha tha), live typeahead typing pe, har failure ka real error log/UI mein, khali silent nahi.
 - YouTube/Google naam/login user-facing har jagah se gaya; Liked Songs normal playlist row, hero nahi; Sources lossless/Hi-Res badge, manual download hi.
 
