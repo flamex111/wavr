@@ -10,7 +10,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import com.music.bitchord.BuildConfig
-import com.music.bitchord.data.DebugLog as Log
+import com.music.bitchord.data.TrackLog as Log
 import com.music.bitchord.data.spotify.connect.auth.ClientTokenClient
 import com.music.bitchord.data.spotify.connect.auth.WavrSpotifyTokenProvider
 
@@ -42,9 +42,20 @@ object SpotifyConnect {
         }
     }
 
+    /** Identifies this build in the in-app log, so a device log says which one ran. */
+    const val BUILD_MARKER = "connect-port-3"
+
     @JvmStatic
     fun init(context: Context) {
         val app = context.applicationContext
+        // First line, before anything that can fail: a device log with no
+        // SpotifyConnect lines at all is otherwise indistinguishable from a
+        // build that never carried the port.
+        Log.i(
+            TAG,
+            "START build=$BUILD_MARKER spotifyMode=${SpotifyMode.enabled(app)} " +
+                "sessionCookie=${if (com.music.bitchord.data.settings.AppSettings.spotifySpdcToken.value.isNotBlank()) "present" else "absent"}",
+        )
         synchronized(lock) {
             if (coordinator != null) return
             val prefs = app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -69,7 +80,7 @@ object SpotifyConnect {
                 Log.d(TAG, "status: ${status.statusText} ready=${status.ready} auth=${status.authenticated}")
             }
             startSampling()
-            Log.d(TAG, "initialized as '${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)}")
+            Log.i(TAG, "INIT device='${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)} storeEnabled=${store.isConnectEnabled()} build=$BUILD_MARKER")
         }
     }
 

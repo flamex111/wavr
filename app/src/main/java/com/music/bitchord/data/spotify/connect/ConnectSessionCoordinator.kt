@@ -1273,7 +1273,7 @@ class ConnectSessionCoordinator(
         }
         if (publicLine != null) {
             try {
-                android.util.Log.i("WavrConnect", String.format(Locale.US, "%tT %s", clockEpochMs(), publicLine))
+                com.music.bitchord.data.TrackLog.i("WavrConnect", String.format(Locale.US, "%tT %s", clockEpochMs(), publicLine))
             } catch (_: Throwable) {
             }
         }
