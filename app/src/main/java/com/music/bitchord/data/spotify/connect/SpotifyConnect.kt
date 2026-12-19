@@ -13,6 +13,7 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.TrackLog as Log
 import com.music.bitchord.data.spotify.connect.auth.ClientTokenClient
 import com.music.bitchord.data.spotify.connect.auth.WavrSpotifyTokenProvider
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -89,6 +90,7 @@ object SpotifyConnect {
             startSampling()
             Log.i(TAG, "INIT device='${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)} storeEnabled=${store.isConnectEnabled()} build=$BUILD_MARKER")
             watchSpotifySession(app)
+            probeOnce(clientToken, coord)
         }
     }
 
@@ -116,6 +118,29 @@ object SpotifyConnect {
                     )
                     coordinator?.onAuthenticationOrModeChanged()
                 }
+        }
+    }
+
+    /**
+     * One deliberate, logged probe of the two credentials Connect needs, so a
+     * single device run says whether the failure is "no bearer", "no
+     * client-token", or "both fine and Spotify still does not list us". Runs
+     * once per process, after the WebView harvest has had time to finish.
+     */
+    private fun probeOnce(clientToken: ClientTokenClient, coord: ConnectSessionCoordinator) {
+        scope.launch {
+            kotlinx.coroutines.delay(8_000)
+            val bearer = runCatching {
+                runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                    com.music.bitchord.data.canvas.SpotifyToken.accessToken()
+                }
+            }.getOrNull()
+            Log.i(TAG, "PROBE bearer=${if (bearer.isNullOrBlank()) "absent" else "len=${bearer.length}"}")
+            val ct = runCatching { clientToken.getOrFetch() }.getOrNull()
+            Log.i(TAG, "PROBE clientToken=${if (ct.isNullOrBlank()) "absent" else "len=${ct.length}"}")
+            val status = coord.queryStatus()
+            Log.i(TAG, "PROBE status ready=${status.ready} auth=${status.authenticated} text='${status.statusText}'")
+            coord.logsSnapshot().takeLast(6).forEach { Log.i(TAG, "PROBE coord: $it") }
         }
     }
 
