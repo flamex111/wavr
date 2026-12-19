@@ -34,6 +34,7 @@ import com.music.bitchord.data.model.isMatchPending
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.spotify.SPOTIFY_ALBUM_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_CATEGORY_PREFIX
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.music.bitchord.data.spotify.SpotifyCatalog
 import com.music.bitchord.data.spotify.SpotifyImporter
@@ -2234,6 +2235,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
+        if (spotifyPrimary()) {
+            val categories = runCatching { SpotifyCatalog.categories() }
+                .getOrDefault(emptyList())
+            if (categories.isNotEmpty()) {
+                _explore.value = UiState.Success(listOf(MoodGenreSection(
+                    "Spotify categories",
+                    categories.map { MoodGenre(it.name, SPOTIFY_CATEGORY_PREFIX + it.id, null, it.imageUrl) },
+                )))
+                return
+            }
+        }
         val state = YtMusicRepository.moodAndGenres().fold(
             onSuccess = { sections ->
                 if (sections.isEmpty()) {
@@ -2281,6 +2293,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openMoodGenre(item: MoodGenre) {
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
+        if (item.browseId.startsWith(SPOTIFY_CATEGORY_PREFIX)) {
+            viewModelScope.launch {
+                val playlists = runCatching {
+                    SpotifyCatalog.categoryPlaylists(item.browseId.removePrefix(SPOTIFY_CATEGORY_PREFIX))
+                }.getOrDefault(emptyList())
+                _moodGenreShelves.value = if (playlists.isEmpty()) {
+                    UiState.Error(text(R.string.nothing_to_explore))
+                } else {
+                    UiState.Success(listOf(HomeShelf(item.title, playlists.map { playlist ->
+                        ShelfItem(playlist.name, playlist.owner.orEmpty(), playlist.imageUrl, null,
+                            SPOTIFY_PAGE_PREFIX + playlist.id)
+                    })))
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             _moodGenreShelves.value = YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
                 onSuccess = { shelves ->
@@ -2394,6 +2422,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val playlists = async { runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList()) }
                     val albums = async { runCatching { SpotifyCatalog.savedAlbums() }.getOrDefault(emptyList()) }
                     val artists = async { runCatching { SpotifyCatalog.followedArtists() }.getOrDefault(emptyList()) }
+                    val newReleases = async { runCatching { SpotifyCatalog.newReleases() }.getOrDefault(emptyList()) }
+                    val trending = async { runCatching { SpotifyCatalog.featuredPlaylists() }.getOrDefault(emptyList()) }
+                    val categories = async { runCatching { SpotifyCatalog.categories() }.getOrDefault(emptyList()) }
                     buildList {
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Recently played on Spotify", tracks.map { it.asShelfItem() }))
@@ -2432,6 +2463,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     },
                                 ),
                             )
+                        }
+                        newReleases.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("New releases", list.map { album ->
+                                ShelfItem(album.name, album.artist, album.imageUrl, null,
+                                    SPOTIFY_ALBUM_PREFIX + album.id)
+                            }))
+                        }
+                        trending.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Trending on Spotify", list.map { playlist ->
+                                ShelfItem(playlist.name, playlist.owner.orEmpty(),
+                                    playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
+                        }
+                        categories.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Explore categories", list.map { category ->
+                                ShelfItem(category.name, "Category", category.imageUrl, null,
+                                    SPOTIFY_CATEGORY_PREFIX + category.id)
+                            }))
                         }
                         artists.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(
@@ -3703,6 +3752,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
+        if (browseId.startsWith(SPOTIFY_CATEGORY_PREFIX)) {
+            openMoodGenre(MoodGenre(title, browseId, null, thumbnailUrl))
+            return
+        }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX) ||
             browseId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
             browseId.startsWith(SPOTIFY_ARTIST_PREFIX)

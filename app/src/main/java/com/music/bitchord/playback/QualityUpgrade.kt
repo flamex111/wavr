@@ -279,6 +279,7 @@ object QualityUpgrade {
      * failing must not re-run the whole search every minute.
      */
     private val sessionDeferred = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val sessionDeferCount = ConcurrentHashMap<String, Int>()
     private val sessionRetryAfterMs = ConcurrentHashMap<String, Long>()
 
     /**
@@ -567,7 +568,14 @@ object QualityUpgrade {
             // if it never runs, the shelf re-offers it.
             if (answered && found != null) shelve(mediaId, found!!)
             if (answered) {
-                val monoRetryAtMs = if (found == null && mediaId !in sessionDeferred) {
+                // Paisa: one defer was not enough — minting (+30s) then
+                // empty-challenge backoff (60s) burned the only retry and
+                // opus stayed. Defer up to 3 times; every retry re-asks
+                // ALL lossless sources (FLAC Bridge/Qobuz/Tidal/Monochrome),
+                // not Monochrome alone.
+                val monoRetryAtMs = if (found == null &&
+                    (sessionDeferCount[mediaId] ?: 0) < 3
+                ) {
                     MonochromeProvider.sessionRetryAtMs()
                 } else {
                     null
@@ -578,6 +586,7 @@ object QualityUpgrade {
                     // stay pending (so nothing re-adopts the track) and
                     // retry once when the mint backoff ends.
                     sessionDeferred += mediaId
+                    sessionDeferCount[mediaId] = (sessionDeferCount[mediaId] ?: 0) + 1
                     sessionRetryAfterMs[mediaId] = monoRetryAtMs
                     TrackLog.d(
                         TAG,
@@ -662,6 +671,7 @@ object QualityUpgrade {
         if (rendition != null) return
         asked -= mediaId
         sessionDeferred -= mediaId
+        sessionDeferCount.remove(mediaId)
         sessionRetryAfterMs.remove(mediaId)
     }
 
@@ -734,6 +744,7 @@ object QualityUpgrade {
         // the track re-run a search that has already been answered.
         handAsked -= mediaId
         sessionDeferred -= mediaId
+        sessionDeferCount.remove(mediaId)
         sessionRetryAfterMs.remove(mediaId)
         NerdStats.onLosslessRaceEnd(mediaId)
     }
@@ -776,6 +787,7 @@ object QualityUpgrade {
         asked -= mediaId
         refused -= mediaId
         sessionDeferred -= mediaId
+        sessionDeferCount.remove(mediaId)
         sessionRetryAfterMs.remove(mediaId)
     }
 
@@ -826,6 +838,7 @@ object QualityUpgrade {
         asked.clear()
         refused.clear()
         sessionDeferred.clear()
+        sessionDeferCount.clear()
         sessionRetryAfterMs.clear()
     }
 
@@ -873,6 +886,7 @@ object QualityUpgrade {
         pending[mediaId] = next
         asked -= mediaId
         sessionDeferred -= mediaId
+        sessionDeferCount.remove(mediaId)
         sessionRetryAfterMs.remove(mediaId)
         NerdStats.onLosslessRaceStart(mediaId)
         return true

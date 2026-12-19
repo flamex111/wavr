@@ -81,7 +81,7 @@ data class SourceConfig(
      * lossless kinds — installing/verifying one is the opt-in — and
      * switchable per source on the Sources screen.
      */
-    val autoDownload: Boolean = kind.isLossless,
+    val autoDownload: Boolean = false, // manual download only; kept for stored-config compat
 ) {
     /** The entry of [qualityOptions] in force: the pick while the addon still lists it, else its first. */
     val activeQuality: AddonQualityOption?

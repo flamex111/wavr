@@ -1593,8 +1593,10 @@ private fun BitChordApp(
             // that a transient extractor failure could contradict.
             // A certified self-video (the track IS the official video,
             // Attention) is as good an answer as a warmed twin.
+            // Distinct official twin only from cache. A cached self
+            // answer (greedy) must re-prove itself through resolveVideo
+            // on the tap, where a distinct official video outranks it.
             val warmedTwin = YtMusicRepository.cachedVideoVersion(song.videoId)
-                ?: YtMusicRepository.cachedSelfVideo(song.videoId)
             if (warmedTwin != null) {
                 TrackLog.d(
                     "Player",

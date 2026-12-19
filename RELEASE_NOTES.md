@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.45
+
+- Spotify Home/Explore, old theme kept: Recently played, Your top tracks, New releases, Trending on Spotify, Explore categories, your playlists, saved albums, followed artists. Explore tab shows Spotify categories and each category opens its playlists. Shelves Spotify refuses simply stay hidden; YouTube fallback unchanged.
+- No auto-download on play: playing/proving FLAC never queues a download now. Downloads are manual only. Sources screen cleaned: FLAC Bridge Multi header is no longer a duplicate add button (Add source below is the one button), and the duplicate auto-download switches are gone. Sources order stays FLAC Bridge Multi (addon/multi), Qobuz, Tidal, Monochrome, drag to reorder.
+- Paisa lossless fallback: a blocked/empty-challenge Monochrome mint no longer holds the source race hostage (12s session wait, mint continues detached), and the second look defers up to 3 times instead of burning its only retry — every retry re-asks all lossless sources, so Qobuz/Tidal/FLAC Bridge get their fallback pass before opus is settled.
+- Greedy official video only: an explicit Convert tap now evicts a wrongly self-certified cache entry first (it previously answered before eviction could run, so the non-official self id kept playing), self-certification requires a settled distinct-official miss, and the tap re-proves self through the resolver where a distinct official twin outranks it. Official MV, else official lyrics, else nothing — unchanged.
+- Desktop: patch stack rebased for the Spotify changes (desktop build failure fixed), Spotify Home gains New releases + Trending, greedy/Monochrome shared fixes mirrored. Desktop Monochrome still has no challenge minter; desktop Spotify login is still sp_dc paste.
+
 ## v1.11.44
 
 - Spotify is now the primary catalogue (idea credited to Spotishit by obeliskbots, AGPL-3.0 — reimplemented, no code copied): when Spotify is connected, Home (recently played, top tracks, your playlists, saved albums, followed artists), Search (songs/artists/albums/playlists) and Library (Liked Songs, playlists, albums, artists) all read from your Spotify account, and YouTube Music's catalogue is gated off those tabs. Not connected, or the new "Spotify is the catalogue" toggle off, falls back to the old catalogue so the app is never dead; a Spotify request failure also falls back, logged.

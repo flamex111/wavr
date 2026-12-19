@@ -749,7 +749,11 @@ object YtMusicRepository {
      */
     suspend fun resolveVideo(song: Song, forceRetry: Boolean = false): Song? {
         if (song.isVideo) return null
-        selfVideoCache[song.videoId]?.let { return it }
+        // Greedy: a wrongly self-certified cache entry answered every
+        // Convert tap before forceRetry could evict it, so the playing
+        // (non-official) self id kept playing as "the video". Evict
+        // first on an explicit tap; distinct official twin outranks self.
+        if (!forceRetry) selfVideoCache[song.videoId]?.let { return it }
         // An explicit Convert tap is the listener saying "look again":
         // a remembered miss from the silent prefetch must not answer it.
         if (forceRetry) {
@@ -963,7 +967,10 @@ object YtMusicRepository {
             TrackLog.d(TAG, "video resolve: self-check isVideo=$selfIsVideo for '${song.title}'", song.videoId)
             // OMV type is the authority; a strict-score veto (blank
             // artist, own packaging words) must not overrule YouTube.
-            if (selfIsVideo == true || song.isOfficialVideoType) {
+            // Self only on a settled distinct miss: if the official
+            // search failed transiently, self must not stand in for the
+            // official MV that search never got to look for.
+            if (!searchFailed && (selfIsVideo == true || song.isOfficialVideoType)) {
                 match = song.copy(isVideo = true, isOfficialVideoType = true)
             } else if (selfIsVideo == null) {
                 // Unknown is transient, never a definitive miss.

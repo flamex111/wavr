@@ -6453,27 +6453,7 @@ class PlaybackService : MediaLibraryService() {
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
             TrackLog.d("BitChord", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
-            // Automatic lossless download: the FLAC is proved (audition
-            // passed, swap landed), so queue the download now if this
-            // source's auto-download switch is on. Downloads.enqueue is a
-            // no-op for a track already saved/queued, and the Wi-Fi rule
-            // inside it still applies.
-            if (stream.format.isLossless == true) {
-                val config = stream.sourceConfigId?.let { SourceRegistry.config(it) }
-                if (config?.autoDownload == true) {
-                    val song = now.item.toSong()
-                    if (!song.videoId.startsWith("sp:") &&
-                        !song.videoId.startsWith("sp-miss:")
-                    ) {
-                        TrackLog.d(
-                            "BitChord",
-                            "auto-download: FLAC proved via $upgradedSourceName, queueing download",
-                            about = mediaId,
-                        )
-                        Downloads.enqueue(this@PlaybackService, song, upgradedSourceName)
-                    }
-                }
-            }
+            // No auto-download on play (Krishna): downloads are manual only.
             watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat, stream.durationSec)
             if (QualityUpgrade.continueAfterLossySwap(mediaId)) {
                 // The immediate JioSaavn improvement stays audible while a

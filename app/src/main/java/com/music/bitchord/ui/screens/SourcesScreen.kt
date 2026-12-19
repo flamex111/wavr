@@ -315,11 +315,9 @@ fun SourcesScreen(
                             })
                         },
                         handle = handle,
-                        onToggleAutoDownload = if (config.kind.isLossless || config.kind.isUserAdded) {
-                            ({ enabled -> SourceRegistry.setAutoDownload(config.id, enabled) })
-                        } else {
-                            null
-                        },
+                        // No auto-download switch: downloads are manual only,
+                        // and a second switch per row only confused Sources.
+                        onToggleAutoDownload = null,
                     )
                 }
 
@@ -331,7 +329,6 @@ fun SourcesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onEditSource(SourceConfig(kind = SourceKind.ADDON)) }
                     .heightIn(min = 60.dp)
                     .padding(horizontal = ROW_INSET, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -352,22 +349,14 @@ fun SourcesScreen(
                     )
                     Text(
                         text = if (addons.isEmpty()) {
-                            "No addon/multi source added yet — tap to add one. " +
-                                "Automatic download applies once a bridge is configured."
+                            "No addon/multi source added yet — use Add source below. " +
+                                "Downloads are manual only."
                         } else {
                             "${addons.size} addon/multi source(s) configured, tried first. " +
-                                "Auto-download FLAC when proved:"
+                                "Downloads are manual only."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (addons.isNotEmpty()) {
-                    IosSwitch(
-                        checked = addons.all { it.autoDownload },
-                        onCheckedChange = { enabled ->
-                            addons.forEach { SourceRegistry.setAutoDownload(it.id, enabled) }
-                        },
                     )
                 }
             }

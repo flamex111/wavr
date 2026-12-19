@@ -12,6 +12,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -120,7 +121,7 @@ object MonochromeProvider {
         if (challengeToken == null) return null
         if (cachedSession() != null) return null
         val minting = synchronized(sessionStateLock) { inFlightMint?.isActive == true }
-        if (minting) return System.currentTimeMillis() + 15_000L
+        if (minting) return System.currentTimeMillis() + 30_000L
         val retryAtMs = (lastMintFailureSec + MINT_BACKOFF_SEC) * 1000L
         return retryAtMs.takeIf { lastMintFailureSec > 0 && it > System.currentTimeMillis() }
     }
@@ -339,7 +340,12 @@ object MonochromeProvider {
             return@withContext null
         }
         repeat(2) { attempt ->
-            val s = ensureSession(force = attempt == 1)
+            // Paisa: a blocked/empty-challenge mint must not hold the
+            // source race (and the other lossless sources' fallback)
+            // hostage. Wait briefly for a session; the mint keeps
+            // running detached and QualityUpgrade re-asks every source
+            // when it lands. Cached session returns at once.
+            val s = withTimeoutOrNull(12_000L) { ensureSession(force = attempt == 1) }
             // No session, no probe: an unauthenticated probe is a
             // known 401 and the forced second mint duplicated a full
             // Turnstile wait inside the race deadline.

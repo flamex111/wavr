@@ -100,6 +100,16 @@ object MonochromeChallenge {
                 CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
                 val density = activity.resources.displayMetrics.density
                 view.alpha = if (visible) 1f else 0.01f
+                if (!visible) {
+                    // Touch-unresponsive bug: the near-invisible sheet
+                    // sat over the tab bar/mini player eating every tap
+                    // for the whole mint (and forever if the page hung
+                    // and the JS timeout callback never fired). Hidden
+                    // attempt must be touch-transparent.
+                    view.isClickable = false
+                    view.isFocusable = false
+                    view.setOnTouchListener { _, _ -> false }
+                }
                 if (visible) view.setBackgroundColor(Color.WHITE)
                 val params = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -147,6 +157,13 @@ object MonochromeChallenge {
                     }
                 }
                 view.loadUrl("https://monochrome.st/challenge")
+                // Hard deadline independent of evaluateJavascript
+                // callbacks: a hung page must never leave this view
+                // attached (touch dead until restart).
+                handler.postDelayed(
+                    { finish(null, "hard timeout") },
+                    budgetMs + 5_000L,
+                )
                 val startedAt = System.currentTimeMillis()
                 lateinit var poll: Runnable
                 poll = Runnable {
