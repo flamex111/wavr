@@ -108,7 +108,10 @@ fun SpotifyLoginScreen(
                 // desktop user agent served the desktop layout scaled into a
                 // phone, where part of the page fell off screen.
                 settings.userAgentString = browserUserAgent(settings.userAgentString)
-                setBackgroundColor(0xFF121212.toInt())
+                // wavr black, matching the login header above the page.
+                // Sign-in is once-only: cookies persist in this WebView's
+                // jar and the caller stores sp_dc; nothing here clears them.
+                setBackgroundColor(0xFF000000.toInt())
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 

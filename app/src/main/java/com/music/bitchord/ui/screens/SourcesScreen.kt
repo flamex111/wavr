@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.music.bitchord.playback.audio.LosslessOutput
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -94,8 +96,7 @@ import kotlin.math.roundToInt
  *
  * The order is fixed rather than something to argue with: the addons a user
  * added are tried first, because they are the sources chosen on purpose, and
- * YouTube Music is tried last, since it needs no setup and has the full
- * catalogue behind it. Nothing on this screen downloads code, and nothing on
+ * the official-video fallback is tried last, since it needs no setup. Nothing on this screen downloads code, and nothing on
  * it can teach the app a new way to behave after it has shipped — an addon
  * answers questions with JSON, and this app is the only thing here running
  * anything.
@@ -282,7 +283,7 @@ fun SourcesScreen(
                         onMetered = metered == true,
                         ceiling = ceiling,
                         // Anything the user configured is theirs to edit or
-                        // delete. JioSaavn and YouTube have no address to
+                        // delete. JioSaavn and the fallback have no address to
                         // change, so a tap on them would open an empty editor.
                         // A lossless row with no usable session verifies on
                         // tap, here in Sources — the one place the captcha
@@ -297,7 +298,7 @@ fun SourcesScreen(
                             else -> null
                         },
                         onChooseQuality = { onChooseSourceQuality(config) },
-                        // YouTube gets no switch at all — see
+                        // The fallback gets no switch at all — see
                         // [SourceRegistry.setEnabled] for why one would be a lie.
                         onToggle = if (config.kind == SourceKind.YOUTUBE) {
                             null
@@ -315,16 +316,13 @@ fun SourcesScreen(
                             })
                         },
                         handle = handle,
-                        // No auto-download switch: downloads are manual only,
-                        // and a second switch per row only confused Sources.
-                        onToggleAutoDownload = null,
                     )
                 }
 
             // FLAC Bridge Multi (Krishna's Sources screenshot): wavr's
             // addon/multi-source host is that row — user-added addon and
-            // module servers, tried first, each with its own
-            // auto-download switch below. With none added it says so
+            // module servers, tried first. Downloads are manual only; there
+            // is no auto-download switch. With none added it says so
             // instead of pretending a bridge is installed.
             Row(
                 modifier = Modifier
@@ -342,17 +340,23 @@ fun SourcesScreen(
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "FLAC Bridge Multi",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "FLAC Bridge Multi",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        HiResBadge()
+                    }
                     Text(
                         text = if (addons.isEmpty()) {
                             "No addon/multi source added yet — use Add source below. " +
+                                "Qobuz, Tidal and Monochrome lossless/Hi-Res are below. " +
                                 "Downloads are manual only."
                         } else {
                             "${addons.size} addon/multi source(s) configured, tried first. " +
+                                "Qobuz, Tidal and Monochrome lossless/Hi-Res are below. " +
                                 "Downloads are manual only."
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -404,7 +408,7 @@ fun SourcesScreen(
         }
 
         // A personal library rather than a catalogue in the order above: it
-        // holds the listener's own files instead of answering for YouTube's,
+        // holds the listener's own files instead of answering for the catalogue,
         // so it takes no part in the ranking and gets its own group. The
         // editor is raised to the activity like every other alert.
         RemoteLibrarySection(
@@ -431,7 +435,7 @@ fun SourcesScreen(
 
         // A personal library on a file share, filed next to the WebDAV one
         // for the same reason: it holds the listener's own files instead of
-        // answering for YouTube's, so it takes no part in the ranking above.
+        // answering for the catalogue, so it takes no part in the ranking above.
         RemoteLibrarySection(
             icon = SfIcons.Storage,
             title = stringResource(R.string.smb),
@@ -863,6 +867,23 @@ private fun BluetoothCodecPermissionRow() {
     }
 }
 
+/**
+ * Lossless/Hi-Res capability badge. It claims capability only: the row's
+ * status line still says whether the provider is verified/ready, and a
+ * Hi-Res stream is only used when the provider actually proves one.
+ */
+@Composable
+private fun HiResBadge() {
+    Text(
+        text = "Hi-Res",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onPrimary,
+        modifier = Modifier
+            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
 @Composable
 private fun SourceRow(
     position: Int,
@@ -886,8 +907,6 @@ private fun SourceRow(
      * rank is fixed by its kind.
      */
     handle: (@Composable () -> Unit)? = null,
-    /** Automatic lossless download switch; only the lossless kinds carry one. */
-    onToggleAutoDownload: ((Boolean) -> Unit)? = null,
 ) {
     // Dimmed for the same reason an off source is: it is not in the walk. The
     // switch stays where the user left it, so the row reads "on, but not
@@ -933,13 +952,26 @@ private fun SourceRow(
                 .weight(1f)
                 .alpha(if (dimmed) 0.4f else 1f),
         ) {
-            Text(
-                text = config.displayName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    // The fallback row is presented as what it is for, never
+                    // under a catalogue brand name.
+                    text = if (config.kind == SourceKind.YOUTUBE) {
+                        "Official video"
+                    } else {
+                        config.displayName
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (config.kind.isLossless) {
+                    Spacer(Modifier.width(8.dp))
+                    HiResBadge()
+                }
+            }
             // Read off the stored manifest, so it can still be set while the
             // addon is down or waiting on a lossless output. One line whatever
             // the label's length, so it adds the same height to every addon;
@@ -1023,32 +1055,6 @@ private fun SourceRow(
             // rather than found out from where a downloaded file came from.
             // Read off the stored manifest, so it holds while the server is
             // down too.
-            if (onToggleAutoDownload != null) {
-                Row(
-                    modifier = Modifier.padding(top = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = SfIcons.Download,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "Auto-download FLAC when proved",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    IosSwitch(
-                        checked = config.autoDownload,
-                        onCheckedChange = onToggleAutoDownload,
-                    )
-                }
-            }
             if (config.kind == SourceKind.ADDON && config.isComplete) {
                 Row(
                     modifier = Modifier.padding(top = 2.dp),
@@ -1112,6 +1118,7 @@ private fun AudioQuality.localizedLabel(): String = stringResource(
 /** The second line of a row: what this source is, or what is wrong with it. */
 @Composable
 private fun SourceConfig.statusLine(health: SourceHealth?): String = when {
+    kind == SourceKind.YOUTUBE -> "Official-video fallback · always on"
     !isComplete -> stringResource(R.string.source_setup_required)
     kind == SourceKind.JIOSAAVN -> stringResource(R.string.jiosaavn_mismatch_warning)
     // Downloads are a line of their own under this one — see [SourceRow].

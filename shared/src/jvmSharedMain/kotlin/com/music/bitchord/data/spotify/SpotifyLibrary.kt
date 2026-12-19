@@ -1,5 +1,6 @@
 package com.music.bitchord.data.spotify
 
+import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,6 +42,7 @@ data class SpotifyTrack(
 )
 
 object SpotifyLibrary {
+    private const val TAG = "SpotifyLibrary"
     /** The web player's bearer, and its client token when there is one. */
     class Tokens(val bearer: String, val clientToken: String?)
 
@@ -83,8 +85,14 @@ object SpotifyLibrary {
             if (raw == 0 || offset >= total) break
         }
         // Liked Songs is not a playlist to Spotify's library query, so it is
-        // always offered first rather than depending on it turning up there.
-        listOf(SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER)) + collected
+        // appended as an ordinary last row of the playlists list rather than
+        // depending on it turning up there. It must not lead the list: Home
+        // and Library rendered a first row as a hero, which Krishna rejected
+        // ("playlist wale mein rahe, sabse pehle nahi", AUDIT-147 §5).
+        val result = collected.filterNot { it.id == LIKED_ID } +
+            SpotifyPlaylist(id = LIKED_ID, name = "Liked Songs", owner = null, imageUrl = LIKED_COVER)
+        Log.d(TAG, "playlists via libraryV3 count=${result.size} (liked appended last)")
+        result
     }
 
     /**
@@ -110,6 +118,7 @@ object SpotifyLibrary {
             onPage(collected.toList())
             if (raw == 0 || offset >= total) break
         }
+        Log.d(TAG, "tracks $playlistId count=${collected.size}")
         collected
     }
 
@@ -173,6 +182,46 @@ object SpotifyLibrary {
         return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
     }
 
+    /**
+     * One pathfinder persisted query with this session's headers, for
+     * [SpotifyCatalog]'s search/home/browse operations. Same endpoint and
+     * auth as the library queries above, which are the ones proven on
+     * device; failures carry the operation and HTTP code (see [gql]).
+     */
+    internal suspend fun pathfinder(
+        operation: String,
+        hash: String,
+        variables: JsonObject,
+    ): JsonObject = gql(operation, hash, variables, authHeaders())
+
+    /**
+     * One libraryV3 page for a single filter ("Albums", "Artists"), for
+     * [SpotifyCatalog]'s saved-albums / followed-artists shelves. Same
+     * variables shape as the proven playlists page; the caller walks the
+     * response defensively, so wrapper shape drift does not empty it.
+     */
+    internal suspend fun libraryItems(filter: String, limit: Int): JsonObject {
+        val variables = buildJsonObject {
+            putJsonArray("filters") { add(filter) }
+            put("order", null as String?)
+            put("textFilter", "")
+            putJsonArray("features") {
+                add("LIKED_SONGS")
+                add("YOUR_EPISODES_V2")
+                add("PRERELEASES")
+                add("EVENTS")
+            }
+            put("limit", limit.coerceIn(1, 50))
+            put("offset", 0)
+            put("flatten", true)
+            putJsonArray("expandedFolders") {}
+            put("folderUri", null as String?)
+            put("includeFoldersWhenFlattening", false)
+        }
+        return gql("libraryV3", LIBRARY, variables, authHeaders())
+            .also { Log.d(TAG, "libraryItems filter=$filter limit=$limit ok") }
+    }
+
     private suspend fun authHeaders(): Map<String, String> {
         val tokens = auth?.tokens()
             ?: throw IllegalStateException("Spotify sign-in expired")
@@ -206,13 +255,25 @@ object SpotifyLibrary {
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IllegalStateException("Spotify $operation failed (${response.code})")
+                // Never silent: a rotated persisted-query hash, an expired
+                // session and a rate limit all used to read as "empty".
+                Log.w(
+                    TAG,
+                    "pathfinder $operation HTTP ${response.code}: " +
+                        payload.replace(Regex("\\s+"), " ").take(300),
+                )
+                throw IllegalStateException(
+                    "Spotify $operation failed (HTTP ${response.code})",
+                )
             }
             payload
         }
         val root = json.parseToJsonElement(text).jsonObject
         val error = root.arr("errors")?.firstOrNull()?.jsonObject?.str("message")
-        if (!error.isNullOrBlank()) throw IllegalStateException(error)
+        if (!error.isNullOrBlank()) {
+            Log.w(TAG, "pathfinder $operation GraphQL error: $error")
+            throw IllegalStateException("Spotify $operation failed: $error")
+        }
         return root
     }
 }
@@ -319,7 +380,9 @@ private fun JsonObject.arr(key: String): JsonArray? =
     this[key]?.takeIf { it !is JsonNull }?.let { runCatching { it.jsonArray }.getOrNull() }
 
 private fun JsonObject.str(key: String): String? =
-    this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.contentOrNull
+    this[key]?.takeIf { it !is JsonNull }
+        ?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
 
 private fun JsonObject.int(key: String): Int? =
-    this[key]?.takeIf { it !is JsonNull }?.jsonPrimitive?.intOrNull
+    this[key]?.takeIf { it !is JsonNull }
+        ?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }

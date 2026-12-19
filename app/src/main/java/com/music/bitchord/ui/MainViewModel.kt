@@ -129,8 +129,8 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+/** What the Search tab searches: Spotify, the Local Music folder, or addons. */
+enum class SearchSource { SPOTIFY, LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -268,7 +268,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val typeaheadResults: StateFlow<List<SearchResult>> = _typeaheadResults.asStateFlow()
 
     /** Where the Search tab looks — see [setSearchSource]. */
-    private val _searchSource = MutableStateFlow(SearchSource.YOUTUBE)
+    private val _searchSource = MutableStateFlow(SearchSource.SPOTIFY)
     val searchSource: StateFlow<SearchSource> = _searchSource.asStateFlow()
 
     /**
@@ -2007,8 +2007,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             File(getApplication<Application>().filesDir, "lyrics-cache"),
         )
         startSearchPipeline()
-        startSuggestPipeline()
-        startTypeaheadMediaPipeline()
+        startSpotifyTypeaheadPipeline()
         loadHome()
         // Explore waits for its tab (see [onExploreShown]): its category list
         // and the dozen-odd artwork browses after it went out at launch with
@@ -2240,61 +2239,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _explore.value = UiState.Error(text(R.string.spotify_sign_in))
             return
         }
-        if (spotifyPrimary()) {
-            val categories = runCatching { SpotifyCatalog.categories() }
-                .getOrDefault(emptyList())
-            if (categories.isNotEmpty()) {
-                _explore.value = UiState.Success(listOf(MoodGenreSection(
-                    "Spotify categories",
-                    categories.map { MoodGenre(it.name, SPOTIFY_CATEGORY_PREFIX + it.id, null, it.imageUrl) },
-                )))
-                return
-            }
+        val result = runCatching { SpotifyCatalog.categories() }
+        result.onFailure { failure ->
+            if (failure is CancellationException) throw failure
+            Log.w("BitChord", "Spotify explore categories failed: ${failure.message}", failure)
         }
-        _explore.value = UiState.Error(text(R.string.nothing_to_explore))
-        return
-        @Suppress("UNREACHABLE_CODE")
-        val state = YtMusicRepository.moodAndGenres().fold(
-            onSuccess = { sections ->
-                if (sections.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(sections)
-                }
-            },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        _explore.value = state
-        (state as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
-    }
-
-    /**
-     * Category buttons do not carry thumbnails themselves. Resolve a small
-     * number at a time from the shelves they open, so the grid gains real art
-     * without saturating the browse client or delaying the category list.
-     */
-    private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
-        viewModelScope.launch {
-            val limiter = Semaphore(4)
-            coroutineScope {
-                sections.flatMap(MoodGenreSection::items).forEach { item ->
-                    launch {
-                        val artwork = limiter.withPermit {
-                            YtMusicRepository.moodGenreArtwork(item.browseId, item.params).getOrNull()
-                        } ?: return@launch
-                        val current = (_explore.value as? UiState.Success)?.data ?: return@launch
-                        _explore.value = UiState.Success(current.map { section ->
-                            section.copy(items = section.items.map { currentItem ->
-                                if (currentItem.browseId == item.browseId && currentItem.params == item.params) {
-                                    currentItem.copy(thumbnailUrl = artwork)
-                                } else {
-                                    currentItem
-                                }
-                            })
-                        })
-                    }
-                }
-            }
+        val categories = result.getOrDefault(emptyList())
+        _explore.value = when {
+            categories.isNotEmpty() -> UiState.Success(listOf(MoodGenreSection(
+                "Spotify categories",
+                categories.map { MoodGenre(it.name, SPOTIFY_CATEGORY_PREFIX + it.id, null, it.imageUrl) },
+            )))
+            result.isFailure -> UiState.Error(
+                "Spotify explore failed: " +
+                    (result.exceptionOrNull()?.message ?: text(R.string.something_went_wrong)),
+            )
+            else -> UiState.Error(text(R.string.nothing_to_explore))
         }
     }
 
@@ -2303,11 +2263,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _moodGenreShelves.value = UiState.Loading
         if (item.browseId.startsWith(SPOTIFY_CATEGORY_PREFIX)) {
             viewModelScope.launch {
-                val playlists = runCatching {
+                val result = runCatching {
                     SpotifyCatalog.categoryPlaylists(item.browseId.removePrefix(SPOTIFY_CATEGORY_PREFIX))
-                }.getOrDefault(emptyList())
+                }
+                result.onFailure { failure ->
+                    if (failure is CancellationException) throw failure
+                    Log.w("BitChord", "Spotify category '${item.title}' failed: ${failure.message}", failure)
+                }
+                val playlists = result.getOrDefault(emptyList())
                 _moodGenreShelves.value = if (playlists.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
+                    UiState.Error(
+                        result.exceptionOrNull()?.let { "Spotify explore failed: ${it.message}" }
+                            ?: text(R.string.nothing_to_explore),
+                    )
                 } else {
                     UiState.Success(listOf(HomeShelf(item.title, playlists.map { playlist ->
                         ShelfItem(playlist.name, playlist.owner.orEmpty(), playlist.imageUrl, null,
@@ -2425,6 +2393,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * session, endpoint change) the old YouTube home is the safety
      * fallback, logged as such — the app must not open dead.
      */
+    /**
+     * One Spotify shelf: a failure costs only that shelf, is logged with its
+     * name and real message, and is collected in [errors] so an all-empty
+     * page can show the real reason instead of a silent blank/sign-in card.
+     */
+    private suspend fun <T> shelfOrEmpty(
+        name: String,
+        errors: MutableList<String>,
+        block: suspend () -> List<T>,
+    ): List<T> = runCatching { block() }.getOrElse { failure ->
+        if (failure is CancellationException) throw failure
+        Log.w("BitChord", "Spotify shelf '$name' failed: ${failure.message}", failure)
+        errors.add("$name: ${failure.message ?: failure.javaClass.simpleName}")
+        emptyList()
+    }
+
     private fun loadSpotifyHome(refresh: Boolean) {
         val generation = homeLoadGeneration.incrementAndGet()
         if (!refresh) _home.value = UiState.Loading
@@ -2436,16 +2420,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _topPicks.value = emptyList()
         _topPicksLoading.value = false
         viewModelScope.launch {
+            val shelfErrors = Collections.synchronizedList(mutableListOf<String>())
             val shelves = runCatching {
                 coroutineScope {
-                    val recent = async { runCatching { SpotifyCatalog.recentlyPlayed() }.getOrDefault(emptyList()) }
-                    val top = async { runCatching { SpotifyCatalog.topTracks() }.getOrDefault(emptyList()) }
-                    val playlists = async { runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList()) }
-                    val albums = async { runCatching { SpotifyCatalog.savedAlbums() }.getOrDefault(emptyList()) }
-                    val artists = async { runCatching { SpotifyCatalog.followedArtists() }.getOrDefault(emptyList()) }
-                    val newReleases = async { runCatching { SpotifyCatalog.newReleases() }.getOrDefault(emptyList()) }
-                    val trending = async { runCatching { SpotifyCatalog.featuredPlaylists() }.getOrDefault(emptyList()) }
-                    val categories = async { runCatching { SpotifyCatalog.categories() }.getOrDefault(emptyList()) }
+                    val recent = async { shelfOrEmpty("Recently played", shelfErrors) { SpotifyCatalog.recentlyPlayed() } }
+                    val top = async { shelfOrEmpty("Top artists & tracks", shelfErrors) { SpotifyCatalog.topTracks() } }
+                    val playlists = async { shelfOrEmpty("Your Spotify playlists", shelfErrors) { SpotifyLibrary.playlists() } }
+                    val albums = async { shelfOrEmpty("Saved albums", shelfErrors) { SpotifyCatalog.savedAlbums() } }
+                    val artists = async { shelfOrEmpty("Artists you follow", shelfErrors) { SpotifyCatalog.followedArtists() } }
+                    val newReleases = async { shelfOrEmpty("New releases for you", shelfErrors) { SpotifyCatalog.newReleases() } }
+                    val trending = async { shelfOrEmpty("Charts", shelfErrors) { SpotifyCatalog.featuredPlaylists() } }
+                    val categories = async { shelfOrEmpty("Popular radio", shelfErrors) { SpotifyCatalog.categories() } }
                     buildList {
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Recently played", tracks.map { it.asShelfItem() }))
@@ -2453,7 +2438,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Top artists & tracks", tracks.map { it.asShelfItem() }))
                         }
-                        playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                        // Liked Songs is a normal Library row, never the Home
+                        // hero/first shelf item.
+                        playlists.await()
+                            .filterNot { it.id == SpotifyLibrary.LIKED_ID }
+                            .takeIf { it.isNotEmpty() }?.let { list ->
                             add(
                                 HomeShelf(
                                     "Your Spotify playlists",
@@ -2524,11 +2513,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull()
             if (generation != homeLoadGeneration.get()) return@launch
             if (shelves.isNullOrEmpty()) {
-                Log.w("BitChord", "Spotify home failed; no YouTube fallback presented")
+                Log.w("BitChord", "Spotify home empty; shelf errors: $shelfErrors")
                 if (_home.value !is UiState.Success) {
-                    _home.value = UiState.Error(text(R.string.spotify_sign_in))
+                    _home.value = UiState.Error(
+                        if (shelfErrors.isNotEmpty()) {
+                            "Spotify home failed — " + shelfErrors.joinToString("; ")
+                        } else {
+                            text(R.string.spotify_sign_in)
+                        },
+                    )
                 }
                 return@launch
+            }
+            if (shelfErrors.isNotEmpty()) {
+                Log.w("BitChord", "Spotify home partial; shelf errors: $shelfErrors")
             }
             homeSeenTitles.clear()
             homeSeenTitles.addAll(shelves.map { it.title.lowercase(Locale.ROOT) })
@@ -2762,23 +2760,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * the YouTube library is the logged safety fallback.
      */
     private suspend fun fetchSpotifyLibrary() {
+        val shelfErrors = Collections.synchronizedList(mutableListOf<String>())
         val page = runCatching {
             coroutineScope {
                 val liked = async {
-                    runCatching { SpotifyLibrary.tracks(SpotifyLibrary.LIKED_ID) }
-                        .getOrDefault(emptyList())
+                    shelfOrEmpty("Liked Songs", shelfErrors) {
+                        SpotifyLibrary.tracks(SpotifyLibrary.LIKED_ID)
+                    }
                 }
                 val top = async {
-                    runCatching { SpotifyCatalog.topTracks(50) }.getOrDefault(emptyList())
+                    shelfOrEmpty("Top tracks", shelfErrors) { SpotifyCatalog.topTracks(50) }
                 }
+                // Liked Songs stays in this list as a normal playlist row.
                 val playlists = async {
-                    runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList())
+                    shelfOrEmpty("Playlists", shelfErrors) { SpotifyLibrary.playlists() }
                 }
                 val albums = async {
-                    runCatching { SpotifyCatalog.savedAlbums(50) }.getOrDefault(emptyList())
+                    shelfOrEmpty("Albums", shelfErrors) { SpotifyCatalog.savedAlbums(50) }
                 }
                 val artists = async {
-                    runCatching { SpotifyCatalog.followedArtists(50) }.getOrDefault(emptyList())
+                    shelfOrEmpty("Artists", shelfErrors) { SpotifyCatalog.followedArtists(50) }
                 }
                 val likedSongs = liked.await().take(100).map { it.asPendingSong() }
                 likedSongs.forEach(::registerSpotifyId)
@@ -2787,7 +2788,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     librarySongs = top.await().map { it.asPendingSong() }
                         .onEach(::registerSpotifyId),
                     shelves = buildList {
-                        playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                        // Liked Songs stays a normal row in this list, after
+                        // the account's own playlists — never first/hero.
+                        playlists.await()
+                            .sortedBy { it.id == SpotifyLibrary.LIKED_ID }
+                            .takeIf { it.isNotEmpty() }?.let { list ->
                             add(
                                 HomeShelf(
                                     YtMusicRepository.PLAYLISTS_SHELF,
@@ -2840,9 +2845,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.getOrNull()
         if (page == null || page.isEmpty) {
-            Log.w("BitChord", "Spotify library failed; no YouTube fallback presented")
-            _library.value = UiState.Error(text(R.string.library_empty))
+            Log.w("BitChord", "Spotify library empty; shelf errors: $shelfErrors")
+            _library.value = UiState.Error(
+                if (shelfErrors.isNotEmpty()) {
+                    "Spotify library failed — " + shelfErrors.joinToString("; ")
+                } else {
+                    text(R.string.library_empty)
+                },
+            )
             return
+        }
+        if (shelfErrors.isNotEmpty()) {
+            Log.w("BitChord", "Spotify library partial; shelf errors: $shelfErrors")
         }
         _library.value = UiState.Success(page)
     }
@@ -3051,13 +3065,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _searchScrollReset.value += 1
             return
         }
-        // Reset the submission gate so typeahead pipelines fire again.
+        // Reset the submission gate so the typeahead pipeline fires again.
         searchSubmitted = false
         // The Library source answers from the device on every keystroke (see
-        // [libraryResults]); YouTube's completions have nothing to add to it.
-        if (_searchSource.value != SearchSource.YOUTUBE) return
-        // While typing, surface text completions — the pipeline already feeds
-        // them through [suggestRequests] and publishes results via typeahead.
+        // [libraryResults]); Spotify typeahead has nothing to add to it.
+        if (_searchSource.value != SearchSource.SPOTIFY) return
+        // The typed text is the first suggestion row immediately, before the
+        // debounced Spotify search answers (see [startSpotifyTypeaheadPipeline]).
+        _suggestions.value = listOf(newValue)
         suggestRequests.tryEmit(newValue)
     }
 
@@ -3115,7 +3130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Points the Search tab at YouTube Music or at the Local Music folder.
+     * Points the Search tab at Spotify, the Local Music folder, or addons.
      *
      * The query carries over: whatever is in the field is answered again by
      * the source just picked, so flipping is a way to compare the two rather
@@ -3129,7 +3144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _searchScrollReset.value += 1
         when (source) {
             SearchSource.LIBRARY -> loadLibrarySongs()
-            SearchSource.YOUTUBE -> submitSearch()
+            SearchSource.SPOTIFY -> submitSearch()
             SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
         }
     }
@@ -3233,7 +3248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * suggestion or history row, a filter tab — so the request that arrives is
      * already the one the user meant, and making them wait out a timer for it
      * would be a delay with nothing behind it. Typing asks
-     * [startSuggestPipeline] for completions instead and leaves the results
+     * [startSpotifyTypeaheadPipeline] for completions instead and leaves the results
      * alone.
      */
     private fun startSearchPipeline() = viewModelScope.launch {
@@ -3272,14 +3287,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // are pending Spotify rows; tapping resolves the audio
                 // match. A Spotify failure falls back to YouTube search,
                 // logged — never a dead Search tab.
-                if (_searchSource.value == SearchSource.YOUTUBE) {
+                if (_searchSource.value == SearchSource.SPOTIFY) {
                     if (!spotifyPrimary()) {
                         _results.value = UiState.Error(text(R.string.spotify_sign_in))
                         return@collectLatest
                     }
-                    val spotifyRows = runCatching {
+                    val searchResult = runCatching {
                         spotifySearchRows(request.query, request.filter)
-                    }.getOrNull()
+                    }
+                    searchResult.onFailure { failure ->
+                        if (failure is CancellationException) throw failure
+                        Log.w(
+                            "BitChord",
+                            "Spotify search '${request.query}' failed: ${failure.message}",
+                            failure,
+                        )
+                    }
+                    val spotifyRows = searchResult.getOrNull()
                     if (request.requestId != newestRequestId.get()) return@collectLatest
                     if (!spotifyRows.isNullOrEmpty()) {
                         searchCache.put(
@@ -3290,8 +3314,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         _results.value = UiState.Success(spotifyRows)
                         return@collectLatest
                     }
-                    Log.w("BitChord", "Spotify search failed/empty; no YouTube fallback presented")
-                    _results.value = UiState.Error(text(R.string.spotify_sign_in))
+                    _results.value = UiState.Error(
+                        searchResult.exceptionOrNull()?.let { "Spotify search failed: ${it.message}" }
+                            ?: text(R.string.no_results),
+                    )
                     return@collectLatest
                 }
                 // Signed in whenever there is an account: YouTube ranks a
@@ -3336,76 +3362,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The typeahead pipeline, alongside [startSearchPipeline] and for the same
-     * structural reason — one long-lived collector rather than a coroutine per
-     * keystroke, so a lookup the user has typed past doesn't take a pooled
-     * socket down with it.
-     *
-     * This one *does* debounce, and that isn't the timer that was taken off the
-     * search. It's two orders of magnitude shorter, and it's paid for by the
-     * request behind it being a few hundred bytes rather than a full page of
-     * results — a burst of keystrokes shouldn't each cost a round trip, but the
-     * gap has to be short enough that the list is up before the next letter is
-     * typed. Nothing is waiting on it either way: the row the user typed is
-     * already on screen from the keystroke itself.
-     *
-     * A failure is left on the floor. There is no worthwhile way to report
-     * "couldn't suggest anything" in a list of suggestions, and the typed text
-     * is standing there as a working first row regardless.
+     * Live Spotify typeahead: typing debounces 300ms, then one
+     * [SpotifyCatalog.search] (via [spotifySearchRows]) feeds both the text
+     * suggestion rows and the playable typeahead cards the Search screen
+     * already renders. A failure is logged with its real message and leaves
+     * the typed-text row standing; it never reopens over a committed search.
      */
     @OptIn(FlowPreview::class)
-    private fun startSuggestPipeline() = viewModelScope.launch {
-        // Whether a list for [input] is still wanted. False once the field has
-        // moved on: typed further, or searched — which empties [_suggestions],
-        // and a late answer writing to it would reopen the suggestions over
-        // the results the user is by then reading.
-        fun stillWanted(input: String) =
-            false
-
+    private fun startSpotifyTypeaheadPipeline() = viewModelScope.launch {
         suggestRequests
-            .debounce(SUGGEST_DEBOUNCE_MS)
+            .debounce(TYPEAHEAD_DEBOUNCE_MS)
             .collectLatest { input ->
-                if (!stillWanted(input)) return@collectLatest
-                val fetched = YtMusicRepository.searchSuggestions(input).getOrNull()
-                    ?: return@collectLatest
-                // Asked again on the way back; the field is live throughout.
-                if (!stillWanted(input)) return@collectLatest
-                _suggestions.value = listOf(input) +
-                    fetched.filterNot { it.equals(input, ignoreCase = true) }
-            }
-    }
-
-    /**
-     * Parallel pipeline that fetches live media results (tracks, artists,
-     * albums) for the current query text. Runs alongside [startSuggestPipeline]
-     * with its own debounce so a fast typist doesn't saturate the network.
-     */
-    @OptIn(FlowPreview::class)
-    private fun startTypeaheadMediaPipeline() = viewModelScope.launch {
-        suggestRequests
-            .debounce(TYPEAHEAD_MEDIA_DEBOUNCE_MS)
-            .collectLatest { input ->
-                if (true) {
+                val q = input.trim()
+                if (q.isEmpty() || searchSubmitted ||
+                    _searchSource.value != SearchSource.SPOTIFY
+                ) {
+                    return@collectLatest
+                }
+                if (!spotifyPrimary()) {
+                    _suggestions.value = listOf(input)
                     _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }
-                // Only show media results while the user is still typing — not
-                // reading committed search results. The query-text check on its
-                // own isn't enough: a late suggestion callback can repopulate
-                // _suggestions after submission, and we must not re-open the
-                // typeahead dropdown under an already-committed search.
-                if (searchSubmitted) {
-                    _typeaheadResults.value = emptyList()
-                    return@collectLatest
-                }
-                val result = YtMusicRepository.searchTypeahead(input).getOrNull()
-                // If the field moved on, drop the result silently.
-                if (_query.value != input) {
-                    _typeaheadResults.value = emptyList()
-                    return@collectLatest
-                }
-                // Cap results so the dropdown doesn't grow unbounded.
-                _typeaheadResults.value = result?.rows.orEmpty().take(TYPEAHEAD_MAX_RESULTS)
+                val rows = runCatching { spotifySearchRows(q, SearchFilter.ALL) }
+                    .onFailure { failure ->
+                        if (failure is CancellationException) throw failure
+                        Log.w(
+                            "BitChord",
+                            "Spotify typeahead '$q' failed: ${failure.message}",
+                            failure,
+                        )
+                    }
+                    .getOrNull() ?: return@collectLatest
+                // The field is live throughout: drop answers typed past, and
+                // never repopulate over results the user already committed to.
+                if (searchSubmitted || _query.value.trim() != q) return@collectLatest
+                _typeaheadResults.value = rows.take(TYPEAHEAD_MAX_RESULTS)
+                _suggestions.value = (
+                    listOf(input) + rows.mapNotNull { row ->
+                        when (row) {
+                            is SearchResult.TopTrack -> row.song.title
+                            is SearchResult.Track -> row.song.title
+                            is SearchResult.Browse -> row.item.title
+                        }
+                    }
+                    ).filter { it.isNotBlank() }
+                    .distinctBy { it.lowercase(Locale.ROOT) }
+                    .take(8)
             }
     }
 
@@ -3645,15 +3648,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          * long enough that "cold" isn't four lookups, short enough that the
          * list is up by the time the thumb has left the key.
          */
-        const val SUGGEST_DEBOUNCE_MS = 180L
-
-        /**
-         * Debounce for the parallel media-search pipeline. Slightly longer than
-         * text suggestions so it doesn't fire on every single keystroke — a
-         * full search is heavier than a suggestion request, and the UI only
-         * needs a few results to fill the dropdown.
-         */
-        const val TYPEAHEAD_MEDIA_DEBOUNCE_MS = 350L
+        const val TYPEAHEAD_DEBOUNCE_MS = 300L
 
         /**
          * Maximum number of live media results shown in the typeahead dropdown.

@@ -6067,8 +6067,7 @@ private fun BitChordApp(
                 // Spotify is the account now: signed-in means a stored
                 // Spotify session (persistent, re-minted silently).
                 signedIn = spotifySpdcToken.isNotBlank(),
-                initialName = remember { ListenTogether.nickname() },
-                onNameChosen = ListenTogether::setNickname,
+                // No name page: the name comes from the Spotify account.
                 onSignIn = { showSpotifyLogin = true },
                 onFinish = AppSettings::setOnboardingComplete,
             )

@@ -6,6 +6,12 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.47
+
+- Login sundar premium, pehle wala black-gold theme hi: real wavr badge gold ring/glow, album cards orbit, no moving-lines, no name page (name Spotify account se), Connect Spotify options, Almost there, Getting ready. Login ek baar.
+- Spotify catalog fix: search/home/explore ab pathfinder GraphQL se (library wala rasta jo chal raha tha), live typeahead typing pe, har failure ka real error log/UI mein, khali silent nahi.
+- YouTube/Google naam/login user-facing har jagah se gaya; Liked Songs normal playlist row, hero nahi; Sources lossless/Hi-Res badge, manual download hi.
+
 ## v1.11.46
 
 - Connect Spotify like the video, wavr black-and-gold: email & password, email sign-in code, Google and more ways (all on Spotify's own login page, sign in once), then Almost there optional toggles with no background popup, then Getting things ready listing FLAC Bridge Multi/Qobuz/Tidal/Monochrome/lossless order/official video/library with honest ready or needs-setup states. Home shelves: Recently played, Top artists & tracks, Charts, New releases for you, Popular radio. Library: Playlists/Albums/Artists, recents with Liked pinned first.

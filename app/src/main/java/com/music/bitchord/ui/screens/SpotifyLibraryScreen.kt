@@ -188,13 +188,19 @@ fun SpotifyLibraryScreen(
             }
             item {
                 Text(
-                    text = "Playlists · Albums · Artists — Recents, pinned first",
+                    text = "Playlists · Albums · Artists",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 )
             }
-            items(playlists.sortedByDescending { it.name.equals("Liked Songs", true) }, key = { it.id }) { item ->
+            // Liked Songs is a normal playlist row here — never pinned or
+            // sorted to the top as a hero. The library fetch prepends it, so
+            // it is moved after the account's own playlists (stable order).
+            items(
+                playlists.sortedBy { it.id == SpotifyLibrary.LIKED_ID },
+                key = { it.id },
+            ) { item ->
                 LibraryRow(
                     title = item.name,
                     subtitle = item.owner.orEmpty(),
