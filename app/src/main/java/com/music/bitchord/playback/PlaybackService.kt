@@ -1676,7 +1676,7 @@ class PlaybackService : MediaLibraryService() {
                 QualityUpgrade.forget(videoId)
                 StreamChoice.forget(videoId)
                 NerdStats.clearDeclared(videoId)
-                NerdStats.recordSource(videoId, "YouTube")
+                NerdStats.recordSource(videoId, "Official video")
                 val streamUrl = try {
                     runBlocking(about) {
                         withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
@@ -1695,7 +1695,7 @@ class PlaybackService : MediaLibraryService() {
             // playback race winner (JioSaavn, a module, or a lossless upgrade)
             // and resolve directly to YouTube for this analysis-only request.
             if (analysisRead) {
-                NerdStats.recordSource(videoId, "YouTube")
+                NerdStats.recordSource(videoId, "Official video")
                 val streamUrl = try {
                     runBlocking(about) {
                         withTimeout(RESOLVE_TIMEOUT_MS) { StreamResolver.resolve(videoId) }
@@ -1775,7 +1775,7 @@ class PlaybackService : MediaLibraryService() {
                 // is remembered with an empty one, and writing that over a
                 // claim some other path made would be worse than saying nothing.
                 val sourceName = serving.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: if (StreamChoice.isSubstitute(videoId)) "Module" else "YouTube"
+                    ?: if (StreamChoice.isSubstitute(videoId)) "Module" else "Official video"
                 if (serving.format != StreamFormat()) {
                     NerdStats.onSourceStream(videoId, serving.format, sourceName)
                 }
@@ -1835,7 +1835,7 @@ class PlaybackService : MediaLibraryService() {
                 // source enabled from Settings mid-track flips the branch
                 // above under a half-filled cache entry, and the entry would
                 // then be finished by a different file.
-                NerdStats.recordSource(videoId, "YouTube")
+                NerdStats.recordSource(videoId, "Official video")
                 StreamChoice.remember(videoId, SourceStream(streamUrl, headers = headers), substituted = false)
                 return@Resolver dataSpec.buildUpon()
                     .setUri(Uri.parse(streamUrl))
@@ -1862,7 +1862,7 @@ class PlaybackService : MediaLibraryService() {
                     throw java.io.IOException("Stream resolution timed out for $videoId", e)
                 }
                 val headers = StreamResolver.mediaHeadersFor(streamUrl)
-                NerdStats.recordSource(videoId, "YouTube")
+                NerdStats.recordSource(videoId, "Official video")
                 StreamChoice.remember(videoId, SourceStream(streamUrl, headers = headers), substituted = false)
                 if (QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)) {
                     val pending = QualityUpgrade.settledForLess(
@@ -1904,7 +1904,7 @@ class PlaybackService : MediaLibraryService() {
                 // no such deadline, so what was nearly in hand is asked for
                 // again while the fallback plays.
                 is Resolved.YouTube -> {
-                    NerdStats.recordSource(videoId, "YouTube")
+                    NerdStats.recordSource(videoId, "Official video")
                     val headers = StreamResolver.mediaHeadersFor(won.url)
                     StreamChoice.remember(videoId, SourceStream(won.url, headers = headers), substituted = false)
                     dataSpec.buildUpon()
@@ -6955,7 +6955,7 @@ class PlaybackService : MediaLibraryService() {
             // borrowed that claim from got reverted.
             if (previousFormat != null) {
                 val prevSource = StreamChoice.of(mediaId)?.sourceConfigId?.let { SourceRegistry.config(it)?.displayName }
-                    ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "YouTube"
+                    ?: if (StreamChoice.isSubstitute(mediaId)) "Module" else "Official video"
                 NerdStats.onSourceStream(mediaId, previousFormat, prevSource)
             } else {
                 NerdStats.clearDeclared(mediaId)
@@ -7448,7 +7448,7 @@ class PlaybackService : MediaLibraryService() {
 
         // 7. YouTube video ID
         if (id.length == 11 || uri?.getQueryParameter("v") != null) {
-            return "YouTube"
+            return "Official video"
         }
 
         return "Unknown"

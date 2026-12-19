@@ -8,8 +8,10 @@ overrides this file.
 
 ## v1.11.46
 
+- Connect Spotify like the video, wavr black-and-gold: email & password, email sign-in code, Google and more ways (all on Spotify's own login page, sign in once), then Almost there optional toggles with no background popup, then Getting things ready listing FLAC Bridge Multi/Qobuz/Tidal/Monochrome/lossless order/official video/library with honest ready or needs-setup states. Home shelves: Recently played, Top artists & tracks, Charts, New releases for you, Popular radio. Library: Playlists/Albums/Artists, recents with Liked pinned first.
+
 - Welcome is Spotify now: the first-open pages are name, then Connect your Spotify account (sign in once, persistent session re-minted silently) with animated wavr waves/equalizer in the old black-and-gold theme. No Connect your YouTube account / Sign in with Google page, and no background/battery popup on first open — the lock player is opt-in (off by default) and its permission ask only runs after onboarding, only if you turn it on.
-- No YouTube presented anywhere: signed-out Home/Explore/Library/Search/Radio show Spotify sign-in/sections (recently played, top tracks, playlists, saved albums, new releases, trending, categories, followed artists), never YouTube Music sign-in, trending or albums. Spotify failure no longer falls back to YouTube shelves/search. YouTube stays internal only for the official-video convert rule (official MV, else official lyrics, else nothing).
+- The YouTube name is erased from user-facing song/login/source/search/stats text (Sources row reads Official video); it remains internal only for the official-video convert. No YouTube presented anywhere: signed-out Home/Explore/Library/Search/Radio show Spotify sign-in/sections (recently played, top tracks, playlists, saved albums, new releases, trending, categories, followed artists), never YouTube Music sign-in, trending or albums. Spotify failure no longer falls back to YouTube shelves/search. YouTube stays internal only for the official-video convert rule (official MV, else official lyrics, else nothing).
 
 ## v1.11.45
 

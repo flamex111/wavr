@@ -190,7 +190,7 @@ enum class SourceKind(
      * radio station or a related-tracks queue.
      */
     YOUTUBE(
-        label = "YouTube",
+        label = "Official video",
         detail = "Audio fallback at Opus up to about 171 kbps, and the official " +
             "music/lyrics video on convert. The catalogue is Spotify when connected.",
         labels = listOf("Lossy", "Official video", "Fallback"),

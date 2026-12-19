@@ -2448,10 +2448,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val categories = async { runCatching { SpotifyCatalog.categories() }.getOrDefault(emptyList()) }
                     buildList {
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
-                            add(HomeShelf("Recently played on Spotify", tracks.map { it.asShelfItem() }))
+                            add(HomeShelf("Recently played", tracks.map { it.asShelfItem() }))
                         }
                         top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
-                            add(HomeShelf("Your top tracks", tracks.map { it.asShelfItem() }))
+                            add(HomeShelf("Top artists & tracks", tracks.map { it.asShelfItem() }))
                         }
                         playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(
@@ -2486,19 +2486,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                         newReleases.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(HomeShelf("New releases", list.map { album ->
+                            add(HomeShelf("New releases for you", list.map { album ->
                                 ShelfItem(album.name, album.artist, album.imageUrl, null,
                                     SPOTIFY_ALBUM_PREFIX + album.id)
                             }))
                         }
                         trending.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(HomeShelf("Trending on Spotify", list.map { playlist ->
+                            add(HomeShelf("Charts", list.map { playlist ->
                                 ShelfItem(playlist.name, playlist.owner.orEmpty(),
                                     playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
                             }))
                         }
                         categories.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(HomeShelf("Explore categories", list.map { category ->
+                            add(HomeShelf("Popular radio", list.map { category ->
                                 ShelfItem(category.name, "Category", category.imageUrl, null,
                                     SPOTIFY_CATEGORY_PREFIX + category.id)
                             }))
@@ -4868,7 +4868,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         message?.contains("resolve host", true) == true ||
             message?.contains("Unable to resolve", true) == true -> text(R.string.no_internet_connection)
         message?.contains("401") == true || message?.contains("403") == true ->
-            text(R.string.youtube_request_rejected)
+            text(R.string.something_went_wrong)
         else -> message ?: text(R.string.something_went_wrong)
     }
 

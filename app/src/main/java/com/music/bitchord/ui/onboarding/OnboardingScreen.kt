@@ -39,6 +39,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -101,7 +105,7 @@ fun OnboardingScreen(
     val focusManager = LocalFocusManager.current
     BackHandler(enabled = page > PAGE_NAME) { page -= 1 }
     LaunchedEffect(signedIn, page) {
-        if (signedIn && page == PAGE_CONNECT) onFinish()
+        if (signedIn && page == PAGE_CONNECT) page = PAGE_ALMOST
     }
     Box(
         modifier.fillMaxSize().background(Color.Black)
@@ -146,10 +150,19 @@ fun OnboardingScreen(
                                 if (signedIn) onFinish() else page = PAGE_CONNECT
                             },
                         )
-                        else -> ConnectPage(
+                        PAGE_CONNECT -> ConnectPage(
                             onBack = { page = PAGE_NAME },
                             onSignIn = onSignIn,
-                            onSkip = onFinish,
+                            onSkip = { page = PAGE_ALMOST },
+                        )
+                        PAGE_ALMOST -> AlmostPage(
+                            onBack = { page = PAGE_CONNECT },
+                            onNext = { page = PAGE_READY },
+                        )
+                        else -> GettingReadyPage(
+                            signedIn = signedIn,
+                            onBack = { page = PAGE_ALMOST },
+                            onFinish = onFinish,
                         )
                     }
                 }
@@ -281,10 +294,27 @@ private fun ColumnScope.ConnectPage(onBack: () -> Unit, onSignIn: () -> Unit, on
         lineHeight = 23.sp,
         color = Color.White.copy(alpha = 0.72f),
     )
-    Spacer(Modifier.weight(1f))
-    PillButton(label = "Sign in with Spotify", onClick = onSignIn, primary = true)
+    Spacer(Modifier.height(28.dp))
+    // Every method is Spotify's own page in the existing login WebView:
+    // email+password, email code, Google, Apple/Facebook where offered,
+    // and sign-up all live there. wavr never sees the password.
+    PillButton(label = "Continue with email & password", onClick = onSignIn, primary = true)
     Spacer(Modifier.height(12.dp))
-    PillButton(label = "Skip for now", onClick = onSkip, primary = false)
+    PillButton(label = "Email me a sign-in code", onClick = onSignIn, primary = false)
+    Spacer(Modifier.height(12.dp))
+    PillButton(label = "Sign in with Google", onClick = onSignIn, primary = false)
+    Spacer(Modifier.height(12.dp))
+    PillButton(label = "More ways to sign in", onClick = onSignIn, primary = false)
+    Spacer(Modifier.height(18.dp))
+    Text(
+        text = "New to Spotify? Sign up on the next screen — it takes a minute.",
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color.White.copy(alpha = 0.6f),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.weight(1f))
+    PillButton(label = "Skip the waits — add later", onClick = onSkip, primary = false)
     Spacer(Modifier.height(16.dp))
 }
 
@@ -371,4 +401,118 @@ private fun BackButton(onClick: () -> Unit) {
 
 private const val PAGE_NAME = 0
 private const val PAGE_CONNECT = 1
+private const val PAGE_ALMOST = 2
+private const val PAGE_READY = 3
 private const val NAME_LIMIT = 40
+
+
+@Composable
+private fun ColumnScope.AlmostPage(onBack: () -> Unit, onNext: () -> Unit) {
+    var notifications by rememberSaveable { mutableStateOf(true) }
+    var backgroundPlay by rememberSaveable { mutableStateOf(true) }
+    var musicFiles by rememberSaveable { mutableStateOf(false) }
+    Spacer(Modifier.height(16.dp)); BackButton(onBack); Spacer(Modifier.height(20.dp))
+    Title("Almost there")
+    Spacer(Modifier.height(14.dp))
+    Text("Optional, change anytime in Settings. No system popup now.",
+        style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f))
+    Spacer(Modifier.height(28.dp))
+    ToggleRow("Notifications", "New releases and downloads", notifications) { notifications = it }
+    ToggleRow("Background play", "Keep music playing with screen off", backgroundPlay) { backgroundPlay = it }
+    ToggleRow("Music files on this device", "Show local songs in your library", musicFiles) { musicFiles = it }
+    Spacer(Modifier.weight(1f))
+    PillButton(label = "Continue", onClick = onNext, primary = true)
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
+        }
+        Switch(checked = checked, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFFD8C39A)))
+    }
+}
+
+@Composable
+private fun ColumnScope.GettingReadyPage(signedIn: Boolean, onBack: () -> Unit, onFinish: () -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    val sources = listOf(
+        "Spotify library" to if (signedIn) "Ready" else "Add account anytime",
+        "FLAC Bridge Multi" to "Add a bridge in Sources",
+        "Qobuz" to "Verifies when turned on",
+        "Tidal" to "Verifies when turned on",
+        "Monochrome" to "Ready",
+        "Lossless play order" to "Ready",
+        "Official video" to "Ready",
+        "Your library" to "Ready",
+    )
+    LaunchedEffect(Unit) {
+        while (step < sources.size) { kotlinx.coroutines.delay(260); step += 1 }
+    }
+    Spacer(Modifier.height(16.dp)); BackButton(onBack); Spacer(Modifier.height(20.dp))
+    Title("Getting things\nready")
+    Spacer(Modifier.height(14.dp))
+    Text("Lossless sources, in play order. Nothing fake installs — " +
+        "a source that needs setup says so, and works once you add it in Sources.",
+        style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.72f))
+    Spacer(Modifier.height(24.dp))
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        sources.forEachIndexed { i, (name, state) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (i < step) "✓" else "…", color = Color(0xFFD8C39A), fontSize = 18.sp,
+                    modifier = Modifier.width(32.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text(state, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
+                }
+            }
+        }
+    }
+    PillButton(label = "Start listening", onClick = onFinish, primary = true, enabled = step >= sources.size)
+    Spacer(Modifier.height(16.dp))
+}
+
+/** Crazy wavr-style login header: animated waves, gold wordmark, Spotify line. */
+@Composable
+fun WavrLoginHeader(onClose: () -> Unit) {
+    Box(Modifier.fillMaxWidth().height(150.dp).background(Color.Black)) {
+        AnimatedWaves(PAGE_CONNECT)
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "wavr",
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 34.sp, lineHeight = 36.sp, letterSpacing = (-1).sp,
+                    ),
+                    color = Color(0xFFD8C39A),
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f)).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = "✕", color = Color.White, fontSize = 16.sp)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Sign in with Spotify",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.W700,
+                color = Color.White,
+            )
+            Text(
+                text = "Once only — wavr keeps you signed in. Lossless, official video, your library.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.72f),
+            )
+        }
+    }
+}

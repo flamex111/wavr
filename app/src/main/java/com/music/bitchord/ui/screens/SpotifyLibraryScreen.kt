@@ -115,7 +115,7 @@ fun SpotifyLibraryScreen(
                         )
                         Text(
                             text = "Home, Search and Library come from Spotify. " +
-                                "YouTube is only for the official video and audio fallback.",
+                                "Convert plays the artist's official video.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -155,7 +155,7 @@ fun SpotifyLibraryScreen(
             item {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text(
-                        text = stringResource(R.string.spotify_connect_subtitle),
+                        text = "Sign in to load your playlists, Liked Songs and mixes.",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -186,7 +186,15 @@ fun SpotifyLibraryScreen(
                     )
                 }
             }
-            items(playlists, key = { it.id }) { item ->
+            item {
+                Text(
+                    text = "Playlists · Albums · Artists — Recents, pinned first",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+            items(playlists.sortedByDescending { it.name.equals("Liked Songs", true) }, key = { it.id }) { item ->
                 LibraryRow(
                     title = item.name,
                     subtitle = item.owner.orEmpty(),
