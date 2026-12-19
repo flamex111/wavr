@@ -134,11 +134,13 @@ fun OnboardingScreen(
     var muted by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
 
-    // Zen flute loop: starts with the welcome, stops on mute/finish/dispose.
-    DisposableEffect(muted) {
-        if (!muted) ZenFlute.start()
+    // Zen flute loop: starts audibly with the welcome; mute pauses it,
+    // unmute resumes; stops on finish/dispose.
+    DisposableEffect(Unit) {
+        ZenFlute.start()
         onDispose { ZenFlute.stop() }
     }
+    LaunchedEffect(muted) { ZenFlute.setMuted(muted) }
 
 
     Box(modifier.fillMaxSize().background(Ink)) {
@@ -909,47 +911,27 @@ fun WavrLoginHeader(onClose: () -> Unit) {
  * Starts with onboarding; stops on mute, Start listening, and dispose.
  */
 private object ZenFlute {
-    @Volatile private var running = false
-    private var thread: Thread? = null
+    @Volatile private var muted = false
     private var track: AudioTrack? = null
 
     // Original phrase, in-pitch pentatonic (D F G A C), Hz + seconds.
+    // First note is immediate and full so the welcome is audible at once.
     private val phrase = listOf(
-        587.33 to 3.2, 0.0 to 1.1, 523.25 to 2.6, 440.00 to 3.8, 0.0 to 1.4,
-        392.00 to 2.8, 349.23 to 3.4, 0.0 to 1.2, 440.00 to 2.4, 587.33 to 4.2,
-        0.0 to 1.6, 523.25 to 2.6, 440.00 to 3.0, 392.00 to 2.6, 293.66 to 4.6,
-        0.0 to 2.0,
+        587.33 to 3.2, 0.0 to 0.7, 523.25 to 2.6, 440.00 to 3.8, 0.0 to 0.9,
+        392.00 to 2.8, 349.23 to 3.4, 0.0 to 0.8, 440.00 to 2.4, 587.33 to 4.2,
+        0.0 to 1.0, 523.25 to 2.6, 440.00 to 3.0, 392.00 to 2.6, 293.66 to 4.6,
+        0.0 to 1.2,
     )
     private const val DRONE = 146.83 // D3
 
     @Synchronized
     fun start() {
-        if (running) return
-        running = true
-        thread = Thread({ render() }, "wavr-zen-flute").apply {
-            isDaemon = true
-            start()
+        if (track != null) {
+            if (!muted) runCatching { track?.play() }
+            return
         }
-    }
-
-    @Synchronized
-    fun stop() {
-        running = false
-        runCatching { track?.pause() }
-        runCatching { track?.flush() }
-        runCatching { track?.release() }
-        track = null
-        thread = null
-    }
-
-    private fun render() {
         val sampleRate = 44_100
-        val minBuffer = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuffer <= 0) { running = false; return }
+        val pcm = renderLoop(sampleRate)
         val audioTrack = runCatching {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -965,69 +947,78 @@ private object ZenFlute {
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .build(),
                 )
-                .setBufferSizeInBytes(minBuffer * 2)
-                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
                 .build()
-        }.getOrNull() ?: run { running = false; return }
+        }.getOrNull() ?: return
+        runCatching { audioTrack.write(pcm, 0, pcm.size) }
+        runCatching { audioTrack.setLoopPoints(0, pcm.size, -1) }
+        runCatching { audioTrack.setVolume(1.0f) }
         track = audioTrack
-        runCatching { audioTrack.setVolume(0.20f) }
-        runCatching { audioTrack.play() }
+        if (!muted) runCatching { audioTrack.play() }
+    }
 
+    @Synchronized
+    fun setMuted(value: Boolean) {
+        muted = value
+        val t = track ?: return
+        if (value) runCatching { t.pause() } else runCatching { t.play() }
+    }
+
+    @Synchronized
+    fun stop() {
+        runCatching { track?.pause() }
+        runCatching { track?.flush() }
+        runCatching { track?.release() }
+        track = null
+    }
+
+    // Pre-render one full loop so playback starts instantly and never
+    // starves on a writer thread. Peak level is clearly audible (~0.75).
+    private fun renderLoop(sampleRate: Int): ShortArray {
         val totalSeconds = phrase.sumOf { it.second }
-        val chunk = ShortArray(2_048)
-        var sample = 0L
+        val total = (totalSeconds * sampleRate).toInt()
+        val out = ShortArray(total)
         var phase = 0.0
         var noise = 0.0
         var seed = 12_345L
-        var fadeIn = 0.0
-        while (running) {
-            for (i in chunk.indices) {
-                val t = sample.toDouble() / sampleRate
-                if (fadeIn < 1.0) fadeIn = minOf(1.0, fadeIn + 1.0 / (sampleRate * 2.5))
-                // Where in the looping phrase are we?
-                var pos = t % totalSeconds
-                var freq = 0.0
-                var noteT = 0.0
-                var noteLen = 1.0
-                for ((f, len) in phrase) {
-                    if (pos < len) { freq = f; noteT = pos; noteLen = len; break }
-                    pos -= len
-                }
-                var flute = 0.0
-                if (freq > 0.0) {
-                    // Slow breath envelope: long attack, longer release.
-                    val attack = minOf(1.0, noteT / 0.9)
-                    val release = minOf(1.0, (noteLen - noteT) / 1.1)
-                    val env = attack * attack * release * release
-                    // Gentle vibrato that blooms late in the note.
-                    val vibDepth = 0.004 * minOf(1.0, noteT / 1.6)
-                    val vib = 1.0 + vibDepth * sin(2 * PI * 4.6 * t)
-                    // Slight pitch scoop into each note, shakuhachi-like.
-                    val scoop = 1.0 - 0.012 * kotlin.math.exp(-noteT * 3.0)
-                    phase += 2 * PI * freq * vib * scoop / sampleRate
-                    // Breath noise, low-passed by hand.
-                    seed = seed * 6_364_136_223_846_793_005L + 1_442_695_040_888_963_407L
-                    val white = ((seed ushr 33).toDouble() / Int.MAX_VALUE.toDouble()) - 1.0
-                    noise += 0.06 * (white - noise)
-                    flute = env * (
-                        sin(phase) +
-                            0.28 * sin(2 * phase) +
-                            0.10 * sin(3 * phase) +
-                            0.55 * noise
-                        )
-                }
-                val drone = 0.16 * sin(2 * PI * DRONE * t) +
-                    0.05 * sin(2 * PI * DRONE * 2 * t)
-                val level = (flute * 0.62 + drone) * fadeIn * 0.55
-                chunk[i] = (level * Short.MAX_VALUE).toInt()
-                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                sample += 1
+        for (sample in 0 until total) {
+            val t = sample.toDouble() / sampleRate
+            var pos = t
+            var freq = 0.0
+            var noteT = 0.0
+            var noteLen = 1.0
+            for ((f, len) in phrase) {
+                if (pos < len) { freq = f; noteT = pos; noteLen = len; break }
+                pos -= len
             }
-            if (!running) break
-            runCatching { audioTrack.write(chunk, 0, chunk.size) }
+            var flute = 0.0
+            if (freq > 0.0) {
+                val attack = minOf(1.0, noteT / 0.22)
+                val release = minOf(1.0, (noteLen - noteT) / 0.7)
+                val env = attack * release
+                val vibDepth = 0.004 * minOf(1.0, noteT / 1.2)
+                val vib = 1.0 + vibDepth * sin(2 * PI * 4.6 * t)
+                val scoop = 1.0 - 0.012 * kotlin.math.exp(-noteT * 3.0)
+                phase += 2 * PI * freq * vib * scoop / sampleRate
+                seed = seed * 6_364_136_223_846_793_005L + 1_442_695_040_888_963_407L
+                val white = ((seed ushr 33).toDouble() / (Int.MAX_VALUE.toDouble() / 2.0)) - 1.0
+                noise += 0.06 * (white - noise)
+                flute = env * (
+                    sin(phase) +
+                        0.30 * sin(2 * phase) +
+                        0.10 * sin(3 * phase) +
+                        0.35 * noise
+                    )
+            }
+            val drone = 0.20 * sin(2 * PI * DRONE * t) +
+                0.06 * sin(2 * PI * DRONE * 2 * t)
+            // Short 0.35s fade only, so the first note is heard right away.
+            val fadeIn = minOf(1.0, t / 0.35)
+            val level = (flute * 0.52 + drone) * fadeIn
+            out[sample] = (level * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
-        runCatching { audioTrack.stop() }
-        runCatching { audioTrack.release() }
-        if (track === audioTrack) track = null
+        return out
     }
 }
