@@ -271,8 +271,16 @@ class MpvPlayerEngine(
         val nextIdx = when {
             s.repeatMode == DesktopRepeatMode.ONE -> s.queueIndex.coerceAtLeast(0)
             s.shuffleEnabled && s.queue.size > 1 -> {
+                // Smart shuffle artist spacing (idea from Spotishit,
+                // AGPL-3.0; reimplemented here, no Spotishit code): never
+                // land on the same primary artist twice in a row when the
+                // queue offers anyone else.
+                val currentArtist = primaryArtist(s.currentTrack?.artist)
                 val choices = s.queue.indices.filter { it != s.queueIndex }
-                choices.random()
+                val spaced = choices.filter {
+                    primaryArtist(s.queue[it].artist) != currentArtist
+                }
+                (spaced.ifEmpty { choices }).random()
             }
             s.queueIndex + 1 < s.queue.size -> s.queueIndex + 1
             s.repeatMode == DesktopRepeatMode.ALL -> 0
@@ -366,6 +374,11 @@ class MpvPlayerEngine(
         _state.update { it.copy(isMuted = nextMuted) }
         ipc?.sendCommand("set_property", "mute", nextMuted)
     }
+
+    private fun primaryArtist(artist: String?): String =
+        artist.orEmpty().lowercase()
+            .split(Regex("[,&/]| feat\\.? | ft\\.? | x "))
+            .firstOrNull()?.trim().orEmpty()
 
     fun toggleShuffle() {
         _state.update { it.copy(shuffleEnabled = !it.shuffleEnabled) }

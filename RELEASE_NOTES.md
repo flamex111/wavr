@@ -1,3 +1,9 @@
+# wavr desktop: smart shuffle artist spacing (shared with phone 1.11.43)
+
+- Shuffle next no longer lands on the same primary artist twice in a row when the queue offers anyone else (idea from Spotishit by obeliskbots, AGPL-3.0 — reimplemented, no code copied, credit to Spotishit).
+
+---
+
 # wavr desktop: Monochrome slow probe retry (shared with phone 1.11.42)
 
 - Video-mode lyrics sync (Barbaad): very strong measured near-zero alignment accepted despite onset disagreement, so no invented intro offset; correct sync untouched.

@@ -824,7 +824,7 @@ index 2a833f9..196269b 100644
          }
      }
  
-@@ -778,7 +822,224 @@ class MpvPlayerEngine(
+@@ -778,7 +822,229 @@ class MpvPlayerEngine(
          ipcFile = null
      }
  
@@ -841,8 +841,13 @@ index 2a833f9..196269b 100644
 +        val s = _state.value
 +        if (s.queue.isEmpty() || s.repeatMode == DesktopRepeatMode.ONE) return null
 +        return when {
-+            s.shuffleEnabled && s.queue.size > 1 ->
-+                s.queue.indices.filter { it != s.queueIndex }.random()
++            s.shuffleEnabled && s.queue.size > 1 -> {
++                val choices = s.queue.indices.filter { it != s.queueIndex }
++                val spaced = choices.filter {
++                    primaryArtist(s.queue[it].artist) != primaryArtist(s.currentTrack?.artist)
++                }
++                (spaced.ifEmpty { choices }).random()
++            }
 +            s.queueIndex + 1 < s.queue.size -> s.queueIndex + 1
 +            s.repeatMode == DesktopRepeatMode.ALL -> 0
 +            else -> null
