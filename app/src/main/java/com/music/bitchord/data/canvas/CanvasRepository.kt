@@ -9,7 +9,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.TrackLog
-import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -138,56 +137,27 @@ object CanvasRepository {
             spotifyFirst, spotifyDisabled,
         )
 
-        // Krishna's order: Apple Music animated art first, then Spotify
-        // canvas, then the 5-6s official-video loop. Tidal/community are
-        // not dropped, but they no longer sit in front of the loop: they
-        // race it below, first hit wins.
+        // Live album art (1.11.44): Apple Music animated art first, then
+        // Spotify Canvas, else the static cover. The 5-6s official-video
+        // loop fallback is removed, and Tidal/community no longer feed
+        // live art either. Convert-to-video is untouched — the official
+        // video still plays there, it just never loops behind the cover.
         // Apple and Spotify race in parallel, Apple preferred: sequential
         // firstHit under a 4s cap could never hear Apple cold — its token
         // scrape alone is two HTTP fetches with 8s timeouts, and blocking
         // OkHttp ignores coroutine cancellation, so the answer was always
-        // discarded as a timeout and then cached as a miss. That is
-        // "No animated clip found" on Starboy. A timeout is not an
-        // answered miss either: it must not be cached for five minutes.
+        // discarded as a timeout and then cached as a miss. A timeout is
+        // not an answered miss either: it must not be cached for five
+        // minutes.
         var publishedTimedOut = false
-        // The loop/other race starts NOW, alongside Apple/Spotify, not
-        // after them: sequential published-then-loop left ~8-12s of dead
-        // time in which the menu/user concluded "not available" (Laya
-        // asks its sources without a per-provider cap and never claims
-        // a miss; Krishna's order still decides what is shown — a
-        // published hit cancels the loop, the loop is only the floor).
-        val videoKey = "$key|video"
-        if (YtMusicRepository.cachedVideoVersion(song.videoId) != null) {
-            synchronized(cache) {
-                if (cache[videoKey]?.artwork == null) cache.remove(videoKey)
-            }
-        }
         val startedAtMs = System.currentTimeMillis()
-        return coroutineScope {
-            val loop = detachedScope.async {
-                if (AppSettings.animatedCanvas.value) {
-                    // A loop miss is cached only briefly: transient
-                    // (twin not warmed yet, extraction refused once),
-                    // but re-running the twin search on every player
-                    // retry kept the menu "searching" for ~40s. A
-                    // proved twin evicts this miss above, immediately.
-                    resolve(videoKey, withAlbum = true, missTtlMs = { LOOP_MISS_TTL_MS }) {
-                        OfficialVideoCanvas.search(song)
-                    }
-                } else null
-            }
-            val other = detachedScope.async {
-                resolve("$key|other", album != null) {
-                    firstHit(
-                        { TidalCanvas.search(title, artist, album) },
-                        { CommunityCanvas.search(title, artist, album) },
-                    ) { it.matches(title, artist, album) }
-                }
-            }
-            // Detached: returning the floor below must not wait on this
-            // lane (coroutineScope waits for every child), and it must
-            // keep running to cache Apple/Spotify for the upgrade pass.
-            val publishedJob = detachedScope.async { resolve(key, album != null, missTtlMs = { if (publishedTimedOut) TIMEOUT_MISS_TTL_MS else MISS_TTL_MS }) {
+        // Detached: returning on budget below must not wait on this lane
+        // (coroutineScope waits for every child), and it must keep
+        // running to cache Apple/Spotify for the upgrade pass.
+        val publishedJob = detachedScope.async {
+            resolve(key, album != null, missTtlMs = {
+                if (publishedTimedOut) TIMEOUT_MISS_TTL_MS else MISS_TTL_MS
+            }) {
                 val apple: suspend () -> CanvasArtwork? = {
                     AppleMusicCanvas.search(title, artist, album)
                         ?: album?.takeIf { it.isNotBlank() }?.let { albumName ->
@@ -209,68 +179,14 @@ object CanvasRepository {
                 }
                 publishedTimedOut = outcome.timedOut
                 outcome.artwork
-            } }
-            // Floor early, preference final: give Apple/Spotify a short
-            // grace, then show loop/other instead of searching ~75s.
-            // PlayerState rechecks and upgrades to Apple when it lands.
-            val grace = withTimeoutOrNull(2_500L) { publishedJob.await() }
-            if (grace != null) {
-                loop.cancel(); other.cancel()
-                return@coroutineScope grace
-            }
-            if (publishedJob.isCompleted) {
-                // Published answered (miss) inside grace: loop/other get
-                // only the remaining budget, not an unbounded await.
-                val leftMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
-                    .coerceAtLeast(0L)
-                val first = withTimeoutOrNull(leftMs) {
-                    select<CanvasArtwork?> { loop.onAwait { it }; other.onAwait { it } }
-                }
-                if (first != null) {
-                    loop.cancel(); other.cancel(); return@coroutineScope first
-                }
-                val lanes = listOf(loop, other).filter { !it.isCompleted }
-                if (lanes.isEmpty()) return@coroutineScope null
-                val left2Ms = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
-                    .coerceAtLeast(0L)
-                return@coroutineScope withTimeoutOrNull(left2Ms) {
-                    select<CanvasArtwork?> { lanes.forEach { lane -> lane.onAwait { it } } }
-                }
-            }
-            val floor = withTimeoutOrNull(1_500L) {
-                select<CanvasArtwork?> { loop.onAwait { it }; other.onAwait { it } }
-            }
-            if (floor != null) {
-                TrackLog.d(TAG, "canvas floor showing for '${song.title}' from ${floor.source}; published still searching", song.videoId)
-                loop.cancel(); other.cancel()
-                return@coroutineScope floor
-            }
-            // Total budget: past ~9s this call answers null and the
-            // detached lanes keep running into cache for the retry /
-            // upgrade pass. Awaiting published (12s Apple cap) and
-            // then loop/other unbounded is what kept bloodline on
-            // "Searching animated clip..." through every retry.
-            val remainingMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
-                .coerceAtLeast(0L)
-            val settled = withTimeoutOrNull(remainingMs) {
-                select<CanvasArtwork?> {
-                    publishedJob.onAwait { it }
-                    loop.onAwait { it }
-                    other.onAwait { it }
-                }
-            }
-            if (settled != null) return@coroutineScope settled
-            // One lane answered null; give the rest only the budget
-            // that is left, never a fresh unbounded await.
-            val leftMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
-                .coerceAtLeast(0L)
-            if (leftMs == 0L) return@coroutineScope null
-            withTimeoutOrNull(leftMs) {
-                val lanes = listOf(publishedJob, loop, other).filter { !it.isCompleted }
-                if (lanes.isEmpty()) null
-                else select<CanvasArtwork?> { lanes.forEach { lane -> lane.onAwait { it } } }
             }
         }
+        // Total budget: past ~9s this call answers null (static art) and
+        // the detached lane keeps running into cache for the retry /
+        // upgrade pass, instead of holding "Searching animated clip...".
+        val remainingMs = (startedAtMs + CANVAS_BUDGET_MS - System.currentTimeMillis())
+            .coerceAtLeast(0L)
+        return withTimeoutOrNull(remainingMs) { publishedJob.await() }
     }
 
     /**
@@ -306,7 +222,6 @@ object CanvasRepository {
             }
         }
         buildMap {
-            if (playing?.source == CanvasSource.OTHER) put(CanvasSource.OTHER, playing)
             apple.await()?.let { put(CanvasSource.APPLE, it) }
             spotify.await()?.let { put(CanvasSource.SPOTIFY, it) }
         }
@@ -327,7 +242,7 @@ object CanvasRepository {
             spotifyDisabled = AppSettings.disableSpotifyCanvas.value,
         )
         return synchronized(cache) {
-            cache[key]?.artwork ?: cache["$key|other"]?.artwork ?: cache["$key|video"]?.artwork
+            cache[key]?.artwork
         }?.takeUnless { AppSettings.disableSpotifyCanvas.value && it.source == CanvasSource.SPOTIFY }
     }
 
@@ -351,15 +266,11 @@ object CanvasRepository {
                 firstHit(
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
                     { AppleMusicCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             } else {
                 firstHit(
                     { AppleMusicCanvas.searchAlbum(name, credit) },
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
-                    { TidalCanvas.searchAlbum(name, credit) },
-                    { CommunityCanvas.searchAlbum(name, credit) },
                 ) { it.matches(name, credit, name) }
             }
         }

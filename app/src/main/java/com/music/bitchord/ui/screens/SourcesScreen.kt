@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Cloud
@@ -314,13 +315,63 @@ fun SourcesScreen(
                             })
                         },
                         handle = handle,
-                        onToggleAutoDownload = if (config.kind.isLossless) {
+                        onToggleAutoDownload = if (config.kind.isLossless || config.kind.isUserAdded) {
                             ({ enabled -> SourceRegistry.setAutoDownload(config.id, enabled) })
                         } else {
                             null
                         },
                     )
                 }
+
+            // FLAC Bridge Multi (Krishna's Sources screenshot): wavr's
+            // addon/multi-source host is that row — user-added addon and
+            // module servers, tried first, each with its own
+            // auto-download switch below. With none added it says so
+            // instead of pretending a bridge is installed.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onEditSource(SourceConfig(kind = SourceKind.ADDON)) }
+                    .heightIn(min = 60.dp)
+                    .padding(horizontal = ROW_INSET, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.width(24.dp))
+                Icon(
+                    imageVector = androidx.compose.material.icons.Icons.Rounded.Extension,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "FLAC Bridge Multi",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (addons.isEmpty()) {
+                            "No addon/multi source added yet — tap to add one. " +
+                                "Automatic download applies once a bridge is configured."
+                        } else {
+                            "${addons.size} addon/multi source(s) configured, tried first. " +
+                                "Auto-download FLAC when proved:"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (addons.isNotEmpty()) {
+                    IosSwitch(
+                        checked = addons.all { it.autoDownload },
+                        onCheckedChange = { enabled ->
+                            addons.forEach { SourceRegistry.setAutoDownload(it.id, enabled) }
+                        },
+                    )
+                }
+            }
+            RowDivider()
 
             ReorderableAddons(
                 addons = addons,
