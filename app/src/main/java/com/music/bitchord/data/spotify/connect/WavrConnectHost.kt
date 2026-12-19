@@ -69,7 +69,8 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
         for (i in 0 until count) {
             val song = runCatching { c.getMediaItemAt(i).toSong() }.getOrNull() ?: continue
             val id = song.spotifyId?.takeIf { TrackUri.isValidTrackId(it) }
-            if (id != null) uris.add(TrackUri.toTrackUri(id)) else if (song.videoId.isNotBlank()) uris.add(song.videoId)
+            val uri = TrackUri.toTrackUri(id)
+            if (uri != null) uris.add(uri) else if (song.videoId.isNotBlank()) uris.add(song.videoId)
         }
         queueUriCache = count to uris
         return uris
