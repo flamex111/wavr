@@ -15,8 +15,16 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.model.isUnresolvedSpotify
+import com.music.bitchord.data.spotify.SPOTIFY_ALBUM_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_ARTIST_PREFIX
+import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.bitchord.data.spotify.SpotifyCatalog
 import com.music.bitchord.data.spotify.SpotifyImportTrack
 import com.music.bitchord.data.spotify.SpotifyImporter
+import com.music.bitchord.data.spotify.SpotifyLibrary
+import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.wavr.desktop.DesktopSpotifyAuth
 import com.music.bitchord.playback.QueueBuilder
 import com.music.wavr.desktop.player.DesktopPlayerHost
 import com.music.wavr.desktop.player.MpvPlayerEngine
@@ -34,7 +42,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -167,6 +178,7 @@ class WavrAppState(
                 coverflowAlbums = persisted.savedAlbums,
             )
         }
+        DesktopSpotifyAuth.install(persisted.settings.spotifySpdc)
         player.configure(
             customMpvPath = persisted.settings.mpvCustomPath,
             audioQualityKbps = persisted.settings.audioQualityKbps,
@@ -266,6 +278,22 @@ class WavrAppState(
         )
     }
 
+    /** Spotify primary catalogue: connected (cookie stored) + toggle on. */
+    private fun spotifyPrimary(): Boolean =
+        _ui.value.settings.spotifyPrimaryCatalog &&
+            _ui.value.settings.spotifySpdc.isNotBlank()
+
+    fun setSpotifySpdc(cookie: String) {
+        updateSettings { it.copy(spotifySpdc = cookie.trim()) }
+        DesktopSpotifyAuth.install(cookie)
+        refreshHome()
+    }
+
+    fun setSpotifyPrimaryCatalog(enabled: Boolean) {
+        updateSettings { it.copy(spotifyPrimaryCatalog = enabled) }
+        refreshHome()
+    }
+
     fun setVolume(vol: Int) {
         player.setVolume(vol)
         updateSettings { it.copy(volume = vol.coerceIn(0, 100)) }
@@ -337,6 +365,120 @@ class WavrAppState(
     }
 
     fun refreshHome() {
+        if (spotifyPrimary()) {
+            refreshSpotifyHome()
+            return
+        }
+        refreshYouTubeHome()
+    }
+
+    /** Home from Spotify; falls back to the old home if Spotify refuses. */
+    private fun refreshSpotifyHome() {
+        scope.launch {
+            _ui.update { it.copy(homeLoading = true, homeError = null) }
+            val shelves = runCatching {
+                coroutineScope {
+                    val recent = async {
+                        runCatching { SpotifyCatalog.recentlyPlayed() }.getOrDefault(emptyList())
+                    }
+                    val top = async {
+                        runCatching { SpotifyCatalog.topTracks() }.getOrDefault(emptyList())
+                    }
+                    val playlists = async {
+                        runCatching { SpotifyLibrary.playlists() }.getOrDefault(emptyList())
+                    }
+                    val albums = async {
+                        runCatching { SpotifyCatalog.savedAlbums() }.getOrDefault(emptyList())
+                    }
+                    val artists = async {
+                        runCatching { SpotifyCatalog.followedArtists() }.getOrDefault(emptyList())
+                    }
+                    buildList {
+                        recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
+                            add(HomeShelf("Recently played on Spotify", tracks.map { it.asShelfItem() }))
+                        }
+                        top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
+                            add(HomeShelf("Your top tracks", tracks.map { it.asShelfItem() }))
+                        }
+                        playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(
+                                HomeShelf(
+                                    "Your Spotify playlists",
+                                    list.map { playlist ->
+                                        ShelfItem(
+                                            title = playlist.name,
+                                            subtitle = playlist.owner.orEmpty(),
+                                            thumbnailUrl = playlist.imageUrl,
+                                            videoId = null,
+                                            browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                        albums.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(
+                                HomeShelf(
+                                    "Saved albums",
+                                    list.map { album ->
+                                        ShelfItem(
+                                            title = album.name,
+                                            subtitle = album.artist,
+                                            thumbnailUrl = album.imageUrl,
+                                            videoId = null,
+                                            browseId = SPOTIFY_ALBUM_PREFIX + album.id,
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                        artists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(
+                                HomeShelf(
+                                    "Artists you follow",
+                                    list.map { artist ->
+                                        ShelfItem(
+                                            title = artist.name,
+                                            subtitle = "Artist",
+                                            thumbnailUrl = artist.imageUrl,
+                                            videoId = null,
+                                            browseId = SPOTIFY_ARTIST_PREFIX + artist.id,
+                                        )
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+            }.getOrNull()
+            if (shelves.isNullOrEmpty()) {
+                System.err.println("wavr: Spotify home failed; falling back to YouTube home")
+                refreshYouTubeHome()
+                return@launch
+            }
+            val ranked = shelves.flatMap { it.items }
+                .filter { !it.thumbnailUrl.isNullOrBlank() }
+                .distinctBy { it.videoId ?: it.browseId ?: it.title }
+                .take(8)
+            _ui.update {
+                it.copy(homeLoading = false, homeShelves = shelves, rankedItems = ranked)
+            }
+        }
+    }
+
+    private fun SpotifyTrack.asShelfItem() = ShelfItem(
+        title = title,
+        subtitle = artist,
+        thumbnailUrl = imageUrl,
+        videoId = "sp:$id",
+        browseId = null,
+        durationText = durationMs.takeIf { it > 0 }?.let { ms ->
+            "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+        },
+        spotifyId = id,
+    )
+
+    private fun refreshYouTubeHome() {
         scope.launch {
             _ui.update { it.copy(homeLoading = true, homeError = null) }
             val result = YtMusicRepository.home()
@@ -398,6 +540,7 @@ class WavrAppState(
             _ui.update { it.copy(searchSuggestions = emptyList()) }
             return
         }
+        if (spotifyPrimary()) return
         suggestJob = scope.launch {
             val sug = YtMusicRepository.searchSuggestions(query.trim()).getOrNull().orEmpty()
             _ui.update { it.copy(searchSuggestions = sug.take(6)) }
@@ -427,6 +570,14 @@ class WavrAppState(
         }
         searchJob?.cancel()
         searchJob = scope.launch {
+            if (spotifyPrimary()) {
+                val rows = runCatching { spotifySearchRows(clean, filter) }.getOrNull()
+                if (!rows.isNullOrEmpty()) {
+                    _ui.update { it.copy(searchLoading = false, searchResults = rows) }
+                    return@launch
+                }
+                System.err.println("wavr: Spotify search failed/empty; falling back to YouTube search")
+            }
             YtMusicRepository.search(clean, filter)
                 .onSuccess { results ->
                     _ui.update { it.copy(searchLoading = false, searchResults = results) }
@@ -437,16 +588,144 @@ class WavrAppState(
         }
     }
 
+    private suspend fun spotifySearchRows(
+        query: String,
+        filter: SearchFilter,
+    ): List<SearchResult> {
+        val results = SpotifyCatalog.search(query, limit = 30)
+        val tracks = results.tracks.map { track ->
+            Song(
+                videoId = "sp:" + track.id,
+                title = track.title,
+                artist = track.artist,
+                thumbnailUrl = track.imageUrl,
+                durationText = track.durationMs.takeIf { it > 0 }?.let { ms ->
+                    "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+                },
+                albumName = track.album,
+                spotifyId = track.id,
+            )
+        }
+        return when (filter) {
+            SearchFilter.SONGS, SearchFilter.VIDEOS, SearchFilter.LIBRARY ->
+                tracks.map { SearchResult.Track(it) }
+            SearchFilter.ALBUMS -> results.albums.map { album ->
+                SearchResult.Browse(
+                    BrowseItem(
+                        SPOTIFY_ALBUM_PREFIX + album.id,
+                        album.name,
+                        album.artist,
+                        album.imageUrl,
+                        BrowseType.ALBUM,
+                    ),
+                )
+            }
+            SearchFilter.ARTISTS -> results.artists.map { artist ->
+                SearchResult.Browse(
+                    BrowseItem(
+                        SPOTIFY_ARTIST_PREFIX + artist.id,
+                        artist.name,
+                        "Artist",
+                        artist.imageUrl,
+                        BrowseType.ARTIST,
+                    ),
+                )
+            }
+            SearchFilter.PLAYLISTS -> results.playlists.map { playlist ->
+                SearchResult.Browse(
+                    BrowseItem(
+                        SPOTIFY_PAGE_PREFIX + playlist.id,
+                        playlist.name,
+                        playlist.owner.orEmpty(),
+                        playlist.imageUrl,
+                        BrowseType.PLAYLIST,
+                    ),
+                )
+            }
+            SearchFilter.ALL -> buildList {
+                tracks.firstOrNull()?.let { add(SearchResult.TopTrack(it)) }
+                addAll(tracks.drop(1).take(14).map { SearchResult.Track(it) })
+                addAll(
+                    results.artists.take(5).map { artist ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                SPOTIFY_ARTIST_PREFIX + artist.id,
+                                artist.name,
+                                "Artist",
+                                artist.imageUrl,
+                                BrowseType.ARTIST,
+                            ),
+                        )
+                    },
+                )
+                addAll(
+                    results.albums.take(8).map { album ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                SPOTIFY_ALBUM_PREFIX + album.id,
+                                album.name,
+                                album.artist,
+                                album.imageUrl,
+                                BrowseType.ALBUM,
+                            ),
+                        )
+                    },
+                )
+                addAll(
+                    results.playlists.take(8).map { playlist ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                SPOTIFY_PAGE_PREFIX + playlist.id,
+                                playlist.name,
+                                playlist.owner.orEmpty(),
+                                playlist.imageUrl,
+                                BrowseType.PLAYLIST,
+                            ),
+                        )
+                    },
+                )
+            }
+        }
+    }
+
     fun openShelfItem(item: ShelfItem) {
         if (!item.videoId.isNullOrBlank()) {
             val song = Song(
                 videoId = item.videoId!!,
                 title = item.title,
-                artist = item.subtitle.substringBefore("•").trim().ifBlank { "Unknown Artist" },
+                artist = if (item.spotifyId != null) {
+                    item.subtitle.ifBlank { "Unknown Artist" }
+                } else {
+                    item.subtitle.substringBefore("•").trim().ifBlank { "Unknown Artist" }
+                },
                 thumbnailUrl = item.thumbnailUrl,
                 isVideo = item.isVideo,
+                durationText = item.durationText,
+                spotifyId = item.spotifyId,
             )
-            player.playSingle(song)
+            if (song.isUnresolvedSpotify) {
+                scope.launch {
+                    val matched = runCatching {
+                        SpotifyImporter.matchTrack(
+                            SpotifyTrack(
+                                id = song.spotifyId ?: song.videoId.removePrefix("sp:"),
+                                title = song.title,
+                                artist = song.artist,
+                                album = song.albumName,
+                                durationMs = 0,
+                                imageUrl = song.thumbnailUrl,
+                            ),
+                        )
+                    }.getOrNull()
+                    if (matched != null) {
+                        player.playSingle(matched)
+                    } else {
+                        showToast("No playable match for ${song.title}")
+                    }
+                }
+            } else {
+                player.playSingle(song)
+            }
             return
         }
         if (!item.browseId.isNullOrBlank()) {
@@ -611,6 +890,67 @@ class WavrAppState(
         }
         detailJob?.cancel()
         detailJob = scope.launch {
+            if (browseId.startsWith(SPOTIFY_PAGE_PREFIX) ||
+                browseId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+                browseId.startsWith(SPOTIFY_ARTIST_PREFIX)
+            ) {
+                val tracks = runCatching {
+                    when {
+                        browseId.startsWith(SPOTIFY_ALBUM_PREFIX) -> SpotifyCatalog.albumTracks(
+                            browseId.removePrefix(SPOTIFY_ALBUM_PREFIX),
+                            albumName = title,
+                            imageUrl = thumbnailUrl,
+                        )
+                        browseId.startsWith(SPOTIFY_ARTIST_PREFIX) -> SpotifyCatalog.artistTopTracks(
+                            browseId.removePrefix(SPOTIFY_ARTIST_PREFIX),
+                        )
+                        else -> SpotifyLibrary.tracks(
+                            browseId.removePrefix(SPOTIFY_PAGE_PREFIX),
+                        )
+                    }
+                }.getOrNull()
+                if (tracks.isNullOrEmpty()) {
+                    _ui.update { s ->
+                        s.copy(
+                            detailLoading = false,
+                            detailPage = s.detailPage?.copy(
+                                songs = UiState.Error("Spotify page could not be loaded"),
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+                // Match in parallel; unmatched rows stay pending and say so.
+                val songs = coroutineScope {
+                    tracks.map { track ->
+                        async {
+                            runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                                ?: Song(
+                                    videoId = "sp-miss:" + track.id,
+                                    title = track.title,
+                                    artist = track.artist,
+                                    thumbnailUrl = track.imageUrl,
+                                    albumName = track.album,
+                                    spotifyId = track.id,
+                                )
+                        }
+                    }.awaitAll()
+                }
+                _ui.update {
+                    it.copy(
+                        detailLoading = false,
+                        detailPage = DetailPage(
+                            browseId = browseId,
+                            title = title,
+                            subtitle = subtitle,
+                            thumbnailUrl = thumbnailUrl,
+                            songs = UiState.Success(songs),
+                            type = type,
+                        ),
+                    )
+                }
+                return@launch
+            }
             val res = YtMusicRepository.browseSongs(browseId)
             res.onSuccess { page ->
                 val resolvedTitle = page.header?.title?.takeIf { it.isNotBlank() } ?: title
@@ -689,6 +1029,16 @@ class WavrAppState(
         _ui.update { it.copy(likedSongs = updated) }
         persist()
         showToast(if (exists) "Removed from Liked Songs" else "Added to Liked Songs")
+        // Spotify-primary: the heart also writes to Spotify Liked Songs.
+        val spotifyId = song.spotifyId
+        if (spotifyPrimary() && spotifyId != null) {
+            scope.launch {
+                runCatching { SpotifyCatalog.setLiked(spotifyId, !exists) }
+                    .onFailure {
+                        System.err.println("wavr: Spotify like failed: ${it.message}")
+                    }
+            }
+        }
     }
 
     fun isLiked(videoId: String): Boolean = _ui.value.likedSongs.any { it.videoId == videoId }

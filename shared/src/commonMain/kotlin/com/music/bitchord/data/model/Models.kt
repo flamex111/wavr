@@ -151,6 +151,14 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /**
+     * The Spotify track this row came from, when Spotify is the catalogue
+     * (1.11.44). The playable identity stays [videoId] — audio matching,
+     * downloads and the official-video convert all key on it — while this
+     * carries the Spotify identity for Liked Songs, playlist adds and the
+     * optional play-count mirror. Null for YouTube/local rows.
+     */
+    val spotifyId: String? = null,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -508,6 +516,8 @@ data class ShelfItem(
     val artistId: String? = null,
     /** Runtime as the row stated it ("3:45"), where it stated one — video rows do. */
     val durationText: String? = null,
+    /** The Spotify track behind this card, when Spotify is the catalogue. */
+    val spotifyId: String? = null,
 )
 
 /**

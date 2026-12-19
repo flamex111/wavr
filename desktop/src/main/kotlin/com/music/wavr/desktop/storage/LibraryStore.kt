@@ -30,6 +30,10 @@ data class DesktopSettings(
     val libraryGridColumns: Int = 5,
     val librarySortOrder: LibrarySortOrder = LibrarySortOrder.RECENT,
     val volume: Int = 85,
+    /** Spotify session cookie pasted in Settings; empty = not connected. */
+    val spotifySpdc: String = "",
+    /** Spotify primary catalogue when connected (1.11.44). */
+    val spotifyPrimaryCatalog: Boolean = true,
 )
 
 @Serializable
@@ -44,6 +48,7 @@ data class StoredSong(
     val albumName: String? = null,
     val isVideo: Boolean = false,
     val trackNumber: Int? = null,
+    val spotifyId: String? = null,
 ) {
     fun toSong(): Song = Song(
         videoId = videoId,
@@ -56,6 +61,7 @@ data class StoredSong(
         albumName = albumName,
         isVideo = isVideo,
         trackNumber = trackNumber,
+        spotifyId = spotifyId,
     )
 
     companion object {
@@ -70,6 +76,7 @@ data class StoredSong(
             albumName = song.albumName,
             isVideo = song.isVideo,
             trackNumber = song.trackNumber,
+            spotifyId = song.spotifyId,
         )
     }
 }

@@ -117,6 +117,8 @@ fun WavrDesktopApp(
         onRedetectMpv = { appState.player.refreshMpvStatus(ui.settings.mpvCustomPath) },
         onToggleGapless = appState::setGapless,
         onToggleAutoplay = appState::setAutoplay,
+        onSpotifySpdcChange = appState::setSpotifySpdc,
+        onToggleSpotifyPrimary = appState::setSpotifyPrimaryCatalog,
         onShowToast = appState::showToast,
         onMoveQueueIndex = appState.player::moveInQueue,
         onListenTogether = {
@@ -203,6 +205,8 @@ fun WavrDesktopRoot(
     onRedetectMpv: () -> Unit = {},
     onToggleGapless: (Boolean) -> Unit = {},
     onToggleAutoplay: (Boolean) -> Unit = {},
+    onSpotifySpdcChange: (String) -> Unit = {},
+    onToggleSpotifyPrimary: (Boolean) -> Unit = {},
     onShowToast: (String) -> Unit = {},
     onMoveQueueIndex: (Int, Int) -> Unit = { _, _ -> },
     onListenTogether: () -> Unit = {},
@@ -325,6 +329,8 @@ fun WavrDesktopRoot(
                                 onRedetectMpv = onRedetectMpv,
                                 onToggleGapless = onToggleGapless,
                                 onToggleAutoplay = onToggleAutoplay,
+                                onSpotifySpdcChange = onSpotifySpdcChange,
+                                onToggleSpotifyPrimary = onToggleSpotifyPrimary,
                             )
                         }
                     }

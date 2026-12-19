@@ -64,6 +64,8 @@ fun SettingsScreen(
     onRedetectMpv: () -> Unit,
     onToggleGapless: (Boolean) -> Unit,
     onToggleAutoplay: (Boolean) -> Unit,
+    onSpotifySpdcChange: (String) -> Unit = {},
+    onToggleSpotifyPrimary: (Boolean) -> Unit = {},
 ) {
     val colors = WavrThemeTokens.colors
 
@@ -222,12 +224,64 @@ fun SettingsScreen(
             }
         }
 
+        // Spotify primary catalogue (1.11.44). No in-app login window on
+        // desktop yet: paste the sp_dc cookie from open.spotify.com.
+        item {
+            SettingsCard(title = "Spotify") {
+                Text(
+                    "Spotify session cookie (sp_dc) — from open.spotify.com in your browser",
+                    fontSize = 12.sp,
+                    color = colors.textSecondary,
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.surfaceElevated)
+                        .border(1.dp, colors.divider, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (settings.spotifySpdc.isEmpty()) {
+                        Text(
+                            "Not connected — paste sp_dc to connect Spotify",
+                            fontSize = 12.sp,
+                            color = colors.textTertiary,
+                        )
+                    }
+                    BasicTextField(
+                        value = settings.spotifySpdc,
+                        onValueChange = onSpotifySpdcChange,
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            fontFamily = WavrFonts.sans,
+                            fontSize = 12.sp,
+                            color = colors.textPrimary,
+                        ),
+                        cursorBrush = SolidColor(colors.accent),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                SettingsSwitchRow(
+                    title = "Spotify is the catalogue",
+                    subtitle = "Home and Search come from Spotify when connected. " +
+                        "YouTube is only for the official video and audio fallback.",
+                    checked = settings.spotifyPrimaryCatalog,
+                    onCheckedChange = onToggleSpotifyPrimary,
+                )
+            }
+        }
+
         // Lossless sources: the broker's one-time browser check, as on Android.
         // The switch is the session — on means a verified session is held.
+        // Order: Qobuz, Tidal, Monochrome (1.11.44).
         item {
             SettingsCard(title = "Lossless Sources") {
-                LosslessSourceRow(provider = LosslessProvider.Tidal)
                 LosslessSourceRow(provider = LosslessProvider.Qobuz)
+                LosslessSourceRow(provider = LosslessProvider.Tidal)
                 // Monochrome: third lossless source, no verification, independent
                 // of the Tidal/Qobuz sessions above.
                 val monochromeEnabled by DesktopEchoPreferences.monochromeEnabled.collectAsState()
