@@ -2254,10 +2254,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
-        if (!spotifyPrimary()) {
-            _explore.value = UiState.Error(text(R.string.spotify_sign_in))
-            return
-        }
+        // Signed-out Explore works on the anonymous Spotify token.
         val result = runCatching { SpotifyCatalog.categories() }
         result.onFailure { failure ->
             if (failure is CancellationException) throw failure
@@ -2328,23 +2325,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHome() {
-        if (!spotifyPrimary()) {
-            // Signed out: Home presents the Spotify sign-in (HomeScreen's
-            // signed-out card), never YouTube trending/albums.
-            homeLoadGeneration.incrementAndGet()
-            homeContinuation = null
-            _homeLoadingMore.value = false
-            _homeRecentlyPlayedLoading.value = false
-            _homePendingShelves.value = 0
-            _topPicks.value = emptyList()
-            _topPicksLoading.value = false
-            _home.value = UiState.Success(emptyList())
-            return
-        }
-        if (spotifyPrimary()) {
-            loadSpotifyHome(refresh = false)
-            return
-        }
+        // Signed out / Skip too: Home is Spotify's public shelves
+        // (Charts, New releases, Podcasts, Radio, categories) on the
+        // anonymous token, with the sign-in card on top — never an
+        // empty page, never YouTube trending/albums.
+        loadSpotifyHome(refresh = false)
+        return
         val identity = listenerKey()
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
@@ -2465,6 +2451,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val newReleases = async { shelfOrEmpty("New releases for you", shelfErrors) { SpotifyCatalog.newReleases() } }
                     val trending = async { shelfOrEmpty("Charts", shelfErrors) { SpotifyCatalog.featuredPlaylists() } }
                     val categories = async { shelfOrEmpty("Popular radio", shelfErrors) { SpotifyCatalog.categories() } }
+                    val podcasts = async { shelfOrEmpty("Podcasts", shelfErrors) { SpotifyCatalog.podcasts() } }
+                    val radio = async { shelfOrEmpty("Radio", shelfErrors) { SpotifyCatalog.radioPlaylists() } }
+                    val homeArtists = async { shelfOrEmpty("Artists", shelfErrors) { SpotifyCatalog.homeArtists() } }
                     buildList {
                         // Recently played FIRST, Made For You second —
                         // always, when Spotify is connected and either
@@ -2533,6 +2522,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             add(HomeShelf("Popular radio", list.map { category ->
                                 ShelfItem(category.name, "Category", category.imageUrl, null,
                                     SPOTIFY_CATEGORY_PREFIX + category.id)
+                            }))
+                        }
+                        podcasts.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Podcasts", list.map { show ->
+                                ShelfItem(show.name, show.publisher ?: "Podcast",
+                                    show.imageUrl, null, SPOTIFY_PAGE_PREFIX + show.id)
+                            }))
+                        }
+                        radio.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Radio", list.map { playlist ->
+                                ShelfItem(playlist.name, playlist.owner.orEmpty(),
+                                    playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
+                        }
+                        homeArtists.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Artists", list.map { artist ->
+                                ShelfItem(artist.name, "Artist", artist.imageUrl, null,
+                                    SPOTIFY_ARTIST_PREFIX + artist.id)
                             }))
                         }
                         artists.await().takeIf { it.isNotEmpty() }?.let { list ->
@@ -2978,6 +2985,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * history on.
      */
     fun loadHistory() {
+        // Spotify session is the sign-in now (1.11.50): Recently Played
+        // must not gate on the old YouTube signed-in flag.
+        if (spotifyPrimary()) {
+            _history.value = UiState.Loading
+            viewModelScope.launch {
+                val songs = runCatching {
+                    SpotifyCatalog.recentlyPlayed(limit = 50).map { it.asPendingSong() }
+                }.onFailure { Log.w("BitChord", "spotify recently played failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                _history.value = if (songs.isEmpty()) {
+                    UiState.Error(text(R.string.history_empty))
+                } else {
+                    UiState.Success(songs)
+                }
+            }
+            return
+        }
         if (!_signedIn.value) {
             _history.value = UiState.Error(text(R.string.history_sign_in_required))
             return
@@ -3357,10 +3381,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // match. A Spotify failure falls back to YouTube search,
                 // logged — never a dead Search tab.
                 if (_searchSource.value == SearchSource.SPOTIFY) {
-                    if (!spotifyPrimary()) {
-                        _results.value = UiState.Error(text(R.string.spotify_sign_in))
-                        return@collectLatest
-                    }
+                    // Signed-out search works on the anonymous token.
                     val searchResult = runCatching {
                         spotifySearchRows(request.query, request.filter)
                     }
@@ -3448,11 +3469,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ) {
                     return@collectLatest
                 }
-                if (!spotifyPrimary()) {
-                    _suggestions.value = listOf(input)
-                    _typeaheadResults.value = emptyList()
-                    return@collectLatest
-                }
+                // Signed-out typeahead works on the anonymous token.
                 val rows = runCatching { spotifySearchRows(q, SearchFilter.ALL) }
                     .onFailure { failure ->
                         if (failure is CancellationException) throw failure

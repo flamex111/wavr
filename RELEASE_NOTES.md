@@ -6,6 +6,13 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.50
+
+- Recently Played ab Spotify session se khulta hai, sign-in wala gate gaya; Home pe bhi wahi list.
+- Discord presence card ab sach mein bheja jata hai jab song play ho, Listen on Spotify ke saath.
+- Skip sign-in pe Home/Search/Explore khali nahi: Spotify ke public shelves (Charts, New releases, Podcasts, Radio, Artists, categories) bina login dikhte hain; YouTube naam kahin nahi.
+- Home pe Podcasts, Radio aur Artists shelves add; 429 cooldown ab 60s se zyada park nahi karta.
+
 ## v1.11.49
 
 - Login ab reference video jaisa hi: pehle ring centre mein draw hota hai, album cards halke dim ghumte hain, phir sheet upar aati hai aur hero chhota ho jata hai; glow halka, cards chhote. End mein SPOTIFY · LOSSLESS · YOURS tagline ke saath band hota hai.

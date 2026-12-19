@@ -49,6 +49,13 @@ data class SpotifyArtist(
     val imageUrl: String?,
 )
 
+data class SpotifyShow(
+    val id: String,
+    val name: String,
+    val publisher: String?,
+    val imageUrl: String?,
+)
+
 data class SpotifyCategory(
     val id: String,
     val name: String,
@@ -471,6 +478,59 @@ object SpotifyCatalog {
                 }
                 Log.d(TAG, "featuredPlaylists via home count=${playlists.size} titled=${titled.size}")
                 playlists.take(limit.coerceIn(1, 50))
+            }
+        }
+
+    /** Podcasts/shows from the Pathfinder home feed (was parsed and discarded). */
+    suspend fun podcasts(limit: Int = 20): List<SpotifyShow> =
+        cachedShelf("podcasts:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                val titled = sections
+                    .filter { it.title.containsAny("podcast", "episode", "shows", "audiobook") }
+                    .flatMap { collect(it.items).shows.values }
+                    .distinctBy { it.id }
+                val shows = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).shows.values }.distinctBy { it.id }
+                }
+                Log.d(TAG, "podcasts via home count=${shows.size} titled=${titled.size}")
+                shows.take(limit.coerceIn(1, 50))
+            }
+        }
+
+    /** Radio playlists from the Pathfinder home feed. */
+    suspend fun radioPlaylists(limit: Int = 20): List<SpotifyPlaylist> =
+        cachedShelf("radioPlaylists:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                val titled = sections
+                    .filter { it.title.containsAny("radio") }
+                    .flatMap { collect(it.items).playlists.values }
+                    .distinctBy { it.id }
+                val playlists = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).playlists.values }
+                        .filter { it.name.containsAny("radio") }
+                        .distinctBy { it.id }
+                }
+                Log.d(TAG, "radio via home count=${playlists.size} titled=${titled.size}")
+                playlists.take(limit.coerceIn(1, 50))
+            }
+        }
+
+    /** Artists from the Pathfinder home feed (followed-artists is separate). */
+    suspend fun homeArtists(limit: Int = 20): List<SpotifyArtist> =
+        cachedShelf("homeArtists:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                val titled = sections
+                    .filter { it.title.containsAny("artist") }
+                    .flatMap { collect(it.items).artists.values }
+                    .distinctBy { it.id }
+                val artists = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).artists.values }.distinctBy { it.id }
+                }
+                Log.d(TAG, "homeArtists via home count=${artists.size} titled=${titled.size}")
+                artists.take(limit.coerceIn(1, 50))
             }
         }
 
@@ -1140,6 +1200,7 @@ object SpotifyCatalog {
         val artists = linkedMapOf<String, SpotifyArtist>()
         val playlists = linkedMapOf<String, SpotifyPlaylist>()
         val categories = linkedMapOf<String, SpotifyCategory>()
+        val shows = linkedMapOf<String, SpotifyShow>()
 
         fun results(limit: Int): SpotifySearchResults = SpotifySearchResults(
             tracks = tracks.values.take(limit),
@@ -1187,8 +1248,9 @@ object SpotifyCatalog {
 
     private val ENTITY_URI_PREFIXES = listOf(
         "spotify:track:", "spotify:album:", "spotify:artist:", "spotify:playlist:",
+        "spotify:show:", "spotify:episode:",
     )
-    private val ENTITY_TYPENAMES = setOf("Track", "Album", "Artist", "Playlist")
+    private val ENTITY_TYPENAMES = setOf("Track", "Album", "Artist", "Playlist", "Show", "Episode")
 
     private fun classify(node: JsonObject, bag: Bag) {
         val uri = node.str("uri") ?: node.str("_uri")
@@ -1226,8 +1288,10 @@ object SpotifyCatalog {
             uri?.startsWith("spotify:album:") == true || typeName == "Album" -> "album"
             uri?.startsWith("spotify:artist:") == true || typeName == "Artist" -> "artist"
             uri?.startsWith("spotify:playlist:") == true || typeName == "Playlist" -> "playlist"
+            uri?.startsWith("spotify:show:") == true || uri?.startsWith("spotify:episode:") == true ||
+                typeName == "Show" || typeName == "Episode" -> "show"
             // REST objects carry type + id instead of a uri.
-            node.str("type") in setOf("track", "album", "artist", "playlist") ->
+            node.str("type") in setOf("track", "album", "artist", "playlist", "show", "episode") ->
                 node.str("type")
             else -> null
         } ?: return
@@ -1239,6 +1303,7 @@ object SpotifyCatalog {
             "album" -> parseAlbum(node, id)?.let { bag.albums.putIfAbsent(id, it) }
             "artist" -> parseArtist(node, id)?.let { bag.artists.putIfAbsent(id, it) }
             "playlist" -> parsePlaylist(node, id)?.let { bag.playlists.putIfAbsent(id, it) }
+            "show", "episode" -> parseShow(node, id)?.let { bag.shows.putIfAbsent(id, it) }
         }
     }
 
@@ -1284,6 +1349,18 @@ object SpotifyCatalog {
             owner = node.obj("ownerV2")?.obj("data")?.str("name")
                 ?: node.obj("owner")?.str("display_name")
                 ?: node.obj("owner")?.str("name"),
+            imageUrl = node.imageUrl(),
+        )
+    }
+
+    private fun parseShow(node: JsonObject, id: String): SpotifyShow? {
+        val name = node.str("name")?.takeIf { it.isNotBlank() } ?: return null
+        return SpotifyShow(
+            id = id,
+            name = name,
+            publisher = node.obj("publisher")?.str("name")
+                ?: node.str("publisher")
+                ?: node.obj("show")?.str("name"),
             imageUrl = node.imageUrl(),
         )
     }
@@ -1352,7 +1429,7 @@ object SpotifyCatalog {
     // ---- REST (logged fallback / playlist create+remove only) ----
 
     private suspend fun headers(): Map<String, String> {
-        val tokens = SpotifyLibrary.auth?.tokens()
+        val tokens = SpotifyLibrary.tokensOrAnonymous()
             ?: throw IllegalStateException("Spotify sign-in expired")
         return buildMap {
             put("Authorization", "Bearer ${tokens.bearer}")

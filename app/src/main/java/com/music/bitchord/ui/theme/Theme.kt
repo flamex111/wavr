@@ -23,28 +23,80 @@ import com.music.bitchord.data.settings.AppFont
 // spots (Replay's rank badge) that want that specific red regardless of theme.
 val AccentRed = Color(0xFFFA2D48)
 
+/**
+ * wavr palette (Krishna's Doom reference): doom white, ivory, royal gold,
+ * steel, obsidian. One palette for the whole app and the login — richer
+ * than flat black-and-gold: ivory carries the light, steel carries the
+ * chrome, royal gold is the accent, obsidian is the ground.
+ */
+val WavrDoomWhite = Color(0xFFFEFEFC)
+val WavrIvory = Color(0xFFF3EAD8)
+val WavrRoyalGold = Color(0xFFC9A227)
+val WavrRoyalGoldBright = Color(0xFFE8C766)
+val WavrSteel = Color(0xFF8A94A6)
+val WavrSteelLight = Color(0xFFC7CEDA)
+val WavrObsidian = Color(0xFF0B0B0E)
+
 private val DarkColors = darkColorScheme(
-    primary = Color.White,
-    onPrimary = Color.Black,
-    background = Color.Black,
-    onBackground = Color.White,
-    surface = Color(0xFF0D0D0F),
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF1C1C1E),
-    onSurfaceVariant = Color(0xFF8E8E93),
-    outline = Color(0xFF2C2C2E),
+    primary = WavrRoyalGoldBright,
+    onPrimary = WavrObsidian,
+    primaryContainer = Color(0xFF3A2E0E),
+    onPrimaryContainer = WavrIvory,
+    secondary = WavrSteelLight,
+    onSecondary = WavrObsidian,
+    secondaryContainer = Color(0xFF232833),
+    onSecondaryContainer = WavrSteelLight,
+    tertiary = WavrIvory,
+    onTertiary = WavrObsidian,
+    tertiaryContainer = Color(0xFF2E2A20),
+    onTertiaryContainer = WavrIvory,
+    error = Color(0xFFFF8A80),
+    onError = WavrObsidian,
+    errorContainer = Color(0xFF3A1712),
+    onErrorContainer = Color(0xFFFFD9D2),
+    background = WavrObsidian,
+    onBackground = WavrDoomWhite,
+    surface = Color(0xFF141419),
+    onSurface = WavrDoomWhite,
+    surfaceVariant = Color(0xFF1E2128),
+    onSurfaceVariant = Color(0xFF9AA3B2),
+    outline = Color(0xFF3A404C),
+    outlineVariant = Color(0xFF262B34),
+    inverseSurface = WavrIvory,
+    inverseOnSurface = WavrObsidian,
+    inversePrimary = Color(0xFF7A5C00),
+    scrim = Color.Black,
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color.Black,
-    onPrimary = Color.White,
-    background = Color.White,
-    onBackground = Color.Black,
-    surface = Color(0xFFF7F7F9),
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    outline = Color(0xFFE5E5EA),
+    primary = Color(0xFF7A5C00),
+    onPrimary = WavrDoomWhite,
+    primaryContainer = Color(0xFFF0DFAC),
+    onPrimaryContainer = Color(0xFF3A2E0E),
+    secondary = Color(0xFF4E5A6B),
+    onSecondary = WavrDoomWhite,
+    secondaryContainer = Color(0xFFDCE2EC),
+    onSecondaryContainer = Color(0xFF232833),
+    tertiary = WavrObsidian,
+    onTertiary = WavrIvory,
+    tertiaryContainer = WavrIvory,
+    onTertiaryContainer = WavrObsidian,
+    error = Color(0xFFB3261E),
+    onError = WavrDoomWhite,
+    errorContainer = Color(0xFFF9DEDC),
+    onErrorContainer = Color(0xFF410E0B),
+    background = Color(0xFFF6F0E2),
+    onBackground = WavrObsidian,
+    surface = WavrDoomWhite,
+    onSurface = WavrObsidian,
+    surfaceVariant = Color(0xFFEDE4D0),
+    onSurfaceVariant = Color(0xFF556274),
+    outline = Color(0xFFB9AE94),
+    outlineVariant = Color(0xFFDDD2B8),
+    inverseSurface = WavrObsidian,
+    inverseOnSurface = WavrIvory,
+    inversePrimary = WavrRoyalGoldBright,
+    scrim = Color.Black,
 )
 
 /**

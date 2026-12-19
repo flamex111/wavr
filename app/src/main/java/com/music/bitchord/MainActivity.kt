@@ -1166,6 +1166,24 @@ private fun BitChordApp(
     }
     val controller = rememberMediaController()
     val player = rememberPlayerState(controller)
+    // Discord Rich Presence sender (1.11.50): the RPC class existed but
+    // nothing ever called it, so no card showed. Send on track/play change.
+    val discordContext = LocalContext.current
+    val discordToken by AppSettings.discordToken.collectAsStateWithLifecycle()
+    val discordEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
+    // One gateway instance, reused: a fresh DiscordRPC per track/play
+    // toggle leaked connections and duplicated presences.
+    val discordRpc = remember(discordContext, discordToken) {
+        if (discordToken.isBlank()) null
+        else com.music.bitchord.data.discord.DiscordRPC(discordContext, discordToken)
+    }
+    LaunchedEffect(player.song?.videoId, player.isPlaying, discordRpc, discordEnabled) {
+        val song = player.song ?: return@LaunchedEffect
+        if (!discordEnabled || discordRpc == null || !player.isPlaying) return@LaunchedEffect
+        runCatching {
+            discordRpc.updateSong(song, player.position.positionMs, player.durationMs)
+        }.onFailure { android.util.Log.w("BitChord", "Discord presence failed: ${it.message}") }
+    }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {
