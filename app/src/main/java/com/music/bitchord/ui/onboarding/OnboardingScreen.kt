@@ -820,28 +820,20 @@ private const val PAGE_CONNECT = 0
 private const val PAGE_ALMOST = 1
 private const val PAGE_READY = 2
 
-/** Gold ring + italic wordmark badge for the login header (drawn, no drawable). */
+/** Big real wavr badge for the sign-in header. */
 @Composable
 private fun WavrBadge(size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(Ink)
+    AsyncImage(
+        model = "https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-wavr-badge.png",
+        contentDescription = "wavr",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size).clip(CircleShape)
             .border(
-                width = 1.5.dp,
+                width = 2.dp,
                 brush = Brush.linearGradient(listOf(Champagne, GoldDeep, Gold)),
                 shape = CircleShape,
             ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "wavr",
-            fontFamily = SFProDisplay,
-            fontStyle = FontStyle.Italic,
-            fontWeight = FontWeight.W600,
-            fontSize = (size.value * 0.30f).sp,
-            letterSpacing = (-0.4).sp,
-            color = Champagne,
-        )
-    }
+    )
 }
 
 /**
@@ -855,20 +847,20 @@ fun WavrLoginHeader(onClose: () -> Unit) {
             .systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WavrBadge(size = 48.dp)
+            WavrBadge(size = 92.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = "wavr",
                     fontFamily = SFProDisplay,
                     fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp,
-                    fontSize = 24.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.W600, color = Gold,
                 )
                 Text(
                     text = "Sign in with Spotify",
                     fontFamily = SFProDisplay,
-                    fontSize = 16.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.W700, color = Color.White,
                 )
             }

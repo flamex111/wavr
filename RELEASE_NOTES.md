@@ -10,6 +10,7 @@ overrides this file.
 
 - Login orbit mein ab pehle frame se asli album covers ghumte hain (gold placeholder gaya), centre mein real colourful wavr badge.
 - Japanese zen flute login pe ab saaf sunai deta hai, pehle note se; speaker button se mute/unmute.
+- Sign-in header mein bada real wavr badge logo.
 
 ## v1.11.47
 
