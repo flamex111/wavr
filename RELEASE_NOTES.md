@@ -17,6 +17,7 @@ overrides this file.
 - Music-video track (Cheques jaisa) bhi lossless poochhta hai aur synced lyrics song title se load hote hain; official-video rule same, Mood lyrics untouched.
 - NoteBurner sach: Spotishit repo mein NoteBurner code nahi hai, woh alag signed extension hai — dost se extension/source ya endpoint mile bina AAC 256 source nahi chal sakta, row jhootha claim nahi karti. Spotify mirror track+position sync log deta hai; Connect device-name wala full sync abhi nahi, counted guarantee nahi.
 - Login album covers: badge ab local resource se pehle frame pe, album cards disk-cache + error pe dusra real cover — khali gold placeholder squares nahi.
+- Login black box gaya: badge+spinner loading state pehle frame se, page ready hote hi Spotify sign-in. Spotify profile photo+name account drawer mein dikhta hai.
 - Log mein ab bootstrap state, Monochrome session state, upgrade landing vs buffered, upgrade stay/revert reason aur Discord presence sent/failed saaf dikhta hai. YouTube sirf official video, UI/theme wavr black-gold unchanged.
 
 ## v1.11.54

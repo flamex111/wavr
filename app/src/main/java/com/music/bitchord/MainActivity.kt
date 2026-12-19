@@ -158,6 +158,7 @@ import com.music.bitchord.data.listentogether.partyQueueIndexOf
 import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.discord.discordAudioQualityLine
 import com.music.bitchord.data.TrackLog
+import coil3.compose.AsyncImage
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
@@ -6901,6 +6902,7 @@ private fun BitChordApp(
                         Icons.Rounded.Person,
                         account?.name?.takeIf { it.isNotBlank() } ?: "Profile",
                         false,
+                        avatarUrl = account?.imageUrl,
                     ) {
                         showSidePanel = false
                         if (signedIn) {
@@ -6936,6 +6938,7 @@ private fun SidePanelRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     selected: Boolean,
+    avatarUrl: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -6953,7 +6956,14 @@ private fun SidePanelRow(
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
     ) {
-        Icon(
+        if (avatarUrl != null) {
+            AsyncImage(
+                model = avatarUrl,
+                contentDescription = label,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(28.dp).clip(CircleShape),
+            )
+        } else Icon(
             icon,
             contentDescription = label,
             tint = if (selected) {

@@ -310,7 +310,7 @@ object SpotifyCatalog {
                     ?: profile.str("uri")?.substringAfterLast(":").orEmpty(),
                 name = profile.str("name"),
                 imageUrl = profile.imageUrl(),
-            ).also { Log.d(TAG, "account via profileAttributes id=${it.id} name=${it.name}") }
+            ).also { Log.d(TAG, "account via profileAttributes id=${it.id} name=${it.name} avatar=${it.imageUrl != null}") }
         }.getOrElse { failure ->
             Log.w(TAG, "account profileAttributes failed (${failure.message}); REST /me fallback")
             val root = get("$API/me")

@@ -10,7 +10,24 @@ import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.music.bitchord.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +107,11 @@ fun SpotifyLoginScreen(
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
+    // Branded loading state from first frame (1.11.55): pressing login
+    // showed a black box for ~10s while accounts.spotify.com loaded.
+    var pageLoading by remember { mutableStateOf(true) }
 
+    Box(modifier.fillMaxSize()) {
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context ->
@@ -115,7 +136,11 @@ fun SpotifyLoginScreen(
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                webChromeClient = QuietWebChromeClient()
+                webChromeClient = object : QuietWebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        if (newProgress >= 70) pageLoading = false
+                    }
+                }
                 var sent = false
                 webViewClient = object : WebViewClient() {
                     // Spotify's own pages and the identity providers its sign-in
@@ -151,6 +176,7 @@ fun SpotifyLoginScreen(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
+                        pageLoading = false
                         canGoBack = view.canGoBack()
                         if (url?.startsWith("https://open.spotify.com") == true) capture(view)
                     }
@@ -161,6 +187,26 @@ fun SpotifyLoginScreen(
         },
         onRelease = { it.destroy() },
     )
+    if (pageLoading) {
+        Box(
+            Modifier.fillMaxSize().background(Color(0xFF0A0906)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(
+                    painter = painterResource(R.drawable.wavr_icon_round),
+                    contentDescription = "wavr",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(96.dp).clip(CircleShape),
+                )
+                Spacer(Modifier.height(20.dp))
+                CircularProgressIndicator(color = Color(0xFFD8C39A))
+                Spacer(Modifier.height(16.dp))
+                Text("Connecting to Spotify…", color = Color(0xFFF1E3C2))
+            }
+        }
+    }
+    }
 
     BackHandler(enabled = canGoBack) {
         webView?.goBack()
