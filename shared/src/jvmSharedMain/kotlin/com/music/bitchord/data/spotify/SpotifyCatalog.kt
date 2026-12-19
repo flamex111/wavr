@@ -96,7 +96,7 @@ data class SpotifyAccount(
  * when the home feed carries no such section) and for playlist
  * create/remove. Home shelves (Made For You, Charts, New releases,
  * categories, saved/followed) are Pathfinder-only: their old REST
- * fallbacks (deprecated browse endpoints, /me/* with the web-player
+ * fallbacks (deprecated browse endpoints, /me/ endpoints with the web-player
  * bearer) are what answered HTTP 429 and emptied the shelves.
  *
  * 429 discipline: every shelf is cached (fresh TTL per shelf, stale copy
@@ -1089,7 +1089,7 @@ object SpotifyCatalog {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
-            .header("Accept", "text/html,application/javascript,*/*")
+            .header("Accept", "text/html,application/javascript")
             .get()
             .build()
         return runCatching {
