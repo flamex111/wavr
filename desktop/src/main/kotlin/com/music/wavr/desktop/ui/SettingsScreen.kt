@@ -280,6 +280,16 @@ fun SettingsScreen(
         // Order: Qobuz, Tidal, Monochrome (1.11.44).
         item {
             SettingsCard(title = "Lossless Sources") {
+                // FLAC Bridge Multi: the addon/multi-source host is
+                // phone-only today; desktop has no bridge to configure,
+                // so this row labels that honestly instead of faking a
+                // toggle. Qobuz/Tidal/Monochrome below are desktop's
+                // lossless sources; auto-download is phone-only too.
+                Text(
+                    "FLAC Bridge Multi — addon/multi sources are configured on the phone app; " +
+                        "desktop has no bridge host yet.",
+                    fontSize = 12.sp, color = colors.textSecondary,
+                )
                 LosslessSourceRow(provider = LosslessProvider.Qobuz)
                 LosslessSourceRow(provider = LosslessProvider.Tidal)
                 // Monochrome: third lossless source, no verification, independent

@@ -3,7 +3,8 @@
 - Spotify is the primary catalogue when connected (idea credited to Spotishit by obeliskbots, AGPL-3.0 — reimplemented, no code copied): Home (recently played, top tracks, your playlists, saved albums, followed artists) and Search (songs/artists/albums/playlists) read from Spotify; Spotify playlist/album/artist pages open and match in wavr; the heart also writes to Spotify Liked Songs. YouTube stays only for the official music/lyrics video convert (strict wavr rule, unchanged) and audio fallback.
 - Desktop login gap, stated plainly: there is no in-app Spotify login window on desktop yet. Paste your `sp_dc` cookie in Settings -> Spotify; it is stored with desktop settings and the bearer is silently re-minted from it. Minting is best-effort (Spotify may demand the web player's TOTP proof, which desktop cannot produce without a WebView minter) — on failure Home/Search fall back to the old catalogue, logged.
 - Play-count mirroring is phone-only in this round (hidden muted Web Player); desktop has no WebView to mirror in, so no desktop play-count claim is made.
-- Lossless Sources order is now Qobuz, Tidal, Monochrome in Settings. Automatic lossless download on proved FLAC is phone-only this round; desktop Monochrome still has no challenge minter.
+- Lossless Sources: FLAC Bridge Multi is labelled phone-only (desktop has no addon bridge host yet); then Qobuz, Tidal, Monochrome in Settings.
+- Live album art is Apple Music animated art, then Spotify Canvas, else static; no video-loop/Tidal/community fallback. Convert to video official rule unchanged. Automatic lossless download on proved FLAC is phone-only this round; desktop Monochrome still has no challenge minter.
 - 1.11.43 smart shuffle artist spacing preserved unchanged.
 
 ---
