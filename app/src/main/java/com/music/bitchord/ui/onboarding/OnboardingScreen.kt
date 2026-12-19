@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.onboarding
 
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -18,7 +21,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,11 +50,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -73,7 +78,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,7 +86,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.music.bitchord.R
 import com.music.bitchord.data.spotify.SpotifyCatalog
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
@@ -107,7 +110,9 @@ private val Ink = Color(0xFF0A0906)
  * -> Spotify connected (name from the account) -> Almost there -> Getting
  * things ready -> Start listening. SF Pro everywhere. No name page, no
  * background/battery popup; sign-in is Spotify's own page in the existing
- * persistent login WebView, so it happens once.
+ * persistent login WebView, so it happens once. A soft original Japanese
+ * zen flute loop (synthesised in code, no sampled audio) plays under the
+ * welcome with a mute toggle and stops on Start listening.
  */
 @Composable
 fun OnboardingScreen(
@@ -117,7 +122,14 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_CONNECT) }
+    var muted by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
+
+    // Zen flute loop: starts with the welcome, stops on mute/finish/dispose.
+    DisposableEffect(muted) {
+        if (!muted) ZenFlute.start()
+        onDispose { ZenFlute.stop() }
+    }
 
 
     Box(modifier.fillMaxSize().background(Ink)) {
@@ -149,6 +161,21 @@ fun OnboardingScreen(
             // Hero: gold glow, ring + wordmark, orbiting real album cards.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Hero(page = page)
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 18.dp)
+                        .size(40.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(1.dp, Gold.copy(alpha = 0.25f), CircleShape)
+                        .clickable { muted = !muted },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
+                        contentDescription = if (muted) "Unmute flute music" else "Mute flute music",
+                        tint = Gold,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
             }
             // Bottom sheet.
             Box(
@@ -194,7 +221,10 @@ fun OnboardingScreen(
                                 else -> GettingReadyPage(
                                     signedIn = signedIn,
                                     onBack = { page = PAGE_ALMOST },
-                                    onFinish = onFinish,
+                                    onFinish = {
+                                        ZenFlute.stop()
+                                        onFinish()
+                                    },
                                 )
                             }
                         }
@@ -782,18 +812,28 @@ private const val PAGE_CONNECT = 0
 private const val PAGE_ALMOST = 1
 private const val PAGE_READY = 2
 
-/** The real wavr badge in a gold ring, for the login header. */
+/** Gold ring + italic wordmark badge for the login header (drawn, no drawable). */
 @Composable
 private fun WavrBadge(size: Dp) {
-    Image(
-        painter = painterResource(R.drawable.wavr_badge),
-        contentDescription = "wavr",
-        modifier = Modifier.size(size).clip(CircleShape).border(
-            width = 1.5.dp,
-            brush = Brush.linearGradient(listOf(Champagne, GoldDeep, Gold)),
-            shape = CircleShape,
-        ),
-    )
+    Box(
+        Modifier.size(size).clip(CircleShape).background(Ink)
+            .border(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(listOf(Champagne, GoldDeep, Gold)),
+                shape = CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "wavr",
+            fontFamily = SFProDisplay,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.W600,
+            fontSize = (size.value * 0.30f).sp,
+            letterSpacing = (-0.4).sp,
+            color = Champagne,
+        )
+    }
 }
 
 /**
@@ -852,5 +892,136 @@ fun WavrLoginHeader(onClose: () -> Unit) {
                 ),
             ),
         )
+    }
+}
+
+/**
+ * Soft original Japanese zen flute loop for the welcome, synthesised live —
+ * no audio file, nothing sampled or copied: a breathy shakuhachi-style tone
+ * (sine + soft harmonics + breath noise, slow vibrato, long attack/release)
+ * wandering a pentatonic phrase over a quiet drone, very low volume.
+ * Starts with onboarding; stops on mute, Start listening, and dispose.
+ */
+private object ZenFlute {
+    @Volatile private var running = false
+    private var thread: Thread? = null
+    private var track: AudioTrack? = null
+
+    // Original phrase, in-pitch pentatonic (D F G A C), Hz + seconds.
+    private val phrase = listOf(
+        587.33 to 3.2, 0.0 to 1.1, 523.25 to 2.6, 440.00 to 3.8, 0.0 to 1.4,
+        392.00 to 2.8, 349.23 to 3.4, 0.0 to 1.2, 440.00 to 2.4, 587.33 to 4.2,
+        0.0 to 1.6, 523.25 to 2.6, 440.00 to 3.0, 392.00 to 2.6, 293.66 to 4.6,
+        0.0 to 2.0,
+    )
+    private const val DRONE = 146.83 // D3
+
+    @Synchronized
+    fun start() {
+        if (running) return
+        running = true
+        thread = Thread({ render() }, "wavr-zen-flute").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        running = false
+        runCatching { track?.pause() }
+        runCatching { track?.flush() }
+        runCatching { track?.release() }
+        track = null
+        thread = null
+    }
+
+    private fun render() {
+        val sampleRate = 44_100
+        val minBuffer = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minBuffer <= 0) { running = false; return }
+        val audioTrack = runCatching {
+            AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .build(),
+                )
+                .setBufferSizeInBytes(minBuffer * 2)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build()
+        }.getOrNull() ?: run { running = false; return }
+        track = audioTrack
+        runCatching { audioTrack.setVolume(0.20f) }
+        runCatching { audioTrack.play() }
+
+        val totalSeconds = phrase.sumOf { it.second }
+        val chunk = ShortArray(2_048)
+        var sample = 0L
+        var phase = 0.0
+        var noise = 0.0
+        var seed = 12_345L
+        var fadeIn = 0.0
+        while (running) {
+            for (i in chunk.indices) {
+                val t = sample.toDouble() / sampleRate
+                if (fadeIn < 1.0) fadeIn = minOf(1.0, fadeIn + 1.0 / (sampleRate * 2.5))
+                // Where in the looping phrase are we?
+                var pos = t % totalSeconds
+                var freq = 0.0
+                var noteT = 0.0
+                var noteLen = 1.0
+                for ((f, len) in phrase) {
+                    if (pos < len) { freq = f; noteT = pos; noteLen = len; break }
+                    pos -= len
+                }
+                var flute = 0.0
+                if (freq > 0.0) {
+                    // Slow breath envelope: long attack, longer release.
+                    val attack = minOf(1.0, noteT / 0.9)
+                    val release = minOf(1.0, (noteLen - noteT) / 1.1)
+                    val env = attack * attack * release * release
+                    // Gentle vibrato that blooms late in the note.
+                    val vibDepth = 0.004 * minOf(1.0, noteT / 1.6)
+                    val vib = 1.0 + vibDepth * sin(2 * PI * 4.6 * t)
+                    // Slight pitch scoop into each note, shakuhachi-like.
+                    val scoop = 1.0 - 0.012 * kotlin.math.exp(-noteT * 3.0)
+                    phase += 2 * PI * freq * vib * scoop / sampleRate
+                    // Breath noise, low-passed by hand.
+                    seed = seed * 6_364_136_223_846_793_005L + 1_442_695_040_888_963_407L
+                    val white = ((seed ushr 33).toDouble() / Int.MAX_VALUE.toDouble()) - 1.0
+                    noise += 0.06 * (white - noise)
+                    flute = env * (
+                        sin(phase) +
+                            0.28 * sin(2 * phase) +
+                            0.10 * sin(3 * phase) +
+                            0.55 * noise
+                        )
+                }
+                val drone = 0.16 * sin(2 * PI * DRONE * t) +
+                    0.05 * sin(2 * PI * DRONE * 2 * t)
+                val level = (flute * 0.62 + drone) * fadeIn * 0.55
+                chunk[i] = (level * Short.MAX_VALUE).toInt()
+                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                sample += 1
+            }
+            if (!running) break
+            runCatching { audioTrack.write(chunk, 0, chunk.size) }
+        }
+        runCatching { audioTrack.stop() }
+        runCatching { audioTrack.release() }
+        if (track === audioTrack) track = null
     }
 }
