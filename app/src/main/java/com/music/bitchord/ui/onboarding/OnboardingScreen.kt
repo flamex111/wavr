@@ -86,6 +86,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.music.bitchord.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -384,8 +390,10 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
             }
-            AsyncImage(
-                model = "https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-wavr-badge.png",
+            // Local badge resource, first frame (1.11.55): the raw
+            // GitHub URL left a plain ring whenever it had not loaded.
+            Image(
+                painter = painterResource(R.drawable.wavr_icon_round),
                 contentDescription = "wavr",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
@@ -411,16 +419,25 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
  */
 @Composable
 private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageUrl: String? = null) {
+    var url by remember(imageUrl) { mutableStateOf(imageUrl ?: BUNDLED_COVERS.first()) }
+    val context = LocalContext.current
     Box(
         modifier.clip(RoundedCornerShape(12.dp))
-            .background(Brush.linearGradient(colors))
+            .background(Ink)
             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
     ) {
         AsyncImage(
-            model = imageUrl ?: BUNDLED_COVERS.first(),
+            model = ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(true)
+                .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
+            onError = {
+                val next = BUNDLED_COVERS[(BUNDLED_COVERS.indexOf(url) + 1).mod(BUNDLED_COVERS.size)]
+                if (next != url) url = next
+            },
         )
     }
 }
@@ -876,8 +893,8 @@ private const val PAGE_READY = 2
 /** Big real wavr badge for the sign-in header. */
 @Composable
 private fun WavrBadge(size: Dp) {
-    AsyncImage(
-        model = "https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-wavr-badge.png",
+    Image(
+        painter = painterResource(R.drawable.wavr_icon_round),
         contentDescription = "wavr",
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(size).clip(CircleShape)
