@@ -6902,7 +6902,9 @@ private fun BitChordApp(
                         Icons.Rounded.Person,
                         account?.name?.takeIf { it.isNotBlank() } ?: "Profile",
                         false,
-                        avatarUrl = account?.imageUrl,
+                        // The YouTube Account carries no avatar; the Spotify photo is
+                        // shown on the account row below it (SpotifyCatalog.account()).
+                        avatarUrl = null,
                     ) {
                         showSidePanel = false
                         if (signedIn) {
