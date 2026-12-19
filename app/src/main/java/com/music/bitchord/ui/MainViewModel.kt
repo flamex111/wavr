@@ -568,8 +568,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         delay(2_500L)
                         if (generation != lyricsGeneration) return@withTimeoutOrNull
                     }
+                    // Video-mode titles carry "(Music Video)" (Cheques
+                    // lines=0): databases know the song title only.
+                    val lyricsTitle = title
+                        .replace(Regex("(?i)\\s*\\((official\\s+)?(music\\s+)?video\\)"), "")
+                        .trim().ifBlank { title }
                     found = LyricsRepository.lyrics(
-                        videoId, title, artist, durationMs, album, sources,
+                        videoId, lyricsTitle, artist, durationMs, album, sources,
                         AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
                         onSourceStarted = { source -> providerStarted(generation, source) },
                         onSourceResult = { source, result ->
@@ -584,6 +589,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (generation != lyricsGeneration) return@launch
+            Log.d("BitChord", "lyrics lookup '$title': lines=${found?.lines?.size ?: 0} synced=${found?.lines?.count { it.timeMs > 0 } ?: 0}")
             if (found == null) found = bestRetainedLyrics()
             if (found == null && selectedLyricsSource == null &&
                 generation == lyricsGeneration
@@ -2266,10 +2272,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 "Spotify categories",
                 categories.map { MoodGenre(it.name, SPOTIFY_CATEGORY_PREFIX + it.id, null, it.imageUrl) },
             )))
-            result.isFailure -> UiState.Error(
-                "Spotify explore failed: " +
-                    (result.exceptionOrNull()?.message ?: text(R.string.something_went_wrong)),
-            )
+            result.isFailure -> UiState.Error(text(R.string.something_went_wrong))
             else -> UiState.Error(text(R.string.nothing_to_explore))
         }
     }
@@ -2280,7 +2283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (item.browseId.startsWith(SPOTIFY_CATEGORY_PREFIX)) {
             viewModelScope.launch {
                 val result = runCatching {
-                    SpotifyCatalog.categoryPlaylists(item.browseId.removePrefix(SPOTIFY_CATEGORY_PREFIX))
+                    SpotifyCatalog.categoryPlaylists(item.browseId.removePrefix(SPOTIFY_CATEGORY_PREFIX), categoryName = item.title)
                 }
                 result.onFailure { failure ->
                     if (failure is CancellationException) throw failure
@@ -2288,10 +2291,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val playlists = result.getOrDefault(emptyList())
                 _moodGenreShelves.value = if (playlists.isEmpty()) {
-                    UiState.Error(
-                        result.exceptionOrNull()?.let { "Spotify explore failed: ${it.message}" }
-                            ?: text(R.string.nothing_to_explore),
-                    )
+                    UiState.Error(text(R.string.nothing_to_explore))
                 } else {
                     UiState.Success(listOf(HomeShelf(item.title, playlists.map { playlist ->
                         ShelfItem(playlist.name, playlist.owner.orEmpty(), playlist.imageUrl, null,
@@ -4114,7 +4114,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     )
                                 })
                             }
+                        fun playlistShelf(title: String, playlists: List<com.music.bitchord.data.spotify.SpotifyPlaylist>) =
+                            playlists.takeIf { it.isNotEmpty() }?.let { list ->
+                                HomeShelf(title, list.map { playlist ->
+                                    ShelfItem(playlist.name, playlist.owner.orEmpty(), playlist.imageUrl, null,
+                                        SPOTIFY_PAGE_PREFIX + playlist.id)
+                                })
+                            }
+                        val popularShelf = page.topTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
+                            HomeShelf("Popular", tracks.map { track ->
+                                val plays = page.playCounts[track.id]
+                                ShelfItem(
+                                    title = track.title,
+                                    subtitle = listOfNotNull(
+                                        track.artist.takeIf { it.isNotBlank() },
+                                        plays?.let { "%,d plays".format(it) },
+                                    ).joinToString(" · "),
+                                    thumbnailUrl = track.imageUrl,
+                                    videoId = null,
+                                    browseId = null,
+                                )
+                            })
+                        }
                         val albumShelves = listOfNotNull(
+                            releaseShelf("Artist Pick", listOfNotNull(page.artistPick)),
+                            popularShelf,
+                            releaseShelf("Popular releases", page.popularReleases),
                             releaseShelf("Albums", page.albums.filter {
                                 it.releaseType == null || it.releaseType == "ALBUM"
                             }),
@@ -4124,6 +4149,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             releaseShelf("Compilations", page.albums.filter {
                                 it.releaseType == "COMPILATION"
                             }),
+                            playlistShelf("Featuring $title", page.featuring),
+                            page.about?.takeIf { it.isNotBlank() }?.let { about ->
+                                HomeShelf("About", listOf(ShelfItem(
+                                    title = title, subtitle = about.take(280),
+                                    thumbnailUrl = thumbnailUrl, videoId = null, browseId = null,
+                                )))
+                            },
                         )
                         val albumShelf = albumShelves.firstOrNull()
                         if (albumShelves.isNotEmpty()) setSections(albumShelves)

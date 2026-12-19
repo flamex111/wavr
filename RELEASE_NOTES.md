@@ -6,6 +6,18 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.55
+
+- Tension wala Opus fix: Qobuz/Tidal pehli baar bhi chup-chaap silent bootstrap karte hain — "never verified" bolke skip nahi, verify UI/tap nahi; captcha aaye toh 10 minute backoff, baaki sources serve karte hain, har track pe verification-refused loop nahi. (Spotishit behaviour, dost ki permission + credit.)
+- Monochrome session app khulte hi prewarm hota hai, race ke andar mint shuru nahi hota; direct wait 12s se 9s, pehla audio jaldi.
+- FLAC upgrade ab warmed buffer ke andar hi land karta hai — buffer se aage land karke stall/revert hoke Opus pe wapas nahi jata; official-video duration lambi ho toh bhi apni duration se match karta FLAC rehta hai.
+- Search/Library se YouTube Music/Google sign-in text gaya — shared strings hi purani thi, ab Spotify library/catalog states. Podcasts/Audiobooks browseSection hash fail pe raw error nahi, Spotify search/home se populate hote hain.
+- Artist page Spotify sections: Artist Pick, Popular (play counts ke saath), Popular releases, Albums, Singles & EPs, Compilations, Featuring, About, official Videos — wavr black-gold UI hi.
+- Discord har track pe log deta hai: presence sending/sent ya exact reason (disabled/not connected token missing/not playing/gateway failed) — chup-chaap skip nahi, video-mode pe bhi.
+- Music-video track (Cheques jaisa) bhi lossless poochhta hai aur synced lyrics song title se load hote hain; official-video rule same, Mood lyrics untouched.
+- NoteBurner sach: Spotishit repo mein NoteBurner code nahi hai, woh alag signed extension hai — dost se extension/source ya endpoint mile bina AAC 256 source nahi chal sakta, row jhootha claim nahi karti. Spotify mirror track+position sync log deta hai; Connect device-name wala full sync abhi nahi, counted guarantee nahi.
+- Log mein ab bootstrap state, Monochrome session state, upgrade landing vs buffered, upgrade stay/revert reason aur Discord presence sent/failed saaf dikhta hai. YouTube sirf official video, UI/theme wavr black-gold unchanged.
+
 ## v1.11.54
 
 - Artist page fast: naam pe click karte hi top songs + Albums / Singles & EPs / Compilations shelves Spotify jaisi — poori discography ek-ek karke load nahi hoti, isliye 20-25 second wala wait gaya. (Spotishit behaviour, dost ki permission + credit.)

@@ -1064,7 +1064,7 @@ class PlaybackService : MediaLibraryService() {
             // Play-count mirror: same track, muted, in Spotify's own web
             // player. Best-effort; see SpotifyPlayMirror.
             if (isPlaying) {
-                SpotifyPlayMirror.onTrackCurrent(song?.spotifyId, isPlaying = true)
+                SpotifyPlayMirror.onTrackCurrent(song?.spotifyId, isPlaying = true, positionMs = exoPlayer.currentPosition.coerceAtLeast(0L))
             } else {
                 SpotifyPlayMirror.onPlayingChanged(isPlaying = false)
             }
@@ -6268,7 +6268,22 @@ class PlaybackService : MediaLibraryService() {
                 mediaId, at, upgradedUri, stream,
                 alreadyFilled || auditionAttempt > 0,
             )?.takeIf { SourceRegistry.permitsForPlayback(stream.sourceConfigId) }
-            if (warmedThrough != null) break
+            if (warmedThrough != null) {
+                // Landing must be inside the warmed buffer (1.11.55,
+                // Tension): proved through 16811ms, swap landed at
+                // 22190ms past it, stalled and reverted to Opus.
+                // Re-audition from the live position (cache keeps
+                // filling) instead of cutting past the buffer.
+                val live = withContext(Dispatchers.Main) {
+                    swapPointFor(mediaId)?.position ?: at.position
+                }
+                TrackLog.d("BitChord", "upgrade landing check: live=${live}ms buffered=${warmedThrough}ms attempt=$auditionAttempt")
+                if (warmedThrough >= live + 1_000L || auditionAttempt >= 2) break
+                auditionAttempt++
+                TrackLog.d("BitChord", "upgrade landing past warmed buffer; re-auditioning before swap")
+                QualityUpgrade.force(mediaId, stream)
+                continue
+            }
             if (auditionSlowProvedFor != mediaId || auditionAttempt >= 1) break
             auditionAttempt++
             TrackLog.d("BitChord", "upgrade for $mediaId slow but proved; keeping FLAC cache, retrying audition in 12s")
@@ -6775,7 +6790,16 @@ class PlaybackService : MediaLibraryService() {
         val length = audition.duration
         if (length <= 0) return Audition.Waiting
         val knownDriftMs = stream.durationSec?.let { abs(it * 1_000L - previousDuration) } ?: 0L
-        val allowedDriftMs = if (knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L) 30_000L else upgradeLengthSlackMs
+        // Official-video target can run ~50s longer than the audio
+        // cut (Tension 194s vs 144s): a replacement matching its own
+        // catalogue duration is the right recording, not a wrong cut.
+        val matchesOwnDuration = stream.durationSec != null &&
+            abs(length - stream.durationSec * 1_000L) <= upgradeLengthSlackMs + 1_000L
+        val allowedDriftMs = when {
+            matchesOwnDuration && knownDriftMs <= 60_000L -> 60_000L
+            knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L -> 30_000L
+            else -> upgradeLengthSlackMs
+        }
         if (previousDuration > 0 && abs(length - previousDuration) > allowedDriftMs) {
             return Audition.Rejected("replacement is ${length}ms against ${previousDuration}ms")
         }
@@ -6913,7 +6937,14 @@ class PlaybackService : MediaLibraryService() {
         streamDurationSec: Int? = null,
     ) {
         val knownDriftMs = streamDurationSec?.let { abs(it * 1_000L - previousDuration) } ?: 0L
-        val allowedDriftMs = if (knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L) 30_000L else upgradeLengthSlackMs
+        // Stay on proved FLAC when it matches its own catalogue
+        // duration even if the previous (official-video) duration
+        // ran longer — reverting that was Tension back to Opus.
+        val allowedDriftMs = when {
+            streamDurationSec != null && knownDriftMs <= 60_000L -> 60_000L
+            knownDriftMs in (upgradeLengthSlackMs + 1)..30_000L -> 30_000L
+            else -> upgradeLengthSlackMs
+        }
         if (previousDuration <= 0) return
         scope.launch(TrackLog.about(mediaId)) {
             val agreed = withTimeoutOrNull(UPGRADE_PROVE_MS) {
@@ -6933,7 +6964,10 @@ class PlaybackService : MediaLibraryService() {
                 }
                 @Suppress("UNREACHABLE_CODE") false
             }
-            if (agreed == true) return@launch
+            if (agreed == true) {
+                TrackLog.d("BitChord", "upgrade stay: replacement duration agrees (allowedDrift=${allowedDriftMs}ms), staying on ${streamDurationSec?.let { "FLAC ${it}s" } ?: "upgrade"}")
+                return@launch
+            }
             val player = player ?: return@launch
             val item = player.currentMediaItem ?: return@launch
             if (item.mediaId != mediaId) return@launch

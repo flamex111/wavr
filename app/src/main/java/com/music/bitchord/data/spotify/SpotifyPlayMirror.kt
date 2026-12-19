@@ -32,6 +32,7 @@ object SpotifyPlayMirror {
     private var webView: WebView? = null
     private var mirroredTrackId: String? = null
     private var wantPlaying = false
+    private var mirroredPositionMs = 0L
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -41,16 +42,18 @@ object SpotifyPlayMirror {
      * The track now current in wavr. [spotifyId] null (a YouTube/local row)
      * stops the mirror rather than leaving the previous song counting.
      */
-    fun onTrackCurrent(spotifyId: String?, isPlaying: Boolean) {
+    fun onTrackCurrent(spotifyId: String?, isPlaying: Boolean, positionMs: Long = 0L) {
         // WebView lives on the main thread, whoever noticed the track change.
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            Handler(Looper.getMainLooper()).post { onTrackCurrent(spotifyId, isPlaying) }
+            Handler(Looper.getMainLooper()).post { onTrackCurrent(spotifyId, isPlaying, positionMs) }
             return
         }
         if (!enabled() || spotifyId.isNullOrBlank()) {
+            Log.d(TAG, "mirror skipped: enabled=${enabled()} spotifyId=${spotifyId != null}")
             stop()
             return
         }
+        mirroredPositionMs = positionMs
         wantPlaying = isPlaying
         if (spotifyId == mirroredTrackId && webView != null) {
             applyPlayState()
@@ -58,7 +61,7 @@ object SpotifyPlayMirror {
         }
         mirroredTrackId = spotifyId
         val view = ensureWebView() ?: return
-        Log.d(TAG, "mirroring spotify track $spotifyId (muted web player, best-effort)")
+        Log.d(TAG, "mirror track synced: spotify:track:$spotifyId at ${positionMs}ms device=${android.os.Build.MODEL} (muted web player, best-effort; Connect device-name rewrite not in this build)")
         view.loadUrl("https://open.spotify.com/track/$spotifyId")
     }
 
@@ -115,7 +118,14 @@ object SpotifyPlayMirror {
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     if (url?.contains("open.spotify.com/track/") == true) {
+                        Log.d(TAG, "mirror page ready: $mirroredTrackId")
                         applyPlayState()
+                        if (mirroredPositionMs > 1_500L) {
+                            view.evaluateJavascript(
+                                "(function(){document.querySelectorAll('audio,video').forEach(function(m){try{m.currentTime=${mirroredPositionMs / 1000.0};}catch(e){}});})();",
+                                null,
+                            )
+                        }
                     }
                 }
             }

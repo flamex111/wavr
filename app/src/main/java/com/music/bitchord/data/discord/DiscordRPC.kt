@@ -2,6 +2,7 @@ package com.music.bitchord.data.discord
 
 import android.content.Context
 import com.music.bitchord.R
+import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.spotifyShareUrl
@@ -143,12 +144,16 @@ class DiscordRPC(
             applicationId = DiscordApplication.ID,
             status = status,
         )
+    }.onSuccess {
+        TrackLog.d("BitChord", "Discord presence sent: ${song.title}", about = song.videoId)
     }.onFailure {
         // Cancellation is not a failure (1.11.52): the old log line
         // "Discord presence failed: StandaloneCoroutine was cancelled"
         // was the effect restarting mid-send, not Discord refusing.
+        // TrackLog, not android.util.Log (1.11.55): the wavr log
+        // export must show sent/failed, Tension window had neither.
         if (it is kotlinx.coroutines.CancellationException) throw it
-        android.util.Log.w("BitChord", "Discord presence failed: ${it.message}")
+        TrackLog.w("BitChord", "Discord presence failed: ${it.message}", about = song.videoId)
     }
 
     /**

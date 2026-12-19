@@ -144,6 +144,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.bitchord.auth.DiscordLoginScreen
 import com.music.bitchord.auth.SpotifyLoginScreen
@@ -464,6 +465,17 @@ class MainActivity : AppCompatActivity() {
         MusicLink.consume(intent)
         com.music.bitchord.data.sources.LosslessRenewLink.consume(this, intent)
         com.music.bitchord.data.sources.lossless.MonochromeChallenge.attach(this)
+        // Prewarm lossless sessions at app open (1.11.55, Tension):
+        // Monochrome mint + Qobuz/Tidal silent bootstrap must be
+        // ready before the first track race, not start inside it.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching {
+                com.music.bitchord.data.sources.lossless.MonochromeProvider.prewarmSession()
+            }
+            com.music.bitchord.data.sources.lossless.LosslessProvider.all.forEach { provider ->
+                runCatching { provider.session.renewOrCheck() }
+            }
+        }
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -1207,7 +1219,22 @@ private fun BitChordApp(
         discordButton1Visible, discordButton2Text, discordButton2Visible,
     ) {
         val rawSong = player.song ?: return@LaunchedEffect
-        if (!discordEnabled || discordRpc == null || !player.isPlaying) return@LaunchedEffect
+        if (!discordEnabled || discordRpc == null || !player.isPlaying) {
+            // Every track logs why no card (1.11.55): Tension/Cheques
+            // windows had NO Discord line at all, so connected vs
+            // token-missing vs paused was unknowable from the log.
+            TrackLog.d(
+                "BitChord",
+                "Discord presence skipped: " + when {
+                    !discordEnabled -> "disabled in settings"
+                    discordRpc == null -> "not connected (token missing)"
+                    else -> "not playing"
+                } + " for '${rawSong.title}'",
+                about = rawSong.videoId,
+            )
+            return@LaunchedEffect
+        }
+        TrackLog.d("BitChord", "Discord presence sending: '${rawSong.title}'", about = rawSong.videoId)
         delay(900L)
         // Listen on Spotify must open the TRACK, not a Spotify search
         // for the artist (1.11.54): rows that arrived without a
@@ -1239,7 +1266,7 @@ private fun BitChordApp(
             )
         }.onFailure {
             if (it is kotlinx.coroutines.CancellationException) throw it
-            android.util.Log.w("BitChord", "Discord presence failed: ${it.message}")
+            TrackLog.w("BitChord", "Discord presence failed: ${it.message}", about = rawSong.videoId)
         }
         }
     }

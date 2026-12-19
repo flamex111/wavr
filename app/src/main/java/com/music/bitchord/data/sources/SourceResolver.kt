@@ -289,11 +289,28 @@ object SourceResolver {
      * runs with sound already playing and is where a slow source's better answer
      * gets its hearing.
      */
+    /**
+     * Music-video rows still ask lossless for the SONG (1.11.55,
+     * Cheques): isVideo blocked every lookup, so a video-mode track
+     * stayed Opus with no direct/upgrade lines at all. Matching uses
+     * the cleaned audio title; official-video rule untouched.
+     */
+    private fun audioTarget(target: TrackMatcher.Target): TrackMatcher.Target {
+        if (!target.isVideo) return target
+        val cleaned = target.title
+            .replace(Regex("(?i)\\s*\\((official\\s+)?(music\\s+)?video\\)"), "")
+            .replace(Regex("(?i)\\s*\\[(official\\s+)?(music\\s+)?video\\]"), "")
+            .trim()
+        TrackLog.d(TAG, "lossless ask for video-mode track: '${target.title}' matched as '$cleaned'")
+        return target.copy(title = cleaned.ifBlank { target.title }, isVideo = false)
+    }
+
     suspend fun substituteForYouTube(target: TrackMatcher.Target): SourceStream? {
         // Video rows always use YouTube's own stream unless the listener
         // explicitly converts the current item in the player. A module match
         // is another recording and can be a wrong song altogether.
-        if (target.title.isBlank() || target.isVideo) return null
+        if (target.title.isBlank()) return null
+        val target = audioTarget(target)
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
         val request = requestForNow()
@@ -378,7 +395,8 @@ object SourceResolver {
         target: TrackMatcher.Target,
         lengthOf: (suspend () -> Int?)? = null,
     ): SourceStream? = coroutineScope {
-        if (target.title.isBlank() || target.isVideo) return@coroutineScope null
+        if (target.title.isBlank()) return@coroutineScope null
+        val target = audioTarget(target)
         val sources = directSources()
         TrackLog.d(TAG, "direct lookup: '${target.title}' asking ${sources.joinToString { it.displayName }}")
         if (sources.isEmpty()) return@coroutineScope null
@@ -554,7 +572,8 @@ object SourceResolver {
         playing: StreamFormat? = null,
         servedBy: String? = null,
     ): SourceStream? {
-        if (target.title.isBlank() || target.durationSec == null || target.isVideo) return null
+        if (target.title.isBlank() || target.durationSec == null) return null
+        val target = audioTarget(target)
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
         val youtube = active.firstOrNull { it.kind == SourceKind.YOUTUBE } ?: return null
@@ -1656,7 +1675,7 @@ object SourceResolver {
     private const val PREFETCH_LOSSLESS_GRACE_MS = 4_000L
 
     /** Laya's direct-stream budget: playback waits this long, no longer. */
-    private const val DIRECT_BUDGET_MS = 12_000L
+    private const val DIRECT_BUDGET_MS = 9_000L
 
     /** How long a lossy direct answer waits on a still-looking lossless source. */
     private const val DIRECT_LOSSLESS_GRACE_MS = 10_000L

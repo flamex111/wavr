@@ -70,6 +70,10 @@ class LosslessSource(
         // free; a miss is cached only briefly, so a catalogue that was
         // briefly unreachable is retried soon after.
         val cacheKey = "${provider.id}|$limit|${query.lowercase()}"
+        if (verificationBackedOff(provider)) {
+            TrackLog.d(TAG, "${provider.label}: bootstrap backoff, skipping search (other sources serve)")
+            return emptyList()
+        }
         cachedSearch(cacheKey)?.let { return it }
         val searchStartedAt = System.currentTimeMillis()
         val found = try {
@@ -84,7 +88,8 @@ class LosslessSource(
                 provider.search(query, limit)
             } catch (retryFailure: Exception) {
                 if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
-                TrackLog.w(TAG, "${provider.label}: search after renew failed: ${retryFailure.message}")
+                noteVerificationFailure(provider)
+                TrackLog.w(TAG, "${provider.label}: search after silent bootstrap failed: ${retryFailure.message}; backoff 10m")
                 return emptyList()
             }
         } catch (e: ZarzException) {
@@ -113,6 +118,10 @@ class LosslessSource(
     }
 
     override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
+        if (verificationBackedOff(provider)) {
+            TrackLog.d(TAG, "${provider.label}: bootstrap backoff, skipping stream (other sources serve)")
+            return null
+        }
         val streamStartedAt = System.currentTimeMillis()
         val providerTrackId = SourceRegistry.parseTrackKey(trackId)?.second
             ?: trackId.removePrefix("${config.id}:")
@@ -128,7 +137,8 @@ class LosslessSource(
                 provider.stream(providerTrackId)
             } catch (retryFailure: Exception) {
                 if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
-                TrackLog.w(TAG, "${provider.label}: stream after renew failed: ${retryFailure.message}")
+                noteVerificationFailure(provider)
+                TrackLog.w(TAG, "${provider.label}: stream after silent bootstrap failed: ${retryFailure.message}; backoff 10m")
                 return null
             }
         } catch (e: ZarzException) {
@@ -166,6 +176,26 @@ class LosslessSource(
         private fun rememberSearch(key: String, songs: List<Song>) {
             synchronized(searchCache) {
                 searchCache[key] = CachedSearch(System.currentTimeMillis(), songs)
+            }
+        }
+
+        // One verification failure backs this provider off for 10m
+        // (1.11.55): Tension logged Qobuz/Tidal verification-refused
+        // in direct AND upgrade lookups in the same play. A verified
+        // session (silent bootstrap landed meanwhile) bypasses it.
+        private val verificationBackoffUntil = HashMap<String, Long>()
+        private fun verificationBackedOff(provider: LosslessProvider): Boolean {
+            if (provider.session.verified.value) return false
+            val until = synchronized(verificationBackoffUntil) {
+                verificationBackoffUntil[provider.id] ?: 0L
+            }
+            return System.currentTimeMillis() < until
+        }
+        private fun noteVerificationFailure(provider: LosslessProvider) {
+            if (provider.session.verified.value) return
+            synchronized(verificationBackoffUntil) {
+                verificationBackoffUntil[provider.id] =
+                    System.currentTimeMillis() + 10 * 60_000L
             }
         }
 
