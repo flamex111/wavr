@@ -28,9 +28,9 @@ Spotify playlist import — in a dark Obsidian interface with a champagne accent
 
 | Platform | Download | Version | Notes |
 | --- | --- | --- | --- |
-| 📱 **Android phone** | [**wavr-mobile-v1.11.52.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.52/wavr-mobile-v1.11.52.apk) | [1.11.52](https://github.com/flamex111/wavr/releases/tag/v1.11.52) | Android 8.0+, about 103 MB |
-| 📺 **Android TV** | [**wavr-tv-v1.11.52.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.52/wavr-tv-v1.11.52.apk) | [1.11.52](https://github.com/flamex111/wavr/releases/tag/v1.11.52) | Sideload on Android TV / Google TV, about 91 MB |
-| 🪟 **Windows** | [**wavr-1.0.144.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-144/wavr-1.0.144.msi) · [wavr-1.0.144.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-144/wavr-1.0.144.exe) | [1.0.144](https://github.com/flamex111/wavr/releases/tag/desktop-build-144) | About 661 MB, installs over older wavr |
+| 📱 **Android phone** | [**wavr-mobile-v1.11.54.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.54/wavr-mobile-v1.11.54.apk) | [1.11.54](https://github.com/flamex111/wavr/releases/tag/v1.11.54) | Android 8.0+, about 103 MB |
+| 📺 **Android TV** | [**wavr-tv-v1.11.54.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.54/wavr-tv-v1.11.54.apk) | [1.11.54](https://github.com/flamex111/wavr/releases/tag/v1.11.54) | Sideload on Android TV / Google TV, about 91 MB |
+| 🪟 **Windows** | [**wavr-1.0.146.msi**](https://github.com/flamex111/wavr/releases/download/desktop-build-146/wavr-1.0.146.msi) · [wavr-1.0.146.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-146/wavr-1.0.146.exe) | [1.0.146](https://github.com/flamex111/wavr/releases/tag/desktop-build-146) | About 661 MB, installs over older wavr |
 
 All builds: [Releases](https://github.com/flamex111/wavr/releases) · Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
@@ -130,6 +130,13 @@ Real captures straight off the phone — nothing here is a mock-up.
 <a id="whats-new"></a>
 
 ## 🆕 What's new
+
+### Android / TV 1.11.54
+- **Lossless actually gets asked, artist pages open fast** — Spotify-matched songs no longer skip the Qobuz/Tidal/Monochrome lookup, sources are asked wherever they sit in your order, and the log now shows the direct lookup. Artist pages load in parallel with Albums / Singles & EPs / Compilations shelves, Recently played fills on Home and in its box, Spotify rate limits pace and retry instead of showing raw errors, and Discord's Listen on Spotify opens the exact track.
+
+### Windows 1.0.146
+- The same 1.11.54 updates on desktop, in wavr's own Obsidian theme; desktop Spotify login is still sp_dc paste in Settings.
+- Installs over an older wavr; close wavr first. Unsigned, so SmartScreen may warn.
 
 ### Android / TV 1.11.52
 - **Discord presence stays, 429s retry** — the Discord card no longer cancels when the quality line changes; artist pages and search wait out Spotify rate limits and retry instead of going empty. Tidal/Qobuz sessions renew silently instead of asking to verify, Getting things ready shows honest ticks, and the login sheet stays wavr black-gold.
