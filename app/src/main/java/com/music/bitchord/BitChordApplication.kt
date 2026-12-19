@@ -282,6 +282,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         SpotifyToken.init(this)
         // Spotify Connect: register this phone as a device Spotify's own apps
         // can see and control (ported from Spotishit, AGPL-3.0, with permission).
+        // Unmistakable build marker: printed before the manager is touched, so a
+        // device log proves which APK ran even if the port itself fails to load.
+        com.music.bitchord.data.TrackLog.i(
+            "ConnectPort",
+            "BUILD MARKER connect-port-4 — Spotify Connect manager present in this APK " +
+                "(version=${BuildConfig.VERSION_NAME} code=${BuildConfig.VERSION_CODE})",
+        )
         runCatching { com.music.bitchord.data.spotify.connect.SpotifyConnect.init(this) }
             .onFailure { com.music.bitchord.data.DebugLog.w("SpotifyConnect", "init failed: ${it.message}") }
         // A sideloaded update is just a new APK over the old one, so app data —

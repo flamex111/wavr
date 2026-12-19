@@ -43,7 +43,7 @@ object SpotifyConnect {
     }
 
     /** Identifies this build in the in-app log, so a device log says which one ran. */
-    const val BUILD_MARKER = "connect-port-3"
+    const val BUILD_MARKER = "connect-port-4"
 
     @JvmStatic
     fun init(context: Context) {
