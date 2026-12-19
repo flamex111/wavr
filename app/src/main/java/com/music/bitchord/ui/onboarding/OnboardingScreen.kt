@@ -1,8 +1,5 @@
 package com.music.bitchord.ui.onboarding
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -51,14 +48,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -113,9 +107,7 @@ private val Ink = Color(0xFF0A0906)
  * -> Spotify connected (name from the account) -> Almost there -> Getting
  * things ready -> Start listening. SF Pro everywhere. No name page, no
  * background/battery popup; sign-in is Spotify's own page in the existing
- * persistent login WebView, so it happens once. A soft original ambient pad
- * (synthesised in code, no audio file) plays under the welcome with a mute
- * toggle, and stops the moment onboarding finishes or leaves the screen.
+ * persistent login WebView, so it happens once.
  */
 @Composable
 fun OnboardingScreen(
@@ -125,14 +117,8 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_CONNECT) }
-    var muted by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
 
-    // Ambient pad: starts with the welcome, stops on mute/finish/dispose.
-    DisposableEffect(muted) {
-        if (!muted) AmbientPad.start()
-        onDispose { AmbientPad.stop() }
-    }
 
     Box(modifier.fillMaxSize().background(Ink)) {
         MeshGradientBackground(
@@ -163,21 +149,6 @@ fun OnboardingScreen(
             // Hero: gold glow, ring + wordmark, orbiting real album cards.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Hero(page = page)
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 18.dp)
-                        .size(40.dp).clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Gold.copy(alpha = 0.25f), CircleShape)
-                        .clickable { muted = !muted },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                        contentDescription = if (muted) "Unmute ambient music" else "Mute ambient music",
-                        tint = Gold,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
             }
             // Bottom sheet.
             Box(
@@ -223,10 +194,7 @@ fun OnboardingScreen(
                                 else -> GettingReadyPage(
                                     signedIn = signedIn,
                                     onBack = { page = PAGE_ALMOST },
-                                    onFinish = {
-                                        AmbientPad.stop()
-                                        onFinish()
-                                    },
+                                    onFinish = onFinish,
                                 )
                             }
                         }
@@ -884,120 +852,5 @@ fun WavrLoginHeader(onClose: () -> Unit) {
                 ),
             ),
         )
-    }
-}
-
-/**
- * Soft original ambient pad for the welcome, synthesised live — no audio
- * file, nothing sampled: four slow major-7 chords crossfading under a gentle
- * swell, very low volume. Starts with onboarding, stops on mute, on
- * Start listening, and when the screen leaves composition.
- */
-private object AmbientPad {
-    @Volatile private var running = false
-    private var thread: Thread? = null
-    private var track: AudioTrack? = null
-
-    // Original progression: Amaj7 - F#m7 - Dmaj7 - Eadd9 (Hz).
-    private val chords = listOf(
-        doubleArrayOf(110.00, 164.81, 277.18, 415.30),
-        doubleArrayOf(92.50, 185.00, 220.00, 329.63),
-        doubleArrayOf(73.42, 146.83, 220.00, 370.00),
-        doubleArrayOf(82.41, 164.81, 246.94, 369.99),
-    )
-
-    @Synchronized
-    fun start() {
-        if (running) return
-        running = true
-        thread = Thread({ render() }, "wavr-ambient-pad").apply {
-            isDaemon = true
-            start()
-        }
-    }
-
-    @Synchronized
-    fun stop() {
-        running = false
-        runCatching { track?.pause() }
-        runCatching { track?.flush() }
-        runCatching { track?.release() }
-        track = null
-        thread = null
-    }
-
-    private fun render() {
-        val sampleRate = 44_100
-        val minBuffer = AudioTrack.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_OUT_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuffer <= 0) { running = false; return }
-        val audioTrack = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build(),
-                )
-                .setBufferSizeInBytes(minBuffer * 2)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
-        }.getOrNull() ?: run { running = false; return }
-        track = audioTrack
-        runCatching { audioTrack.setVolume(0.16f) }
-        runCatching { audioTrack.play() }
-
-        val chordSeconds = 7.0
-        val fadeSeconds = 2.5
-        val chunk = ShortArray(2_048)
-        var sample = 0L
-        var fadeIn = 0.0
-        while (running) {
-            for (i in chunk.indices) {
-                val t = sample.toDouble() / sampleRate
-                val pos = t / chordSeconds
-                val index = pos.toInt() % chords.size
-                val next = (index + 1) % chords.size
-                val within = (pos - pos.toInt()) * chordSeconds
-                val blend = if (within > chordSeconds - fadeSeconds) {
-                    val x = (within - (chordSeconds - fadeSeconds)) / fadeSeconds
-                    x * x * (3 - 2 * x)
-                } else {
-                    0.0
-                }
-                if (fadeIn < 1.0) fadeIn = minOf(1.0, fadeIn + 1.0 / (sampleRate * 2.0))
-                val swell = 0.82 + 0.18 * sin(2 * PI * t / 11.0)
-                var value = 0.0
-                for (voice in chords[index].indices) {
-                    val fNow = chords[index][voice]
-                    val fNext = chords[next][voice]
-                    value += (1 - blend) * sin(2 * PI * fNow * t + voice * 0.7)
-                    value += blend * sin(2 * PI * fNext * t + voice * 0.7)
-                    // A whisper of octave shimmer on the top voice.
-                    if (voice == chords[index].lastIndex) {
-                        value += 0.18 * sin(2 * PI * fNow * 2 * t)
-                    }
-                }
-                val level = value / chords[index].size * fadeIn * swell * 0.55
-                chunk[i] = (level * Short.MAX_VALUE).toInt()
-                    .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-                sample += 1
-            }
-            if (!running) break
-            runCatching { audioTrack.write(chunk, 0, chunk.size) }
-        }
-        runCatching { audioTrack.stop() }
-        runCatching { audioTrack.release() }
-        if (track === audioTrack) track = null
     }
 }
