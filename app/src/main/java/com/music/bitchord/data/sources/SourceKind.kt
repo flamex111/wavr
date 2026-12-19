@@ -134,8 +134,8 @@ enum class SourceKind(
      */
     TIDAL(
         label = "Tidal",
-        detail = "Lossless FLAC from Tidal. Verifies each time it is turned on.",
-        labels = listOf("FLAC", "Lossless"),
+        detail = "Lossless Hi-Res FLAC from Tidal. No verification — session renews silently.",
+        labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = false,
         canServeLossless = true,
         // A catalogue search plus the broker's ticket/download pair: a few
@@ -149,7 +149,7 @@ enum class SourceKind(
     /** Built-in Qobuz; same broker and verification as [TIDAL]. */
     QOBUZ(
         label = "Qobuz",
-        detail = "Lossless and Hi-Res FLAC from Qobuz. Verifies each time it is turned on.",
+        detail = "Lossless Hi-Res FLAC from Qobuz. No verification — session renews silently.",
         labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = false,
         canServeLossless = true,
@@ -165,8 +165,8 @@ enum class SourceKind(
      */
     MONOCHROME(
         label = "Monochrome",
-        detail = "Lossless FLAC from Monochrome. No verification needed.",
-        labels = listOf("FLAC", "Lossless"),
+        detail = "Lossless Hi-Res FLAC from Monochrome. No verification needed.",
+        labels = listOf("FLAC", "Lossless", "Hi-Res"),
         needsServer = false,
         canServeLossless = true,
         worthPrefetching = true,

@@ -54,8 +54,7 @@ class LosslessSource(
     override val displayName: String get() = config.label.ifBlank { kind.label }
 
     override suspend fun health(): SourceHealth =
-        if (provider.session.verified.value) SourceHealth.Ok("Verified")
-        else SourceHealth.Rejected("Verifies when turned on")
+        SourceHealth.Ok("Hi-Res · Lossless")
 
     override suspend fun search(
         query: String,
@@ -64,27 +63,7 @@ class LosslessSource(
         request: StreamRequest?,
         target: TrackMatcher.Target?,
     ): List<Song> {
-        if (!provider.session.verified.value) {
-            // Verification can land seconds after the track starts (the
-            // launch bootstrap finishing): Jackpot skipped Tidal, then
-            // "tidal-web verified" arrived and that track stayed opus.
-            // Wait briefly for it inside the upgrade race instead.
-            // Only a never-verified/launching session gets the wait. A
-            // refused/expired one (captcha needed) must not hold every
-            // upgrade race for 3s while Qobuz already carries FLAC.
-            val landed = if (provider.session.expired.value || provider.session.refused.value) {
-                null
-            } else {
-                withTimeoutOrNull(3_000L) {
-                    provider.session.verified.first { it }
-                }
-            }
-            if (landed == null) {
-                TrackLog.d(TAG, "$displayName: not verified — skipping search")
-                return emptyList()
-            }
-            TrackLog.d(TAG, "$displayName: verified while searching — continuing")
-        }
+        // No verification gate (1.11.49): ask provider directly, session renews silently.
         // The same track is asked about up to three times in one play — the
         // live race, the second look, a manual upgrade — and each ask was a
         // fresh catalogue search. A short-lived cache makes the repeats
@@ -127,10 +106,6 @@ class LosslessSource(
     }
 
     override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
-        if (!provider.session.verified.value) {
-            TrackLog.d(TAG, "$displayName: not verified — skipping stream")
-            return null
-        }
         val streamStartedAt = System.currentTimeMillis()
         val providerTrackId = SourceRegistry.parseTrackKey(trackId)?.second
             ?: trackId.removePrefix("${config.id}:")
@@ -192,7 +167,7 @@ class LosslessSource(
          * demand the captcha again. Returns the provider to verify, or null.
          */
         fun toggled(on: Boolean, provider: LosslessProvider): LosslessProvider? =
-            provider.takeIf { on && !provider.session.verified.value }
+            null // no verification dialog, ever
 
         /** [provider]'s session losses, starting with one already standing when collection begins. */
         fun lossesOf(provider: LosslessProvider): Flow<Unit> =

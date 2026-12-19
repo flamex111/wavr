@@ -9,6 +9,7 @@ overrides this file.
 ## v1.11.49
 
 - Login ab reference video jaisa hi: pehle ring centre mein draw hota hai, album cards halke dim ghumte hain, phir sheet upar aati hai aur hero chhota ho jata hai; glow halka, cards chhote. End mein SPOTIFY · LOSSLESS · YOURS tagline ke saath band hota hai.
+- Tidal/Qobuz/Monochrome sab lossless Hi-Res on, verify nahi — session chup chaap renew hota hai.
 - Sources mein NoteBurner AAC 256 source add (addon server URL daalne pe chalega, lossless nahi hai).
 - Discord pe ab Listen on Spotify dikhta hai, share link Spotify ka jata hai; playback lossless pehle, YouTube opus sirf fallback.
 

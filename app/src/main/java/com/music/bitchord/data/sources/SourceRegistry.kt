@@ -215,9 +215,9 @@ object SourceRegistry {
                     // verification, so it is on by default — otherwise every
                     // Spotify track fell through to YouTube Opus because no
                     // lossless source was ever asked. One-time only: turning
-                    // it off afterwards sticks. Tidal/Qobuz still verify on
-                    // enable and are not force-enabled.
-                    enableMonochromeDefault && config.kind == SourceKind.MONOCHROME ->
+                    // it off afterwards sticks. Tidal/Qobuz/Monochrome all on, no
+                    // verification (1.11.49, like Spotishit) — sessions renew silently.
+                    enableMonochromeDefault && config.kind.isLossless ->
                         config.copy(enabled = true)
                     config.kind == SourceKind.JIOSAAVN && forceJioSaavnOff -> config.copy(enabled = false)
                     else -> config

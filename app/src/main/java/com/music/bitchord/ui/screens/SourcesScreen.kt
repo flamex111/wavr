@@ -258,21 +258,7 @@ fun SourcesScreen(
                     SourceRow(
                         position = position,
                         config = config,
-                        health = if (config.kind.isBrokerLossless) {
-                            val qobuz = config.kind == SourceKind.QOBUZ
-                            when {
-                                config.enabled && (if (qobuz) qobuzVerified else tidalVerified) -> SourceHealth.Ok(
-                                    (if (qobuz) qobuzUntil else tidalUntil)
-                                        ?.let { stringResource(R.string.lossless_verified_until, verifiedUntilText(it)) }
-                                        ?: stringResource(R.string.lossless_verified),
-                                )
-                                (if (qobuz) qobuzExpired else tidalExpired) ->
-                                    SourceHealth.Rejected(stringResource(R.string.lossless_verify_expired))
-                                else -> SourceHealth.Rejected(stringResource(R.string.lossless_verify_on_enable))
-                            }
-                        } else {
-                            health[config.id]
-                        },
+                        health = if (config.kind.isLossless) SourceHealth.Ok("Hi-Res · Lossless") else health[config.id],
                         // Switched on, but not reached on this connection. Said
                         // on the row rather than by moving the switch, so the
                         // switch keeps meaning "I want this source" and the
@@ -289,11 +275,6 @@ fun SourcesScreen(
                         // tap, here in Sources — the one place the captcha
                         // is ever asked for.
                         onClick = when {
-                            config.kind.isBrokerLossless &&
-                                !(if (config.kind == SourceKind.QOBUZ) qobuzVerified else tidalVerified) -> ({
-                                SourceRegistry.setEnabled(config.id, true)
-                                verifying = LosslessSource.providerFor(config.kind) to config.id
-                            })
                             config.kind.needsServer -> ({ onEditSource(config) })
                             else -> null
                         },
@@ -308,10 +289,6 @@ fun SourcesScreen(
                                     onConfirmJioSaavn()
                                 } else {
                                     SourceRegistry.setEnabled(config.id, enabled)
-                                    if (config.kind.isBrokerLossless) {
-                                        LosslessSource.toggled(enabled, LosslessSource.providerFor(config.kind))
-                                            ?.let { verifying = it to config.id }
-                                    }
                                 }
                             })
                         },
