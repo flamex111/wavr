@@ -88,18 +88,10 @@ class DiscordRPC(
 
         val buttonsList = mutableListOf<Pair<String, String>>()
         if (button1Visible) {
-            val resolvedText = resolveVariables(
-                button1Text.ifEmpty { DEFAULT_BUTTON_1 },
-                song,
-            )
-            buttonsList.add(resolvedText.take(32) to spotifyUrl(song))
+            buttonsList.add(buttonLabel(button1Text, DEFAULT_BUTTON_1, song) to spotifyUrl(song))
         }
         if (button2Visible) {
-            val resolvedText = resolveVariables(
-                button2Text.ifEmpty { DEFAULT_BUTTON_2 },
-                song,
-            )
-            buttonsList.add(resolvedText.take(32) to PROJECT_URL)
+            buttonsList.add(buttonLabel(button2Text, DEFAULT_BUTTON_2, song) to PROJECT_URL)
         }
 
         val type = when (activityType) {
@@ -190,6 +182,26 @@ class DiscordRPC(
 
         /** Kept for existing callers; now resolves to the Spotify link. */
         fun watchUrl(song: Song): String = spotifyUrl(song)
+
+        /** Discord drops a whole activity whose button label isn't 1 to 32 characters. */
+        const val BUTTON_LABEL_MAX = 32
+
+        /**
+         * A button's label with its variables filled in, kept to what Discord
+         * accepts: cut to fit with an ellipsis, and [fallback] when it comes
+         * out empty (an {album_name} for a single), so a long or blank song
+         * name never takes the whole card down. Restored from upstream
+         * BitChord (1.11.55): wavr had replaced it with a bare take(32), which
+         * lets an empty label through and Discord then drops the activity -
+         * frame sent, no card.
+         */
+        fun buttonLabel(text: String, fallback: String, song: Song): String {
+            val label = resolveVariables(text.ifEmpty { fallback }, song).trim()
+            if (label.isEmpty()) return fallback
+            if (label.codePointCount(0, label.length) <= BUTTON_LABEL_MAX) return label
+            val end = label.offsetByCodePoints(0, BUTTON_LABEL_MAX - 1)
+            return label.substring(0, end).trimEnd() + "…"
+        }
 
         /**
          * Resolves template variables in text.
