@@ -1,3 +1,4 @@
+# wavr desktop 1.11.47: phone login reference-video layout (gold ring draw, real album orbit, bottom sheet, ambient pad) — desktop login remains sp_dc paste, no desktop onboarding change.
 # wavr desktop 1.11.46: Connect Spotify flow mirrored in shelf names (Recently played, Top artists & tracks, Charts, New releases for you); desktop login remains sp_dc paste.
 # wavr desktop: Spotify-only presented catalogue (shared with phone 1.11.46)
 
