@@ -1,3 +1,4 @@
+# wavr desktop 1.11.49: Discord Listen on Spotify + Spotify share link + lossless-first playback mirrored; phone login intro/outro reference flow.
 # wavr desktop 1.11.48: phone login real album covers + colourful badge centre notes — desktop unchanged.
 # wavr desktop 1.11.47: phone login reference-video layout (gold ring draw, real album orbit, bottom sheet, zen flute loop) — desktop login remains sp_dc paste, no desktop onboarding change.
 # wavr desktop 1.11.46: Connect Spotify flow mirrored in shelf names (Recently played, Top artists & tracks, Charts, New releases for you); desktop login remains sp_dc paste.

@@ -6,6 +6,7 @@ import com.music.bitchord.data.lyrics.LyricLine
 import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.BrowseItem
+import com.music.bitchord.data.model.spotifyShareUrl
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
@@ -51,6 +52,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.Closeable
 import java.util.UUID
 
@@ -379,10 +381,18 @@ class WavrAppState(
     private fun refreshSpotifyHome() {
         scope.launch {
             _ui.update { it.copy(homeLoading = true, homeError = null) }
-            val shelves = runCatching {
+            val previousShelves = _ui.value.homeShelves
+            try {
+            // Bounded like phone pull-to-refresh: loading always clears
+            // (finally), a 429/timeout keeps the previous shelves.
+            val shelves = withTimeoutOrNull(30_000L) {
+            runCatching {
                 coroutineScope {
                     val recent = async {
                         runCatching { SpotifyCatalog.recentlyPlayed() }.getOrDefault(emptyList())
+                    }
+                    val madeForYou = async {
+                        runCatching { SpotifyCatalog.madeForYou() }.getOrDefault(emptyList())
                     }
                     val top = async {
                         runCatching { SpotifyCatalog.topTracks() }.getOrDefault(emptyList())
@@ -403,8 +413,15 @@ class WavrAppState(
                         runCatching { SpotifyCatalog.featuredPlaylists() }.getOrDefault(emptyList())
                     }
                     buildList {
+                        // Recently played FIRST, Made For You second.
                         recent.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Recently played", tracks.map { it.asShelfItem() }))
+                        }
+                        madeForYou.await().takeIf { it.isNotEmpty() }?.let { list ->
+                            add(HomeShelf("Made For You", list.map { playlist ->
+                                ShelfItem(playlist.name, playlist.owner.orEmpty(),
+                                    playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
+                            }))
                         }
                         top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
                             add(HomeShelf("Top artists & tracks", tracks.map { it.asShelfItem() }))
@@ -472,20 +489,31 @@ class WavrAppState(
                     }
                 }
             }.getOrNull()
+            }
             if (shelves.isNullOrEmpty()) {
-                System.err.println("wavr: Spotify home failed; no YouTube fallback presented")
-                _ui.update {
-                    it.copy(homeLoading = false, homeShelves = emptyList(),
-                        rankedItems = emptyList(), homeError = "Sign in with Spotify")
+                System.err.println("wavr: Spotify home failed; keeping previous shelves")
+                if (previousShelves.isEmpty()) {
+                    _ui.update {
+                        it.copy(homeShelves = emptyList(),
+                            rankedItems = emptyList(), homeError = "Sign in with Spotify")
+                    }
                 }
                 return@launch
             }
-            val ranked = shelves.flatMap { it.items }
+            // Shelves missing from a partial load keep their previous
+            // copy (transient 429 must not hide Recently played).
+            val freshTitles = shelves.map { it.title }.toSet()
+            val merged = (shelves + previousShelves.filter { it.title !in freshTitles })
+                .sortedBy { if (it.title == "Recently played") 0 else 1 }
+            val ranked = merged.flatMap { it.items }
                 .filter { !it.thumbnailUrl.isNullOrBlank() }
                 .distinctBy { it.videoId ?: it.browseId ?: it.title }
                 .take(8)
             _ui.update {
-                it.copy(homeLoading = false, homeShelves = shelves, rankedItems = ranked)
+                it.copy(homeShelves = merged, rankedItems = ranked)
+            }
+            } finally {
+                _ui.update { it.copy(homeLoading = false) }
             }
         }
     }
@@ -929,9 +957,11 @@ class WavrAppState(
                             albumName = title,
                             imageUrl = thumbnailUrl,
                         )
-                        browseId.startsWith(SPOTIFY_ARTIST_PREFIX) -> SpotifyCatalog.artistTopTracks(
-                            browseId.removePrefix(SPOTIFY_ARTIST_PREFIX),
-                        )
+                        browseId.startsWith(SPOTIFY_ARTIST_PREFIX) ->
+                            SpotifyCatalog.artistPage(
+                                browseId.removePrefix(SPOTIFY_ARTIST_PREFIX),
+                                artistName = title,
+                            ).allTracks
                         else -> SpotifyLibrary.tracks(
                             browseId.removePrefix(SPOTIFY_PAGE_PREFIX),
                         )
@@ -949,10 +979,16 @@ class WavrAppState(
                     return@launch
                 }
                 // Match in parallel; unmatched rows stay pending and say so.
+                // Artist discographies are capped like phone (60 eager).
+                val matchCap = if (browseId.startsWith(SPOTIFY_ARTIST_PREFIX)) 60 else tracks.size
                 val songs = coroutineScope {
-                    tracks.map { track ->
+                    tracks.mapIndexed { index, track ->
                         async {
-                            runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            (if (index < matchCap) {
+                                runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
+                            } else {
+                                null
+                            })
                                 ?: Song(
                                     videoId = "sp-miss:" + track.id,
                                     title = track.title,
@@ -964,6 +1000,33 @@ class WavrAppState(
                         }
                     }.awaitAll()
                 }
+                val sections = if (browseId.startsWith(SPOTIFY_ARTIST_PREFIX)) {
+                    val page = runCatching {
+                        SpotifyCatalog.artistPage(
+                            browseId.removePrefix(SPOTIFY_ARTIST_PREFIX),
+                            artistName = title,
+                        )
+                    }.getOrNull()
+                    val videos = YtMusicRepository.artistOfficialVideos(title)
+                        .getOrDefault(emptyList())
+                    buildList {
+                        page?.albums?.takeIf { it.isNotEmpty() }?.let { albums ->
+                            add(HomeShelf("Albums", albums.map { album ->
+                                ShelfItem(album.name, album.artist, album.imageUrl, null,
+                                    SPOTIFY_ALBUM_PREFIX + album.id)
+                            }))
+                        }
+                        if (videos.isNotEmpty()) {
+                            add(HomeShelf("Videos", videos.map { video ->
+                                ShelfItem(video.title, video.artist, video.thumbnailUrl,
+                                    video.videoId, null, isVideo = true,
+                                    durationText = video.durationText)
+                            }))
+                        }
+                    }
+                } else {
+                    emptyList()
+                }
                 _ui.update {
                     it.copy(
                         detailLoading = false,
@@ -974,6 +1037,7 @@ class WavrAppState(
                             thumbnailUrl = thumbnailUrl,
                             songs = UiState.Success(songs),
                             type = type,
+                            sections = sections,
                         ),
                     )
                 }
@@ -1149,7 +1213,7 @@ class WavrAppState(
     /** Share: the track's YouTube Music link on the system clipboard. */
     fun copyTrackLink(song: Song) {
         val link = song.localUri?.takeIf { it.isNotBlank() }
-            ?: "https://music.youtube.com/watch?v=${song.videoId}"
+            ?: song.spotifyShareUrl()
         val copied = runCatching {
             val clipboard = java.awt.Toolkit.getDefaultToolkit().systemClipboard
             clipboard.setContents(java.awt.datatransfer.StringSelection(link), null)

@@ -32,6 +32,10 @@ data class SpotifyPlaylist(
     val imageUrl: String?,
 )
 
+/** Spotify answered 429 (or a 429 cooldown is still running): do not retry until [retryAfterMs]. */
+class SpotifyRateLimitedException(val retryAfterMs: Long, message: String) :
+    IllegalStateException(message)
+
 data class SpotifyTrack(
     val id: String,
     val title: String,
@@ -72,6 +76,65 @@ object SpotifyLibrary {
             "Chrome/122.0.0.0 Safari/537.36"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
+
+    // ---- 429 backoff gate (shared by Pathfinder and REST) ----
+    //
+    // One gate for every Spotify call: a 429 anywhere (the Made For You /
+    // home shelves were the visible victim) parks ALL further Spotify
+    // network calls until the cooldown ends, instead of each shelf
+    // retrying on its own and keeping the limit alive. Callers serve
+    // their stale cache while parked; nothing sleeps or hammers here.
+    @Volatile
+    private var rateLimitedUntilMs = 0L
+
+    @Volatile
+    private var consecutive429 = 0
+
+    /** Milliseconds left in the 429 cooldown, 0 when calls may go out. */
+    internal fun rateLimitRemainingMs(): Long =
+        (rateLimitedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    /**
+     * Records a 429 and returns the cooldown to honour: Spotify's
+     * Retry-After when it sent one, else exponential backoff
+     * (2s, 4s, 8s, ... capped at 60s) across consecutive 429s.
+     */
+    internal fun noteRateLimited(retryAfterMs: Long?): Long {
+        val attempt = ++consecutive429
+        val exponential = minOf(60_000L, 2_000L shl minOf(attempt - 1, 5))
+        val cooldown = maxOf(retryAfterMs ?: 0L, exponential)
+        rateLimitedUntilMs = System.currentTimeMillis() + cooldown
+        Log.w(TAG, "Spotify 429 #$attempt: cooling down ${cooldown}ms (Retry-After=${retryAfterMs}ms)")
+        return cooldown
+    }
+
+    private fun noteSuccess() {
+        if (consecutive429 != 0) consecutive429 = 0
+    }
+
+    /** Throws [SpotifyRateLimitedException] without touching the network while cooling down. */
+    internal fun throwIfRateLimited(operation: String) {
+        val remaining = rateLimitRemainingMs()
+        if (remaining > 0) {
+            throw SpotifyRateLimitedException(
+                remaining,
+                "Spotify $operation rate-limited (HTTP 429); retry in ${remaining / 1000}s",
+            )
+        }
+    }
+
+    /** Retry-After as delta-seconds or HTTP-date, in milliseconds. */
+    internal fun retryAfterMs(header: String?): Long? {
+        val value = header?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        value.toLongOrNull()?.let { return it.coerceAtLeast(0L) * 1000L }
+        return runCatching {
+            val at = java.time.ZonedDateTime.parse(
+                value,
+                java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME,
+            ).toInstant().toEpochMilli()
+            (at - System.currentTimeMillis()).coerceAtLeast(0L)
+        }.getOrNull()
+    }
 
     /** Every playlist in the library, however many pages it takes. */
     suspend fun playlists(): List<SpotifyPlaylist> = withContext(Dispatchers.IO) {
@@ -237,6 +300,7 @@ object SpotifyLibrary {
     }
 
     private fun gql(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>): JsonObject {
+        throwIfRateLimited(operation)
         val body = buildJsonObject {
             put("variables", variables)
             put("operationName", operation)
@@ -254,6 +318,13 @@ object SpotifyLibrary {
             .build()
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
+            if (response.code == 429) {
+                val cooldown = noteRateLimited(retryAfterMs(response.header("Retry-After")))
+                throw SpotifyRateLimitedException(
+                    cooldown,
+                    "Spotify $operation rate-limited (HTTP 429); retry in ${cooldown / 1000}s",
+                )
+            }
             if (!response.isSuccessful) {
                 // Never silent: a rotated persisted-query hash, an expired
                 // session and a rate limit all used to read as "empty".
@@ -268,6 +339,7 @@ object SpotifyLibrary {
             }
             payload
         }
+        noteSuccess()
         val root = json.parseToJsonElement(text).jsonObject
         val error = root.arr("errors")?.firstOrNull()?.jsonObject?.str("message")
         if (!error.isNullOrBlank()) {

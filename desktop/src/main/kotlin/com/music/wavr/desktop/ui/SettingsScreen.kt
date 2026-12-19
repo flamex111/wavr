@@ -301,6 +301,14 @@ fun SettingsScreen(
                     checked = monochromeEnabled,
                     onCheckedChange = DesktopEchoPreferences::setMonochromeEnabled,
                 )
+                // NoteBurner AAC256 (not lossless), after the FLAC trio as on
+                // phone. No backend is bundled on desktop and desktop has no
+                // addon host yet, so this is labelled, not a fake toggle.
+                Text(
+                    "NoteBurner — AAC 256 kbps (not lossless) · no backend bundled " +
+                        "on desktop yet; configure it in the phone app's Sources.",
+                    fontSize = 12.sp, color = colors.textSecondary,
+                )
             }
         }
 
