@@ -83,6 +83,9 @@ object YtMusicRepository {
     // and must not answer for the rest of the session.
     private val artistVideoCache = ConcurrentHashMap<String, List<Song>>()
 
+    /** Exact artist name -> YouTube artist page id, for the Videos list below. */
+    private val artistPageIdByName = ConcurrentHashMap<String, String>()
+
     // When an artist page last answered with no video listing, so a
     // transient-failure retry loop does not refetch the page per attempt.
     private val artistVideoMissAt = ConcurrentHashMap<String, Long>()
@@ -1183,6 +1186,29 @@ object YtMusicRepository {
         }
         return null
     }
+
+    /**
+     * The artist's own official Videos list, by exact artist name — for
+     * the Spotify artist page's Videos shelf. Official-only rule: rows
+     * come ONLY from the artist's own profile Videos shelf (landing
+     * carousel + full paged listing, via [artistVideos]); never from
+     * search, so no third-party/lyrics/cover upload can enter the list.
+     * The page itself is resolved by exact-name match only
+     * ([findArtistPageId]); an ambiguous/absent name yields an empty
+     * list, not somebody else's videos. Cached by [artistVideos].
+     */
+    suspend fun artistOfficialVideos(artistName: String): Result<List<Song>> =
+        call("artistVideos:$artistName") {
+            val artistId = artistPageIdByName[artistName]
+                ?: findArtistPageId(artistName).getOrNull()?.also {
+                    artistPageIdByName[artistName] = it
+                }
+                ?: return@call emptyList()
+            artistVideos(
+                artistId,
+                Song(videoId = "", title = "", artist = artistName, thumbnailUrl = null),
+            )
+        }
 
     /**
      * Every video on [artistId]'s profile Videos shelf — the landing

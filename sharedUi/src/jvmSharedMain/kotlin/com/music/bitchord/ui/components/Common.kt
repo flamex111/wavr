@@ -824,15 +824,19 @@ fun PullToRefresh(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // The container paints the theme background: overscroll/pull
+    // reveals whatever is behind the list, and an unpainted container
+    // showed as a white sheet over the dark page while scrolling.
+    val pageBackground = Modifier.background(MaterialTheme.colorScheme.background)
     if (!LocalPullToRefreshEnabled.current) {
-        Box(modifier.fillMaxSize()) { content() }
+        Box(modifier.fillMaxSize().then(pageBackground)) { content() }
         return
     }
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = onRefresh,
         state = state,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().then(pageBackground),
         indicator = {},
     ) {
         content()

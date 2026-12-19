@@ -62,6 +62,14 @@ data class SpotifySearchResults(
     val playlists: List<SpotifyPlaylist>,
 )
 
+/** One Spotify artist page: top tracks, full discography songs, releases. */
+data class SpotifyArtistPage(
+    val topTracks: List<SpotifyTrack>,
+    /** Top tracks first, then every discography album's tracks, deduped. */
+    val allTracks: List<SpotifyTrack>,
+    val albums: List<SpotifyAlbum>,
+)
+
 data class SpotifyAccount(
     val id: String,
     val name: String?,
@@ -76,9 +84,19 @@ data class SpotifyAccount(
  * and bearer [SpotifyLibrary] uses for libraryV3, which is proven on
  * device) instead of `api.spotify.com/v1` REST, which answered empty on
  * device and whose browse endpoints Spotify has deprecated/removed.
- * REST remains only as a logged fallback for the few reads Pathfinder has
- * no verified operation for (top tracks / recently played when the home
- * feed carries no such section) and for playlist create/remove.
+ * REST remains only as a logged, backoff-gated fallback for the few reads
+ * Pathfinder has no verified operation for (top tracks / recently played
+ * when the home feed carries no such section) and for playlist
+ * create/remove. Home shelves (Made For You, Charts, New releases,
+ * categories, saved/followed) are Pathfinder-only: their old REST
+ * fallbacks (deprecated browse endpoints, /me/* with the web-player
+ * bearer) are what answered HTTP 429 and emptied the shelves.
+ *
+ * 429 discipline: every shelf is cached (fresh TTL per shelf, stale copy
+ * kept indefinitely); a failed/429 refresh serves the stale copy instead
+ * of an empty shelf, and [SpotifyLibrary]'s shared cooldown gate parks
+ * all Spotify calls after a 429 (Retry-After honoured, exponential
+ * backoff otherwise) so parallel shelves cannot hammer the limit.
  *
  * Persisted-query hashes rotate with web-player builds. Known hashes are
  * tried first; on failure the current hashes are extracted at runtime
@@ -95,6 +113,10 @@ data class SpotifyAccount(
  */
 object SpotifyCatalog {
     private const val TAG = "SpotifyCatalog"
+    private const val SHELF_TTL_MS = 5 * 60 * 1000L
+    private const val RECENT_TTL_MS = 2 * 60 * 1000L
+    private const val ARTIST_TTL_MS = 30 * 60 * 1000L
+    private const val ARTIST_TRACK_CAP = 300
     private const val API = "https://api.spotify.com/v1"
     private const val WEB_PLAYER = "https://open.spotify.com/"
     private const val USER_AGENT =
@@ -143,6 +165,89 @@ object SpotifyCatalog {
     @Volatile
     private var homeCache: Pair<Long, JsonObject>? = null
 
+    @Volatile
+    private var homeFailureAt = 0L
+
+    // ---- Shelf cache: fresh TTL + stale-on-error ----
+    //
+    // Keyed by shelf name (plus id/limit where they change the answer).
+    // A fresh entry answers with no network at all; an expired entry is
+    // refreshed, but if that refresh fails (429 above all) the stale
+    // entry is served and logged rather than emptying the shelf — a
+    // transient rate limit must never make Recently played / Made For
+    // You silently vanish from Home.
+    private class ShelfEntry(val atMs: Long, val value: Any)
+
+    private val shelfCache = ConcurrentHashMap<String, ShelfEntry>()
+    private val shelfMutexes = ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * Pull-to-refresh: mark every shelf (and the home feed) expired so
+     * the next load refetches, but keep the stale copies servable if
+     * that refetch is refused.
+     */
+    fun expireShelfCaches() {
+        shelfCache.keys.forEach { key -> shelfCache[key]?.let { shelfCache[key] = ShelfEntry(0L, it.value) } }
+        homeCache = homeCache?.let { 0L to it.second }
+        Log.d(TAG, "shelf caches expired for refresh (stale copies kept)")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T : Any> cachedShelf(
+        key: String,
+        ttlMs: Long,
+        loader: suspend () -> T,
+    ): T {
+        shelfCache[key]?.let { entry ->
+            if (System.currentTimeMillis() - entry.atMs < ttlMs) return entry.value as T
+        }
+        // Single-flight per shelf: eight Home shelves loading at once
+        // must not turn into eight copies of the same request.
+        return shelfMutexes.getOrPut(key) { Mutex() }.withLock {
+            shelfCache[key]?.let { entry ->
+                if (System.currentTimeMillis() - entry.atMs < ttlMs) {
+                    return@withLock entry.value as T
+                }
+            }
+            try {
+                val fresh = loader()
+                // An empty answer is cached only briefly: it is as often
+                // a refused/partial read as a genuinely empty shelf, and
+                // must not pin the shelf empty for the full TTL. A stale
+                // non-empty copy always wins over a fresh empty one.
+                val stale = shelfCache[key]?.value as T?
+                val freshEmpty = (fresh as? List<*>)?.isEmpty() == true ||
+                    (fresh as? SpotifyArtistPage)?.allTracks?.isEmpty() == true
+                val staleEmpty = ((stale as? List<*>)?.isEmpty() != false) &&
+                    (stale as? SpotifyArtistPage)?.allTracks?.isEmpty() != false
+                if (freshEmpty && !staleEmpty) {
+                    Log.w(TAG, "shelf '$key' refreshed empty; serving stale cache")
+                    stale!!
+                } else {
+                    shelfCache[key] = ShelfEntry(
+                        if (freshEmpty) System.currentTimeMillis() - ttlMs + 30_000L
+                        else System.currentTimeMillis(),
+                        fresh,
+                    )
+                    fresh
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                val stale = shelfCache[key]?.value as T?
+                if (stale != null) {
+                    Log.w(
+                        TAG,
+                        "shelf '$key' refresh failed (${failure.message}); serving stale cache",
+                    )
+                    stale
+                } else {
+                    throw failure
+                }
+            }
+        }
+    }
+
     /** True once a Spotify session cookie is stored and tokens can be minted. */
     suspend fun connected(): Boolean = SpotifyLibrary.auth?.tokens() != null
 
@@ -182,9 +287,17 @@ object SpotifyCatalog {
                 put("includeAlbumPreReleases", false)
                 put("includeEpisodeContentRatingsV2", true)
             }
+            var rateLimited = false
             val primary = runCatching { collect(gql("searchDesktop", variables)).results(capped) }
-                .onFailure { Log.w(TAG, "searchDesktop failed (${it.message}); tab-search fallback") }
+                .onFailure {
+                    rateLimited = it is SpotifyRateLimitedException
+                    Log.w(TAG, "searchDesktop failed (${it.message}); tab-search fallback")
+                }
                 .getOrNull()
+            // A 429 must not fan out into four more tab searches.
+            if (rateLimited) return@withContext primary ?: SpotifySearchResults(
+                emptyList(), emptyList(), emptyList(), emptyList(),
+            )
             if (primary != null && primary.total() > 0) {
                 Log.d(
                     TAG,
@@ -212,118 +325,177 @@ object SpotifyCatalog {
             if (fallback.total() > 0) fallback else primary ?: fallback
         }
 
-    suspend fun topTracks(limit: Int = 20): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        val fromHome = runCatching {
-            homeSections()
-                .filter { it.title.containsAny("top", "favourite", "favorite") }
-                .flatMap { collect(it.items).tracks.values }
-                .distinctBy { it.id }
-        }.onFailure { Log.w(TAG, "topTracks home read failed: ${it.message}") }
-            .getOrDefault(emptyList())
-        if (fromHome.isNotEmpty()) {
-            Log.d(TAG, "topTracks via home sections count=${fromHome.size}")
-            return@withContext fromHome.take(limit.coerceIn(1, 50))
-        }
-        val tracks = get("$API/me/top/tracks?limit=${limit.coerceIn(1, 50)}&time_range=short_term")
-            .let { collect(it).tracks.values.toList() }
-        Log.d(TAG, "topTracks via REST count=${tracks.size}")
-        tracks
-    }
-
-    suspend fun recentlyPlayed(limit: Int = 20): List<SpotifyTrack> =
-        withContext(Dispatchers.IO) {
-            val fromHome = runCatching {
-                homeSections()
-                    .filter { it.title.containsAny("recent", "recents") }
-                    .flatMap { collect(it.items).tracks.values }
-                    .distinctBy { it.id }
-            }.onFailure { Log.w(TAG, "recentlyPlayed home read failed: ${it.message}") }
-                .getOrDefault(emptyList())
-            if (fromHome.isNotEmpty()) {
-                Log.d(TAG, "recentlyPlayed via home sections count=${fromHome.size}")
-                return@withContext fromHome.take(limit.coerceIn(1, 50))
+    suspend fun topTracks(limit: Int = 20): List<SpotifyTrack> =
+        cachedShelf("topTracks:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val fromHome = runCatching {
+                    homeSections()
+                        .filter {
+                            it.title.containsAny(
+                                "top", "favourite", "favorite", "on repeat", "repeat rewind",
+                            )
+                        }
+                        .flatMap { collect(it.items).tracks.values }
+                        .distinctBy { it.id }
+                }.onFailure { Log.w(TAG, "topTracks home read failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                if (fromHome.isNotEmpty()) {
+                    Log.d(TAG, "topTracks via home sections count=${fromHome.size}")
+                    return@withContext fromHome.take(limit.coerceIn(1, 50))
+                }
+                // Pathfinder has no verified top-tracks operation; REST is
+                // the gated last resort (shared 429 cooldown + this
+                // shelf's cache), never a per-refresh hammer.
+                val tracks = get("$API/me/top/tracks?limit=${limit.coerceIn(1, 50)}&time_range=short_term")
+                    .let { collect(it).tracks.values.toList() }
+                Log.d(TAG, "topTracks via REST count=${tracks.size}")
+                tracks
             }
-            val items = get("$API/me/player/recently-played?limit=${limit.coerceIn(1, 50)}")
-                .arr("items").orEmpty()
-            // The same track played twice is one card, not two.
-            val tracks = items.mapNotNull { element ->
-                element.jsonObject.obj("track")?.let { collect(it).tracks.values.firstOrNull() }
-            }.distinctBy { it.id }
-            Log.d(TAG, "recentlyPlayed via REST count=${tracks.size}")
-            tracks
+        }
+
+    /**
+     * Recently played — Home's FIRST shelf when Spotify is connected.
+     * Pathfinder home feed first (its recents/jump-back-in sections);
+     * REST only as the gated last resort. Cached, and a 429 refresh
+     * serves the stale shelf instead of hiding it.
+     */
+    suspend fun recentlyPlayed(limit: Int = 20): List<SpotifyTrack> =
+        cachedShelf("recentlyPlayed:$limit", RECENT_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val fromHome = runCatching {
+                    homeSections()
+                        .filter {
+                            it.title.containsAny(
+                                "recent", "recents", "jump back", "listen again",
+                                "continue listening", "back in",
+                            )
+                        }
+                        .flatMap { collect(it.items).tracks.values }
+                        .distinctBy { it.id }
+                }.onFailure { Log.w(TAG, "recentlyPlayed home read failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                if (fromHome.isNotEmpty()) {
+                    Log.d(TAG, "recentlyPlayed via home sections count=${fromHome.size}")
+                    return@withContext fromHome.take(limit.coerceIn(1, 50))
+                }
+                val items = get("$API/me/player/recently-played?limit=${limit.coerceIn(1, 50)}")
+                    .arr("items").orEmpty()
+                // The same track played twice is one card, not two.
+                val tracks = items.mapNotNull { element ->
+                    element.jsonObject.obj("track")?.let { collect(it).tracks.values.firstOrNull() }
+                }.distinctBy { it.id }
+                Log.d(TAG, "recentlyPlayed via REST count=${tracks.size}")
+                tracks
+            }
         }
 
     /** New releases (albums) for Home, from the Pathfinder home feed. */
     suspend fun newReleases(limit: Int = 20): List<SpotifyAlbum> =
-        withContext(Dispatchers.IO) {
-            val sections = homeSections()
-            val titled = sections
-                .filter { it.title.containsAny("new release", "what's new", "whats new", "new music") }
-                .flatMap { collect(it.items).albums.values }
-                .distinctBy { it.id }
-            val albums = titled.ifEmpty {
-                sections.flatMap { collect(it.items).albums.values }.distinctBy { it.id }
+        cachedShelf("newReleases:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                val titled = sections
+                    .filter { it.title.containsAny("new release", "what's new", "whats new", "new music") }
+                    .flatMap { collect(it.items).albums.values }
+                    .distinctBy { it.id }
+                val albums = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).albums.values }.distinctBy { it.id }
+                }
+                Log.d(TAG, "newReleases via home count=${albums.size} titled=${titled.size}")
+                albums.take(limit.coerceIn(1, 50))
             }
-            Log.d(TAG, "newReleases via home count=${albums.size} titled=${titled.size}")
-            albums.take(limit.coerceIn(1, 50))
+        }
+
+    /**
+     * Made For You (Daily Mix / Discover Weekly / Release Radar / …),
+     * from the Pathfinder home feed ONLY. This shelf used to be fed by
+     * REST browse/featured calls with the web-player bearer, which
+     * Spotify rate-limits (HTTP 429) — and every Home load re-asked, so
+     * the limit never cleared. Now: one shared cached home feed, this
+     * shelf cached on top of it, stale copy served on a 429 refresh.
+     */
+    suspend fun madeForYou(limit: Int = 20): List<SpotifyPlaylist> =
+        cachedShelf("madeForYou:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                fun List<SpotifyPlaylist>.usable() =
+                    filterNot { it.name.equals("Liked Songs", ignoreCase = true) }
+                val titled = sections
+                    .filter {
+                        it.title.containsAny(
+                            "made for you", "made for", "your mixes", "daily mix",
+                            "discover weekly", "release radar", "for you",
+                        )
+                    }
+                    .flatMap { collect(it.items).playlists.values }
+                    .distinctBy { it.id }
+                    .usable()
+                // No titled section this load: the personalised mixes are
+                // still in the feed, named as playlists (Daily Mix 01…).
+                val named = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).playlists.values }
+                        .filter {
+                            it.name.containsAny(
+                                "daily mix", "discover weekly", "release radar",
+                                "on repeat", "repeat rewind", "your top songs",
+                            )
+                        }
+                        .distinctBy { it.id }
+                        .usable()
+                }
+                Log.d(TAG, "madeForYou via home count=${named.size} titled=${titled.size}")
+                named.take(limit.coerceIn(1, 50))
+            }
         }
 
     /** Trending/featured playlists for Home, from the Pathfinder home feed. */
     suspend fun featuredPlaylists(limit: Int = 20): List<SpotifyPlaylist> =
-        withContext(Dispatchers.IO) {
-            val sections = homeSections()
-            fun List<SpotifyPlaylist>.usable() =
-                filterNot { it.name.equals("Liked Songs", ignoreCase = true) }
-            val titled = sections
-                .filter {
-                    it.title.containsAny(
-                        "chart", "trending", "featured", "made for you", "popular",
-                    )
-                }
-                .flatMap { collect(it.items).playlists.values }
-                .distinctBy { it.id }
-                .usable()
-            val playlists = titled.ifEmpty {
-                sections.flatMap { collect(it.items).playlists.values }
+        cachedShelf("featuredPlaylists:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val sections = homeSections()
+                fun List<SpotifyPlaylist>.usable() =
+                    filterNot { it.name.equals("Liked Songs", ignoreCase = true) }
+                val titled = sections
+                    .filter {
+                        it.title.containsAny(
+                            "chart", "trending", "featured", "popular",
+                        )
+                    }
+                    .flatMap { collect(it.items).playlists.values }
                     .distinctBy { it.id }
                     .usable()
+                val playlists = titled.ifEmpty {
+                    sections.flatMap { collect(it.items).playlists.values }
+                        .distinctBy { it.id }
+                        .usable()
+                }
+                Log.d(TAG, "featuredPlaylists via home count=${playlists.size} titled=${titled.size}")
+                playlists.take(limit.coerceIn(1, 50))
             }
-            Log.d(TAG, "featuredPlaylists via home count=${playlists.size} titled=${titled.size}")
-            playlists.take(limit.coerceIn(1, 50))
         }
 
-    /** Explore categories (Music, Mood, Workout, ...) from browseAll. */
+    /** Explore categories (Music, Mood, Workout, ...) from browseAll. Pathfinder-only. */
     suspend fun categories(limit: Int = 50): List<SpotifyCategory> =
-        withContext(Dispatchers.IO) {
-            val variables = buildJsonObject {
-                putJsonObject("pagePagination") {
-                    put("offset", 0)
-                    put("limit", 10)
+        cachedShelf("categories:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val variables = buildJsonObject {
+                    putJsonObject("pagePagination") {
+                        put("offset", 0)
+                        put("limit", 10)
+                    }
+                    putJsonObject("sectionPagination") {
+                        put("offset", 0)
+                        put("limit", 99)
+                    }
+                    put("browseEndUserIntegration", "INTEGRATION_WEB_PLAYER")
                 }
-                putJsonObject("sectionPagination") {
-                    put("offset", 0)
-                    put("limit", 99)
-                }
-                put("browseEndUserIntegration", "INTEGRATION_WEB_PLAYER")
-            }
-            val fromBrowse = runCatching { collect(gql("browseAll", variables)).categories.values.toList() }
-                .onFailure { Log.w(TAG, "categories browseAll failed (${it.message}); REST fallback") }
-                .getOrDefault(emptyList())
-            if (fromBrowse.isNotEmpty()) {
+                // No REST fallback: /browse/categories is deprecated and
+                // was a 429 source. A refused browseAll serves the stale
+                // shelf (cachedShelf) or throws with its real message.
+                val fromBrowse = collect(gql("browseAll", variables)).categories.values.toList()
                 Log.d(TAG, "categories via browseAll count=${fromBrowse.size}")
-                return@withContext fromBrowse.take(limit.coerceIn(1, 50))
+                fromBrowse.take(limit.coerceIn(1, 50))
             }
-            val root = get("$API/browse/categories?limit=${limit.coerceIn(1, 50)}")
-            val categories = root.obj("categories")?.arr("items").orEmpty()
-                .mapNotNull { element ->
-                    val item = element.jsonObject
-                    val id = item.str("id") ?: return@mapNotNull null
-                    val name = item.str("name")?.takeIf { it.isNotBlank() }
-                        ?: return@mapNotNull null
-                    SpotifyCategory(id, name, item.arr("icons")?.firstImageUrl())
-                }
-            Log.d(TAG, "categories via REST count=${categories.size}")
-            categories
         }
 
     /**
@@ -332,92 +504,74 @@ object SpotifyCatalog {
      * it) or a legacy REST category slug.
      */
     suspend fun categoryPlaylists(categoryId: String, limit: Int = 30): List<SpotifyPlaylist> =
-        withContext(Dispatchers.IO) {
-            val capped = limit.coerceIn(1, 50)
-            val uri = when {
-                categoryId.startsWith("spotify:") -> categoryId
-                categoryId.contains(":") -> "spotify:$categoryId"
-                else -> "spotify:page:$categoryId"
-            }
-            val pageVariables = buildJsonObject {
-                putJsonObject("pagePagination") {
-                    put("offset", 0)
-                    put("limit", 10)
+        cachedShelf("categoryPlaylists:$categoryId:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val capped = limit.coerceIn(1, 50)
+                val uri = when {
+                    categoryId.startsWith("spotify:") -> categoryId
+                    categoryId.contains(":") -> "spotify:$categoryId"
+                    else -> "spotify:page:$categoryId"
                 }
-                putJsonObject("sectionPagination") {
+                val pageVariables = buildJsonObject {
+                    putJsonObject("pagePagination") {
+                        put("offset", 0)
+                        put("limit", 10)
+                    }
+                    putJsonObject("sectionPagination") {
+                        put("offset", 0)
+                        put("limit", capped)
+                    }
+                    put("uri", uri)
+                    put("browseEndUserIntegration", "INTEGRATION_WEB_PLAYER")
+                    put("includeEpisodeContentRatingsV2", true)
+                }
+                val fromPage = runCatching { collect(gql("browsePage", pageVariables)).playlists.values.toList() }
+                    .onFailure {
+                        if (it is SpotifyRateLimitedException) throw it
+                        Log.w(TAG, "categoryPlaylists browsePage $uri failed: ${it.message}")
+                    }
+                    .getOrDefault(emptyList())
+                if (fromPage.isNotEmpty()) {
+                    Log.d(TAG, "categoryPlaylists $uri via browsePage count=${fromPage.size}")
+                    return@withContext fromPage.take(capped)
+                }
+                val sectionVariables = buildJsonObject {
+                    put("uri", uri.replace("spotify:page:", "spotify:section:"))
                     put("offset", 0)
                     put("limit", capped)
+                    put("includeEpisodeContentRatingsV2", true)
                 }
-                put("uri", uri)
-                put("browseEndUserIntegration", "INTEGRATION_WEB_PLAYER")
-                put("includeEpisodeContentRatingsV2", true)
-            }
-            val fromPage = runCatching { collect(gql("browsePage", pageVariables)).playlists.values.toList() }
-                .onFailure { Log.w(TAG, "categoryPlaylists browsePage $uri failed: ${it.message}") }
-                .getOrDefault(emptyList())
-            if (fromPage.isNotEmpty()) {
-                Log.d(TAG, "categoryPlaylists $uri via browsePage count=${fromPage.size}")
-                return@withContext fromPage.take(capped)
-            }
-            val sectionVariables = buildJsonObject {
-                put("uri", uri.replace("spotify:page:", "spotify:section:"))
-                put("offset", 0)
-                put("limit", capped)
-                put("includeEpisodeContentRatingsV2", true)
-            }
-            val fromSection = runCatching {
-                collect(gql("browseSection", sectionVariables)).playlists.values.toList()
-            }.onFailure { Log.w(TAG, "categoryPlaylists browseSection $uri failed: ${it.message}") }
-                .getOrDefault(emptyList())
-            if (fromSection.isNotEmpty()) {
+                // No REST fallback (deprecated browse endpoint, 429
+                // source): browseSection is the last word, stale cache
+                // covers a refusal.
+                val fromSection = collect(gql("browseSection", sectionVariables)).playlists.values.toList()
                 Log.d(TAG, "categoryPlaylists $uri via browseSection count=${fromSection.size}")
-                return@withContext fromSection.take(capped)
+                fromSection.take(capped)
             }
-            // Legacy REST category slug; throws with HTTP code when refused.
-            val playlists = collect(
-                get("$API/browse/categories/$categoryId/playlists?limit=$capped"),
-            ).playlists.values.toList()
-            Log.d(TAG, "categoryPlaylists $categoryId via REST count=${playlists.size}")
-            playlists
         }
 
     suspend fun savedAlbums(limit: Int = 30): List<SpotifyAlbum> =
-        withContext(Dispatchers.IO) {
-            val capped = limit.coerceIn(1, 50)
-            val fromLibrary = runCatching {
-                collect(SpotifyLibrary.libraryItems("Albums", capped)).albums.values.toList()
-            }.onFailure { Log.w(TAG, "savedAlbums libraryV3 failed (${it.message}); REST fallback") }
-                .getOrDefault(emptyList())
-            if (fromLibrary.isNotEmpty()) {
-                Log.d(TAG, "savedAlbums via libraryV3 count=${fromLibrary.size}")
-                return@withContext fromLibrary.take(capped)
+        cachedShelf("savedAlbums:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val capped = limit.coerceIn(1, 50)
+                // libraryV3 only — the old /me/albums REST fallback fired
+                // on every genuinely-empty library and fed the 429s.
+                val albums = collect(SpotifyLibrary.libraryItems("Albums", capped))
+                    .albums.values.toList()
+                Log.d(TAG, "savedAlbums via libraryV3 count=${albums.size}")
+                albums.take(capped)
             }
-            val albums = get("$API/me/albums?limit=$capped")
-                .arr("items").orEmpty()
-                .mapNotNull { element ->
-                    element.jsonObject.obj("album")
-                        ?.let { collect(it).albums.values.firstOrNull() }
-                }
-            Log.d(TAG, "savedAlbums via REST count=${albums.size}")
-            albums
         }
 
     suspend fun followedArtists(limit: Int = 30): List<SpotifyArtist> =
-        withContext(Dispatchers.IO) {
-            val capped = limit.coerceIn(1, 50)
-            val fromLibrary = runCatching {
-                collect(SpotifyLibrary.libraryItems("Artists", capped)).artists.values.toList()
-            }.onFailure { Log.w(TAG, "followedArtists libraryV3 failed (${it.message}); REST fallback") }
-                .getOrDefault(emptyList())
-            if (fromLibrary.isNotEmpty()) {
-                Log.d(TAG, "followedArtists via libraryV3 count=${fromLibrary.size}")
-                return@withContext fromLibrary.take(capped)
+        cachedShelf("followedArtists:$limit", SHELF_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val capped = limit.coerceIn(1, 50)
+                val artists = collect(SpotifyLibrary.libraryItems("Artists", capped))
+                    .artists.values.toList()
+                Log.d(TAG, "followedArtists via libraryV3 count=${artists.size}")
+                artists.take(capped)
             }
-            val artists = get("$API/me/following?type=artist&limit=$capped")
-                .obj("artists")?.arr("items").orEmpty()
-                .mapNotNull { collect(it).artists.values.firstOrNull() }
-            Log.d(TAG, "followedArtists via REST count=${artists.size}")
-            artists
         }
 
     /** Every track of an album; album tracks carry no cover of their own. */
@@ -425,6 +579,14 @@ object SpotifyCatalog {
         albumId: String,
         albumName: String? = null,
         imageUrl: String? = null,
+    ): List<SpotifyTrack> = cachedShelf("albumTracks:$albumId", ARTIST_TTL_MS) {
+        albumTracksUncached(albumId, albumName, imageUrl)
+    }
+
+    private suspend fun albumTracksUncached(
+        albumId: String,
+        albumName: String?,
+        imageUrl: String?,
     ): List<SpotifyTrack> = withContext(Dispatchers.IO) {
         val collected = mutableListOf<SpotifyTrack>()
         var offset = 0
@@ -438,13 +600,12 @@ object SpotifyCatalog {
             }
             val page = runCatching { collect(gql("getAlbum", variables)).tracks.values.toList() }
                 .onFailure {
+                    if (it is SpotifyRateLimitedException) throw it
                     Log.w(TAG, "albumTracks getAlbum $albumId offset=$offset failed: ${it.message}")
                     pathfinderFailed = true
                 }
                 .getOrDefault(emptyList())
             if (pathfinderFailed) break
-            // The album node itself is not a track; only its track list
-            // walks into the bag, in response order.
             val fresh = page.filterNot { track -> collected.any { it.id == track.id } }
             collected += fresh
             if (page.size < 50 || fresh.isEmpty()) break
@@ -456,6 +617,8 @@ object SpotifyCatalog {
                 it.copy(album = it.album ?: albumName, imageUrl = it.imageUrl ?: imageUrl)
             }
         }
+        // Pathfinder refused/empty: gated REST last resort (429 cooldown
+        // in execute()), stale cache in cachedShelf covers a refusal.
         val rest = mutableListOf<SpotifyTrack>()
         var next: String? = "$API/albums/$albumId/tracks?limit=50"
         while (next != null) {
@@ -470,33 +633,72 @@ object SpotifyCatalog {
         rest
     }
 
-    suspend fun artistTopTracks(artistId: String): List<SpotifyTrack> =
-        withContext(Dispatchers.IO) {
-            val variables = buildJsonObject {
-                put("uri", "spotify:artist:$artistId")
-                put("locale", "")
-                put("preReleaseV2", true)
-                put("includePrerelease", true)
-            }
-            val fromOverview = runCatching {
-                // Prefer the discography.topTracks subtree when present so
-                // pinned/related tracks elsewhere on the page stay out.
+    /**
+     * Full Spotify artist page from ONE queryArtistOverview (Pathfinder,
+     * cached, stale-on-429): top tracks, the discography releases under
+     * `discography`, and every track on those releases (getAlbum per
+     * release, sequentially and each cached, so opening an artist is a
+     * handful of calls once — not a burst on every visit). A 429 midway
+     * through the discography stops the walk and returns what is
+     * already in hand rather than emptying the page.
+     */
+    suspend fun artistPage(artistId: String, artistName: String? = null): SpotifyArtistPage =
+        cachedShelf("artistPage:$artistId", ARTIST_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val variables = buildJsonObject {
+                    put("uri", "spotify:artist:$artistId")
+                    put("locale", "")
+                    put("preReleaseV2", true)
+                    put("includePrerelease", true)
+                }
                 val root = gql("queryArtistOverview", variables)
-                val topTracks = findObject(root) { it.obj("topTracks")?.arr("items") != null }
+                val topNode = findObject(root) { it.obj("topTracks")?.arr("items") != null }
                     ?.obj("topTracks")
-                collect(topTracks ?: root).tracks.values.toList()
-            }.onFailure {
-                Log.w(TAG, "artistTopTracks queryArtistOverview $artistId failed (${it.message}); REST fallback")
-            }.getOrDefault(emptyList())
-            if (fromOverview.isNotEmpty()) {
-                Log.d(TAG, "artistTopTracks $artistId via queryArtistOverview count=${fromOverview.size}")
-                return@withContext fromOverview.take(10)
+                val top = collect(topNode ?: root).tracks.values.toList().take(10)
+                // Releases only from the discography subtree — collecting
+                // the whole response would fold in "fans also like"
+                // albums billed to other artists.
+                val discography = findObject(root) { it.obj("discography") != null }
+                    ?.obj("discography")
+                var albums = collect(discography).albums.values.toList()
+                if (albums.isEmpty() && !artistName.isNullOrBlank()) {
+                    albums = collect(root).albums.values
+                        .filter { it.artist.contains(artistName, ignoreCase = true) }
+                }
+                albums = albums.distinctBy { it.id }
+                val all = LinkedHashMap<String, SpotifyTrack>()
+                top.forEach { all.putIfAbsent(it.id, it) }
+                var walked = 0
+                for (album in albums) {
+                    if (all.size >= ARTIST_TRACK_CAP) break
+                    try {
+                        albumTracks(album.id, album.name, album.imageUrl)
+                            .forEach { all.putIfAbsent(it.id, it) }
+                        walked++
+                    } catch (failure: SpotifyRateLimitedException) {
+                        Log.w(
+                            TAG,
+                            "artistPage $artistId discography walk stopped at " +
+                                "$walked/${albums.size} albums: ${failure.message}",
+                        )
+                        break
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        Log.w(TAG, "artistPage album ${album.id} failed: ${failure.message}")
+                    }
+                }
+                Log.d(
+                    TAG,
+                    "artistPage $artistId via queryArtistOverview top=${top.size} " +
+                        "albums=${albums.size} walked=$walked tracks=${all.size}",
+                )
+                SpotifyArtistPage(top, all.values.toList(), albums)
             }
-            val tracks = collect(get("$API/artists/$artistId/top-tracks?market=from_token"))
-                .tracks.values.toList()
-            Log.d(TAG, "artistTopTracks $artistId via REST count=${tracks.size}")
-            tracks
         }
+
+    suspend fun artistTopTracks(artistId: String): List<SpotifyTrack> =
+        artistPage(artistId).topTracks
 
     suspend fun isLiked(trackId: String): Boolean = withContext(Dispatchers.IO) {
         val variables = buildJsonObject {
@@ -665,6 +867,11 @@ object SpotifyCatalog {
             try {
                 return SpotifyLibrary.pathfinder(operation, firstHash, variables)
             } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: SpotifyRateLimitedException) {
+                // Rate-limited: refreshing hashes (up to 14 bundle
+                // fetches) and retrying is exactly the hammering that
+                // keeps a 429 alive. Surface it; callers serve stale.
                 throw failure
             } catch (failure: Exception) {
                 firstFailure = failure
@@ -839,11 +1046,23 @@ object SpotifyCatalog {
 
     private class HomeSection(val title: String, val items: JsonElement)
 
-    /** The home feed, shared by the home shelves for a minute. */
+    /**
+     * The home feed, shared by every home shelf. Fresh for five
+     * minutes; after that a refresh is attempted, but a refusal (429
+     * above all) serves the stale feed instead of failing every shelf,
+     * and a failed refresh with nothing cached parks re-asks for 30s
+     * so eight parallel shelves cannot stampede a dead endpoint.
+     */
     private suspend fun homeRoot(): JsonObject = homeMutex.withLock {
         val cached = homeCache
-        if (cached != null && System.currentTimeMillis() - cached.first < 60_000L) {
+        val now = System.currentTimeMillis()
+        if (cached != null && cached.first != 0L && now - cached.first < SHELF_TTL_MS) {
             return@withLock cached.second
+        }
+        if (cached == null && homeFailureAt != 0L && now - homeFailureAt < 30_000L) {
+            throw IllegalStateException(
+                "Spotify home feed recently failed; not re-asking yet",
+            )
         }
         val variables = buildJsonObject {
             put("timeZone", TimeZone.getDefault().id)
@@ -854,14 +1073,27 @@ object SpotifyCatalog {
             put("includeHomeChapterVideoCards", false)
             put("includeEpisodeContentRatingsV2", true)
         }
-        val root = gql("home", variables)
-        homeCache = System.currentTimeMillis() to root
-        val sections = homeSectionsOf(root)
-        Log.d(
-            TAG,
-            "home sections=${sections.size} titles=${sections.map { it.title }.take(12)}",
-        )
-        root
+        try {
+            val root = gql("home", variables)
+            homeCache = System.currentTimeMillis() to root
+            homeFailureAt = 0L
+            val sections = homeSectionsOf(root)
+            Log.d(
+                TAG,
+                "home sections=${sections.size} titles=${sections.map { it.title }.take(12)}",
+            )
+            root
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            homeFailureAt = System.currentTimeMillis()
+            if (cached != null) {
+                Log.w(TAG, "home refresh failed (${failure.message}); serving stale home feed")
+                cached.second
+            } else {
+                throw failure
+            }
+        }
     }
 
     private suspend fun homeSections(): List<HomeSection> = homeSectionsOf(homeRoot())
@@ -1137,6 +1369,9 @@ object SpotifyCatalog {
         execute(Request.Builder().url(url).get())
 
     private suspend fun execute(builder: Request.Builder): JsonObject {
+        // Same shared 429 gate as Pathfinder: a REST call during the
+        // cooldown never reaches the network.
+        SpotifyLibrary.throwIfRateLimited("REST")
         val request = builder
             .apply { headers().forEach { (name, value) -> header(name, value) } }
             .build()
@@ -1144,6 +1379,16 @@ object SpotifyCatalog {
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
             Log.d(TAG, "REST $endpoint HTTP ${response.code}")
+            if (response.code == 429) {
+                val cooldown = SpotifyLibrary.noteRateLimited(
+                    SpotifyLibrary.retryAfterMs(response.header("Retry-After")),
+                )
+                throw SpotifyRateLimitedException(
+                    cooldown,
+                    "Spotify REST $endpoint rate-limited (HTTP 429); " +
+                        "retry in ${cooldown / 1000}s",
+                )
+            }
             if (!response.isSuccessful) {
                 val detail = payload.replace(Regex("\\s+"), " ").take(300)
                 Log.w(TAG, "REST $endpoint failed HTTP ${response.code}: $detail")

@@ -144,6 +144,26 @@ fun BitChordTheme(
     font: AppFont = AppFont.DEFAULT,
     content: @Composable () -> Unit,
 ) {
+    // Keep the window itself painted the theme background. The XML
+    // windowBackground is fixed black; anything revealed past the
+    // Compose root (overscroll, edge-to-edge insets, theme switch)
+    // must match the page, never flash white/black against it.
+    val view = LocalView.current
+    val windowBackground = if (darkTheme) DarkColors.background else LightColors.background
+    SideEffect {
+        if (!view.isInEditMode) {
+            findWindow(view)?.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(
+                    android.graphics.Color.argb(
+                        (windowBackground.alpha * 255).toInt(),
+                        (windowBackground.red * 255).toInt(),
+                        (windowBackground.green * 255).toInt(),
+                        (windowBackground.blue * 255).toInt(),
+                    ),
+                ),
+            )
+        }
+    }
     MaterialTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = when (font) {
