@@ -146,7 +146,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * is gated off those tabs. Not connected (or primary off) falls back to
      * the old YouTube Music catalogue so the app is never dead.
      */
-    private fun spotifyPrimary(): Boolean = AppSettings.spotifyPrimaryActive
+    private fun spotifyPrimary(): Boolean =
+        AppSettings.spotifySpdcToken.value.isNotBlank()
 
     /** videoId -> Spotify track id, for rows matched this session. */
     private val spotifyIdByVideoId = ConcurrentHashMap<String, String>()
@@ -2220,7 +2221,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * may have changed; loads only the first time, or for a different listener.
      */
     fun onMixesShown() {
-        if (!_signedIn.value) return
+        if (!spotifyPrimary()) return
         if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
     }
 
@@ -2235,6 +2236,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
+        if (!spotifyPrimary()) {
+            _explore.value = UiState.Error(text(R.string.spotify_sign_in))
+            return
+        }
         if (spotifyPrimary()) {
             val categories = runCatching { SpotifyCatalog.categories() }
                 .getOrDefault(emptyList())
@@ -2246,6 +2251,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
         }
+        _explore.value = UiState.Error(text(R.string.nothing_to_explore))
+        return
+        @Suppress("UNREACHABLE_CODE")
         val state = YtMusicRepository.moodAndGenres().fold(
             onSuccess = { sections ->
                 if (sections.isEmpty()) {
@@ -2333,6 +2341,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadHome() {
+        if (!spotifyPrimary()) {
+            // Signed out: Home presents the Spotify sign-in (HomeScreen's
+            // signed-out card), never YouTube trending/albums.
+            homeLoadGeneration.incrementAndGet()
+            homeContinuation = null
+            _homeLoadingMore.value = false
+            _homeRecentlyPlayedLoading.value = false
+            _homePendingShelves.value = 0
+            _topPicks.value = emptyList()
+            _topPicksLoading.value = false
+            _home.value = UiState.Success(emptyList())
+            return
+        }
         if (spotifyPrimary()) {
             loadSpotifyHome(refresh = false)
             return
@@ -2503,11 +2524,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }.getOrNull()
             if (generation != homeLoadGeneration.get()) return@launch
             if (shelves.isNullOrEmpty()) {
-                Log.w("BitChord", "Spotify home failed; falling back to YouTube home")
+                Log.w("BitChord", "Spotify home failed; no YouTube fallback presented")
                 if (_home.value !is UiState.Success) {
-                    // Re-enter through the YouTube path exactly once.
-                    _home.value = UiState.Loading
-                    loadHomeYouTubeFallback()
+                    _home.value = UiState.Error(text(R.string.spotify_sign_in))
                 }
                 return@launch
             }
@@ -2677,9 +2696,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshHome(identity: String?) {
         if (spotifyPrimary()) {
             loadSpotifyHome(refresh = true)
-            return
         }
-        refreshHomeYouTube(identity)
+        // Signed out: nothing to refresh; Home shows Spotify sign-in.
     }
 
     private suspend fun refreshHomeYouTube(identity: String?) = coroutineScope {
@@ -2734,10 +2752,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { fetchSpotifyLibrary() }
             return
         }
-        if (!_signedIn.value) return
-        val identity = listenerKey()
-        _library.value = UiState.Loading
-        viewModelScope.launch { fetchLibrary(identity) }
+        _library.value = UiState.Error(text(R.string.spotify_sign_in))
     }
 
     /**
@@ -2825,12 +2840,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }.getOrNull()
         if (page == null || page.isEmpty) {
-            Log.w("BitChord", "Spotify library failed; falling back to YouTube library")
-            if (_signedIn.value) {
-                fetchLibrary(listenerKey())
-            } else {
-                _library.value = UiState.Error(text(R.string.library_empty))
-            }
+            Log.w("BitChord", "Spotify library failed; no YouTube fallback presented")
+            _library.value = UiState.Error(text(R.string.library_empty))
             return
         }
         _library.value = UiState.Success(page)
@@ -3243,7 +3254,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@collectLatest
                 }
 
-                if (request.filter.requiresAuth && !_signedIn.value) {
+                if (request.filter.requiresAuth && !spotifyPrimary()) {
                     _results.value = UiState.Error(text(R.string.library_sign_in_description))
                     return@collectLatest
                 }
@@ -3261,7 +3272,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // are pending Spotify rows; tapping resolves the audio
                 // match. A Spotify failure falls back to YouTube search,
                 // logged — never a dead Search tab.
-                if (spotifyPrimary() && _searchSource.value == SearchSource.YOUTUBE) {
+                if (_searchSource.value == SearchSource.YOUTUBE) {
+                    if (!spotifyPrimary()) {
+                        _results.value = UiState.Error(text(R.string.spotify_sign_in))
+                        return@collectLatest
+                    }
                     val spotifyRows = runCatching {
                         spotifySearchRows(request.query, request.filter)
                     }.getOrNull()
@@ -3275,7 +3290,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         _results.value = UiState.Success(spotifyRows)
                         return@collectLatest
                     }
-                    Log.w("BitChord", "Spotify search failed/empty; falling back to YouTube search")
+                    Log.w("BitChord", "Spotify search failed/empty; no YouTube fallback presented")
+                    _results.value = UiState.Error(text(R.string.spotify_sign_in))
+                    return@collectLatest
                 }
                 // Signed in whenever there is an account: YouTube ranks a
                 // search by the listener's history, and an anonymous one is
@@ -3343,7 +3360,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // and a late answer writing to it would reopen the suggestions over
         // the results the user is by then reading.
         fun stillWanted(input: String) =
-            _query.value == input && !searchSubmitted && !spotifyPrimary()
+            false
 
         suggestRequests
             .debounce(SUGGEST_DEBOUNCE_MS)
@@ -3368,7 +3385,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         suggestRequests
             .debounce(TYPEAHEAD_MEDIA_DEBOUNCE_MS)
             .collectLatest { input ->
-                if (input.isBlank() || spotifyPrimary()) {
+                if (true) {
                     _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }

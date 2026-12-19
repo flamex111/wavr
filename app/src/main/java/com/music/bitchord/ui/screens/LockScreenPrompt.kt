@@ -12,15 +12,18 @@ import android.provider.Settings
 import com.music.bitchord.data.settings.AppSettings
 
 /**
- * Asks for the lock-screen player's permissions without waiting for a tap in Settings.
- * One system page per resume, each asked once only, so it never nags. What stays denied shows
- * as "needs setup" on the Settings row.
+ * Lock-screen player permissions, asked only after onboarding is done and
+ * only when the listener has turned the lock player on themselves
+ * (opt-in, off by default). A new install's first open never sees the
+ * background/battery system popup over the welcome pages.
  */
 object LockScreenPrompt {
+
     private const val FILE = "lockscreen_prompt"
 
     fun maybeAsk(activity: Activity) {
         runCatching {
+            if (!AppSettings.onboardingComplete.value) return
             if (!AppSettings.lockScreenPlayer.value || isTv(activity)) return
             val prefs = activity.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             val pkg = Uri.parse("package:${activity.packageName}")
@@ -28,7 +31,8 @@ object LockScreenPrompt {
                 Triple("overlay", Settings.canDrawOverlays(activity), Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
                 Triple(
                     "battery",
-                    activity.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(activity.packageName) == true,
+                    activity.getSystemService(PowerManager::class.java)
+                        ?.isIgnoringBatteryOptimizations(activity.packageName) == true,
                     Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
                 ),
             )
@@ -41,6 +45,7 @@ object LockScreenPrompt {
     }
 
     private fun isTv(context: Context): Boolean =
-        context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+        context.getSystemService(UiModeManager::class.java)?.currentModeType ==
+            Configuration.UI_MODE_TYPE_TELEVISION ||
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 }

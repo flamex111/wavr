@@ -1,22 +1,21 @@
 package com.music.bitchord.ui.onboarding
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -54,20 +52,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -75,42 +73,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.music.bitchord.R
-import com.music.bitchord.data.backup.DriveAuth
-import com.music.bitchord.data.backup.DriveBackup
 import com.music.bitchord.sharedui.resources.Res
-import com.music.bitchord.sharedui.resources.ic_google_g
 import com.music.bitchord.sharedui.resources.ic_logo
-import org.jetbrains.compose.resources.painterResource
 import com.music.bitchord.ui.icons.BitChordIcons
-import com.music.bitchord.ui.player.MeshGradientBackground
-import com.music.bitchord.ui.player.MESH_CYCLE_MILLIS
-import com.music.bitchord.ui.player.MeshPalette
-import com.music.bitchord.ui.player.WelcomeMeshPalettes
-import com.music.bitchord.ui.player.cyclingMeshPalette
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
- * The welcome pages: a name for Listen Together, the YouTube sign-in, then
- * Google Drive backup — so a reinstall restores Wrapped instead of zeroing it.
- *
- * Shown once — to new installs and, because the flag it sets is new, to anyone
- * updating from a build without it. The second page is skipped for an account
- * that is already signed in; asking somebody to connect what is connected
- * reads as the app having forgotten them.
- *
- * Always drawn dark, whatever the theme, for the same reason Replay is: the
- * mesh is colour, and white type is what sits on colour.
+ * wavr welcome (1.11.46): name, then Connect Spotify. No YouTube account
+ * page and no background/battery permission ask here — YouTube is only
+ * the internal official-video source and is never presented. Animated
+ * waves/equalizer in wavr's own black-and-gold theme (Spotishit-style
+ * motion, reimplemented; no code copied).
  */
 @Composable
 fun OnboardingScreen(
     signedIn: Boolean,
     initialName: String,
-    /** Saves the party name. Called on Next, before the second page. */
     onNameChosen: (String) -> Unit,
-    /** Opens the Google sign-in. The caller finishes onboarding once it lands. */
     onSignIn: () -> Unit,
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
@@ -118,52 +99,24 @@ fun OnboardingScreen(
     var page by rememberSaveable { mutableIntStateOf(PAGE_NAME) }
     var name by rememberSaveable { mutableStateOf(initialName) }
     val focusManager = LocalFocusManager.current
-
     BackHandler(enabled = page > PAGE_NAME) { page -= 1 }
-    // Drive already connected and set up (an update, not a reinstall): the
-    // backup page would only ask for what is done, so it is skipped.
-    val driveReady = DriveBackup.settings.value.let { it.account != null && !it.needsDevice }
-    val afterAccount: () -> Unit = { if (driveReady) onFinish() else page = PAGE_BACKUP }
-    // "Sign in with Google" goes through the app's own sign-in WebView, raised
-    // over this page; the account landing is what ends the welcome.
     LaunchedEffect(signedIn, page) {
-        if (signedIn && page == PAGE_CONNECT) afterAccount()
+        if (signedIn && page == PAGE_CONNECT) onFinish()
     }
-
-    // The mesh never settles on one palette: each crossfade is as long as the
-    // hold, so one runs straight into the next.
-    val palette = cyclingMeshPalette(if (page == PAGE_NAME) WelcomeMeshPalettes else ConnectPalettes)
-
     Box(
-        modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            // Swallows every touch the pages don't, so nothing reaches the app
-            // laid out underneath — and a tap on the backdrop puts the keyboard
-            // away, which is where a thumb goes to dismiss one.
+        modifier.fillMaxSize().background(Color.Black)
             .pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
     ) {
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = page,
-            continuous = true,
-            driftMillis = 6_000,
-            colorFadeMillis = MESH_CYCLE_MILLIS,
-        )
-        // The mesh carries its own light scrim for a player's controls; two
-        // full-width buttons and a paragraph want the foot of it a shade deeper.
+        AnimatedWaves(page)
         Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.05f),
-                        0.55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.45f),
-                    ),
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.Black.copy(alpha = 0.10f),
+                    0.55f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.55f),
                 ),
+            ),
         )
-
         AnimatedContent(
             targetState = page,
             transitionSpec = {
@@ -175,84 +128,124 @@ fun OnboardingScreen(
                     )
             },
             label = "onboardingPage",
-            modifier = Modifier
-                .fillMaxSize()
-                .systemBarsPadding()
-                .imePadding(),
+            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding(),
         ) { shown ->
-            OnboardingPage {
-                when (shown) {
-                    PAGE_NAME -> NamePage(
-                        name = name,
-                        onNameChange = { name = it.take(NAME_LIMIT) },
-                        onNext = next@{
-                            val chosen = name.trim()
-                            if (chosen.isEmpty()) return@next
-                            focusManager.clearFocus()
-                            onNameChosen(chosen)
-                            if (signedIn) afterAccount() else page = PAGE_CONNECT
-                        },
-                    )
-                    PAGE_CONNECT -> ConnectPage(
-                        onBack = { page = PAGE_NAME },
-                        onSignIn = onSignIn,
-                        onSkip = afterAccount,
-                    )
-                    else -> BackupPage(
-                        onBack = { page = if (signedIn) PAGE_NAME else PAGE_CONNECT },
-                        onDone = onFinish,
-                    )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier.fillMaxSize().widthIn(max = 520.dp).padding(horizontal = 28.dp),
+                ) {
+                    when (shown) {
+                        PAGE_NAME -> NamePage(
+                            name = name,
+                            onNameChange = { name = it.take(NAME_LIMIT) },
+                            onNext = next@{
+                                val chosen = name.trim()
+                                if (chosen.isEmpty()) return@next
+                                focusManager.clearFocus()
+                                onNameChosen(chosen)
+                                if (signedIn) onFinish() else page = PAGE_CONNECT
+                            },
+                        )
+                        else -> ConnectPage(
+                            onBack = { page = PAGE_NAME },
+                            onSignIn = onSignIn,
+                            onSkip = onFinish,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** The column every page is laid out in, capped so a tablet doesn't stretch it. */
+/** Layered sine waves + equalizer bars, drifting forever, gold on black. */
 @Composable
-private fun OnboardingPage(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .widthIn(max = 520.dp)
-                .padding(horizontal = 28.dp),
-            content = content,
+private fun AnimatedWaves(page: Int) {
+    val transition = rememberInfiniteTransition(label = "wavrWaves")
+    val phase by transition.animateFloat(
+        initialValue = 0f, targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(9_000, easing = LinearEasing), RepeatMode.Restart),
+        label = "wavePhase",
+    )
+    val pulse by transition.animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2_600, easing = LinearEasing), RepeatMode.Reverse),
+        label = "wavePulse",
+    )
+    Canvas(Modifier.fillMaxSize()) {
+        val gold = Color(0xFFD8C39A)
+        val spotify = Color(0xFF1DB954)
+        // Soft glow orbs.
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(gold.copy(alpha = 0.20f + 0.08f * pulse), Color.Transparent),
+                center = Offset(size.width * 0.82f, size.height * 0.10f),
+                radius = size.width * 0.75f,
+            ),
+            radius = size.width * 0.75f,
+            center = Offset(size.width * 0.82f, size.height * 0.10f),
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ColumnScope.NamePage(
-    name: String,
-    onNameChange: (String) -> Unit,
-    onNext: () -> Unit,
-) {
-    // With the keyboard up there is room for the title or the logo, not both;
-    // the title is the one that says where you are.
-    val keyboardUp = WindowInsets.isImeVisible
-    AnimatedVisibility(
-        visible = !keyboardUp,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
-    ) {
-        Column {
-            Spacer(Modifier.height(56.dp))
-            Image(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                modifier = Modifier.size(width = 46.dp, height = 30.dp),
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf((if (page == PAGE_CONNECT) spotify else gold).copy(alpha = 0.14f), Color.Transparent),
+                center = Offset(size.width * 0.08f, size.height * 0.42f),
+                radius = size.width * 0.65f,
+            ),
+            radius = size.width * 0.65f,
+            center = Offset(size.width * 0.08f, size.height * 0.42f),
+        )
+        // Three drifting wave lines across the upper half.
+        for (layer in 0..2) {
+            val baseY = size.height * (0.20f + layer * 0.055f)
+            val amp = size.height * (0.028f + layer * 0.010f) * (0.8f + 0.4f * pulse)
+            val path = Path()
+            var x = 0f
+            while (x <= size.width) {
+                val y = baseY + amp * sin(phase + layer * 1.3f + x / size.width * (2.2f + layer * 0.7f) * PI.toFloat())
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += 14f
+            }
+            drawPath(
+                path,
+                color = gold.copy(alpha = 0.34f - layer * 0.09f),
+                style = Stroke(width = 3.2f - layer * 0.7f),
+            )
+        }
+        // Equalizer bars along the lower third.
+        val bars = 28
+        val barW = size.width / (bars * 1.9f)
+        for (i in 0 until bars) {
+            val h = size.height * 0.05f *
+                (0.35f + 0.65f * kotlin.math.abs(sin(phase * 1.7f + i * 0.55f)))
+            val left = size.width * 0.06f + i * (size.width * 0.88f / bars)
+            val top = size.height * 0.66f - h
+            drawRoundRect(
+                color = (if (page == PAGE_CONNECT && i % 5 == 0) spotify else gold)
+                    .copy(alpha = 0.20f),
+                topLeft = Offset(left, top),
+                size = androidx.compose.ui.geometry.Size(barW, h),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(barW / 2f, barW / 2f),
             )
         }
     }
+}
+
+@Composable
+private fun ColumnScope.NamePage(name: String, onNameChange: (String) -> Unit, onNext: () -> Unit) {
+    val keyboardUp = WindowInsets.isImeVisible
+    if (!keyboardUp) {
+        Spacer(Modifier.height(56.dp))
+        Image(
+            painter = painterResource(Res.drawable.ic_logo),
+            contentDescription = null,
+            modifier = Modifier.size(width = 46.dp, height = 30.dp),
+        )
+    }
     Spacer(Modifier.height(24.dp))
-    Title(stringResource(R.string.onboarding_title))
-
+    Title("Millions of songs,\nstream on wavr")
     Spacer(Modifier.weight(1f))
-
     Text(
-        text = stringResource(R.string.onboarding_name_prompt),
+        text = "What should we call you?",
         style = MaterialTheme.typography.titleMedium,
         fontSize = 17.sp,
         color = Color.White.copy(alpha = 0.78f),
@@ -262,276 +255,72 @@ private fun ColumnScope.NamePage(
     NameField(value = name, onValueChange = onNameChange, onDone = onNext)
     Spacer(Modifier.height(10.dp))
     Text(
-        text = stringResource(R.string.onboarding_name_footer),
+        text = "Friends see this when you Listen Together. You can change it later in Settings.",
         style = MaterialTheme.typography.bodyMedium,
         color = Color.White.copy(alpha = 0.55f),
         modifier = Modifier.padding(horizontal = 4.dp),
     )
     Spacer(Modifier.height(28.dp))
-    PillButton(
-        label = stringResource(R.string.onboarding_next),
-        onClick = onNext,
-        enabled = name.isNotBlank(),
-        primary = true,
-    )
+    PillButton(label = "Next", onClick = onNext, enabled = name.isNotBlank(), primary = true)
     Spacer(Modifier.height(16.dp))
 }
 
 @Composable
-private fun ColumnScope.ConnectPage(
-    onBack: () -> Unit,
-    onSignIn: () -> Unit,
-    onSkip: () -> Unit,
-) {
+private fun ColumnScope.ConnectPage(onBack: () -> Unit, onSignIn: () -> Unit, onSkip: () -> Unit) {
     Spacer(Modifier.height(16.dp))
     BackButton(onBack)
     Spacer(Modifier.height(20.dp))
-    Title(stringResource(R.string.onboarding_connect_title))
+    Title("Connect your\nSpotify account")
     Spacer(Modifier.height(14.dp))
     Text(
-        text = stringResource(R.string.onboarding_connect_body),
+        text = "Your playlists, Liked Songs, recently played, new releases and " +
+            "trending — all in wavr, in lossless where it counts. Sign in once; " +
+            "wavr keeps you signed in.",
         style = MaterialTheme.typography.bodyLarge,
         fontSize = 17.sp,
         lineHeight = 23.sp,
         color = Color.White.copy(alpha = 0.72f),
     )
-
     Spacer(Modifier.weight(1f))
-
-    PillButton(
-        label = stringResource(R.string.onboarding_sign_in_google),
-        onClick = onSignIn,
-        primary = true,
-        leading = {
-            Image(
-                painter = painterResource(Res.drawable.ic_google_g),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-        },
-    )
+    PillButton(label = "Sign in with Spotify", onClick = onSignIn, primary = true)
     Spacer(Modifier.height(12.dp))
-    PillButton(
-        label = stringResource(R.string.onboarding_skip_sign_in),
-        onClick = onSkip,
-        primary = false,
-    )
+    PillButton(label = "Skip for now", onClick = onSkip, primary = false)
     Spacer(Modifier.height(16.dp))
 }
 
-
-/**
- * Google Drive backup, offered while the phone is still new: connecting here
- * is what makes a later reinstall restore Wrapped, liked settings and
- * listening instead of starting from zero. One backup in Drive restores
- * itself; several ask which phone this is. Skipping stays one tap, and
- * Settings -> Backup and Restore can connect any time later.
- */
-@Composable
-private fun ColumnScope.BackupPage(
-    onBack: () -> Unit,
-    onDone: () -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val settings by DriveBackup.settings.collectAsStateWithLifecycle()
-    val devices by DriveBackup.devices.collectAsStateWithLifecycle()
-    val progress by DriveBackup.progress.collectAsStateWithLifecycle()
-    val result by DriveBackup.result.collectAsStateWithLifecycle()
-    var error by remember { mutableStateOf<String?>(null) }
-    var autoRestoreStarted by rememberSaveable { mutableStateOf(false) }
-    val available = remember { DriveAuth.available(context) }
-    val running = progress != DriveBackup.Progress.Idle
-    val connected = settings.account != null
-    val ready = connected && !settings.needsDevice
-    val found = (devices as? DriveBackup.Devices.Loaded)?.list.orEmpty()
-
-    // A single backup in Drive can only be this phone's old self: restore it
-    // without making the listener pick from a list of one.
-    LaunchedEffect(connected, settings.needsDevice, devices) {
-        if (connected && settings.needsDevice && !autoRestoreStarted && found.size == 1) {
-            autoRestoreStarted = true
-            DriveBackup.restoreAs(context, found.single())
-        }
-    }
-
-    val consent = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { answer ->
-        if (answer.resultCode != Activity.RESULT_OK && answer.data == null) {
-            return@rememberLauncherForActivityResult
-        }
-        scope.launch {
-            try {
-                DriveBackup.finishSignIn(context, answer.data)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = if (DriveAuth.isUnregistered(e)) {
-                    context.getString(
-                        R.string.drive_connect_unregistered,
-                        context.packageName,
-                        DriveAuth.signingSha1(context) ?: "?",
-                    )
-                } else {
-                    e.message ?: context.getString(R.string.unknown_error)
-                }
-            }
-        }
-    }
-
-    fun connect() {
-        error = null
-        scope.launch {
-            try {
-                when (val outcome = DriveBackup.beginSignIn(context)) {
-                    is DriveAuth.Outcome.Granted -> DriveBackup.signedIn(context, outcome.accessToken)
-                    is DriveAuth.Outcome.NeedsConsent ->
-                        consent.launch(IntentSenderRequest.Builder(outcome.intent.intentSender).build())
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                error = if (DriveAuth.isUnregistered(e)) {
-                    context.getString(
-                        R.string.drive_connect_unregistered,
-                        context.packageName,
-                        DriveAuth.signingSha1(context) ?: "?",
-                    )
-                } else {
-                    e.message ?: context.getString(R.string.unknown_error)
-                }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-    BackButton(onBack)
-    Spacer(Modifier.height(20.dp))
-    Title(stringResource(R.string.onboarding_backup_title))
-    Spacer(Modifier.height(14.dp))
-    Text(
-        text = stringResource(R.string.onboarding_backup_body),
-        style = MaterialTheme.typography.bodyLarge,
-        fontSize = 17.sp,
-        lineHeight = 23.sp,
-        color = Color.White.copy(alpha = 0.72f),
-    )
-    val status = when {
-        !available -> stringResource(R.string.drive_backup_unavailable)
-        running -> stringResource(R.string.onboarding_backup_restoring)
-        result is DriveBackup.Result.Restored -> stringResource(R.string.onboarding_backup_restored)
-        ready -> stringResource(R.string.onboarding_backup_on, settings.account.orEmpty())
-        connected && found.size > 1 -> stringResource(R.string.onboarding_backup_choose)
-        error != null -> error.orEmpty()
-        else -> null
-    }
-    if (status != null) {
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = status,
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.85f),
-        )
-    }
-
-    Spacer(Modifier.weight(1f))
-
-    if (connected && settings.needsDevice && found.size > 1 && !running) {
-        found.forEach { device ->
-            PillButton(
-                label = stringResource(R.string.onboarding_backup_restore_as, device.name),
-                onClick = { DriveBackup.restoreAs(context, device) },
-                primary = true,
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        PillButton(
-            label = stringResource(R.string.onboarding_backup_new_phone),
-            onClick = { DriveBackup.chooseNewDevice(context) },
-            primary = false,
-        )
-        Spacer(Modifier.height(12.dp))
-    } else if (!ready) {
-        PillButton(
-            label = stringResource(R.string.onboarding_backup_connect),
-            onClick = { connect() },
-            primary = true,
-            enabled = available && !running,
-            leading = {
-                Image(
-                    painter = painterResource(Res.drawable.ic_google_g),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        )
-        Spacer(Modifier.height(12.dp))
-    }
-    PillButton(
-        label = stringResource(
-            if (ready) R.string.onboarding_backup_continue else R.string.onboarding_backup_skip,
-        ),
-        onClick = onDone,
-        primary = ready,
-        enabled = !running,
-    )
-    Spacer(Modifier.height(16.dp))
-}
-
-/** Replay's heading, scaled up: the one line each page exists to say. */
 @Composable
 private fun Title(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = 40.sp,
-            lineHeight = 44.sp,
-            letterSpacing = (-1.2).sp,
+            fontSize = 40.sp, lineHeight = 44.sp, letterSpacing = (-1.2).sp,
         ),
         color = Color.White,
     )
 }
 
-/**
- * The name, set in the heading's own face and weight so what you type reads
- * as part of the page rather than a form on top of it.
- */
 @Composable
 private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: () -> Unit) {
     val style = MaterialTheme.typography.displayLarge.copy(
-        fontSize = 26.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.6).sp,
-        color = Color.White,
+        fontSize = 26.sp, lineHeight = 30.sp, letterSpacing = (-0.6).sp, color = Color.White,
     )
     Box(
-        Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.14f))
-            .padding(horizontal = 24.dp),
+        Modifier.fillMaxWidth().height(64.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 24.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         if (value.isEmpty()) {
             Text(
-                text = stringResource(R.string.onboarding_name_hint),
-                style = style,
-                color = Color.White.copy(alpha = 0.38f),
-                maxLines = 1,
+                text = "Your name", style = style,
+                color = Color.White.copy(alpha = 0.38f), maxLines = 1,
             )
         }
         BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = style,
-            cursorBrush = SolidColor(Color.White),
+            value = value, onValueChange = onValueChange, singleLine = true,
+            textStyle = style, cursorBrush = SolidColor(Color.White),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
-                autoCorrectEnabled = false,
-                imeAction = ImeAction.Next,
+                autoCorrectEnabled = false, imeAction = ImeAction.Next,
             ),
             keyboardActions = KeyboardActions(onNext = { onDone() }),
             modifier = Modifier.fillMaxWidth(),
@@ -539,55 +328,28 @@ private fun NameField(value: String, onValueChange: (String) -> Unit, onDone: ()
     }
 }
 
-/**
- * A full-width capsule. Primary is white on the mesh, the way Apple Music's
- * own welcome sheet does it; secondary is the same shape in frosted white, so
- * the pair reads as a choice rather than a button and an afterthought.
- */
 @Composable
 private fun PillButton(
-    label: String,
-    onClick: () -> Unit,
-    primary: Boolean,
-    enabled: Boolean = true,
-    leading: (@Composable () -> Unit)? = null,
+    label: String, onClick: () -> Unit, primary: Boolean, enabled: Boolean = true,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 900f), label = "pillScale")
     val alpha by animateFloatAsState(if (enabled) 1f else 0.4f, tween(180), label = "pillAlpha")
     Row(
-        Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha
-            }
+        Modifier.fillMaxWidth().height(56.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
             .clip(CircleShape)
             .background(if (primary) Color.White else Color.White.copy(alpha = 0.16f))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            ),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (leading != null) {
-            leading()
-            Spacer(Modifier.width(10.dp))
-        }
         Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            fontSize = 17.sp,
+            text = label, style = MaterialTheme.typography.titleMedium, fontSize = 17.sp,
             fontWeight = FontWeight.W700,
             color = if (primary) Color.Black else Color.White,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
+            textAlign = TextAlign.Center, maxLines = 1,
         )
     }
 }
@@ -595,35 +357,18 @@ private fun PillButton(
 @Composable
 private fun BackButton(onClick: () -> Unit) {
     Box(
-        Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
-            .clickable(onClick = onClick),
+        Modifier.size(40.dp).clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.16f)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = BitChordIcons.ChevronRight,
-            contentDescription = stringResource(R.string.onboarding_back),
-            tint = Color.White,
-            modifier = Modifier
-                .size(18.dp)
-                .graphicsLayer { scaleX = -1f },
+            contentDescription = "Back", tint = Color.White,
+            modifier = Modifier.size(18.dp).graphicsLayer { scaleX = -1f },
         )
     }
 }
 
 private const val PAGE_NAME = 0
 private const val PAGE_CONNECT = 1
-private const val PAGE_BACKUP = 2
-
-/** Long enough for a full name; the party server keeps the first 80. */
 private const val NAME_LIMIT = 40
-
-/** The account page keeps leaning into YouTube's red while it moves. */
-private val ConnectPalettes = listOf(
-    MeshPalette(listOf(Color(0xFFFF1E3C), Color(0xFFC2185B), Color(0xFFFF8F3D), Color(0xFF4A1C8C))),
-    MeshPalette(listOf(Color(0xFFE53935), Color(0xFFFF6E40), Color(0xFFAD1457), Color(0xFF311B92))),
-    MeshPalette(listOf(Color(0xFFFF3D00), Color(0xFFD81B60), Color(0xFF8E24AA), Color(0xFFB71C1C))),
-    MeshPalette(listOf(Color(0xFFF50057), Color(0xFFFF9100), Color(0xFFC51162), Color(0xFF4527A0))),
-)

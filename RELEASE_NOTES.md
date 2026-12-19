@@ -6,6 +6,11 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.46
+
+- Welcome is Spotify now: the first-open pages are name, then Connect your Spotify account (sign in once, persistent session re-minted silently) with animated wavr waves/equalizer in the old black-and-gold theme. No Connect your YouTube account / Sign in with Google page, and no background/battery popup on first open — the lock player is opt-in (off by default) and its permission ask only runs after onboarding, only if you turn it on.
+- No YouTube presented anywhere: signed-out Home/Explore/Library/Search/Radio show Spotify sign-in/sections (recently played, top tracks, playlists, saved albums, new releases, trending, categories, followed artists), never YouTube Music sign-in, trending or albums. Spotify failure no longer falls back to YouTube shelves/search. YouTube stays internal only for the official-video convert rule (official MV, else official lyrics, else nothing).
+
 ## v1.11.45
 
 - Spotify Home/Explore, old theme kept: Recently played, Your top tracks, New releases, Trending on Spotify, Explore categories, your playlists, saved albums, followed artists. Explore tab shows Spotify categories and each category opens its playlists. Shelves Spotify refuses simply stay hidden; YouTube fallback unchanged.

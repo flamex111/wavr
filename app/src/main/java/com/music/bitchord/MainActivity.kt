@@ -3884,8 +3884,8 @@ private fun BitChordApp(
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 title = stringResource(R.string.listen_now),
-                                signedIn = signedIn,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                signedIn = spotifySpdcToken.isNotBlank(),
+                                onSignIn = { showSpotifyLogin = true },
                                 onItemClick = { item, shelfTitle ->
                                     val song = shelfSong(item)
                                     // Hoisted because ShelfItem lives in :shared, and
@@ -4118,11 +4118,7 @@ private fun BitChordApp(
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
-                                            if (spotifyPrimary) {
-                                                stringResource(R.string.spotify)
-                                            } else {
-                                                stringResource(R.string.search_source_youtube)
-                                            },
+                                            stringResource(R.string.spotify),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
                                         ),
@@ -4171,7 +4167,7 @@ private fun BitChordApp(
                             TAB_RADIO -> MixesScreen(
                                 title = radioLabel,
                                 state = mixesState,
-                                signedIn = signedIn,
+                                signedIn = spotifySpdcToken.isNotBlank(),
                                 listState = mixesListState,
                                 // A mix opens as the playlist it is, as its card
                                 // does on Home and in the web player.
@@ -6067,12 +6063,12 @@ private fun BitChordApp(
             ) { it },
         ) {
             OnboardingScreen(
-                signedIn = signedIn,
-                initialName = remember {
-                    ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
-                },
+                // Spotify is the account now: signed-in means a stored
+                // Spotify session (persistent, re-minted silently).
+                signedIn = spotifySpdcToken.isNotBlank(),
+                initialName = remember { ListenTogether.nickname() },
                 onNameChosen = ListenTogether::setNickname,
-                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                onSignIn = { showSpotifyLogin = true },
                 onFinish = AppSettings::setOnboardingComplete,
             )
         }
