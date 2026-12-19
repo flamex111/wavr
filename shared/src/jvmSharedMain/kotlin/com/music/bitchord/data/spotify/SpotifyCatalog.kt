@@ -6,7 +6,14 @@ import java.util.TimeZone
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,6 +48,8 @@ data class SpotifyAlbum(
     val name: String,
     val artist: String,
     val imageUrl: String?,
+    /** ALBUM / SINGLE / EP / COMPILATION when Spotify says so (1.11.54). */
+    val releaseType: String? = null,
 )
 
 data class SpotifyArtist(
@@ -193,6 +202,33 @@ object SpotifyCatalog {
      * the next load refetches, but keep the stale copies servable if
      * that refetch is refused.
      */
+    /**
+     * 429 retry (1.11.52): a rate-limited read waits out the shared
+     * cooldown (capped, so a page never hangs a minute) and retries
+     * instead of returning empty — the artist page opening right after
+     * Home/Search bursts was exactly this. Spotishit-style backoff,
+     * credited; reimplemented.
+     */
+    private suspend fun <T> retryOn429(
+        operation: String,
+        maxWaitMs: Long = 15_000L,
+        maxAttempts: Int = 2,
+        block: suspend () -> T,
+    ): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (limited: SpotifyRateLimitedException) {
+                attempt++
+                if (attempt > maxAttempts) throw limited
+                val wait = limited.retryAfterMs.coerceIn(500L, maxWaitMs) + 250L
+                Log.w(TAG, "$operation 429; waiting ${wait}ms then retry $attempt")
+                delay(wait)
+            }
+        }
+    }
+
     fun expireShelfCaches() {
         shelfCache.keys.forEach { key -> shelfCache[key]?.let { shelfCache[key] = ShelfEntry(0L, it.value) } }
         homeCache = homeCache?.let { 0L to it.second }
@@ -295,7 +331,10 @@ object SpotifyCatalog {
                 put("includeEpisodeContentRatingsV2", true)
             }
             var rateLimited = false
-            val primary = runCatching { collect(gql("searchDesktop", variables)).results(capped) }
+            val primary = runCatching {
+                collect(retryOn429("searchDesktop") { gql("searchDesktop", variables) })
+                    .results(capped)
+            }
                 .onFailure {
                     rateLimited = it is SpotifyRateLimitedException
                     Log.w(TAG, "searchDesktop failed (${it.message}); tab-search fallback")
@@ -369,6 +408,25 @@ object SpotifyCatalog {
     suspend fun recentlyPlayed(limit: Int = 20): List<SpotifyTrack> =
         cachedShelf("recentlyPlayed:$limit", RECENT_TTL_MS) {
             withContext(Dispatchers.IO) {
+                val capped = limit.coerceIn(1, 50)
+                // 1.11.54: REST recents FIRST. Home "jump back in"
+                // sections carry playlists/albums, not tracks, so the
+                // old home-first order collected nothing and then hit
+                // the 429 gate the Home burst had just tripped — the
+                // empty Recently played box Krishna kept seeing.
+                val fromRest = runCatching {
+                    retryOn429("recentlyPlayed", maxWaitMs = 8_000L) {
+                        get("$API/me/player/recently-played?limit=$capped")
+                    }.arr("items").orEmpty().mapNotNull { element ->
+                        element.jsonObject.obj("track")
+                            ?.let { collect(it).tracks.values.firstOrNull() }
+                    }.distinctBy { it.id }
+                }.onFailure { Log.w(TAG, "recentlyPlayed REST failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                if (fromRest.isNotEmpty()) {
+                    Log.d(TAG, "recentlyPlayed via REST count=${fromRest.size}")
+                    return@withContext fromRest.take(capped)
+                }
                 val fromHome = runCatching {
                     homeSections()
                         .filter {
@@ -383,16 +441,15 @@ object SpotifyCatalog {
                     .getOrDefault(emptyList())
                 if (fromHome.isNotEmpty()) {
                     Log.d(TAG, "recentlyPlayed via home sections count=${fromHome.size}")
-                    return@withContext fromHome.take(limit.coerceIn(1, 50))
+                    return@withContext fromHome.take(capped)
                 }
-                val items = get("$API/me/player/recently-played?limit=${limit.coerceIn(1, 50)}")
-                    .arr("items").orEmpty()
-                // The same track played twice is one card, not two.
-                val tracks = items.mapNotNull { element ->
-                    element.jsonObject.obj("track")?.let { collect(it).tracks.values.firstOrNull() }
-                }.distinctBy { it.id }
-                Log.d(TAG, "recentlyPlayed via REST count=${tracks.size}")
-                tracks
+                // Last resort so the box/Home shelf is never blank when
+                // Spotify has not registered mirrored plays yet.
+                val top = runCatching { topTracks(capped) }
+                    .onFailure { Log.w(TAG, "recentlyPlayed top fallback failed: ${it.message}") }
+                    .getOrDefault(emptyList())
+                Log.d(TAG, "recentlyPlayed via top fallback count=${top.size}")
+                top
             }
         }
 
@@ -711,51 +768,144 @@ object SpotifyCatalog {
                     put("preReleaseV2", true)
                     put("includePrerelease", true)
                 }
-                val root = gql("queryArtistOverview", variables)
+                val root = retryOn429("queryArtistOverview", maxWaitMs = 6_000L) {
+                    gql("queryArtistOverview", variables)
+                }
                 val topNode = findObject(root) { it.obj("topTracks")?.arr("items") != null }
                     ?.obj("topTracks")
                 val top = collect(topNode ?: root).tracks.values.toList().take(10)
-                // Releases only from the discography subtree — collecting
-                // the whole response would fold in "fans also like"
-                // albums billed to other artists.
                 val discography = findObject(root) { it.obj("discography") != null }
                     ?.obj("discography")
-                var albums = collect(discography).albums.values.toList()
+                var albums = discographyAlbums(discography)
                 if (albums.isEmpty() && !artistName.isNullOrBlank()) {
                     albums = collect(root).albums.values
                         .filter { it.artist.contains(artistName, ignoreCase = true) }
+                        .toList()
                 }
                 albums = albums.distinctBy { it.id }
                 val all = LinkedHashMap<String, SpotifyTrack>()
                 top.forEach { all.putIfAbsent(it.id, it) }
-                var walked = 0
-                for (album in albums) {
-                    if (all.size >= ARTIST_TRACK_CAP) break
-                    try {
-                        albumTracks(album.id, album.name, album.imageUrl)
-                            .forEach { all.putIfAbsent(it.id, it) }
-                        walked++
-                    } catch (failure: SpotifyRateLimitedException) {
-                        Log.w(
-                            TAG,
-                            "artistPage $artistId discography walk stopped at " +
-                                "$walked/${albums.size} albums: ${failure.message}",
-                        )
-                        break
-                    } catch (failure: CancellationException) {
-                        throw failure
-                    } catch (failure: Exception) {
-                        Log.w(TAG, "artistPage album ${album.id} failed: ${failure.message}")
+                // 1.11.54 fast artist: parallel walk of the newest
+                // releases under a hard deadline. The old sequential
+                // walk of EVERY album (+350ms pacing, 15s 429 waits)
+                // was the 20-25s artist page. All releases still show
+                // in the Albums / Singles & EPs shelves; opening one
+                // loads its tracks then.
+                val walk = albums.take(12)
+                val gate = Semaphore(4)
+                val walkedTracks = withTimeoutOrNull(7_000L) {
+                    coroutineScope {
+                        walk.map { album ->
+                            async {
+                                gate.withPermit {
+                                    runCatching {
+                                        retryOn429(
+                                            "artistPage album ${album.id}",
+                                            maxWaitMs = 3_000L,
+                                            maxAttempts = 1,
+                                        ) {
+                                            albumTracks(album.id, album.name, album.imageUrl)
+                                        }
+                                    }.onFailure {
+                                        Log.w(TAG, "artistPage album ${album.id} failed: ${it.message}")
+                                    }.getOrDefault(emptyList())
+                                }
+                            }
+                        }.awaitAll()
                     }
-                }
+                } ?: emptyList()
+                walkedTracks.flatten().forEach { all.putIfAbsent(it.id, it) }
                 Log.d(
                     TAG,
                     "artistPage $artistId via queryArtistOverview top=${top.size} " +
-                        "albums=${albums.size} walked=$walked tracks=${all.size}",
+                        "albums=${albums.size} singlesEps=" +
+                        "${albums.count { it.releaseType in setOf("SINGLE", "EP") }} " +
+                        "walked=${walk.size} tracks=${all.size}",
                 )
-                SpotifyArtistPage(top, all.values.toList(), albums)
+                SpotifyArtistPage(top, all.values.toList().take(ARTIST_TRACK_CAP), albums)
             }
         }
+
+    /**
+     * Discography releases with their group (Albums / Singles / EPs /
+     * Compilations) kept, so the artist page can shelf them the way
+     * Spotify does instead of one undifferentiated Albums row.
+     */
+    private fun discographyAlbums(discography: JsonObject?): List<SpotifyAlbum> {
+        if (discography == null) return emptyList()
+        val byId = LinkedHashMap<String, SpotifyAlbum>()
+        fun visit(element: JsonElement?, group: String?, depth: Int) {
+            if (element == null || depth > 30) return
+            when (element) {
+                is JsonObject -> {
+                    for ((key, value) in element) {
+                        val nextGroup = when (key.lowercase()) {
+                            "albums", "album" -> "ALBUM"
+                            "singles", "single" -> "SINGLE"
+                            "eps", "ep" -> "EP"
+                            "compilations", "compilation" -> "COMPILATION"
+                            "popularreleases", "latestrelease", "releases" -> group
+                            else -> group
+                        }
+                        if (nextGroup != group || key.lowercase() in setOf(
+                                "albums", "singles", "eps", "compilations",
+                                "popularreleases", "latestrelease",
+                            )
+                        ) {
+                            collect(value).albums.values.forEach { album ->
+                                val typed = if (album.releaseType == null && nextGroup != null) {
+                                    album.copy(releaseType = nextGroup)
+                                } else album
+                                val old = byId[typed.id]
+                                if (old == null || (old.releaseType == null && typed.releaseType != null)) {
+                                    byId[typed.id] = typed
+                                }
+                            }
+                        }
+                        visit(value, nextGroup, depth + 1)
+                    }
+                }
+                is JsonArray -> element.forEach { visit(it, group, depth + 1) }
+                else -> Unit
+            }
+        }
+        visit(discography, null, 0)
+        if (byId.isEmpty()) return collect(discography).albums.values.toList()
+        // Albums first, then Singles & EPs, then the rest — Spotify order.
+        fun rank(album: SpotifyAlbum) = when (album.releaseType) {
+            "ALBUM" -> 0
+            "SINGLE", "EP" -> 1
+            "COMPILATION" -> 2
+            else -> 3
+        }
+        return byId.values.sortedBy { rank(it) }
+    }
+
+    /**
+     * The Spotify track id for a song that arrived without one (radio /
+     * YouTube queue rows): exact title+artist match from search, cached.
+     * Discord's Listen on Spotify and Share use this instead of landing
+     * on a Spotify search for the artist name.
+     */
+    suspend fun findTrackId(title: String, artist: String): String? {
+        val key = "findTrack:${title.lowercase()}|${artist.lowercase()}"
+        return runCatching {
+            cachedShelf(key, ARTIST_TTL_MS) {
+                val results = search("$title $artist", limit = 10)
+                fun norm(value: String) = value.lowercase()
+                    .replace(Regex("[^a-z0-9]+"), " ").trim()
+                val wantedTitle = norm(title)
+                val wantedArtist = norm(artist.substringBefore(","))
+                val match = results.tracks.firstOrNull {
+                    norm(it.title) == wantedTitle &&
+                        (wantedArtist.isBlank() || norm(it.artist).contains(wantedArtist) ||
+                            wantedArtist.contains(norm(it.artist.substringBefore(","))))
+                } ?: results.tracks.firstOrNull { norm(it.title) == wantedTitle }
+                Log.d(TAG, "findTrackId '$title' / '$artist' -> ${match?.id}")
+                match?.id ?: ""
+            }.takeIf { it.isNotBlank() }
+        }.onFailure { Log.w(TAG, "findTrackId failed: ${it.message}") }.getOrNull()
+    }
 
     suspend fun artistTopTracks(artistId: String): List<SpotifyTrack> =
         artistPage(artistId).topTracks
@@ -1331,6 +1481,9 @@ object SpotifyCatalog {
             name = name,
             artist = artistNames(node),
             imageUrl = node.imageUrl(),
+            releaseType = (node.str("albumType") ?: node.str("album_type")
+                ?: node.str("type")?.takeIf { it.uppercase() in setOf("ALBUM", "SINGLE", "EP", "COMPILATION") })
+                ?.uppercase(),
         )
     }
 
