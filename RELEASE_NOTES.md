@@ -137,3 +137,5 @@ Default home, default lyrics look, app icon (kris's current one) and installer s
 - Discord presence: shows the new song right away on track change, no clear while the next track buffers (pause clears after 4 s), re-sent once the duration is known, status line shows the song, "Visit wavr" button. Compile-checked in CI only, never run against Discord.
 
 - Login album-art + SF Pro style round mirrored in notes; desktop has no onboarding orbit.
+
+Desktop build fix: rebased handoff1/fix8 patch anchors (Spotify imports) so desktop-installers patch stack applies; Spotify home (Recently played first), wavr UI/theme unchanged.

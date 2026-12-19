@@ -849,15 +849,17 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
 index 2a36ed4..93a22c4 100644
 --- a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
 +++ b/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.kt
-@@ -40,6 +40,8 @@ import kotlinx.coroutines.flow.StateFlow
+@@ -51,8 +51,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
+ import kotlinx.coroutines.flow.StateFlow
  import kotlinx.coroutines.flow.asStateFlow
  import kotlinx.coroutines.flow.update
+ import kotlinx.coroutines.delay
  import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withTimeoutOrNull
 +import com.music.wavr.desktop.party.HandoffReceiver
 +import com.music.wavr.desktop.party.PartyIdentity
  import com.music.wavr.desktop.update.DesktopUpdate
  import com.music.wavr.desktop.update.UpdateManager
- import com.music.wavr.desktop.update.UpdateState
 @@ -50,6 +52,7 @@ enum class WavrTab {
      HOME,
      LIBRARY,
