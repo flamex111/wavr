@@ -1347,7 +1347,7 @@ diff --git a/desktop/src/main/kotlin/com/music/wavr/desktop/state/WavrAppState.k
 +        )
      }
  
-     /** Share: the track's YouTube Music link on the system clipboard. */
+     /** Share: the track's Spotify link on the system clipboard. */
 @@ -1418,6 +1539,58 @@
          _ui.update { it.copy(toastMessage = null) }
      }
