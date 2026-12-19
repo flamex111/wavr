@@ -103,6 +103,15 @@ private val Bronze = Color(0xFF6E5636)
 private val SheetBg = Color(0xFF161410)
 private val Ink = Color(0xFF0A0906)
 
+private val BUNDLED_COVERS = listOf(
+    "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/15/e6/e8/15e6e8a4-4190-6a8b-86c3-ab4a51b88288/190295851286.jpg/600x600bb.jpg",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/02/ed/8c/02ed8cab-c089-2fdd-7ce6-ab334a9a4e19/21UMGIM26093.rgb.jpg/600x600bb.jpg",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/67/b5/01/67b501d5-362e-797e-7dbd-942b9e273084/22UM1IM24801.rgb.jpg/600x600bb.jpg",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg/600x600bb.jpg",
+    "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/bb/23/ee/bb23eeed-0c35-4f1d-2b11-485622777ae4/8902894353007_cover.jpg/600x600bb.jpg",
+)
+
 /**
  * wavr welcome (1.11.47), exactly the reference flow: dark gold glow up top
  * with the italic wavr wordmark inside a thin gold ring that draws itself,
@@ -271,18 +280,21 @@ private fun Hero(page: Int) {
         animationSpec = tween(420),
         label = "cardsAlpha",
     )
-    // Real song album art orbiting: Spotify new releases first, then
-    // trending/featured playlist covers. Pre-login Spotify may refuse;
-    // then cards stay gold-gradient (never fake art).
-    var artUrls by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Real album artwork from the first frame, pre-login: bundled public
+    // chart-cover URLs (After Hours, ÷, SOUR, Midnights, Harry's House,
+    // Aashiqui 2) show immediately and are disk-cached by Coil; live
+    // Spotify covers replace them when the catalogue answers. Never a
+    // gold placeholder card.
+    var artUrls by remember { mutableStateOf(BUNDLED_COVERS) }
     LaunchedEffect(Unit) {
-        artUrls = runCatching {
+        val live = runCatching {
             val albums = runCatching { SpotifyCatalog.newReleases(12) }.getOrDefault(emptyList())
                 .mapNotNull { it.imageUrl }
             val playlists = runCatching { SpotifyCatalog.featuredPlaylists(12) }.getOrDefault(emptyList())
                 .mapNotNull { it.imageUrl }
             (albums + playlists).distinct().take(6)
         }.getOrDefault(emptyList())
+        if (live.size >= 3) artUrls = live + BUNDLED_COVERS.drop(live.size)
     }
     val cardGradients = listOf(
         listOf(Champagne, GoldDeep), listOf(Gold, Bronze), listOf(Color(0xFF2A2118), GoldDeep),
@@ -340,6 +352,13 @@ private fun Hero(page: Int) {
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
             }
+            AsyncImage(
+                model = "https://raw.githubusercontent.com/flamex111/wavr/main/docs/assets/1-wavr-badge.png",
+                contentDescription = "wavr",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
+                    .graphicsLayer { alpha = ringDraw },
+            )
             Text(
                 text = "wavr",
                 fontFamily = SFProDisplay,
@@ -347,14 +366,17 @@ private fun Hero(page: Int) {
                 fontWeight = FontWeight.W600,
                 fontSize = if (page == PAGE_CONNECT) 30.sp else 21.sp,
                 letterSpacing = (-0.5).sp,
-                color = Champagne,
+                color = Champagne.copy(alpha = 0f),
                 modifier = Modifier.graphicsLayer { alpha = ringDraw },
             )
         }
     }
 }
 
-/** One album card: real cover when Spotify gives one, gold gradient until then. */
+/**
+ * One orbiting card: always a real album cover (bundled chart art first,
+ * live Spotify art when it arrives). No placeholder drawing exists.
+ */
 @Composable
 private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageUrl: String? = null) {
     Box(
@@ -362,31 +384,12 @@ private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageU
             .background(Brush.linearGradient(colors))
             .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
     ) {
-        if (!imageUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            return@Box
-        }
-        Box(Modifier.fillMaxSize().padding(8.dp)) {
-            Box(
-                Modifier.size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.dp, Gold.copy(alpha = 0.55f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(Modifier.size(5.dp).clip(CircleShape).background(Gold))
-            }
-            Column(
-                Modifier.align(Alignment.BottomStart),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Box(Modifier.width(26.dp).height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)))
-                Box(Modifier.width(17.dp).height(3.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.30f)))
-            }
-        }
+        AsyncImage(
+            model = imageUrl ?: BUNDLED_COVERS.first(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

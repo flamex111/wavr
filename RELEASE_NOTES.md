@@ -6,6 +6,10 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.48
+
+- Login orbit mein ab pehle frame se asli album covers ghumte hain (gold placeholder gaya), centre mein real colourful wavr badge.
+
 ## v1.11.47
 
 - Login bilkul reference video jaisa: dark gold glow, italic wavr gold ring draw hota hai, asli album cards perfect orbit alignment mein ghumte hain, neeche bottom sheet mein Connect Spotify (gold button + options), Spotify connected naam account se, Almost there toggles, Getting things ready sources ticks, Start listening. SF Pro har jagah. Soft original Japanese zen flute loop login pe, mute toggle, Start listening pe band.
