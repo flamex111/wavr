@@ -88,3 +88,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.3.20" apply false
     id("org.jetbrains.compose") version "1.10.3" apply false
 }
+
+/*
+ * Dependency Kotlin metadata (ktor/serialization/innertubex and the
+ * kotlin-stdlib 2.4.21 they pull in) is newer than the 2.3.20 compiler
+ * above accepts. :app/:tv/:shared/:sharedUi each skip the metadata
+ * version check in their own kotlin blocks, but :wearos did not, and
+ * run #189 failed compiling against that newer metadata. Apply the
+ * skip to every module's Kotlin compile tasks from here so no module
+ * can drift out again; the runtime stdlib is the newer one.
+ */
+subprojects {
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
+}
