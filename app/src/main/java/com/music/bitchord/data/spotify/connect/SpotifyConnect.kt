@@ -113,6 +113,14 @@ object SpotifyConnect {
     @JvmStatic
     fun logs(): List<String> = coordinator?.logsSnapshot().orEmpty()
 
+    /** Hands playback to another device on the account, as Spotify's own picker does. */
+    @JvmStatic
+    fun transferTo(deviceId: String): ConnectResult {
+        val c = coordinator ?: return ConnectResult.failure("Connect is not initialized")
+        val snap = host?.currentSnapshot()
+        return c.transferToRemote(deviceId, snap?.spotifyTrackId.orEmpty(), snap?.positionMs ?: 0L)
+    }
+
     @JvmStatic
     fun reconnect() {
         coordinator?.reconnectNow()
