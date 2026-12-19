@@ -423,10 +423,13 @@ private fun ColumnScope.ConnectPage(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(52.dp).clip(CircleShape)
+                Modifier.size(72.dp).clip(CircleShape).border(2.dp, Gold, CircleShape)
                     .background(Brush.linearGradient(listOf(Champagne, GoldDeep))),
                 contentAlignment = Alignment.Center,
             ) {
+                if (!accountImage.isNullOrBlank()) {
+                    AsyncImage(model = accountImage, contentDescription = "Spotify profile photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
                 Canvas(Modifier.size(24.dp)) {
                     val path = Path().apply {
                         moveTo(size.width * 0.14f, size.height * 0.54f)
