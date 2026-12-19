@@ -1,3 +1,9 @@
+# wavr desktop: Spotify-only presented catalogue (shared with phone 1.11.46)
+
+- Signed-out Home/Search present Spotify sign-in/sections only; Spotify failure no longer falls back to YouTube shelves/search. YouTube stays internal for official-video convert. Desktop Spotify login is still sp_dc paste in Settings.
+
+---
+
 # wavr desktop: Spotify primary catalogue (shared with phone 1.11.44)
 
 - Spotify is the primary catalogue when connected (idea credited to Spotishit by obeliskbots, AGPL-3.0 — reimplemented, no code copied): Home (recently played, top tracks, your playlists, saved albums, followed artists) and Search (songs/artists/albums/playlists) read from Spotify; Spotify playlist/album/artist pages open and match in wavr; the heart also writes to Spotify Liked Songs. YouTube stays only for the official music/lyrics video convert (strict wavr rule, unchanged) and audio fallback.

@@ -280,8 +280,7 @@ class WavrAppState(
 
     /** Spotify primary catalogue: connected (cookie stored) + toggle on. */
     private fun spotifyPrimary(): Boolean =
-        _ui.value.settings.spotifyPrimaryCatalog &&
-            _ui.value.settings.spotifySpdc.isNotBlank()
+        _ui.value.settings.spotifySpdc.isNotBlank()
 
     fun setSpotifySpdc(cookie: String) {
         updateSettings { it.copy(spotifySpdc = cookie.trim()) }
@@ -369,7 +368,11 @@ class WavrAppState(
             refreshSpotifyHome()
             return
         }
-        refreshYouTubeHome()
+        // Signed out: Spotify connect state, never YouTube shelves.
+        _ui.update {
+            it.copy(homeLoading = false, homeShelves = emptyList(), rankedItems = emptyList(),
+                homeError = "Sign in with Spotify")
+        }
     }
 
     /** Home from Spotify; falls back to the old home if Spotify refuses. */
@@ -470,8 +473,11 @@ class WavrAppState(
                 }
             }.getOrNull()
             if (shelves.isNullOrEmpty()) {
-                System.err.println("wavr: Spotify home failed; falling back to YouTube home")
-                refreshYouTubeHome()
+                System.err.println("wavr: Spotify home failed; no YouTube fallback presented")
+                _ui.update {
+                    it.copy(homeLoading = false, homeShelves = emptyList(),
+                        rankedItems = emptyList(), homeError = "Sign in with Spotify")
+                }
                 return@launch
             }
             val ranked = shelves.flatMap { it.items }
@@ -558,7 +564,8 @@ class WavrAppState(
             _ui.update { it.copy(searchSuggestions = emptyList()) }
             return
         }
-        if (spotifyPrimary()) return
+        return
+        @Suppress("UNREACHABLE_CODE")
         suggestJob = scope.launch {
             val sug = YtMusicRepository.searchSuggestions(query.trim()).getOrNull().orEmpty()
             _ui.update { it.copy(searchSuggestions = sug.take(6)) }
@@ -594,8 +601,11 @@ class WavrAppState(
                     _ui.update { it.copy(searchLoading = false, searchResults = rows) }
                     return@launch
                 }
-                System.err.println("wavr: Spotify search failed/empty; falling back to YouTube search")
+                System.err.println("wavr: Spotify search failed/empty; no YouTube fallback presented")
             }
+            _ui.update { it.copy(searchLoading = false, searchError = "Sign in with Spotify") }
+            return@launch
+            @Suppress("UNREACHABLE_CODE")
             YtMusicRepository.search(clean, filter)
                 .onSuccess { results ->
                     _ui.update { it.copy(searchLoading = false, searchResults = results) }
