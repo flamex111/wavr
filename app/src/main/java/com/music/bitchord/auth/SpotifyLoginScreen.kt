@@ -123,23 +123,36 @@ fun SpotifyLoginScreen(
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
-                    ): Boolean = !isLoginHost(request.url)
+                    ): Boolean {
+                        // Capture before open.spotify.com renders its web
+                        // player: that page shows "Playback disabled" in a
+                        // WebView (EME), which is not a login failure.
+                        if (request.url.host == "open.spotify.com" && capture(view)) return true
+                        return !isLoginHost(request.url)
+                    }
+
+                    private fun capture(view: WebView): Boolean {
+                        if (sent) return true
+                        val token = listOf("https://open.spotify.com", "https://accounts.spotify.com")
+                            .firstNotNullOfOrNull { CookieManager.getInstance().getCookie(it) }
+                            ?.split(";")?.map { it.trim() }
+                            ?.firstOrNull { it.startsWith("sp_dc=") }
+                            ?.substringAfter("=")?.takeIf { it.isNotBlank() }
+                            ?: return false
+                        sent = true
+                        view.visibility = View.GONE
+                        view.stopLoading()
+                        onConnected(token)
+                        return true
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                        if (url?.contains("open.spotify.com") == true) capture(view)
+                    }
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()
-                        if (sent || url?.startsWith("https://open.spotify.com") != true) return
-                        val raw = CookieManager.getInstance().getCookie("https://open.spotify.com") ?: return
-                        val token = raw.split(";")
-                            .map { it.trim() }
-                            .firstOrNull { it.startsWith("sp_dc=") }
-                            ?.substringAfter("=")
-                            ?.takeIf { it.isNotBlank() }
-                            ?: return
-                        sent = true
-                        // Hide before handing over, so the web player this
-                        // landed on doesn't flash up as the overlay tears down.
-                        view.visibility = View.GONE
-                        onConnected(token)
+                        if (url?.startsWith("https://open.spotify.com") == true) capture(view)
                     }
                 }
                 webView = this

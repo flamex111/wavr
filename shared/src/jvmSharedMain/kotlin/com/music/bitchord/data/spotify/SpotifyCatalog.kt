@@ -7,6 +7,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -193,6 +194,28 @@ object SpotifyCatalog {
      * the next load refetches, but keep the stale copies servable if
      * that refetch is refused.
      */
+    /**
+     * 429 retry (1.11.52): a rate-limited read waits out the shared
+     * cooldown (capped, so a page never hangs a minute) and retries
+     * instead of returning empty — the artist page opening right after
+     * Home/Search bursts was exactly this. Spotishit-style backoff,
+     * credited; reimplemented.
+     */
+    private suspend fun <T> retryOn429(operation: String, block: suspend () -> T): T {
+        var attempt = 0
+        while (true) {
+            try {
+                return block()
+            } catch (limited: SpotifyRateLimitedException) {
+                attempt++
+                if (attempt > 2) throw limited
+                val wait = limited.retryAfterMs.coerceIn(500L, 15_000L) + 250L
+                Log.w(TAG, "$operation 429; waiting ${wait}ms then retry $attempt")
+                delay(wait)
+            }
+        }
+    }
+
     fun expireShelfCaches() {
         shelfCache.keys.forEach { key -> shelfCache[key]?.let { shelfCache[key] = ShelfEntry(0L, it.value) } }
         homeCache = homeCache?.let { 0L to it.second }
@@ -295,7 +318,10 @@ object SpotifyCatalog {
                 put("includeEpisodeContentRatingsV2", true)
             }
             var rateLimited = false
-            val primary = runCatching { collect(gql("searchDesktop", variables)).results(capped) }
+            val primary = runCatching {
+                collect(retryOn429("searchDesktop") { gql("searchDesktop", variables) })
+                    .results(capped)
+            }
                 .onFailure {
                     rateLimited = it is SpotifyRateLimitedException
                     Log.w(TAG, "searchDesktop failed (${it.message}); tab-search fallback")
@@ -711,7 +737,7 @@ object SpotifyCatalog {
                     put("preReleaseV2", true)
                     put("includePrerelease", true)
                 }
-                val root = gql("queryArtistOverview", variables)
+                val root = retryOn429("queryArtistOverview") { gql("queryArtistOverview", variables) }
                 val topNode = findObject(root) { it.obj("topTracks")?.arr("items") != null }
                     ?.obj("topTracks")
                 val top = collect(topNode ?: root).tracks.values.toList().take(10)
@@ -731,11 +757,17 @@ object SpotifyCatalog {
                 var walked = 0
                 for (album in albums) {
                     if (all.size >= ARTIST_TRACK_CAP) break
+                    // Paced walk (1.11.52): back-to-back getAlbum calls
+                    // tripped Spotify's 429 and emptied the page.
+                    if (walked > 0) delay(350L)
                     try {
-                        albumTracks(album.id, album.name, album.imageUrl)
-                            .forEach { all.putIfAbsent(it.id, it) }
+                        retryOn429("artistPage album ${album.id}") {
+                            albumTracks(album.id, album.name, album.imageUrl)
+                        }.forEach { all.putIfAbsent(it.id, it) }
                         walked++
                     } catch (failure: SpotifyRateLimitedException) {
+                        // Still limited after retries: keep top tracks +
+                        // albums already in hand, never an empty page.
                         Log.w(
                             TAG,
                             "artistPage $artistId discography walk stopped at " +

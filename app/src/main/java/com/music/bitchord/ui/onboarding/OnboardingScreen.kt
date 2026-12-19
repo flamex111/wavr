@@ -86,6 +86,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.sources.lossless.LosslessProvider
 import com.music.bitchord.data.spotify.SpotifyCatalog
 import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.player.MeshGradientBackground
@@ -668,11 +672,28 @@ private fun ToggleRow(
 @Composable
 private fun ColumnScope.GettingReadyPage(signedIn: Boolean, onBack: () -> Unit, onFinish: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
+    // Real states (1.11.52): rows read the actual source switches —
+    // Qobuz/Tidal/Monochrome ship ON with silent session renewal, so
+    // "Connects when you turn it on" was a lie that read as
+    // "not connected". FLAC Bridge is the only optional one.
+    val configs by SourceRegistry.configs.collectAsStateWithLifecycle()
+    fun ready(kind: SourceKind): String =
+        if (configs.any { it.kind == kind && it.enabled }) "Ready" else "Off — turn on in Sources"
+    val bridgeReady = configs.any {
+        it.kind == SourceKind.ADDON && it.enabled && it.isComplete
+    }
+    LaunchedEffect(Unit) {
+        // Start silent Tidal/Qobuz session renewal here, so the first
+        // song already has a warm lossless session. No verify, ever.
+        LosslessProvider.all.forEach { provider ->
+            runCatching { provider.session.renewOrCheck() }
+        }
+    }
     val sources = listOf(
-        "FLAC Bridge Multi" to "Add your bridge in Sources",
-        "Qobuz" to "Connects when you turn it on",
-        "Tidal" to "Connects when you turn it on",
-        "Monochrome" to "Ready",
+        "FLAC Bridge Multi" to if (bridgeReady) "Ready" else "Optional — add in Sources",
+        "Qobuz" to ready(SourceKind.QOBUZ),
+        "Tidal" to ready(SourceKind.TIDAL),
+        "Monochrome" to ready(SourceKind.MONOCHROME),
         "Official video" to "Ready",
         "Your library" to if (signedIn) "Ready" else "Add Spotify anytime",
     )

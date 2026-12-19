@@ -75,11 +75,18 @@ class LosslessSource(
         val found = try {
             provider.search(query, limit)
         } catch (e: VerificationRequired) {
-            // The broker refused the held session for now; the session is
-            // kept (see ZarzSession) and this search alone falls back —
-            // no captcha is demanded during playback.
-            TrackLog.w(TAG, "${provider.label}: verification refused for now; keeping the session")
-            return emptyList()
+            // No verify, ever (1.11.52): silently renew the session and
+            // retry this same search once instead of giving up — the
+            // "Qobuz verification refused" log with no FLAC after it.
+            TrackLog.w(TAG, "${provider.label}: verification refused; silent renew + retry")
+            runCatching { provider.session.renewOrCheck() }
+            try {
+                provider.search(query, limit)
+            } catch (retryFailure: Exception) {
+                if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
+                TrackLog.w(TAG, "${provider.label}: search after renew failed: ${retryFailure.message}")
+                return emptyList()
+            }
         } catch (e: ZarzException) {
             // A broker/catalogue failure (a refused ticket, a dead host)
             // is this search falling back, not a crash and not a miss to
@@ -112,8 +119,18 @@ class LosslessSource(
         val stream = try {
             provider.stream(providerTrackId)
         } catch (e: VerificationRequired) {
-            TrackLog.w(TAG, "${provider.label}: verify needed in Settings > Sources (one tap); skipping until verified")
-            return null
+            // No verify, ever (1.11.52): silent renew + one retry of the
+            // same stream, instead of "verify needed; skipping" leaving
+            // Tidal FLAC unplayed.
+            TrackLog.w(TAG, "${provider.label}: verification refused on stream; silent renew + retry")
+            runCatching { provider.session.renewOrCheck() }
+            try {
+                provider.stream(providerTrackId)
+            } catch (retryFailure: Exception) {
+                if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
+                TrackLog.w(TAG, "${provider.label}: stream after renew failed: ${retryFailure.message}")
+                return null
+            }
         } catch (e: ZarzException) {
             TrackLog.w(TAG, "${provider.label}: stream failed: ${e.message}")
             return null

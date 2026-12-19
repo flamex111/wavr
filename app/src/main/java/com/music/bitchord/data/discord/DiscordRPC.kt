@@ -144,6 +144,10 @@ class DiscordRPC(
             status = status,
         )
     }.onFailure {
+        // Cancellation is not a failure (1.11.52): the old log line
+        // "Discord presence failed: StandaloneCoroutine was cancelled"
+        // was the effect restarting mid-send, not Discord refusing.
+        if (it is kotlinx.coroutines.CancellationException) throw it
         android.util.Log.w("BitChord", "Discord presence failed: ${it.message}")
     }
 

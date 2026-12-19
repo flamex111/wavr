@@ -416,6 +416,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -1194,15 +1195,21 @@ private fun BitChordApp(
     // before this the sender used defaults whatever the screen showed.
     // Re-sends on resume and on any setting change; pause sends nothing new
     // (timestamps would keep counting), resume re-syncs the bar.
+    // Quality line read latest, not a key (1.11.52): nerd stats tick
+    // constantly, and keying on it cancelled the gateway send
+    // mid-flight ("StandaloneCoroutine was cancelled") so no card
+    // ever landed. Debounce + NonCancellable lets one send finish.
+    val discordQualityLatest = androidx.compose.runtime.rememberUpdatedState(discordQualityLine)
     LaunchedEffect(
         player.song?.videoId, player.isPlaying, discordRpc, discordEnabled,
         discordUseDetails, discordShowQuality, discordStatus,
         discordActivityType, discordActivityName, discordButton1Text,
         discordButton1Visible, discordButton2Text, discordButton2Visible,
-        discordQualityLine,
     ) {
         val song = player.song ?: return@LaunchedEffect
         if (!discordEnabled || discordRpc == null || !player.isPlaying) return@LaunchedEffect
+        delay(900L)
+        withContext(NonCancellable) {
         runCatching {
             discordRpc.updateSong(
                 song = song,
@@ -1216,9 +1223,13 @@ private fun BitChordApp(
                 button2Visible = discordButton2Visible,
                 activityType = discordActivityType.ifEmpty { "listening" },
                 activityName = discordActivityName,
-                audioQuality = discordQualityLine,
+                audioQuality = discordQualityLatest.value,
             )
-        }.onFailure { android.util.Log.w("BitChord", "Discord presence failed: ${it.message}") }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            android.util.Log.w("BitChord", "Discord presence failed: ${it.message}")
+        }
+        }
     }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
@@ -4445,15 +4456,20 @@ private fun BitChordApp(
                                 onQueryChange = viewModel::onQueryChange,
                                 onSubmit = viewModel::submitSearch,
                                 focusRequester = searchFieldFocus,
-                                placeholder = org.jetbrains.compose.resources.stringResource(
-                                    if (searchSource == SearchSource.LIBRARY) {
-                                        SharedRes.string.search_library_hint
-                                    } else if (searchSource == SearchSource.ADDONS) {
-                                        SharedRes.string.search_addons_hint
-                                    } else {
-                                        SharedRes.string.search_hint
-                                    },
-                                ),
+                                // No YouTube Music text in search
+                                // (1.11.52): catalogue is Spotify;
+                                // YouTube is official-video only.
+                                placeholder = if (searchSource == SearchSource.LIBRARY) {
+                                    org.jetbrains.compose.resources.stringResource(
+                                        SharedRes.string.search_library_hint,
+                                    )
+                                } else if (searchSource == SearchSource.ADDONS) {
+                                    org.jetbrains.compose.resources.stringResource(
+                                        SharedRes.string.search_addons_hint,
+                                    )
+                                } else {
+                                    "Search songs, artists, albums"
+                                },
                             )
                         }
                     } else null,
@@ -6541,7 +6557,10 @@ private fun BitChordApp(
         // ---- Discord sign-in (full screen WebView) ----
         if (showDiscordLogin) {
             BackHandler { showDiscordLogin = false }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // wavr black-gold, never a white sheet (1.11.52): the
+            // theme background rendered white while Discord's page
+            // loaded, reading as a broken blank sheet.
+            Surface(Modifier.fillMaxSize(), color = Color.Black) {
                 Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier
@@ -6554,13 +6573,13 @@ private fun BitChordApp(
                             Icon(
                                 Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
+                                tint = Color.White,
                             )
                         }
                         Text(
                             "Sign in to Discord",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
+                            color = Color.White,
                         )
                     }
                     DiscordLoginScreen(

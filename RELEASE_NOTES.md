@@ -6,6 +6,14 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.11.52
+
+- Artist page 429 pe khali nahi: Spotify rate-limit pe cooldown ruk ke retry, discography walk paced — top tracks/albums/songs aate hain. Search bhi 429 pe ek retry karta hai, khali nahi chhodta. (Spotishit behaviour, dost ki permission + credit.)
+- Tidal/Qobuz verify wala chakkar gaya: verification refused aaye toh session chup-chaap renew karke wahi search/stream ek baar phir try — "verify needed, skipping" nahi.
+- Getting things ready ab sach dikhata hai: Qobuz/Tidal/Monochrome ON = Ready tick, FLAC Bridge optional; sessions wahi pe silent renew shuru.
+- Discord presence cancel nahi hota: quality-line badalne pe bhejta hua card rukta nahi; login sheet white nahi, wavr black-gold hi.
+- Search placeholder se YouTube Music naam gaya — "Search songs, artists, albums". YouTube sirf official video ke liye, UI/theme wavr black-gold unchanged.
+
 ## v1.11.51
 
 - Spotify playback/catalog/sources Spotishit (obeliskbots/spotishit) jaisa, author ki permission ke saath, credit Spotishit ko: Spotify catalog (home/search/artist/library pathfinder), lossless sources pehle (Qobuz/Tidal/Monochrome sab ON, verify nahi, NoteBurner AAC 256 uske baad), YouTube sirf official video/fallback. UI/theme wavr wala hi, koi change nahi.
