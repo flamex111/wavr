@@ -13,6 +13,9 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.data.TrackLog as Log
 import com.music.bitchord.data.spotify.connect.auth.ClientTokenClient
 import com.music.bitchord.data.spotify.connect.auth.WavrSpotifyTokenProvider
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /**
  * Application-scoped entry point for Spotify Connect. Call [init] once from the
@@ -31,6 +34,10 @@ object SpotifyConnect {
     @Volatile private var host: WavrConnectHost? = null
     @Volatile private var coordinator: ConnectSessionCoordinator? = null
     @Volatile private var sampling = false
+    @Volatile private var watching = false
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
+    )
 
     private val sampleTick = object : Runnable {
         override fun run() {
@@ -81,6 +88,34 @@ object SpotifyConnect {
             }
             startSampling()
             Log.i(TAG, "INIT device='${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)} storeEnabled=${store.isConnectEnabled()} build=$BUILD_MARKER")
+            watchSpotifySession(app)
+        }
+    }
+
+    /**
+     * Re-arms the coordinator whenever the Spotify side changes underneath it:
+     * the session cookie appearing after a sign-in, the catalogue switch being
+     * turned on, or either going away. Without this the manager evaluated once
+     * at process start and, on a first launch with no session yet, stayed idle
+     * for the rest of the process with nothing in the log to say why.
+     */
+    private fun watchSpotifySession(context: Context) {
+        if (watching) return
+        watching = true
+        scope.launch {
+            combine(
+                com.music.bitchord.data.settings.AppSettings.spotifySpdcToken,
+                com.music.bitchord.data.settings.AppSettings.spotifyPrimaryCatalog,
+            ) { cookie, catalogue -> (cookie.isNotBlank()) to catalogue }
+                .distinctUntilChanged()
+                .collect { (hasSession, catalogue) ->
+                    Log.i(
+                        TAG,
+                        "STATE sessionCookie=${if (hasSession) "present" else "absent"} " +
+                            "catalogue=$catalogue enabled=${SpotifyMode.enabled(context)}",
+                    )
+                    coordinator?.onAuthenticationOrModeChanged()
+                }
         }
     }
 
