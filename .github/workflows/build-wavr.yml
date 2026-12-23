@@ -3174,17 +3174,34 @@ jobs:
       - name: wavr manual check for updates
         run: python3 tools/wavr_ui50.py .
 
-      - name: Fixed signing key and increasing versionCode
+      - name: Signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
           KS_PW: ${{ secrets.WAVR_KS_PW }}
         run: |
-          if [ -n "$KS_B64" ]; then
+          if [ -n "$KS_B64" ] && [ -n "$KS_PW" ]; then
             echo "$KS_B64" | base64 -d > app-release.jks
             printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
+            echo "Signing with the repository keystore secrets."
           else
-            echo "::error::WAVR_KS_B64 / WAVR_KS_PW secrets are missing in this repository. Add the same signing secrets used by wavr-legacy, otherwise the APK would be signed with a new key and could not update the installed app."
-            exit 1
+            # New signing, approved by the owner for the clean repo: the
+            # legacy keystore secrets cannot be read back from wavr-legacy,
+            # so generate a fresh key here instead of failing the build.
+            # The first APK signed this way must be installed fresh (it
+            # cannot update an app signed with the legacy key). NOTE: this
+            # key exists only for this run — to make later releases update
+            # this one in-app, save this keystore as the WAVR_KS_B64 /
+            # WAVR_KS_PW repository secrets and every later build will use
+            # it automatically via the branch above.
+            echo "::warning::WAVR_KS_B64 / WAVR_KS_PW secrets are missing; generating a new signing key for this build. Install this APK fresh. Save the key as repository secrets so future updates keep the same signature."
+            KS_PW="$(openssl rand -hex 24)"
+            keytool -genkeypair -v \
+              -keystore app-release.jks \
+              -alias wavr \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PW" -keypass "$KS_PW" \
+              -dname "CN=wavr, OU=wavr, O=wavr, L=, ST=, C=IN"
+            printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
           fi
           # versionCode derives from GITHUB_RUN_NUMBER in build.gradle.kts (+2000 so it stays above legacy builds)
           grep -n wavrVersionCode build.gradle.kts
