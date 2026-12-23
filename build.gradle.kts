@@ -54,7 +54,7 @@ buildscript {
  * Deriving it here cannot drift. Local builds keep the hand-bumped code.
  */
 extra["wavrVersionCode"] =
-    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(1000) ?: 77
+    System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(2000) ?: 77
 extra["wavrVersionName"] = "1.11.86"
 
 /*
