@@ -24,6 +24,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch binary assets (not yet in this repo)
+        run: |
+          # The clean repo was seeded with text files only; icons, fonts,
+          # native libs, models and the Gradle wrapper jar still live in
+          # wavr-legacy. Copy every binary asset that is missing here so
+          # the build is complete. Remove this step once the binaries are
+          # committed to this repository.
+          git clone --depth 1 --branch wavr-1.11.69 https://github.com/flamex111/wavr-legacy.git /tmp/wavr-legacy-assets
+          cd /tmp/wavr-legacy-assets
+          find . -type f \( -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' -o -name '*.webp' -o -name '*.gif' -o -name '*.ico' -o -name '*.ttf' -o -name '*.otf' -o -name '*.so' -o -name '*.onnx' -o -name '*.aar' -o -name '*.jar' -o -name '*.mp3' -o -name '*.wav' \) -print0 |
+          while IFS= read -r -d '' f; do
+            dest="$GITHUB_WORKSPACE/${f#./}"
+            if [ ! -f "$dest" ]; then mkdir -p "$(dirname "$dest")"; cp "$f" "$dest"; fi
+          done
+          echo "binary assets fetched"
       - uses: actions/setup-java@v4
         with: { java-version: '17', distribution: 'temurin' }
       # No dependency cache meant every release pulled the whole graph from
@@ -32,7 +47,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Apply wavr rebrand
         run: |
-          # wavr rebrand of Wavr (GPL-3.0). Run at repo root. Keeps Kotlin package/namespace.
+          # wavr rebrand, based on BitChord (GPL-3.0, see THANK_YOU.md). Run at repo root. Keeps Kotlin package/namespace.
           set -euo pipefail
           NAME="wavr"; APPID="com.music.wavr"; OWNER="tharishaxkrishna-png"; REPO="wavr"
           sed -i "s|<string name=\"app_name\">Wavr</string>|<string name=\"app_name\">${NAME}</string>|" app/src/main/res/values*/strings.xml
@@ -127,15 +142,15 @@ jobs:
           X
           # accent: Apple red -> wavr violet; ember -> cyan in the brand meshes
           find app shared sharedUi wearos tv -name '*.kt' -print0 | xargs -0 sed -i 's|0xFFFA2D48|0xFF8250FF|g; s|0xFFFF7A45|0xFF00D6FF|g; s|#FA2D48|#8250FF|g; s|rgba(250,45,72|rgba(130,80,255|g; s|0xFFFA2D48.toInt|0xFF8250FF.toInt|g'
-          cat > NOTICE-WAVR.md <<N
-          wavr is based on Wavr (https://github.com/kushagrasinghx/Wavr) by kushagrasinghx and contributors.
-          Wavr is licensed under GPL-3.0; wavr is released under the same license. See LICENSE.
+          cat > NOTICE-BITCHORD.md <<N
+          wavr is based on BitChord (https://github.com/kushagrasinghx/BitChord) by kushagrasinghx and contributors.
+          BitChord is licensed under GPL-3.0; wavr is released under the same license. See LICENSE.
           N
           python3 - <<'P'
           import re
           s=open('README.md',encoding='utf-8').read()
           s=s.replace('Wavr','wavr') if False else s
-          open('README.md','w',encoding='utf-8').write("# wavr\n\n> Based on [Wavr](https://github.com/kushagrasinghx/Wavr) by kushagrasinghx (GPL-3.0). wavr is free and open source under the same license.\n\nUnofficial YouTube Music client with Apple Music style UI and Spotify account import. Not affiliated with YouTube/Google or Spotify.\n\n---\n\n"+s)
+          open('README.md','w',encoding='utf-8').write("# wavr\n\n> Based on [BitChord](https://github.com/kushagrasinghx/BitChord) by kushagrasinghx (GPL-3.0). wavr is free and open source under the same license.\n\nUnofficial YouTube Music client with Apple Music style UI and Spotify account import. Not affiliated with YouTube/Google or Spotify.\n\n---\n\n"+s)
           P
           python3 - <<'P'
           import re,glob
@@ -709,7 +724,7 @@ jobs:
               global s
               assert a in s,a[:80]
               s=s.replace(a,b,1)
-          rep("            if (onTopPickClick != null) {\n                when {","            if (onTopPickClick != null && false) {\n                when {")
+          rep("            if (onTopPickClick != null && homeSection != \"Podcasts\" && homeSection != \"Audiobooks\") {\n                when {","            if (onTopPickClick != null && false && homeSection != \"Podcasts\" && homeSection != \"Audiobooks\") {\n                when {")
           rep("""                Shelf(
                               shelf = shelf,
                               onItemClick = openItem,
@@ -818,12 +833,8 @@ jobs:
           # album page: fan of cards behind the sleeve
           dp=root+"/app/src/main/java/com/music/wavr/ui/screens/DetailScreen.kt"
           def det(s):
-              s=rep(s,"""        } else Box(
-                      Modifier
-                          .size(sleeveSize)
-                          .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)""","""        } else Box(
-                      Modifier
-                          .size(sleeveSize)
+              s=rep(s,"""                .size(sleeveSize)
+                          .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)""","""                .size(sleeveSize)
                           .androidx_fan(palette.accent)
                           .shadow(SLEEVE_SHADOW, SLEEVE_SHAPE)""")
               s=addimp(s,["androidx.compose.ui.draw.drawBehind","androidx.compose.ui.graphics.drawscope.rotate"])
@@ -1101,7 +1112,7 @@ jobs:
                   )
               }""")
               # fan
-              k="        } else Box(\n            Modifier\n                .size(sleeveSize)\n                .androidx_fan(palette.accent)"
+              k="        } else Box(\n            Modifier\n                .graphicsLayer {"
               i=s.index(k)
               j=s.index("Box(",i)
               # find end of this Box: matching paren then braces
@@ -2084,7 +2095,7 @@ jobs:
           rep("        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n        if (bleed) {\n            Box(","        horizontalAlignment = Alignment.CenterHorizontally,\n    ) {\n"+pill+"        if (bleed) {\n            Box(")
           rep("        if (true) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {","        if (false) {\n            Spacer(Modifier.height(12.dp))\n            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {")
           # reorder credit above title
-          t0=s.index("        Spacer(Modifier.height(20.dp))\n        Text(\n            text = page.title,")
+          t0=s.index("        Spacer(Modifier.height(20.dp))\n        Text(\n            text = titleOverride ?: page.title,")
           c0=s.index("        if (credit.isNotBlank()) {",t0)
           m0=s.index("        if (meta.isNotBlank()) {",c0)
           title=s[t0:c0]; credit=s[c0:m0]
@@ -3172,16 +3183,16 @@ jobs:
             echo "$KS_B64" | base64 -d > app-release.jks
             printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
           else
-            keytool -genkey -v -keystore app-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias app -storepass changeit -keypass changeit -dname "CN=wavr"
-            printf 'storeFile=app-release.jks\nstorePassword=changeit\nkeyAlias=app\nkeyPassword=changeit\n' > keystore.properties
+            echo "::error::WAVR_KS_B64 / WAVR_KS_PW secrets are missing in this repository. Add the same signing secrets used by wavr-legacy, otherwise the APK would be signed with a new key and could not update the installed app."
+            exit 1
           fi
-          sed -i "s|extra\[\"wavrVersionCode\"\] = 43|extra[\"wavrVersionCode\"] = $((1000 + ${{ github.run_number }}))|" build.gradle.kts
+          # versionCode derives from GITHUB_RUN_NUMBER in build.gradle.kts (+2000 so it stays above legacy builds)
           grep -n wavrVersionCode build.gradle.kts
           TAGV="${{ inputs.release_tag }}"
           TAGV="${TAGV#v}"
-          if [ -n "$TAGV" ]; then sed -i "s|extra\[\"wavrVersionName\"\] = \"1.10.1\"|extra[\"wavrVersionName\"] = \"$TAGV\"|" build.gradle.kts; fi
+          if [ -n "$TAGV" ]; then sed -i -E "s|extra\[\"wavrVersionName\"\] = \"[^\"]*\"|extra[\"wavrVersionName\"] = \"$TAGV\"|" build.gradle.kts; fi
           grep -n wavrVersionName build.gradle.kts
-          sed -i "s|versionCode = 43|versionCode = $((1000 + ${{ github.run_number }}))|" tv/build.gradle.kts
+          sed -i "s|versionCode = 43|versionCode = $((2000 + ${{ github.run_number }}))|" tv/build.gradle.kts
           if [ -n "$TAGV" ]; then sed -i "s|versionName = \"1.10.1\"|versionName = \"$TAGV\"|" tv/build.gradle.kts; fi
           grep -n 'versionCode =\|versionName =' tv/build.gradle.kts
           : > local.properties
