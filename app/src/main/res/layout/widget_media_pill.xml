@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WAVR Mini 4x1: one quiet row. A small square cover, the track over the
+  artist, and previous / play / next as bare ivory glyphs — no discs, no
+  extra buttons. The body is the obsidian panel tinted with the cover's
+  colours (MediaWidgetArt.pill), centred in whatever height the row is.
+  The root is transparent and not clickable, so a tap beside the row
+  falls through to the home screen; widget_pill is what opens the app.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <FrameLayout
+        android:id="@+id/widget_pill"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_pill_height"
+        android:layout_gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/widget_pill_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/widget_pill_background"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp">
+
+            <ImageView
+                android:id="@+id/widget_art"
+                android:layout_width="@dimen/widget_pill_art"
+                android:layout_height="@dimen/widget_pill_art"
+                android:background="@drawable/widget_cover_placeholder"
+                android:contentDescription="@string/widget_artwork"
+                android:scaleType="fitXY" />
+
+            <LinearLayout
+                android:id="@+id/widget_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/sf_pro_display_semibold"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#FFF2F0E8"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/widget_artist"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/sf_pro_display_regular"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="#FFA7A7A7"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/widget_previous"
+                android:layout_width="@dimen/widget_button_pill"
+                android:layout_height="@dimen/widget_button_pill"
+                android:contentDescription="@string/widget_previous"
+                android:padding="9dp"
+                android:src="@drawable/ic_widget_previous" />
+
+            <ImageView
+                android:id="@+id/widget_toggle"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:contentDescription="@string/widget_play"
+                android:padding="8dp"
+                android:src="@drawable/ic_widget_play" />
+
+            <ImageView
+                android:id="@+id/widget_next"
+                android:layout_width="@dimen/widget_button_pill"
+                android:layout_height="@dimen/widget_button_pill"
+                android:contentDescription="@string/widget_next"
+                android:padding="9dp"
+                android:src="@drawable/ic_widget_next" />
+        </LinearLayout>
+    </FrameLayout>
+</FrameLayout>

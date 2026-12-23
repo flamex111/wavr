@@ -1,0 +1,12 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- No static splash logo (1.11.78): the launch goes straight to the
+         animated opening, so the Android 12+ system splash icon is a plain
+         square of the opening's own black (#030303, same as
+         windowSplashScreenBackground) and nothing shows before the fabric.
+         The drawable and the theme attribute pointing at it must stay:
+         removing the attribute makes the system fall back to the launcher
+         icon, which is exactly the static wavr this removes. The launcher
+         icon itself is ic_launcher_silver and is untouched. -->
+    <path android:fillColor="#FF030303" android:pathData="M0,0h108v108h-108z"/>
+</vector>

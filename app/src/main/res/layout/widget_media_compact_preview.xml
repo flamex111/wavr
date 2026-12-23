@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Picker preview: the real layout with stand-in content. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_art">
+
+    <ImageView
+        android:id="@+id/widget_art"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/widget_artwork"
+        android:scaleType="fitXY"
+        android:src="@drawable/widget_preview_art" />
+
+    <ImageView
+        android:id="@+id/widget_logo"
+        android:layout_width="40dp"
+        android:layout_height="10dp"
+        android:layout_gravity="top|left"
+        android:layout_marginLeft="12dp"
+        android:layout_marginTop="11dp"
+        android:contentDescription="@string/widget_open_wavr"
+        android:scaleType="fitStart"
+        android:src="@drawable/wavr_widget_logo" />
+
+    <LinearLayout
+        android:id="@+id/widget_band"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/widget_band_compact"
+        android:layout_gravity="bottom"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="12dp"
+        android:paddingRight="6dp"
+        android:paddingBottom="4dp">
+
+        <LinearLayout
+            android:id="@+id/widget_text"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:text="@string/widget_preview_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/sf_pro_display_semibold"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FFF2F0E8"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                android:text="@string/widget_preview_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:fontFamily="@font/sf_pro_display_regular"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#CCF2F0E8"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/widget_toggle"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/widget_transport_button"
+            android:contentDescription="@string/widget_play"
+            android:padding="8dp"
+            android:src="@drawable/ic_widget_play" />
+    </LinearLayout>
+</FrameLayout>
