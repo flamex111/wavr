@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ system splash (1.11.78): plain opening-black, no static
+         wavr logo - launch goes straight into the animated fabric opening.
+         The animated-icon attribute stays, pointing at a black drawable,
+         because dropping it makes the system show the launcher icon
+         instead. Duration 0: there is no splash animation to hold for. -->
+    <style name="Theme.Wavr" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">#FF030303</item>
+        <item name="android:windowSplashScreenBackground">#030303</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/wavr_opening_splash</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#030303</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

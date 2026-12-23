@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WAVR Immersive 4x3. Resizable both ways; the cover and column share
+     whatever size the launcher gives it. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_immersive_description"
+    android:initialLayout="@layout/widget_media_immersive"
+    android:maxResizeHeight="358dp"
+    android:maxResizeWidth="358dp"
+    android:minHeight="180dp"
+    android:minResizeHeight="140dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
+    android:previewImage="@drawable/widget_preview_wide"
+    android:previewLayout="@layout/widget_media_immersive_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="3"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

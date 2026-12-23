@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WAVR Now Playing 4x4, the dashboard. Resizable both ways; the cover
+     takes the height left over, so it grows with the widget. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_now_playing_description"
+    android:initialLayout="@layout/widget_media_now_playing"
+    android:maxResizeHeight="430dp"
+    android:maxResizeWidth="358dp"
+    android:minHeight="250dp"
+    android:minResizeHeight="180dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
+    android:previewImage="@drawable/widget_preview_square"
+    android:previewLayout="@layout/widget_media_now_playing_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="4"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />
