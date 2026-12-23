@@ -1,0 +1,152 @@
+<div align="center">
+
+<img src="docs/assets/3-wavr-banner.jpg" alt="wavr: all the music, none of the noise" width="100%" />
+
+# wavr
+
+**Your music. Your wave.**
+
+A free, open-source music app for Android and Windows. Sign in with Spotify, bring your playlists, and play every track from YouTube in a dark interface that stays out of the way.
+
+<a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=RELEASE" alt="Latest release" /></a>
+<a href="https://github.com/flamex111/wavr/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr/total?style=for-the-badge&color=d6c39a&labelColor=0a0a0a&label=DOWNLOADS" alt="Downloads" /></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/LICENSE-GPL--3.0-8a8578?style=for-the-badge&labelColor=0a0a0a" alt="GPL-3.0" /></a>
+<a href="https://discord.gg/s6CJGHwfEP"><img src="https://img.shields.io/badge/DISCORD-JOIN-d6c39a?style=for-the-badge&labelColor=0a0a0a" alt="Join the Discord" /></a>
+
+<a href="https://flamex111.github.io/wavr/">Website</a> &nbsp;·&nbsp; <a href="#download">Download</a> &nbsp;·&nbsp; <a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#build">Build</a> &nbsp;·&nbsp; <a href="#credits">Credits</a>
+
+</div>
+
+<a id="download"></a>
+
+## Download
+
+| Platform | Get it | Version |
+| --- | --- | --- |
+| **Android phone** | [wavr-mobile-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-mobile-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Android 8.0 or newer. CI build, not phone-tested yet, see [what is new](#whats-new). |
+| **Android TV** | [wavr-tv-1.0.26.apk](https://github.com/flamex111/wavr/releases/download/1.0.26/wavr-tv-1.0.26.apk) | [1.0.26](https://github.com/flamex111/wavr/releases/tag/1.0.26). Sideload it on an Android TV or Google TV. CI build, untested on a real TV. A separate app from the phone one. |
+| **Windows** | [wavr-1.0.26.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.msi) or [wavr-1.0.26.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-44/wavr-1.0.26.exe) | [desktop-build-44](https://github.com/flamex111/wavr/releases/tag/desktop-build-44). Build 44 carries Krishna's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work. Unsigned, so SmartScreen may warn, and it has **not** been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows. Uninstall an older Windows version first. |
+
+**Install on Android.** Open the APK and allow "Install unknown apps" for your browser or file manager when asked. Builds are signed with a CI key, so a build signed with a different key has to be installed fresh instead of as an update.
+
+**Install on Windows.** The installers are unsigned, so SmartScreen may warn you: choose *More info*, then *Run anyway*. wavr plays audio through [mpv](https://mpv.io), which must be installed and on your PATH. The window fits your screen's usable area and keeps the player bar above the taskbar. Mac is coming.
+
+<a id="whats-new"></a>
+
+## What's new (1.0.15 to 1.11.0)
+
+Builds are compiled by CI. **Nothing below has been tested on a phone or a PC yet** unless it says so. Items marked *unverified* are attempts that may not work on your device.
+
+**Android**
+- **1.0.15**: fixes the in-app updater (unverified).
+- **1.0.16**: leftover "Wavr" names renamed to wavr. Speaker loudness matching is now off by default. The notification art is loaded ahead of time (unverified).
+- **1.0.17 and 1.0.18**: the music video picture for the next Song to Video switch is prepared early, and the switch is logged (unverified).
+- **1.0.19**: if a video picture is unavailable, the player drops back to the artwork instead of a black box with a spinner (unverified).
+- **1.0.20**: logging only. Writes the loudness figure for each stream to the log.
+- **1.0.21 to 1.0.23**: the video box starts at 16:9 on every load, so a square art clip no longer leaves it square. The video twin lookup is looser and logged. If YouTube refuses every InnerTubeX client for a picture, NewPipe is asked for an MP4 picture. This is an attempt, **unverified**, and YouTube may refuse it too. Real music videos may still fail on some songs.
+- **1.0.23**: Convert to video now asks for the lyrics of the audio version, so the same provider answers as in normal playback, and the lyric clock is shifted by the video's intro when YouTube pairs the two versions (unverified).
+- **1.0.25**: a lock screen player (artwork, synced lyrics from wavr's own lyrics lookup, controls), off by default and set up in Settings. The music video for the next track is prepared ahead, a track whose only "video" is a still cover no longer offers the switch, and a same-video reload keeps its last frame. The lock screen player is ported from [Laya](https://github.com/impin2rex/Laya) (GPL-3.0). CI build, **unverified** on a phone.
+- **1.0.26**: the lock screen player is now on by default for a fresh install, and the app asks for the overlay, full-screen and battery permissions it needs when it first runs; if they are refused the Settings row says the player is on but not working instead of pretending. Settings has a new "Hide AI songs" switch, on by default: songs from AI uploaders on the [AiSList](https://github.com/Override92/AiSList) community list are kept out of search, quick picks and the radio tracks added at the end of the queue, and ones that still appear carry an AI badge. The list is fetched at runtime, never bundled (CC BY-NC 4.0, credited in NOTICE). On a direct song change the artwork now dissolves into the next song's art. CI build, **unverified** on a phone.
+- **1.11.0**: lossless playback from Tidal and Qobuz (Settings > Sources, off by default): turn a source on and finish a one-time verification in the app; the session is saved and renews on its own, and tracks are matched to the lossless catalogues with YouTube as the fallback. The lock screen player is restyled after Apple Music, with tap-to-expand synced lyrics. CI build, **unverified** on a phone.
+
+**Windows**
+- [desktop-build-44](https://github.com/flamex111/wavr/releases/tag/desktop-build-44) is the current Windows build. It carries Krishna's fixes 11, 12, 12b and 12c plus the 1.0.26 desktop work: a "Hide AI songs" switch in Settings and the artwork dissolve on a direct song change. Unsigned, and it has not been run on a real Windows PC yet; [desktop-build-33](https://github.com/flamex111/wavr/releases/tag/desktop-build-33) is the last build Kris tested on Windows.
+
+
+<a id="screenshots"></a>
+
+## Screenshots
+Real captures straight off the phone, from a phone running 1.0.23. A fresh Windows screenshot will be added once the current desktop build has been run.
+<div align="center">
+<table>
+<tr>
+<td align="center"><img src="docs/assets/shots/home.jpg" width="200" alt="Home" /><br /><sub>Home</sub></td>
+<td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub>Playlist (Spotify import)</sub></td>
+<td align="center"><img src="docs/assets/shots/nowplaying.jpg" width="200" alt="Now playing" /><br /><sub>Now playing</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub>Album page</sub></td>
+<td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen together" /><br /><sub>Listen together</sub></td>
+<td></td>
+</tr>
+</table>
+</div>
+<a id="features"></a>
+
+## Features
+
+### Android
+
+**One place for what you listen to**
+- Sign in with Spotify and your playlists and Liked Songs show up inside wavr. Each track is matched to YouTube and played from there. wavr does not stream audio from Spotify.
+- Search songs, videos, albums and artists in one list, with no ads.
+- Your local music files sit next to the online catalogue.
+- An optional JioSaavn source, off by default (Settings > Sources).
+
+**Video that follows the song**
+- Tap a song and wavr plays the matching video when one exists. The Song/Video switch lets you flip any time, and "Prefer video" decides which one starts first.
+- Best Part clips: a short looping video shown behind the player while the song plays. A clip only fades in once it has real frames on screen.
+
+**Player and lyrics**
+- Word-synced lyrics with translations.
+- Artwork-first and glass-card player styles, plus the standard player.
+- Gapless playback, crossfade, offline downloads, background playback, sleep timer, equalizer and playback speed.
+
+**Yours to keep**
+- Replay'26, your year in music, with its own purple look.
+- Last.fm and ListenBrainz scrobbling, and Discord Rich Presence.
+- Sign in with Google for personalised picks.
+
+**Honest about quality**
+- wavr only shows "Lossless" or "Hi-Res" when the stream is measured to be lossless. YouTube audio is labelled as what it is.
+
+**Look**
+- Obsidian black with a champagne accent, a floating tab bar and a calm home screen. Windows uses the same look and a sidebar.
+
+<a id="build"></a>
+
+### Windows
+
+- Spotify login and playlist import. Tracks are matched to YouTube and played from there.
+- Home, Search, Library, and album and artist pages.
+- Now Playing with word-synced lyrics and lyric translation.
+- Queue drawer and AutoPlay radio (on by default).
+- Playback through mpv, with a gapless option and an audio quality setting.
+- Keyboard shortcuts for play/pause, mute, volume, queue, Now Playing and Search.
+- Obsidian look with a champagne accent and a sidebar. In-app "Download and install update".
+
+These come from what the code does. Only 1.0.6 and desktop-build-33 have been run on Windows (by the owner); the newer Windows builds are compile-checked only. The Android list above is from the app's code and the owner's phone and is not fully re-tested for every release.
+
+## Build from source
+
+```
+git clone https://github.com/flamex111/wavr
+cd wavr
+./gradlew assembleProdRelease
+```
+
+The wavr look is applied by the `Build wavr APK` workflow (`.github/workflows/build-wavr.yml`) on top of the source in this repository before it builds. Debug builds from the plain source keep the upstream look.
+
+<a id="support"></a>
+
+## Support
+
+Found a bug or want a feature? [Open an issue](https://github.com/flamex111/wavr/issues) with your Android or Windows version and what you tapped, or ask in the [Discord](https://discord.gg/s6CJGHwfEP).
+
+<a id="credits"></a>
+
+## Credits and licence
+
+wavr is free software under the **GNU General Public License v3.0** and is based on [Wavr](https://github.com/kushagrasinghx/Wavr) by kushagrasinghx. See [NOTICE.md](NOTICE.md), [ADDITIONAL.md](ADDITIONAL.md) and [LICENSE](LICENSE). The Windows build includes work by Krishna Vijay. Anything you build from this repository stays under GPL-3.0 and keeps these notices.
+
+- The Poster player style is adapted from the Poster style in [ReChord](https://github.com/dabestakoh/ReChord) (GPL-3.0), itself based on the Poster concept from Mochy Music by @realidkroo (GPL-3.0); wavr's implementation is its own subset against wavr's player controls, with no SF Pro fonts. See NOTICE.md.
+
+wavr is not affiliated with YouTube, Google or Spotify. Use it at your own discretion and follow the terms of the services you sign in to.
+
+<a id="disclaimer"></a>
+
+## Disclaimer
+
+wavr is an independent, non-commercial project made by its contributors. It is a modified version of [Wavr](https://github.com/kushagrasinghx/Wavr) and keeps its GPL-3.0 licence. It is not made, endorsed or sponsored by Wavr's author, YouTube, YouTube Music, Google, Spotify, Last.fm or any music label or artist, and all names and logos belong to their owners.
+
+wavr does not host, store or sell any music. Songs, album art and lyrics come from third-party services at the moment you play them, and what you can hear depends on those services and on your own account and country. You are responsible for following the terms of every service you sign in to and the copyright rules where you live. The software comes with no warranty, as the GPL says, and the contributors are not liable for how it is used.

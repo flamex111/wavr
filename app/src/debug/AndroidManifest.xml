@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Debug-only adb entry point for the process-death recovery test.
+             Exported for `adb shell am broadcast`, but guarded by DUMP, which
+             the shell holds and third-party apps cannot: debug builds are
+             daily drivers, and without it any installed app could seed
+             downloads, flip the export setting or delete MediaStore rows. -->
+        <receiver
+            android:name=".download.DownloadTestReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.music.wavr.debug.SEED_DOWNLOAD_DEATH_TEST" />
+                <action android:name="com.music.wavr.debug.VERIFY_DOWNLOAD_DEATH_TEST" />
+                <action android:name="com.music.wavr.debug.CLEAN_DOWNLOAD_DEATH_TEST" />
+            </intent-filter>
+        </receiver>
+        <!-- Debug-only: lets the screenshot job draw the lock screen with fixed
+             data, by starting this activity with the wavr_lock_preview boolean
+             extra, so the design can be looked at without a track playing.
+             Release builds keep exported false from the main manifest. -->
+        <activity
+            android:name=".LockScreenActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
+        <!-- Debug-only: draws the app's own now-playing screen with fixed data,
+             so the lock screen can be put beside it from the same build. -->
+        <activity
+            android:name=".ui.preview.PlayerPreviewActivity"
+            android:exported="true" />
+    </application>
+</manifest>
