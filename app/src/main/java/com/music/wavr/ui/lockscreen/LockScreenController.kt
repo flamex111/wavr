@@ -10,6 +10,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.music.wavr.LockScreenActivity
 import com.music.wavr.data.settings.AppSettings
 
 /**
