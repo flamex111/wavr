@@ -53,6 +53,9 @@ object SpotifyPlayMirror {
      *  never reloaded; older than this with no device it is stale. */
     private const val SHELL_STALE_MS = 20_000L
 
+    /** Continuous local idle before Catchup may take the page. */
+    private const val CATCHUP_IDLE_GRACE_MS = 30_000L
+
     @Volatile private var appContext: Context? = null
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -128,6 +131,19 @@ object SpotifyPlayMirror {
     private var lastAccountPositionMs = 0L
     private var lastAccountPlaying = false
     private var lastPageStateWallMs = 0L
+    /** Whether the previous page report was this track actually playing;
+     *  counted time books the interval that report opened, not the one
+     *  the current report closes. */
+    private var lastPagePlaying = false
+    private var lastPageTrackId: String? = null
+    /** When local playback last stopped. Catchup may only take the page
+     *  after a continuous idle grace: a buffering/seek/track-change flip
+     *  to not-playing used to start a replay of an old missed play in the
+     *  middle of the current song, and the account then fought itself —
+     *  mirror flipping between tracks, remote pause commands, the lot
+     *  (Straight Up log, 1.11.86). */
+    private var localIdleSinceMs = 0L
+    private var catchupIdleTimer: Runnable? = null
 
     /** The missed play being replayed on the page now, if any. While set,
      *  mirroredTrackId/wantPlaying describe the replay, not local play. */
@@ -364,12 +380,43 @@ object SpotifyPlayMirror {
      * [catchupEntry] set; local playback resuming cancels it and only
      * the unplayed remainder returns to the queue.
      */
+    private fun noteLocalPlaying(playing: Boolean) {
+        if (playing) {
+            localIdleSinceMs = 0L
+            catchupIdleTimer?.let { mainHandler.removeCallbacks(it) }
+            catchupIdleTimer = null
+        } else if (localIdleSinceMs == 0L) {
+            localIdleSinceMs = System.currentTimeMillis()
+        }
+    }
+
+    private fun scheduleCatchupAfterIdle() {
+        if (catchupIdleTimer != null) return
+        val waitMs = (CATCHUP_IDLE_GRACE_MS -
+            (System.currentTimeMillis() - localIdleSinceMs)).coerceAtLeast(1_000L)
+        val timer = Runnable {
+            catchupIdleTimer = null
+            maybeStartCatchup()
+        }
+        catchupIdleTimer = timer
+        mainHandler.postDelayed(timer, waitMs)
+    }
+
     fun maybeStartCatchup() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post { maybeStartCatchup() }
             return
         }
         if (catchupEntry != null || localPlaying) return
+        // Idle grace: never steal the page during a track transition.
+        // A fresh process with no local session yet (idleSince still 0)
+        // may replay at once — that is the previous process's queue.
+        if (localIdleSinceMs != 0L &&
+            System.currentTimeMillis() - localIdleSinceMs < CATCHUP_IDLE_GRACE_MS
+        ) {
+            scheduleCatchupAfterIdle()
+            return
+        }
         val entry = SpotifyCatchup.next() ?: return
         val view = ensureWebView()
         if (view == null) {
@@ -464,6 +511,7 @@ object SpotifyPlayMirror {
             return
         }
         localPlaying = isPlaying
+        noteLocalPlaying(isPlaying)
         if (catchupEntry != null) {
             if (isPlaying) {
                 // The listener is back: the replay yields the page at
@@ -595,6 +643,7 @@ object SpotifyPlayMirror {
             return
         }
         localPlaying = isPlaying
+        noteLocalPlaying(isPlaying)
         if (catchupEntry != null) {
             if (isPlaying) cancelCatchup(refused = false) else return
         }
@@ -623,6 +672,8 @@ object SpotifyPlayMirror {
             return
         }
         if (finalizeSession) finalizeSession()
+        catchupIdleTimer?.let { mainHandler.removeCallbacks(it) }
+        catchupIdleTimer = null
         startGeneration++
         mirroredTrackId = null
         wantPlaying = false
@@ -1166,8 +1217,10 @@ object SpotifyPlayMirror {
         // advertisements are left out of both counts.
         val pageWallMs = if (lastPageStateWallMs > 0L) now - lastPageStateWallMs else 0L
         lastPageStateWallMs = now
-        if (landed && !pagePaused && !pageBuffering && !pageAdShowing &&
-            pageUri == "spotify:track:$mirroredTrackId" && pageWallMs in 1..10_000L
+        val pagePlayingNow = landed && !pagePaused && !pageBuffering && !pageAdShowing &&
+            pageUri == "spotify:track:$mirroredTrackId"
+        if (lastPagePlaying && lastPageTrackId == mirroredTrackId &&
+            pageWallMs in 1..15_000L
         ) {
             val playedMs = (pageWallMs * pageRate()).toLong()
             val entry = catchupEntry
@@ -1187,6 +1240,8 @@ object SpotifyPlayMirror {
                 sessionCountedMs += playedMs
             }
         }
+        lastPagePlaying = pagePlayingNow
+        lastPageTrackId = mirroredTrackId
         applyPageRules(now)
     }
 

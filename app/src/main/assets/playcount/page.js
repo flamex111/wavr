@@ -274,7 +274,11 @@
     readActive();
     post({ t: "ready" });
     pushState(true);
-    setInterval(function () { readActive(); pushState(adNow); }, 5000);
+    // Force the 5s heartbeat: positionAsOfTimestamp is an anchor that does
+    // not move while a track plays steadily, so the dedupe in pushState
+    // swallowed every interval report and the host booked ~1s of counted
+    // time for a whole song — queueing nearly every play into Catchup.
+    setInterval(function () { readActive(); pushState(true); }, 5000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

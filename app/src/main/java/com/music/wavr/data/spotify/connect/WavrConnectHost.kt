@@ -6,6 +6,8 @@ package com.music.wavr.data.spotify.connect
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -25,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -82,6 +86,29 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
         return controller?.takeIf { it.isConnected }
     }
 
+    /**
+     * Runs [block] on the main thread and waits for it. A MediaController
+     * may only be touched from its looper thread; Connect commands arrive
+     * on the dealer thread, so every pause/resume/seek threw "MediaController
+     * method is called from a wrong thread" and was answered handled=false —
+     * Spotify then resent the pause every second or so (Straight Up log,
+     * 1.11.86). Network work (track resolve) stays off this path: callers
+     * resolve first, then hand only the controller calls here.
+     */
+    private fun <T> onMain(block: () -> T): T {
+        if (Looper.myLooper() == Looper.getMainLooper()) return block()
+        val latch = CountDownLatch(1)
+        var result: Result<T>? = null
+        Handler(Looper.getMainLooper()).post {
+            result = runCatching(block)
+            latch.countDown()
+        }
+        if (!latch.await(3, TimeUnit.SECONDS)) {
+            throw IllegalStateException("main thread did not answer in time")
+        }
+        return result!!.getOrThrow()
+    }
+
     /** Called from the sample loop: the item list as Spotify uris, cached per list identity. */
     private var queueUriCache: Pair<String, List<String>>? = null
 
@@ -109,7 +136,13 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
         return uris
     }
 
-    override fun currentSnapshot(): ConnectSnapshot {
+    override fun currentSnapshot(): ConnectSnapshot = runCatching {
+        onMain { currentSnapshotOnMain() }
+    }.getOrElse {
+        ConnectSnapshot(state = ConnectPlaybackState.IDLE, timestampElapsedMs = SystemClock.elapsedRealtime())
+    }
+
+    private fun currentSnapshotOnMain(): ConnectSnapshot {
         val c = controller()
             ?: return ConnectSnapshot(state = ConnectPlaybackState.IDLE, timestampElapsedMs = SystemClock.elapsedRealtime())
         val item = runCatching { c.currentMediaItem }.getOrNull()
@@ -184,9 +217,20 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
     override fun isOtherAudioActive(): Boolean = false
 
     override fun executeRemoteCommand(command: ConnectCommand): ConnectResult {
-        val c = controller() ?: return ConnectResult.failure("wavr's player is not running")
+        // A PLAY pick resolves over the network first (off-main), then
+        // playSpotifyTrack hands only the controller calls to the main thread.
+        if (command.commandType == ConnectCommandType.PLAY) {
+            val id = TrackUri.extractTrackId(command.trackUri)
+            if (id != null) {
+                val c = controller() ?: return ConnectResult.failure("wavr's player is not running")
+                return playSpotifyTrack(c, id, command.positionMs, startPaused = false)
+            }
+        }
         return runCatching {
-            when (command.commandType) {
+            onMain {
+                val c = controller()
+                    ?: return@onMain ConnectResult.failure("wavr's player is not running")
+                when (command.commandType) {
                 ConnectCommandType.PAUSE -> c.pause()
                 ConnectCommandType.RESUME -> c.play()
                 ConnectCommandType.SKIP_NEXT -> c.seekToNextMediaItem()
@@ -198,19 +242,18 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
                     ConnectRepeatMode.CONTEXT -> Player.REPEAT_MODE_ALL
                     else -> Player.REPEAT_MODE_OFF
                 }
-                ConnectCommandType.PLAY -> {
-                    val id = TrackUri.extractTrackId(command.trackUri)
-                    if (id != null) playSpotifyTrack(c, id, command.positionMs, startPaused = false)
-                    else { c.play(); ConnectResult.ok() }
-                }
+                // A PLAY with a track id was resolved above, off-main;
+                // only the bare resume reaches here.
+                ConnectCommandType.PLAY -> c.play()
                 ConnectCommandType.TRANSFER -> {
                     if (command.positionMs > 0) c.seekTo(command.positionMs)
                     if (!command.boolValue) c.play()
                     ConnectResult.ok()
                 }
-                else -> ConnectResult.ok()
+                    else -> ConnectResult.ok()
+                }
+                ConnectResult.ok()
             }
-            ConnectResult.ok()
         }.getOrElse { ConnectResult.failure(it.message ?: "command failed") }
     }
 
@@ -236,24 +279,30 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
         val c = controllerWaiting() ?: return ConnectResult.failure("wavr's player is not running")
         val id = TrackUri.extractTrackId(trackUri)
         if (id != null) return playSpotifyTrack(c, id, positionMs, startPaused)
-        if (positionMs > 0) c.seekTo(positionMs)
-        if (!startPaused) c.play()
-        return ConnectResult.ok()
+        return runCatching {
+            onMain {
+                if (positionMs > 0) c.seekTo(positionMs)
+                if (!startPaused) c.play()
+            }
+            ConnectResult.ok()
+        }.getOrElse { ConnectResult.failure(it.message ?: "transfer failed") }
     }
 
     override fun setShuffle(enabled: Boolean): ConnectResult {
         val c = controller() ?: return ConnectResult.failure("wavr's player is not running")
-        return runCatching { c.shuffleModeEnabled = enabled; ConnectResult.ok() }
+        return runCatching { onMain { c.shuffleModeEnabled = enabled }; ConnectResult.ok() }
             .getOrElse { ConnectResult.failure(it.message ?: "shuffle failed") }
     }
 
     override fun setRepeatMode(repeatMode: Int): ConnectResult {
         val c = controller() ?: return ConnectResult.failure("wavr's player is not running")
         return runCatching {
-            c.repeatMode = when (repeatMode) {
-                ConnectRepeatMode.TRACK -> Player.REPEAT_MODE_ONE
-                ConnectRepeatMode.CONTEXT -> Player.REPEAT_MODE_ALL
-                else -> Player.REPEAT_MODE_OFF
+            onMain {
+                c.repeatMode = when (repeatMode) {
+                    ConnectRepeatMode.TRACK -> Player.REPEAT_MODE_ONE
+                    ConnectRepeatMode.CONTEXT -> Player.REPEAT_MODE_ALL
+                    else -> Player.REPEAT_MODE_OFF
+                }
             }
             ConnectResult.ok()
         }.getOrElse { ConnectResult.failure(it.message ?: "repeat failed") }
@@ -276,10 +325,12 @@ class WavrConnectHost(context: Context) : ConnectHostControl {
             ?: return ConnectResult.failure("track $spotifyId could not be matched to a wavr song")
         if (resolveGeneration.get() != generation) return ConnectResult.ok()
         return runCatching {
-            c.setMediaItem(song.toMediaItem())
-            c.prepare()
-            if (positionMs > 0) c.seekTo(positionMs)
-            if (!startPaused) c.play()
+            onMain {
+                c.setMediaItem(song.toMediaItem())
+                c.prepare()
+                if (positionMs > 0) c.seekTo(positionMs)
+                if (!startPaused) c.play()
+            }
             ConnectResult.ok()
         }.getOrElse { ConnectResult.failure(it.message ?: "play failed") }
     }

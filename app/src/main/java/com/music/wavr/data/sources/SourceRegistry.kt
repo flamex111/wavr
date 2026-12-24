@@ -184,12 +184,14 @@ object SourceRegistry {
         val losslessOrderDone = prefs.getBoolean(KEY_LOSSLESS_ORDER_V1, false)
         val monochromeDefaultOnDone = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V3, false)
         val builtInsOnDone = prefs.getBoolean(KEY_BUILT_INS_ON_V4, false)
+        val losslessOnAgainDone = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V5, false)
         val after = sourcesForInit(
             stored,
             forceJioSaavnOff = !jioOptInMigrationDone,
             orderLosslessDefault = !losslessOrderDone,
             enableMonochromeDefault = !monochromeDefaultOnDone,
             enableBuiltInsDefault = !builtInsOnDone,
+            forceLosslessOn = !losslessOnAgainDone,
         )
 
         // Publish state and the migration marker in one preferences edit. If a
@@ -198,7 +200,7 @@ object SourceRegistry {
         // opt-out had already happened and silently restore the old on state.
         publish(after, persist = false)
         if (after != stored || !jioOptInMigrationDone || !losslessOrderDone ||
-            !monochromeDefaultOnDone || !builtInsOnDone
+            !monochromeDefaultOnDone || !builtInsOnDone || !losslessOnAgainDone
         ) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
@@ -206,6 +208,7 @@ object SourceRegistry {
                 .putBoolean(KEY_LOSSLESS_ORDER_V1, true)
                 .putBoolean(KEY_LOSSLESS_ALL_ON_V3, true)
                 .putBoolean(KEY_BUILT_INS_ON_V4, true)
+                .putBoolean(KEY_LOSSLESS_ALL_ON_V5, true)
                 .apply()
         }
     }
@@ -224,6 +227,7 @@ object SourceRegistry {
         orderLosslessDefault: Boolean = false,
         enableMonochromeDefault: Boolean = false,
         enableBuiltInsDefault: Boolean = false,
+        forceLosslessOn: Boolean = false,
     ): List<SourceConfig> {
         // Seeded rather than persisted-on-first-write, so a build adding a new
         // built-in kind picks it up for existing installs too. SourceConfig's
@@ -245,6 +249,15 @@ object SourceRegistry {
                     // lossless source was ever asked. One-time only: turning
                     // it off afterwards sticks. Tidal/Qobuz/Monochrome all on, no
                     // verification (1.11.49, like Spotishit) — sessions renew silently.
+                    // 1.11.87: the trio on again, once. A restored backup
+                    // (fresh install after the signing change) brought back
+                    // stored configs with the trio off and every earlier
+                    // one-time marker already spent, so direct/upgrade
+                    // lookups asked JioSaavn alone and lossless never had a
+                    // chance to answer (Straight Up log, 1.11.86). A
+                    // deliberate off after this sticks.
+                    forceLosslessOn && config.kind.isLossless ->
+                        config.copy(enabled = true)
                     enableMonochromeDefault && config.kind.isLossless ->
                         config.copy(enabled = true)
                     // 1.11.77: every built-in that can play with no setup
@@ -817,6 +830,9 @@ object SourceRegistry {
     private const val KEY_LOSSLESS_ALL_ON_V3 = "lossless_all_on_v3"
     /** One-shot migration (1.11.77): built-ins that play with no setup on. */
     private const val KEY_BUILT_INS_ON_V4 = "built_ins_on_v4"
+    /** One-shot migration (1.11.87): lossless trio on again after a
+     *  backup restore revived off configs with spent markers. */
+    private const val KEY_LOSSLESS_ALL_ON_V5 = "lossless_all_on_v5"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }
