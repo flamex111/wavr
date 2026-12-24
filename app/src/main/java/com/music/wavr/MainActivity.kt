@@ -4322,6 +4322,17 @@ private fun WavrApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                onSantaCapTap = {
+                                    viewModel.christmasSongs { songs ->
+                                        if (songs.isNotEmpty()) {
+                                            playListRow(
+                                                songs,
+                                                0,
+                                                QueueSource("Christmas", PlaybackSourceType.HOME),
+                                            )
+                                        }
+                                    }
+                                },
                                 onTopPickLongPress = { pick ->
                                     pick.browseId?.let { browseId ->
                                         onShelfLongPress(

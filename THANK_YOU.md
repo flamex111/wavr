@@ -11,8 +11,9 @@ wavr is its own app, and it stands on work other people shared. Thank you:
 - **Spotishit** by obeliskbots — search and several Spotify behaviours were
   matched against Spotishit, with permission. Thank you.
 - **TeamBitChord/BitChord** (https://github.com/TeamBitChord/BitChord) —
-  the lock screen player in wavr is the BitChord v1.12 lock screen player,
-  copied and modified for wavr (package and branding only) under GPL-3.0.
+  the lock screen player and the Christmas Santa cap in wavr are from
+  BitChord v1.12, copied and modified for wavr (package, branding and
+  season dates) under GPL-3.0.
   Thank you.
 
 Where a licence applies, it is kept with the code it covers.

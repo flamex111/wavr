@@ -17,19 +17,25 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Winter theme: gentle falling snow and a string of festive lights along
- * the top, drawn over the app without touching its black-gold theme.
- * Pure decoration - no pointer input, so every tap passes through to the
- * page underneath. Turned off in Settings, Appearance, Winter theme.
+ * Christmas theme: layered falling snow, two swags of festive lights, gold
+ * sparkles and a soft snow drift along the bottom, over the black-gold theme.
+ * Pure decoration - no pointer input, so every tap passes through. Turned
+ * off in Settings, Appearance, Winter theme, and it removes itself for good
+ * on 5 January 2027 whatever the toggle says.
  */
 @Composable
 fun WinterOverlay(modifier: Modifier = Modifier) {
+    if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
     var elapsed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameMillis { it }
@@ -45,56 +51,122 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
         ),
         label = "lights",
     )
-    // Fixed seed: the same sky every frame, only the fall moves.
     val flakes = remember {
         val random = Random(20261225)
-        List(170) {
+        List(150) { index ->
+            val layer = index % 3
             Flake(
                 x = random.nextFloat(),
                 y = random.nextFloat(),
-                radius = 0.9f + random.nextFloat() * 2.3f,
-                speed = 0.045f + random.nextFloat() * 0.065f,
+                radius = when (layer) {
+                    0 -> 0.8f + random.nextFloat() * 1.1f
+                    1 -> 1.6f + random.nextFloat() * 1.6f
+                    else -> 2.8f + random.nextFloat() * 2.2f
+                },
+                speed = 0.035f + layer * 0.022f + random.nextFloat() * 0.045f,
                 sway = random.nextFloat() * (2f * PI.toFloat()),
-                alpha = 0.35f + random.nextFloat() * 0.60f,
+                alpha = 0.30f + layer * 0.18f + random.nextFloat() * 0.35f,
             )
         }.sortedBy { it.radius }
+    }
+    val sparkles = remember {
+        val random = Random(20261224)
+        List(26) {
+            Sparkle(
+                x = random.nextFloat(),
+                y = random.nextFloat() * 0.55f,
+                phase = random.nextFloat() * (2f * PI.toFloat()),
+                size = 3f + random.nextFloat() * 5f,
+            )
+        }
     }
     val bulbColors = remember {
         listOf(
             Color(0xFFE53935), Color(0xFFFFC107), Color(0xFF43A047),
-            Color(0xFF1E88E5), Color(0xFFAB47BC), Color(0xFFFF7043),
+            Color(0xFFD4AF37), Color(0xFFFF7043), Color(0xFF1E88E5),
         )
     }
 
     Canvas(modifier.fillMaxSize()) {
-        // Festive lights: bulbs sagging on a wire across the top.
-        val bulbs = 14
-        val wireY = 10f * density
-        var previous: Offset? = null
-        for (i in 0..bulbs) {
-            val x = size.width * i / bulbs
-            val sag = sin(i.toFloat() / bulbs * PI.toFloat()) * 14f * density
-            val point = Offset(x, wireY + sag)
-            previous?.let { drawLine(Color.White.copy(alpha = 0.25f), it, point, strokeWidth = 1.5f * density) }
-            previous = point
-            if (i in 1 until bulbs) {
-                val color = bulbColors[i % bulbColors.size]
-                val twinkle = if (i % 2 == 0) glow else 1.55f - glow
-                drawCircle(color.copy(alpha = 0.30f * twinkle), radius = 11f * density, center = point + Offset(0f, 9f * density))
-                drawCircle(color.copy(alpha = 0.95f * twinkle), radius = 4.5f * density, center = point + Offset(0f, 9f * density))
+        for (swag in 0..1) {
+            val bulbs = 12
+            val wireY = (8f + swag * 26f) * density
+            val sagDepth = (16f - swag * 5f) * density
+            var previous: Offset? = null
+            for (i in 0..bulbs) {
+                val x = size.width * i / bulbs
+                val sag = sin(i.toFloat() / bulbs * PI.toFloat()) * sagDepth
+                val point = Offset(x, wireY + sag)
+                previous?.let {
+                    drawLine(Color.White.copy(alpha = 0.28f), it, point, strokeWidth = 1.5f * density)
+                }
+                previous = point
+                if (i in 1 until bulbs) {
+                    val color = bulbColors[(i + swag * 3) % bulbColors.size]
+                    val twinkle = if ((i + swag) % 2 == 0) glow else 1.55f - glow
+                    val centre = point + Offset(0f, 9f * density)
+                    drawCircle(color.copy(alpha = 0.32f * twinkle), radius = 13f * density, center = centre)
+                    drawCircle(color.copy(alpha = 0.95f * twinkle), radius = 4.8f * density, center = centre)
+                    drawCircle(
+                        Color.White.copy(alpha = 0.85f * twinkle),
+                        radius = 1.6f * density,
+                        center = centre + Offset(-1.4f * density, -1.4f * density),
+                    )
+                }
             }
         }
-        // Snow.
+        for (sparkle in sparkles) {
+            val pulse = 0.5f + 0.5f * sin(sparkle.phase + elapsed * 1.7f)
+            val centre = Offset(sparkle.x * size.width, sparkle.y * size.height)
+            val arm = sparkle.size * density * (0.55f + 0.45f * pulse)
+            val colour = Color(0xFFD4AF37).copy(alpha = 0.55f * pulse)
+            drawLine(colour, centre - Offset(arm, 0f), centre + Offset(arm, 0f), strokeWidth = 1.4f * density)
+            drawLine(colour, centre - Offset(0f, arm), centre + Offset(0f, arm), strokeWidth = 1.4f * density)
+            drawCircle(colour, radius = 1.8f * density, center = centre)
+        }
         for (flake in flakes) {
             val y = ((flake.y + elapsed * flake.speed) % 1f) * size.height
             val x = ((flake.x + elapsed * 0.006f) % 1f) * size.width +
                 sin(flake.sway + elapsed * (0.6f + flake.speed * 8f)) * 14f * density
+            if (flake.radius > 2.6f) {
+                drawCircle(
+                    Color.White.copy(alpha = flake.alpha * 0.22f),
+                    radius = flake.radius * 2.1f * density,
+                    center = Offset(x, y),
+                )
+            }
             drawCircle(
                 Color.White.copy(alpha = flake.alpha),
                 radius = flake.radius * density,
                 center = Offset(x, y),
             )
         }
+        val driftTop = size.height - 34f * density
+        val drift = Path().apply {
+            moveTo(0f, size.height)
+            lineTo(0f, driftTop + 12f * density)
+            cubicTo(
+                size.width * 0.25f, driftTop - 8f * density,
+                size.width * 0.45f, driftTop + 16f * density,
+                size.width * 0.68f, driftTop + 4f * density,
+            )
+            cubicTo(
+                size.width * 0.85f, driftTop - 4f * density,
+                size.width * 0.95f, driftTop + 10f * density,
+                size.width, driftTop + 6f * density,
+            )
+            lineTo(size.width, size.height)
+            close()
+        }
+        drawPath(
+            drift,
+            brush = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.20f)),
+                startY = driftTop,
+                endY = size.height,
+            ),
+        )
+        drawPath(drift, color = Color.White.copy(alpha = 0.14f), style = Stroke(width = 1.2f * density))
     }
 }
 
@@ -105,4 +177,11 @@ private data class Flake(
     val speed: Float,
     val sway: Float,
     val alpha: Float,
+)
+
+private data class Sparkle(
+    val x: Float,
+    val y: Float,
+    val phase: Float,
+    val size: Float,
 )
