@@ -991,7 +991,7 @@ private fun sliderChromeInk(): Color =
 private const val SLIDER_TRACK_ALPHA = 0.6f
 
 /** Played, unplayed and the Automix window, in the bars' ink. */
-private data class SliderInk(val active: Color, val inactive: Color, val marker: Color)
+internal data class SliderInk(val active: Color, val inactive: Color, val marker: Color)
 
 /** Null where the bars are drawn as they always were. */
 @Composable
