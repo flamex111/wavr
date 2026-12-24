@@ -127,9 +127,9 @@ class DiscordRPC(private val context: Context) {
 
             val activity = buildJsonObject {
                 put("type", type)
-                put("name", name.take(128))
-                put("details", songTitleWithRate.take(128))
-                put("state", song.artist.take(128))
+                put("name", name.takeBytes(128))
+                put("details", songTitleWithRate.takeBytes(128))
+                put("state", song.artist.takeBytes(128))
                 put("status_display_type", if (useDetails) 2 else 1)
                 // Seconds, not milliseconds: that is what the IPC activity
                 // takes, and a millisecond value here draws a bar that has
@@ -148,7 +148,7 @@ class DiscordRPC(private val context: Context) {
                         // so no token and no /external-assets round trip is
                         // needed to show a sleeve.
                         artworkUrl?.let { put("large_image", it) }
-                        put("large_text", (audioQuality ?: song.albumName ?: song.title).take(128))
+                        put("large_text", (audioQuality ?: song.albumName ?: song.title).takeBytes(128))
                         put("small_image", if (spotifyLogo) SPOTIFY_LOGO_URL else BADGE_URL)
                         put("small_text", if (spotifyLogo) "Spotify" else "wavr")
                     },
@@ -181,10 +181,13 @@ class DiscordRPC(private val context: Context) {
             // card goes to the Discord app on this phone over IPC, as before.
             val gatewayActivity = buildJsonObject {
                 put("type", type)
-                put("name", name.take(128))
-                put("details", songTitleWithRate.take(128))
-                put("state", song.artist.take(128))
+                put("name", name.takeBytes(128))
+                put("details", songTitleWithRate.takeBytes(128))
+                put("state", song.artist.takeBytes(128))
                 put("application_id", DiscordApplication.ID)
+                // Same lead-line choice as the IPC card; without this the
+                // gateway route ignored "Lead with the song".
+                put("status_display_type", if (useDetails) 2 else 1)
                 put("created_at", currentTime)
                 put(
                     "timestamps",
@@ -197,7 +200,7 @@ class DiscordRPC(private val context: Context) {
                     "assets",
                     buildJsonObject {
                         artworkUrl?.let { put("large_image", it) }
-                        put("large_text", (audioQuality ?: song.albumName ?: song.title).take(128))
+                        put("large_text", (audioQuality ?: song.albumName ?: song.title).takeBytes(128))
                         put("small_image", if (spotifyLogo) SPOTIFY_LOGO_URL else BADGE_URL)
                         put("small_text", if (spotifyLogo) "Spotify" else "wavr")
                     },
@@ -338,4 +341,23 @@ class DiscordRPC(private val context: Context) {
                 .replace("{album_name}", song.albumName ?: "")
         }
     }
+}
+
+/**
+ * Discord activity text limits are in UTF-8 bytes, not characters: a
+ * Hindi or emoji title cut at 128 characters can cross the byte limit
+ * and Discord drops the whole activity. Cut on a code-point boundary.
+ */
+internal fun String.takeBytes(maxBytes: Int): String {
+    if (toByteArray(Charsets.UTF_8).size <= maxBytes) return this
+    var end = 0
+    var bytes = 0
+    while (end < length) {
+        val cp = codePointAt(end)
+        val cpBytes = String(Character.toChars(cp)).toByteArray(Charsets.UTF_8).size
+        if (bytes + cpBytes > maxBytes) break
+        bytes += cpBytes
+        end += Character.charCount(cp)
+    }
+    return substring(0, end)
 }

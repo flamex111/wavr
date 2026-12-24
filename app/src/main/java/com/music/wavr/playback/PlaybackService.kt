@@ -131,6 +131,7 @@ import com.music.wavr.auth.SignedIn
 import com.music.wavr.data.LikeState
 import com.music.wavr.data.NerdStats
 import com.music.wavr.data.TrackLog
+import com.music.wavr.data.discord.DiscordGatewayPresence
 import com.music.wavr.data.discord.DiscordIpcPresence
 import com.music.wavr.data.discord.DiscordRPC
 import com.music.wavr.data.discord.discordAudioQualityLine
@@ -9515,6 +9516,7 @@ class PlaybackService : MediaLibraryService() {
         discordPresenceUp = false
         lastDiscordKey = null
         discordUpdateJob?.cancel()
+        DiscordGatewayPresence.clear(applicationContext)
         discordUpdateJob = scope.launch(Dispatchers.IO) {
             DiscordIpcPresence.clear()
         }
@@ -9656,6 +9658,7 @@ class PlaybackService : MediaLibraryService() {
         // cancelled a few lines down and the sampler goes with it.
         ListeningRecorder.onStopped()
         discordUpdateJob?.cancel()
+        DiscordGatewayPresence.clear(applicationContext)
         CoroutineScope(Dispatchers.IO).launch { DiscordIpcPresence.clear() }
         scope.cancel()
         QueueShuffle.isCrossfadeTransitioning = null

@@ -16,6 +16,16 @@
         <intent>
             <action android:name="com.discord.socialsdk.rpc.IDiscordRpcService" />
         </intent>
+        <!-- Discord login opens in the Discord app (discord://action/...);
+             without this query Android 11+ hides it and login falls back
+             to a browser tab. Same for the Custom Tabs service. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="discord" />
+        </intent>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.INTERNET" />

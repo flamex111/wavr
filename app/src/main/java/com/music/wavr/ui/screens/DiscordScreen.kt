@@ -175,7 +175,14 @@ fun DiscordScreen(
 
     val context = LocalContext.current
     val ipcConnected = remember(context) { DiscordIpcTransport.findRpcComponent(context) != null }
-    val gatewayConnected = remember(context) { DiscordGatewayPresence.isLoggedIn(context) }
+    // Live account state: returning from the Discord authorize screen,
+    // or disconnecting, updates this screen without reopening it.
+    val gatewayState by DiscordGatewayPresence.loggedIn.collectAsStateWithLifecycle()
+    val gatewayUsername by DiscordGatewayPresence.username.collectAsStateWithLifecycle()
+    val gatewayError by DiscordGatewayPresence.lastError.collectAsStateWithLifecycle()
+    LaunchedEffect(context) { DiscordGatewayPresence.refreshState(context) }
+    val gatewayConnected = gatewayState
+        ?: remember(context) { DiscordGatewayPresence.isLoggedIn(context) }
     val connected = ipcConnected || gatewayConnected
     val discordIcon = ImageVector.vectorResource(R.drawable.ic_discord)
 
@@ -188,10 +195,16 @@ fun DiscordScreen(
         SettingsPageTitle(stringResource(R.string.discord))
 
         Text(
-            text = if (connected) {
-                "Shares the current track with the Discord app on this phone. Sign in there first."
-            } else {
-                "Install Discord on this phone and sign in to share what you play."
+            text = when {
+                gatewayConnected ->
+                    "Connected in wavr. Your card goes straight to Discord, " +
+                        "with or without the Discord app."
+                ipcConnected ->
+                    "Shares the current track with the Discord app on this phone. " +
+                        "Or connect in wavr below and no Discord app is needed."
+                else ->
+                    "Connect Discord in wavr to share what you play. " +
+                        "No Discord app needed."
             },
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
             style = MaterialTheme.typography.bodyMedium,
@@ -203,8 +216,26 @@ fun DiscordScreen(
         ) {
             SettingsRow(
                 icon = discordIcon,
+                title = if (gatewayConnected) "Discord connected in wavr" else "Connect Discord in wavr",
+                subtitle = when {
+                    gatewayConnected && gatewayUsername != null ->
+                        "Connected as $gatewayUsername. Tap to disconnect"
+                    gatewayConnected ->
+                        "Presence goes straight to Discord, no Discord app needed. Tap to disconnect"
+                    gatewayError != null -> gatewayError
+                    else ->
+                        "Sign in once and presence works without the Discord app"
+                },
+                onClick = {
+                    if (gatewayConnected) DiscordGatewayPresence.logout(context)
+                    else DiscordGatewayPresence.startLogin(context)
+                },
+            )
+            RowDivider()
+            SettingsRow(
+                icon = discordIcon,
                 title = stringResource(R.string.show_what_playing),
-                subtitle = if (connected) null else "Discord app unavailable",
+                subtitle = if (connected) null else "Connect Discord above first",
                 enabled = connected,
                 trailing = {
                     IosSwitch(
@@ -274,20 +305,6 @@ fun DiscordScreen(
                     )
                 },
                 onClick = { AppSettings.setDiscordSmallLogoSpotify(!smallLogoSpotify) },
-            )
-            RowDivider()
-            SettingsRow(
-                icon = discordIcon,
-                title = if (gatewayConnected) "Discord connected in wavr" else "Connect Discord in wavr",
-                subtitle = if (gatewayConnected) {
-                    "Presence goes straight to Discord, no Discord app needed. Tap to disconnect"
-                } else {
-                    "Sign in once and presence works without the Discord app"
-                },
-                onClick = {
-                    if (gatewayConnected) DiscordGatewayPresence.logout(context)
-                    else DiscordGatewayPresence.startLogin(context)
-                },
             )
             RowDivider()
             SettingsRow(

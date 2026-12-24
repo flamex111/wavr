@@ -7,6 +7,7 @@ import android.net.Uri
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.browser.customtabs.CustomTabsIntent
+import com.music.wavr.auth.EncryptedPrefs
 import com.music.wavr.data.TrackLog
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -18,6 +19,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -70,10 +76,36 @@ object DiscordGatewayPresence {
     @Volatile private var pending: JsonObject? = null
     @Volatile private var reconnectAttempt = 0
     @Volatile private var appContext: Context? = null
-    private val assetCache = mutableMapOf<String, String>()
+    /** Bumped on every new socket and on logout, so a stale listener from
+     *  an old session can never resurrect state or schedule reconnects. */
+    @Volatile private var generation = 0
+    @Volatile private var heartbeatAckPending = false
+    @Volatile private var heartbeatSentAt = 0L
+    @Volatile private var nextReconnectDelayMs: Long? = null
+    @Volatile private var flushScheduled = false
+    @Volatile private var assetRetryKey: String? = null
+    @Volatile private var assetRetryCount = 0
+    /** Bounded: artwork urls are per-track and would otherwise grow forever. */
+    private val assetCache = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) =
+            size > 128
+    }
+
+    private val _loggedIn = MutableStateFlow<Boolean?>(null)
+    val loggedIn: StateFlow<Boolean?> = _loggedIn.asStateFlow()
+    private val _username = MutableStateFlow<String?>(null)
+    val username: StateFlow<String?> = _username.asStateFlow()
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
     fun isLoggedIn(context: Context): Boolean =
         prefs(context).getString("access_token", null) != null
+
+    /** Publishes the stored account state for the settings screen. */
+    fun refreshState(context: Context) {
+        _loggedIn.value = isLoggedIn(context)
+        _username.value = prefs(context).getString("username", null)
+    }
 
     fun status(context: Context): String = when {
         !isLoggedIn(context) -> "not connected"
@@ -143,23 +175,48 @@ object DiscordGatewayPresence {
 
     fun logout(context: Context) {
         prefs(context).edit().clear().apply()
+        _loggedIn.value = false
+        _username.value = null
+        _lastError.value = null
+        generation++
         io.execute {
             sendPresence(null)
+            lastSentAt = System.currentTimeMillis()
             socket?.close(1000, "logout")
             socket = null
             ready = false
             sessionId = null
+            resumeUrl = null
+            lastSeq = null
+            pending = null
             lastSentKey = null
         }
     }
 
     /** Exchanges the callback code for tokens. Called off the main thread. */
     fun handleCallback(context: Context, uri: Uri): Boolean {
+        if (uri.scheme != "wavr-auth" || uri.host != "discord" || uri.path != "/callback") {
+            return false
+        }
+        // The pending PKCE pair is single-use: clear it before anything
+        // else so a replayed callback can never exchange twice.
+        val savedState = prefs(context).getString("pkce_state", null)
+        val verifier = prefs(context).getString("pkce_verifier", null)
+        prefs(context).edit().remove("pkce_verifier").remove("pkce_state").apply()
+        uri.getQueryParameter("error")?.let { error ->
+            _lastError.value = if (error == "access_denied") {
+                "Discord login was cancelled"
+            } else {
+                "Discord login was refused ($error)"
+            }
+            return false
+        }
         val code = uri.getQueryParameter("code") ?: return false
         val state = uri.getQueryParameter("state")
-        val savedState = prefs(context).getString("pkce_state", null)
-        if (state == null || state != savedState) return false
-        val verifier = prefs(context).getString("pkce_verifier", null) ?: return false
+        if (state == null || state != savedState || verifier == null) {
+            _lastError.value = "Discord login did not match this request; try again"
+            return false
+        }
         return exchangeToken(
             context,
             FormBody.Builder()
@@ -184,34 +241,125 @@ object DiscordGatewayPresence {
         )
     }
 
-    private fun exchangeToken(context: Context, body: FormBody): Boolean = runCatching {
-        http.newCall(
-            Request.Builder().url("https://discord.com/api/v10/oauth2/token").post(body).build(),
-        ).execute().use { response ->
-            if (!response.isSuccessful) {
-                TrackLog.w("wavr", "Discord login token exchange refused: HTTP ${response.code}")
-                return false
+    private fun exchangeToken(context: Context, body: FormBody): Boolean {
+        // One retry on a rate limit or a Discord 5xx, honouring
+        // retry_after; an invalid_grant means the stored login is dead
+        // and must not be retried or kept.
+        repeat(2) { attempt ->
+            val outcome = runCatching {
+                http.newCall(
+                    Request.Builder().url("https://discord.com/api/v10/oauth2/token")
+                        .post(body).build(),
+                ).execute().use { response ->
+                    val text = response.body.string()
+                    when {
+                        response.isSuccessful -> storeTokens(context, text)
+                        response.code == 429 || response.code >= 500 -> {
+                            val waitMs = retryAfterMs(response, text)
+                            TrackLog.w(
+                                "wavr",
+                                "Discord token exchange HTTP ${response.code}; " +
+                                    "retry in ${waitMs}ms",
+                            )
+                            if (attempt == 0) Thread.sleep(waitMs)
+                            RETRY
+                        }
+                        else -> {
+                            val error = runCatching {
+                                Json.parseToJsonElement(text).jsonObject["error"]
+                                    ?.jsonPrimitive?.content
+                            }.getOrNull()
+                            TrackLog.w(
+                                "wavr",
+                                "Discord login token exchange refused: " +
+                                    "HTTP ${response.code} $error",
+                            )
+                            if (error == "invalid_grant") {
+                                prefs(context).edit()
+                                    .remove("access_token").remove("refresh_token")
+                                    .remove("username").apply()
+                                _loggedIn.value = false
+                                _username.value = null
+                                _lastError.value =
+                                    "Discord login expired; connect again"
+                            } else {
+                                _lastError.value =
+                                    "Discord login was refused (HTTP ${response.code})"
+                            }
+                            false
+                        }
+                    }
+                }
+            }.getOrElse {
+                TrackLog.w("wavr", "Discord login token exchange failed: ${it.message}")
+                _lastError.value = "Discord login could not reach Discord"
+                false
             }
-            val json = Json.parseToJsonElement(response.body.string()).jsonObject
-            val access = json["access_token"]?.jsonPrimitive?.content ?: return false
-            val scope = json["scope"]?.jsonPrimitive?.content.orEmpty()
-            if ("sdk.social_layer_presence" !in scope) {
-                TrackLog.w("wavr", "Discord login came back without the presence scope")
-                return false
-            }
-            val expiresIn = json["expires_in"]?.jsonPrimitive?.longOrNull ?: 604_800L
-            prefs(context).edit()
-                .putString("access_token", access)
-                .putString("refresh_token", json["refresh_token"]?.jsonPrimitive?.content)
-                .putLong("expires_at", System.currentTimeMillis() + expiresIn * 1000L)
-                .remove("pkce_verifier")
-                .remove("pkce_state")
-                .apply()
-            true
+            if (outcome != RETRY) return outcome as Boolean
         }
-    }.getOrElse {
-        TrackLog.w("wavr", "Discord login token exchange failed: ${it.message}")
-        false
+        return false
+    }
+
+    private val RETRY = Any()
+
+    private fun retryAfterMs(response: Response, body: String): Long {
+        val fromBody = runCatching {
+            Json.parseToJsonElement(body).jsonObject["retry_after"]
+                ?.jsonPrimitive?.doubleOrNull
+        }.getOrNull()
+        val seconds = fromBody
+            ?: response.header("Retry-After")?.toDoubleOrNull()
+            ?: 1.0
+        return (seconds * 1000).toLong().coerceIn(250L, 10_000L)
+    }
+
+    private fun storeTokens(context: Context, text: String): Boolean {
+        val json = Json.parseToJsonElement(text).jsonObject
+        val access = json["access_token"]?.jsonPrimitive?.content ?: return false
+        if (!json["token_type"]?.jsonPrimitive?.content.equals("Bearer", ignoreCase = true)) {
+            TrackLog.w("wavr", "Discord login came back with a non-Bearer token")
+            return false
+        }
+        val scopes = json["scope"]?.jsonPrimitive?.content.orEmpty()
+            .split(' ').filter { it.isNotEmpty() }.toSet()
+        if (!scopes.containsAll(SCOPES.split(' '))) {
+            TrackLog.w("wavr", "Discord login came back without the presence scope")
+            _lastError.value = "Discord login did not grant presence access"
+            return false
+        }
+        val expiresIn = json["expires_in"]?.jsonPrimitive?.longOrNull ?: 604_800L
+        val edit = prefs(context).edit()
+            .putString("access_token", access)
+            .putLong("expires_at", System.currentTimeMillis() + expiresIn * 1000L)
+        // Discord does not always rotate the refresh token; only replace
+        // it when a new one actually arrives, never overwrite with null.
+        json["refresh_token"]?.jsonPrimitive?.content?.let {
+            edit.putString("refresh_token", it)
+        }
+        edit.apply()
+        _loggedIn.value = true
+        _lastError.value = null
+        fetchCurrentUser(context, access)
+        return true
+    }
+
+    /** Names the connected account on the settings screen. Best effort. */
+    private fun fetchCurrentUser(context: Context, access: String) {
+        runCatching {
+            http.newCall(
+                Request.Builder().url("https://discord.com/api/v10/users/@me")
+                    .header("Authorization", "Bearer $access").build(),
+            ).execute().use { response ->
+                if (!response.isSuccessful) return@use
+                val json = Json.parseToJsonElement(response.body.string()).jsonObject
+                val name = json["global_name"]?.jsonPrimitive?.content
+                    ?: json["username"]?.jsonPrimitive?.content
+                if (name != null) {
+                    prefs(context).edit().putString("username", name).apply()
+                    _username.value = name
+                }
+            }
+        }
     }
 
     /**
@@ -223,12 +371,17 @@ object DiscordGatewayPresence {
     fun publish(context: Context, activity: JsonObject): Boolean {
         if (!isLoggedIn(context)) return false
         appContext = context.applicationContext
+        // Only claim the card when the gateway is actually up. While it
+        // is connecting or down the card is still queued here, but the
+        // caller also sends it over IPC so it never silently vanishes;
+        // the gateway re-send of the same card is harmless.
+        val gatewayUp = ready
         io.execute {
             pending = activity
             ensureConnected()
             flushPending()
         }
-        return true
+        return gatewayUp
     }
 
     fun clear(context: Context) {
@@ -237,7 +390,21 @@ object DiscordGatewayPresence {
         io.execute {
             pending = null
             lastSentKey = null
-            if (ready) sendPresence(null)
+            if (!ready) return@execute
+            // Respect the same send gap as a card, or Discord's rate
+            // limit can drop the next card after a clear.
+            val wait = MIN_SEND_GAP_MS - (System.currentTimeMillis() - lastSentAt)
+            if (wait > 0) {
+                io.schedule({
+                    if (ready && pending == null) {
+                        lastSentAt = System.currentTimeMillis()
+                        sendPresence(null)
+                    }
+                }, wait, TimeUnit.MILLISECONDS)
+            } else {
+                lastSentAt = System.currentTimeMillis()
+                sendPresence(null)
+            }
         }
     }
 
@@ -253,9 +420,10 @@ object DiscordGatewayPresence {
         }
         val token = prefs(context).getString("access_token", null) ?: return
         val url = resumeUrl ?: "wss://gateway.discord.gg/?v=10&encoding=json"
+        heartbeatAckPending = false
         socket = http.newWebSocket(
             Request.Builder().url(url).build(),
-            Listener(context, token),
+            Listener(context, token, ++generation),
         )
     }
 
@@ -269,13 +437,39 @@ object DiscordGatewayPresence {
         }
         val wait = MIN_SEND_GAP_MS - (System.currentTimeMillis() - lastSentAt)
         if (wait > 0) {
-            io.schedule({ flushPending() }, wait, TimeUnit.MILLISECONDS)
+            if (!flushScheduled) {
+                flushScheduled = true
+                io.schedule({
+                    flushScheduled = false
+                    flushPending()
+                }, wait, TimeUnit.MILLISECONDS)
+            }
             return
         }
         pending = null
         lastSentKey = key
         lastSentAt = System.currentTimeMillis()
-        sendPresence(resolveAssets(activity))
+        val (resolved, unresolved) = resolveAssets(activity)
+        sendPresence(resolved)
+        if (unresolved) {
+            // Artwork could not be registered yet; the card went out
+            // without a blank sleeve. Re-send the same card once the
+            // asset resolves, at most twice per card.
+            if (assetRetryKey != key) {
+                assetRetryKey = key
+                assetRetryCount = 0
+            }
+            if (assetRetryCount < 2) {
+                assetRetryCount++
+                io.schedule({
+                    if (lastSentKey == key && pending == null) {
+                        lastSentKey = null
+                        pending = activity
+                        flushPending()
+                    }
+                }, 15, TimeUnit.SECONDS)
+            }
+        }
     }
 
     private fun sendPresence(activity: JsonObject?) {
@@ -292,9 +486,9 @@ object DiscordGatewayPresence {
     }
 
     /** Raw https artwork must become mp:external/... before Discord draws it. */
-    private fun resolveAssets(activity: JsonObject): JsonObject {
-        val context = appContext ?: return activity
-        val assets = activity["assets"]?.jsonObject ?: return activity
+    private fun resolveAssets(activity: JsonObject): Pair<JsonObject, Boolean> {
+        val context = appContext ?: return activity to false
+        val assets = activity["assets"]?.jsonObject ?: return activity to false
         val urls = listOf("large_image", "small_image")
             .mapNotNull { assets[it]?.jsonPrimitive?.content }
             .filter { it.startsWith("https://") && it !in assetCache }
@@ -323,22 +517,34 @@ object DiscordGatewayPresence {
                 }
             }
         }
+        var unresolved = false
         val resolved = buildJsonObject {
             assets.forEach { (k, v) ->
                 val raw = v.jsonPrimitive.content
-                put(k, assetCache[raw] ?: raw)
+                val mapped = assetCache[raw]
+                when {
+                    mapped != null -> put(k, mapped)
+                    // A raw https url in assets draws nothing on Discord;
+                    // leave the image out until it is registered.
+                    (k == "large_image" || k == "small_image") &&
+                        raw.startsWith("https://") -> unresolved = true
+                    else -> put(k, raw)
+                }
             }
         }
-        return buildJsonObject {
+        val out = buildJsonObject {
             activity.forEach { (k, v) -> if (k == "assets") put(k, resolved) else put(k, v) }
         }
+        return out to unresolved
     }
 
     private class Listener(
         private val context: Context,
         private val token: String,
+        private val gen: Int,
     ) : WebSocketListener() {
         override fun onMessage(webSocket: WebSocket, text: String) {
+            if (gen != generation) return
             val frame = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
             val op = frame["op"]?.jsonPrimitive?.content?.toIntOrNull() ?: return
             frame["s"]?.jsonPrimitive?.longOrNull?.let { lastSeq = it }
@@ -392,10 +598,18 @@ object DiscordGatewayPresence {
                 }
                 7 -> webSocket.close(4000, "reconnect requested")
                 9 -> {
-                    sessionId = null
-                    lastSeq = null
+                    // Invalid session: Discord asks for a 1-5s wait, and
+                    // only a resumable session may keep its id/sequence.
+                    val resumable = frame["d"]?.jsonPrimitive?.booleanOrNull ?: false
+                    if (!resumable) {
+                        sessionId = null
+                        lastSeq = null
+                        resumeUrl = null
+                    }
+                    nextReconnectDelayMs = (1_000L..5_000L).random()
                     webSocket.close(4000, "invalid session")
                 }
+                11 -> heartbeatAckPending = false
             }
         }
 
@@ -408,14 +622,22 @@ object DiscordGatewayPresence {
         }
 
         private fun onGone(code: Int) {
+            if (gen != generation) return
             ready = false
             socket = null
+            heartbeatAckPending = false
             TrackLog.w("wavr", "Discord gateway closed: $code")
             if (code == 4004) {
-                // Token refused: one refresh, then the listener must log in again.
+                // Token refused: forget the old session (a new token must
+                // never resume it), one refresh, then log in again.
+                sessionId = null
+                lastSeq = null
+                resumeUrl = null
                 io.execute {
                     if (refreshToken(context)) scheduleReconnect() else {
                         prefs(context).edit().remove("access_token").apply()
+                        _loggedIn.value = false
+                        _lastError.value = "Discord login expired; connect again"
                     }
                 }
                 return
@@ -426,15 +648,35 @@ object DiscordGatewayPresence {
 
         private fun scheduleReconnect() {
             if (!isLoggedIn(context)) return
-            val delay = if (reconnectAttempt >= 8) 128L
-                else (1L shl reconnectAttempt.coerceAtMost(7))
-            reconnectAttempt++
-            io.schedule({ ensureConnected() }, delay, TimeUnit.SECONDS)
+            val forced = nextReconnectDelayMs
+            nextReconnectDelayMs = null
+            val delayMs = forced ?: run {
+                val delay = if (reconnectAttempt >= 8) 128L
+                    else (1L shl reconnectAttempt.coerceAtMost(7))
+                reconnectAttempt++
+                delay * 1000L
+            }
+            val scheduledGen = generation
+            io.schedule(
+                { if (scheduledGen == generation) ensureConnected() },
+                delayMs, TimeUnit.MILLISECONDS,
+            )
         }
 
         private fun scheduleHeartbeat(webSocket: WebSocket) {
             io.schedule({
-                if (socket === webSocket) {
+                if (socket === webSocket && gen == generation) {
+                    // No ACK for the last heartbeat within a full
+                    // interval: the socket is a zombie, reconnect.
+                    if (heartbeatAckPending &&
+                        System.currentTimeMillis() - heartbeatSentAt > heartbeatMs
+                    ) {
+                        TrackLog.w("wavr", "Discord gateway heartbeat unanswered; reconnecting")
+                        webSocket.close(4000, "heartbeat timeout")
+                        return@schedule
+                    }
+                    heartbeatAckPending = true
+                    heartbeatSentAt = System.currentTimeMillis()
                     webSocket.send(buildJsonObject {
                         put("op", 1)
                         if (lastSeq != null) put("d", lastSeq) else put("d", kotlinx.serialization.json.JsonNull)
@@ -445,8 +687,13 @@ object DiscordGatewayPresence {
         }
     }
 
+    /**
+     * Tokens live in the Keystore-encrypted store; EncryptedPrefs moves
+     * anything the old plain file held into it and deletes the plain
+     * copy, so an existing login survives the upgrade.
+     */
     private fun prefs(context: Context) =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        EncryptedPrefs.open(context, "wavr_discord_gateway_enc", PREFS)
 
     private fun randomToken(bytes: Int): String {
         val raw = ByteArray(bytes)

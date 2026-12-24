@@ -19,7 +19,13 @@ class DiscordAuthActivity : Activity() {
             runOnUiThread {
                 Toast.makeText(
                     this,
-                    if (ok) "Discord connected to wavr" else "Discord login did not finish",
+                    when {
+                        ok -> "Discord connected to wavr"
+                        uri.getQueryParameter("error") == "access_denied" ->
+                            "Discord login was cancelled"
+                        else -> DiscordGatewayPresence.lastError.value
+                            ?: "Discord login did not finish"
+                    },
                     Toast.LENGTH_LONG,
                 ).show()
                 finish()
