@@ -547,8 +547,12 @@ object DiscordGatewayPresence {
             if (gen != generation) return
             val frame = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
             val op = frame["op"]?.jsonPrimitive?.content?.toIntOrNull() ?: return
-            frame["s"]?.jsonPrimitive?.longOrNull?.let { lastSeq = it }
-            val d = frame["d"]?.jsonObject
+            frame["s"]?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.longOrNull }
+                ?.let { lastSeq = it }
+            // d is an object only for dispatch/hello; for op 7/9/11 it is
+            // a primitive or null, and .jsonObject would throw and kill
+            // the socket on the first heartbeat ACK.
+            val d = frame["d"] as? JsonObject
             when (op) {
                 10 -> {
                     heartbeatMs = d?.get("heartbeat_interval")?.jsonPrimitive?.longOrNull ?: heartbeatMs
