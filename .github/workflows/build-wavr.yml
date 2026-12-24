@@ -3408,6 +3408,6 @@ jobs:
           BUILD_SHA=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq .head_sha)
           [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           BN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq .run_number)
-          printf '\n<!-- wavr-build: %s -->\n' "$((1000 + BN))" >> notes.md
+          printf '\n<!-- wavr-build: %s -->\n' "$((2000 + BN))" >> notes.md
           gh release create "$TAG" "wavr-mobile-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --title "wavr $TAG" --notes-file notes.md
           if [ -f "wavr-tv-${TAG}.apk" ]; then gh release upload "$TAG" "wavr-tv-${TAG}.apk" --repo "$GITHUB_REPOSITORY"; fi
