@@ -3794,7 +3794,6 @@ private fun WavrApp(
                                 listState = historyListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
-                                startingSongId = startingSong?.videoId,
                                 onSongClick = { songs, index ->
                                     playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
                                 },
@@ -4412,6 +4411,7 @@ private fun WavrApp(
                                 filter = filter,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
+                                startingSongId = startingSong?.videoId,
                                 onFilterChange = viewModel::onFilterChange,
                                 results = results,
                                 loadingMore = searchLoadingMore,

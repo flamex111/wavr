@@ -52,8 +52,11 @@ fun WinterOverlay(
 ) {
     if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
     val newYear = remember { isNewYearWindow() }
-    val density = LocalDensity.current
-    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+    // Named apart from DrawScope.density (the Float the canvas maths
+    // below uses): shadowing it with the Density object broke every
+    // `* density` in the draw block.
+    val localDensity = LocalDensity.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(localDensity).toFloat()
     val flakeAlphaScale = if (fullIntensity) 1f else 0.5f
     var elapsed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
