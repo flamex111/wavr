@@ -1510,7 +1510,7 @@ object SpotifyPlayMirror {
      */
     object PlayCountRules {
         /** The page is moved to the player's position past this divergence. */
-        const val DRIFT_MS = 3_000L
+        const val DRIFT_MS = 5_000L
 
         /** Two alignments of the page are at least this far apart. */
         const val ALIGN_INTERVAL_MS = 10_000L

@@ -131,7 +131,25 @@ object QualityUpgrade {
 
     fun endAudition(mediaId: String) {
         auditioning -= mediaId
+        // The swap lands moments later and the real player then buffers
+        // the same stream: keep the priority window open a few seconds
+        // past the audition so read-ahead does not flood back in on top
+        // of the landing.
+        auditionPriorityUntilMs = System.currentTimeMillis() + AUDITION_PRIORITY_TAIL_MS
     }
+
+    @Volatile
+    private var auditionPriorityUntilMs: Long = 0L
+
+    private const val AUDITION_PRIORITY_TAIL_MS = 5_000L
+
+    /**
+     * Whether a lossless audition (or the swap landing right after it)
+     * owns the bandwidth: read-ahead, canvas and video warm wait, so a
+     * slow FLAC link is not sharing with the lossy copy's read-ahead.
+     */
+    fun auditionPriorityActive(): Boolean =
+        auditioning.isNotEmpty() || System.currentTimeMillis() < auditionPriorityUntilMs
 
     /** Whether the fetch about to happen for [videoId] is an audition, not playback. */
     fun isAuditioning(videoId: String?): Boolean = videoId != null && videoId in auditioning

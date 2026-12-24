@@ -3965,6 +3965,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else if (title.startsWith("$q ") || title.startsWith("$q-") || title.startsWith("$q(")) score += 80
             else if (title.startsWith(q)) score += 60
             else if (q in title) score += 30
+            // "teri yaad a" against "Teri Yaad": the query runs past the
+            // title, so no prefix test fires and unrelated rows led.
+            // Token-wise: every query word prefix-matches a title word
+            // (or the title is a word-prefix of the query) ranks just
+            // under a plain title prefix.
+            val titleWords = title.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+            val queryWords = q.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+            if (queryWords.isNotEmpty() && titleWords.isNotEmpty() &&
+                queryWords.all { qw -> titleWords.any { it.startsWith(qw) || qw.startsWith(it) } }
+            ) {
+                score += 55
+            }
             if (derivatives.any { it in title }) score -= 50
             score
         }
@@ -4745,14 +4757,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Home's Santa cap and topic chips: tracks for a topic from the Spotify catalogue. */
+    /** Last track each topic started with, so the next tap starts elsewhere. */
+    private val lastTopicTrack = mutableMapOf<String, String>()
+
+    /**
+     * Home's Santa cap and topic chips: tracks for a topic from the
+     * Spotify catalogue, shuffled so every tap starts on a different
+     * song. Search order is deterministic — unshuffled, the cap played
+     * the same first hit (Sia's Snowman) on every tap.
+     */
     fun topicSongs(query: String, onResult: (List<Song>) -> Unit) {
         viewModelScope.launch {
             val songs = runCatching {
                 SpotifyCatalog.search(query, limit = 30).tracks
                     .map { it.asPendingSong().also(::registerSpotifyId) }
             }.getOrDefault(emptyList())
-            onResult(songs)
+            if (songs.size < 2) {
+                onResult(songs)
+                return@launch
+            }
+            val shuffled = songs.shuffled().toMutableList()
+            val last = lastTopicTrack[query]
+            if (last != null && shuffled.first().videoId == last) {
+                val swapWith = shuffled.indexOfFirst { it.videoId != last }
+                if (swapWith > 0) {
+                    val first = shuffled[0]
+                    shuffled[0] = shuffled[swapWith]
+                    shuffled[swapWith] = first
+                }
+            }
+            lastTopicTrack[query] = shuffled.first().videoId
+            onResult(shuffled)
         }
     }
 

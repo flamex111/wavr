@@ -487,6 +487,9 @@ fun SettingsScreen(
             .padding(contentPadding),
     ) {
         SettingsPageTitle(stringResource(section?.title ?: R.string.settings))
+        // Breathing room under the title so the first row is never
+        // half-cut against the header when the list rests at the top.
+        Spacer(Modifier.height(6.dp))
         if (section == null) {
             SearchField(
                 query = searchQuery,
@@ -2300,7 +2303,7 @@ fun SettingsScreen(
                             context.startActivity(
                                 Intent(
                                     Intent.ACTION_VIEW,
-                                    Uri.parse("https://discord.gg/pDdKfrdHY6"),
+                                    Uri.parse("https://discord.gg/s6CJGHwfEP"),
                                 ),
                             )
                         }
@@ -2321,19 +2324,19 @@ fun SettingsScreen(
                         textDecoration = TextDecoration.Underline,
                     ),
                 )
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/Wavr", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://github.com/flamex111/wavr", linkStyles)) {
                     append("GitHub")
                 }
                 append("  ")
-                withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://github.com/flamex111", linkStyles)) {
                     append("Developer")
                 }
                 append("  ")
-                withLink(LinkAnnotation.Url("https://discord.gg/pDdKfrdHY6", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://discord.gg/s6CJGHwfEP", linkStyles)) {
                     append("Discord")
                 }
                 append("  ")
-                withLink(LinkAnnotation.Url("https://wavr.kushagrasingh.in/", linkStyles)) {
+                withLink(LinkAnnotation.Url("https://flamex111.github.io/wavr/", linkStyles)) {
                     append("Website")
                 }
                 append("\n~YouTube Music & Listen Together Backend")

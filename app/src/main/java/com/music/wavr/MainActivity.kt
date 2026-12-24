@@ -928,6 +928,12 @@ private fun WavrApp(
     val searchFieldFocus = remember { FocusRequester() }
     // Invalidates an in-flight radio lookup when a later play request wins.
     var playRequestGeneration by remember { mutableIntStateOf(0) }
+    // The row just tapped, while its audio match resolves: the row spins
+    // and the mini player shows it as starting, so one tap visibly
+    // registers instead of looking ignored (and being held into the
+    // long-press menu).
+    var startingSong by remember { mutableStateOf<Song?>(null) }
+    var lastNoTracksToastFor by remember { mutableStateOf<String?>(null) }
     // Starting radio from the item already playing must not replace that media
     // item just to add UI metadata. This temporary label covers that seed; all
     // following radio items carry radioName in their MediaItem extras.
@@ -1943,6 +1949,14 @@ private fun WavrApp(
             return@LaunchedEffect
         }
         delay(350)
+        // A lossless audition owns the bandwidth; the twin warm waits.
+        var warmWaitedMs = 0L
+        while (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive() &&
+            warmWaitedMs < 45_000L
+        ) {
+            delay(500L)
+            warmWaitedMs += 500L
+        }
         // Not runCatching: the effect is cancelled whenever the player
         // opens/closes or the track changes, and swallowing that
         // cancellation (ForgottenCoroutineScopeException in the log)
@@ -2058,27 +2072,44 @@ private fun WavrApp(
     }
 
     val playRadio: (Song, QueueSource) -> Unit = { song, source ->
-        playRequestGeneration++
+        val request = ++playRequestGeneration
+        startingSong = song
         activeRadioSeed = null
         scope.launch {
-            if (refusedByHost()) return@launch
+            if (refusedByHost()) {
+                if (request == playRequestGeneration) startingSong = null
+                return@launch
+            }
             // A Spotify-catalogue row is pending until its audio match is
             // found; the tap is when that match is worth paying for.
             val playable = if (song.isUnresolvedSpotify) {
                 val matched = resolveSpotifyRow(song)
                 if (matched == null) {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.no_tracks_here),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    // Only the current request may toast, once per track:
+                    // a stale resolve failing after a newer tap used to
+                    // announce "No tracks here" over a song already playing.
+                    if (request == playRequestGeneration) {
+                        startingSong = null
+                        if (lastNoTracksToastFor != song.videoId) {
+                            lastNoTracksToastFor = song.videoId
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.no_tracks_here),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
                     return@launch
                 }
                 matched
             } else {
                 song
             }
-            val c = controller ?: return@launch
+            if (request != playRequestGeneration) return@launch
+            val c = controller ?: run {
+                startingSong = null
+                return@launch
+            }
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             val currentIndex = c.currentMediaItemIndex
@@ -2089,6 +2120,7 @@ private fun WavrApp(
                 source = source,
             )
             c.playSongs(oneOffQueue.timeline, oneOffQueue.startIndex)
+            if (request == playRequestGeneration) startingSong = null
             // Start radio in the mini-player; the user opens the full view by tapping it.
         }
     }
@@ -2105,27 +2137,39 @@ private fun WavrApp(
     val playListRow: (List<Song>, Int, QueueSource) -> Unit = playListRow@{ songs, index, source ->
         val song = songs.getOrNull(index)
         if (song == null) return@playListRow
-        playRequestGeneration++
+        val request = ++playRequestGeneration
+        startingSong = song
         activeRadioSeed = null
         scope.launch {
-            if (refusedByHost()) return@launch
+            if (refusedByHost()) {
+                if (request == playRequestGeneration) startingSong = null
+                return@launch
+            }
             val resolved = if (song.isUnresolvedSpotify) {
                 resolveSpotifyRow(song) ?: run {
-                    Toast.makeText(
-                        context,
-                        context.getString(R.string.no_tracks_here),
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    if (request == playRequestGeneration) {
+                        startingSong = null
+                        if (lastNoTracksToastFor != song.videoId) {
+                            lastNoTracksToastFor = song.videoId
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.no_tracks_here),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
                     return@launch
                 }
             } else {
                 song
             }
+            if (request != playRequestGeneration) return@launch
             val queue = songs.mapIndexed { i, row -> if (i == index) resolved else row }
                 .filterNot { it.isUnresolvedSpotify }
             val start = queue.indexOfFirst { it.videoId == resolved.videoId }
                 .takeIf { it >= 0 } ?: 0
             playFrom(queue, start, source)
+            if (request == playRequestGeneration) startingSong = null
         }
     }
 
@@ -3750,6 +3794,7 @@ private fun WavrApp(
                                 listState = historyListState,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
+                                startingSongId = startingSong?.videoId,
                                 onSongClick = { songs, index ->
                                     playFrom(songs, index, QueueSource(historyLabel, PlaybackSourceType.HISTORY))
                                 },
@@ -5204,11 +5249,11 @@ private fun WavrApp(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     QueueActionNoticeHost(queueNotice)
-                    player.song?.let { song ->
+                    (startingSong ?: player.song)?.let { song ->
                         MiniPlayer(
                             song = song,
-                            isPlaying = player.isPlaying,
-                            isLoading = playPauseBusy,
+                            isPlaying = player.isPlaying && startingSong == null,
+                            isLoading = playPauseBusy || startingSong != null,
                             animationsActive = !showNowPlaying,
                             hazeState = hazeState,
                             onPlayPause = {
@@ -5974,7 +6019,10 @@ private fun WavrApp(
         val winterTheme by AppSettings.winterTheme.collectAsStateWithLifecycle()
         val playerThemeForWinter by AppSettings.playerTheme.collectAsStateWithLifecycle()
         if (winterTheme && playerThemeForWinter != com.music.wavr.data.settings.PlayerTheme.DOT_MATRIX) {
-            com.music.wavr.ui.components.WinterOverlay()
+            com.music.wavr.ui.components.WinterOverlay(
+                fullIntensity = selectedTab == TAB_HOME && route == null &&
+                    detail == null && !showNowPlaying,
+            )
         }
 
         // ---- Replay stories ----

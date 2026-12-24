@@ -2475,6 +2475,14 @@ object AudioCache {
         pinKey: Boolean = false,
     ) {
         if (upstreamFactory == null) return
+        // A lossless audition owns the bandwidth while it proves itself
+        // (and for the swap landing after it): read-ahead of the lossy
+        // copy was starving the FLAC to a fraction of playback speed.
+        var waitedMs = 0L
+        while (QualityUpgrade.auditionPriorityActive() && waitedMs < 45_000L) {
+            kotlinx.coroutines.delay(500L)
+            waitedMs += 500L
+        }
         if (cache.getCachedBytes(cacheKey, position, length) >= length) return
 
         // A cheap first knock rather than the whole range on the door.

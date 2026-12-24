@@ -270,6 +270,14 @@ fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): CanvasArt
             }
         }
         if (canvas == null) {
+            // The detached lane can land a hit while the late retry is
+            // still inside its budget (hit logged, then "final miss"):
+            // one last cache read before calling it a miss.
+            canvas = adoptCanvas(
+                canvas, PlayerPlatform.host.cachedCanvas(song), song, disableSpotifyCanvas,
+            )
+        }
+        if (canvas == null) {
             com.music.wavr.data.TrackLog.w(
                 "Canvas",
                 "canvas final miss for '${song.title}' after $retries retries",

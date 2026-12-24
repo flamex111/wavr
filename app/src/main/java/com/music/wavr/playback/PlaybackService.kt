@@ -804,6 +804,7 @@ class PlaybackService : MediaLibraryService() {
      * every time playback paused without a presence ever having been set.
      */
     private var discordPresenceUp = false
+    private var discordClearJob: Job? = null
 
     /**
      * The last presence actually handed to Discord, for dedupe: track,
@@ -5960,6 +5961,13 @@ class PlaybackService : MediaLibraryService() {
     private var auditionSlowShelvedFor: String? = null
 
     /**
+     * Tracks whose shelved re-offer also failed to prove: no third
+     * catalogue lookup loop for the same song this session (Arz Kiya
+     * Hai looked the same FLAC up three times in one play).
+     */
+    private val upgradeExhaustedFor = mutableSetOf<String>()
+
+    /**
      * The track [ExoPlayer.getAudioFormat] is currently describing.
      *
      * `audioFormat` is a property of the *renderer*, not of the queue item, and
@@ -6002,6 +6010,7 @@ class PlaybackService : MediaLibraryService() {
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
+        if (mediaId in upgradeExhaustedFor) return
         val alreadyPending = QualityUpgrade.isPending(mediaId)
         val shelved = QualityUpgrade.shelvedFor(mediaId)
         if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) return
@@ -6383,6 +6392,17 @@ class PlaybackService : MediaLibraryService() {
             // returning a few seconds later. Dropping the parked stream stops
             // [QualityUpgrade.forcedStream] serving a URL that has just failed
             // to prove itself.
+            if (auditionSlowProvedFor == mediaId) {
+                // The shelved re-offer failed too: remember it, so the
+                // next progress sample does not start a third lookup
+                // for the same stream.
+                upgradeExhaustedFor += mediaId
+                TrackLog.d(
+                    "Wavr",
+                    "upgrade for $mediaId exhausted after shelve + re-offer; no third lookup",
+                    about = mediaId,
+                )
+            }
             QualityUpgrade.forget(mediaId)
             withContext(Dispatchers.IO) { AudioCache.discardRendition(Uri.parse(upgradedUri)) }
             return
@@ -6779,7 +6799,9 @@ class PlaybackService : MediaLibraryService() {
                     }
                     lastAuditionState = "state=${audition.playbackState} " +
                         "buffered=${audition.bufferedPosition} duration=${audition.duration} " +
-                        "bytes=${meter.bytes.get()}"
+                        "bytes=${meter.bytes.get()} auditionFrom=$auditionFrom " +
+                        "live=${player?.takeIf { it.currentMediaItem?.mediaId == mediaId }?.currentPosition} " +
+                        "rate=${meter.bytes.get() * 1000L / (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)}B/s"
                     when (verdict) {
                         is Audition.Ready -> return@withTimeoutOrNull verdict.bufferedTo
                         is Audition.Rejected -> {
@@ -6983,7 +7005,7 @@ class PlaybackService : MediaLibraryService() {
         // buffer and buffers there; see the landing guard in [swapIn].
         if (auditionElapsedMs >= 10_000L &&
             bytesLoaded >= 512L * 1024 &&
-            buffered >= live + 15_000L
+            buffered >= auditionFromMs
         ) {
             return Audition.Ready(buffered)
         }
@@ -9382,7 +9404,7 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             AppSettings.discordRpcEnabled.collectLatest { enabled ->
                 if (!enabled) {
-                    clearDiscordPresence()
+                    clearDiscordPresence(reason = "disabled", immediate = true)
                     discordRpc = null
                     return@collectLatest
                 }
@@ -9454,6 +9476,9 @@ class PlaybackService : MediaLibraryService() {
      * track change.
      */
     private fun pushDiscordPresence(exoPlayer: ExoPlayer) {
+        // Playing again inside the clear grace: the card never went down.
+        discordClearJob?.cancel()
+        discordClearJob = null
         val rpc = discordRpc ?: return
         val song = exoPlayer.currentMediaItem?.toSong() ?: return
         // Read on the main thread, before the push is handed to IO: by the time
@@ -9563,11 +9588,31 @@ class PlaybackService : MediaLibraryService() {
      * Takes the presence down but leaves the socket up, so resuming doesn't pay
      * for a reconnect. Discord clears the card on an activity-less presence.
      */
-    private fun clearDiscordPresence() {
+    private fun clearDiscordPresence(
+        reason: String = "pause-or-stall",
+        immediate: Boolean = false,
+    ) {
         // A previous track's pause/end clear must not erase the new
         // track's card: if something is playing, its push owns Discord.
-        if (player?.playWhenReady == true) return
+        if (!immediate && player?.playWhenReady == true) return
         if (!discordPresenceUp) return
+        if (!immediate) {
+            // Grace for a short pause/stall: the card used to vanish
+            // mid-song and re-push seconds later. A resume inside the
+            // grace cancels this in pushDiscordPresence.
+            discordClearJob?.cancel()
+            discordClearJob = scope.launch {
+                delay(5_000L)
+                if (player?.playWhenReady == true || player?.isPlaying == true) {
+                    TrackLog.d("Wavr", "Discord clear ($reason) skipped: playing again")
+                    return@launch
+                }
+                TrackLog.d("Wavr", "Discord presence cleared after grace ($reason)")
+                clearDiscordPresence(reason = reason, immediate = true)
+            }
+            return
+        }
+        TrackLog.d("Wavr", "Discord presence cleared ($reason)")
         discordPresenceUp = false
         lastDiscordKey = null
         discordUpdateJob?.cancel()

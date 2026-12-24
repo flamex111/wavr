@@ -7,7 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -39,13 +42,33 @@ import kotlin.random.Random
  * snow drift. The app underneath never changes.
  */
 @Composable
-fun WinterOverlay(modifier: Modifier = Modifier) {
+fun WinterOverlay(
+    modifier: Modifier = Modifier,
+    /**
+     * Home gets the full dressing; Settings/Search/Library get the light
+     * one — fewer, fainter flakes and no light strings over the text.
+     */
+    fullIntensity: Boolean = true,
+) {
     if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
     val newYear = remember { isNewYearWindow() }
+    val density = LocalDensity.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+    val flakeAlphaScale = if (fullIntensity) 1f else 0.5f
     var elapsed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameMillis { it }
-        while (true) withFrameMillis { elapsed = (it - start) / 1000f }
+        var lastShown = 0L
+        while (true) {
+            withFrameMillis { now ->
+                // ~30fps cap: snow at display rate redrew the whole
+                // screen every frame for decoration.
+                if (now - lastShown >= 33L) {
+                    elapsed = (now - start) / 1000f
+                    lastShown = now
+                }
+            }
+        }
     }
     val transition = rememberInfiniteTransition(label = "winter")
     val glow by transition.animateFloat(
@@ -57,9 +80,13 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
         ),
         label = "lights",
     )
-    val flakes = remember {
+    val flakes = remember(fullIntensity, newYear) {
         val random = Random(20261225)
-        List(if (newYear) 64 else 128) { index ->
+        List(when {
+            !fullIntensity -> 48
+            newYear -> 64
+            else -> 128
+        }) { index ->
             val layer = index % 3
             Flake(
                 x = random.nextFloat(),
@@ -104,9 +131,12 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
     }
 
     Canvas(modifier.fillMaxSize()) {
-        for (swag in 0..1) {
+        // Light strings only at full intensity (Home), hanging below
+        // the status bar — over the clock they read as clutter on the
+        // system icons.
+        for (swag in if (fullIntensity) 0..1 else IntRange.EMPTY) {
             val bulbs = 12
-            val wireY = (8f + swag * 26f) * density
+            val wireY = statusBarTopPx + (8f + swag * 26f) * density
             val sagDepth = (16f - swag * 5f) * density
             var previous: Offset? = null
             for (i in 0..bulbs) {
@@ -132,7 +162,7 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
                 }
             }
         }
-        for (sparkle in sparkles) {
+        for (sparkle in if (fullIntensity) sparkles else emptyList()) {
             val pulse = 0.5f + 0.5f * sin(sparkle.phase + elapsed * 1.7f)
             val centre = Offset(sparkle.x * size.width, sparkle.y * size.height)
             val arm = sparkle.size * density * (0.55f + 0.45f * pulse)
@@ -154,7 +184,7 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
                 val colour = if (index % 4 == 0) Color(0xFFFFF6E0) else Color(0xFFD4AF37)
                 rotate(flake.sway * 57f + elapsed * (30f + flake.speed * 500f), pivot = Offset(x, y)) {
                     drawRect(
-                        colour.copy(alpha = (flake.alpha + 0.25f).coerceAtMost(0.9f)),
+                        colour.copy(alpha = ((flake.alpha + 0.25f) * flakeAlphaScale).coerceAtMost(0.9f)),
                         topLeft = Offset(x - w / 2f, y - h / 2f),
                         size = Size(w, h),
                     )
@@ -163,18 +193,18 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
             }
             if (flake.radius > 2.6f) {
                 drawCircle(
-                    Color.White.copy(alpha = flake.alpha * 0.22f),
+                    Color.White.copy(alpha = flake.alpha * 0.22f * flakeAlphaScale),
                     radius = flake.radius * 2.1f * density,
                     center = Offset(x, y),
                 )
             }
             drawCircle(
-                Color.White.copy(alpha = flake.alpha),
+                Color.White.copy(alpha = flake.alpha * flakeAlphaScale),
                 radius = flake.radius * density,
                 center = Offset(x, y),
             )
         }
-        if (newYear) return@Canvas
+        if (newYear || !fullIntensity) return@Canvas
         val driftTop = size.height - 34f * density
         val drift = Path().apply {
             moveTo(0f, size.height)

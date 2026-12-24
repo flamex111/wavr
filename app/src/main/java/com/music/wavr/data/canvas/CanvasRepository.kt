@@ -114,6 +114,11 @@ object CanvasRepository {
      * ([NowPlayingScreen], which checks [AppSettings.canvasOverCellular]).
      */
     suspend fun canvasFor(song: Song): CanvasArtwork? {
+        // A lossless audition owns the bandwidth: answer from cache
+        // only, the network lookup waits for a later pass.
+        if (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive()) {
+            return cached(song)
+        }
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
 

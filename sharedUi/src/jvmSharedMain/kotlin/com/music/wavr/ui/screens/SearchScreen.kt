@@ -98,6 +98,8 @@ fun SearchScreen(
     filter: SearchFilter,
     currentSong: Song?,
     isPlaying: Boolean,
+    /** Row tapped and resolving — spinner on that row at once. */
+    startingSongId: String? = null,
     onFilterChange: (SearchFilter) -> Unit,
     results: UiState<List<SearchResult>>?,
     loadingMore: Boolean,
@@ -312,6 +314,7 @@ fun SearchScreen(
                             },
                             currentSong = currentSong,
                             isPlaying = isPlaying,
+                            startingSongId = startingSongId,
                         )
                     }
                 }
@@ -399,6 +402,7 @@ fun SearchScreen(
                                     isCurrent = isCurrentRow(row.song),
                                     isPlaying = isPlaying && isCurrentRow(row.song),
                                     searchPlayingStyle = true,
+                                    starting = row.song.videoId == startingSongId,
                                 )
                                 is SearchResult.Track -> SongRow(
                                     song = row.song,
@@ -410,6 +414,7 @@ fun SearchScreen(
                                     isCurrent = isCurrentRow(row.song),
                                     isPlaying = isPlaying && isCurrentRow(row.song),
                                     searchPlayingStyle = true,
+                                    starting = row.song.videoId == startingSongId,
                                 )
                                 is SearchResult.Browse -> BrowseRow(
                                     item = row.item,
@@ -486,9 +491,29 @@ private fun searchSections(
         .sortedByDescending { artistNameScore(it.item.title, query) }
     val strongArtist = artists.isNotEmpty() && artistNameScore(artists.first().item.title, query) >= 3
     val artistSection = SearchSection("Artists", artists)
+    // Exact/prefix title first inside Songs (stable, so equal rows keep
+    // catalogue order); sped/slowed/karaoke/cover twins sink unless the
+    // query asked for them. Official-first from the catalogue ranking
+    // is preserved within each tier.
+    fun titleTier(song: Song): Int {
+        val q = query.lowercase(Locale.ROOT)
+        var tier = artistNameScore(song.title, query) * 10
+        val derivative = listOf(
+            "sped up", "slowed", "karaoke", "cover", "tribute",
+            "nightcore", "reverb", "instrumental", "remix",
+        ).any { it in song.title.lowercase(Locale.ROOT) && it !in q }
+        if (derivative) tier -= 25
+        return tier
+    }
     return buildList {
         if (strongArtist) add(artistSection)
-        add(SearchSection("Songs", tracks.filter { !songOf(it).isVideo }))
+        add(
+            SearchSection(
+                "Songs",
+                tracks.filter { !songOf(it).isVideo }
+                    .sortedByDescending { titleTier(songOf(it)) },
+            ),
+        )
         add(SearchSection("Videos", tracks.filter { songOf(it).isVideo }))
         add(SearchSection("Albums", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.ALBUM }))
         if (!strongArtist) add(artistSection)
@@ -767,6 +792,7 @@ private fun LazyListScope.searchTypeaheadDropdown(
     onBrowseClick: (BrowseItem) -> Unit,
     currentSong: Song?,
     isPlaying: Boolean,
+    startingSongId: String? = null,
 ) {
     val isCurrentRow = playingRowMatcher(
         typeaheadResults.mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song },
@@ -794,6 +820,7 @@ private fun LazyListScope.searchTypeaheadDropdown(
                 onSwipeToQueue = { onSongSwipe(result.song) },
                 isCurrent = isCurrentRow(result.song),
                 isPlaying = isPlaying && isCurrentRow(result.song),
+                starting = result.song.videoId == startingSongId,
             )
             is SearchResult.Browse -> BrowseRow(
                 item = result.item,
@@ -806,6 +833,7 @@ private fun LazyListScope.searchTypeaheadDropdown(
                 onSwipeToQueue = { onSongSwipe(result.song) },
                 isCurrent = isCurrentRow(result.song),
                 isPlaying = isPlaying && isCurrentRow(result.song),
+                starting = result.song.videoId == startingSongId,
             )
         }
     }
@@ -823,6 +851,7 @@ private fun TypeaheadSongRow(
     onSwipeToQueue: () -> Unit,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
+    starting: Boolean = false,
 ) {
     SwipeToQueueBox(onSwipeToQueue = onSwipeToQueue, modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -849,7 +878,15 @@ private fun TypeaheadSongRow(
                         .thumbnailBorder(RoundedCornerShape(8.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
-                if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
+                if (starting) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center).size(22.dp),
+                        strokeWidth = 2.5.dp,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
+                } else if (isCurrent && isPlaying) {
+                    SearchPlayingBars(Modifier.align(Alignment.Center))
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
