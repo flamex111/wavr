@@ -385,7 +385,7 @@ fun DiscordScreen(
                 heading = if (spotifyCard) "Spotify" else activityName.ifEmpty { appName() },
                 verb = if (spotifyCard) kindOf("listening").localizedVerb() else kindOf(activityType).localizedVerb(),
                 useDetails = spotifyCard || useDetails,
-                audioQuality = if (spotifyCard) song?.albumName else discordAudioQualityLine(nerdStats).takeIf { showAudioQuality },
+                audioQuality = null,
                 button1Text = if (spotifyCard) "" else button1Text,
                 button1Visible = spotifyCard || button1Visible,
                 button2Text = button2Text,

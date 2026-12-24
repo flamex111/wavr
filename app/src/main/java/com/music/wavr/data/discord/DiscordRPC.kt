@@ -32,7 +32,7 @@ import kotlinx.serialization.json.putJsonArray
  *   Listening to wavr          <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
- *   └────┘  wavr
+ *   └────┘
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
  *   [ Play on Spotify         ]    <- button 1
  *   [ Visit wavr           ]   <- button 2
@@ -148,7 +148,6 @@ class DiscordRPC(private val context: Context) {
                         // so no token and no /external-assets round trip is
                         // needed to show a sleeve.
                         artworkUrl?.let { put("large_image", it) }
-                        put("large_text", (audioQuality ?: song.albumName ?: song.title).takeBytes(128))
                         put("small_image", if (spotifyLogo) SPOTIFY_LOGO_URL else BADGE_URL)
                         put("small_text", if (spotifyLogo) "Spotify" else "wavr")
                     },
@@ -200,7 +199,6 @@ class DiscordRPC(private val context: Context) {
                     "assets",
                     buildJsonObject {
                         artworkUrl?.let { put("large_image", it) }
-                        put("large_text", (audioQuality ?: song.albumName ?: song.title).takeBytes(128))
                         put("small_image", if (spotifyLogo) SPOTIFY_LOGO_URL else BADGE_URL)
                         put("small_text", if (spotifyLogo) "Spotify" else "wavr")
                     },
