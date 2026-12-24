@@ -39,6 +39,24 @@ jobs:
             if [ ! -f "$dest" ]; then mkdir -p "$(dirname "$dest")"; cp "$f" "$dest"; fi
           done
           echo "binary assets fetched"
+          # The extension list above misses text resource files (XML
+          # drawables, values, layouts) that never made it into this
+          # repo. Copy every still-missing file under a res/, assets/
+          # or composeResources/ tree, whatever its extension, so a
+          # missing resource file cannot fail linking one at a time.
+          # Missing-only: files already in this repo always win, and
+          # nothing outside resource trees is touched (legacy Kotlin
+          # still carries the old package name and must not come back).
+          find . -type f \( -path '*/src/*/res/*' -o -path '*/src/*/assets/*' -o -path '*/composeResources/*' \) -print0 |
+          while IFS= read -r -d '' f; do
+            case "$f" in *bitchord*|*BitChord*) continue;; esac
+            dest="$GITHUB_WORKSPACE/${f#./}"
+            if [ ! -f "$dest" ]; then
+              mkdir -p "$(dirname "$dest")"; cp "$f" "$dest"
+              echo "fetched missing resource file: ${f#./}"
+            fi
+          done
+          echo "resource files fetched"
       - uses: actions/setup-java@v4
         with: { java-version: '17', distribution: 'temurin' }
       # No dependency cache meant every release pulled the whole graph from
@@ -2640,7 +2658,13 @@ jobs:
           for m in tf.getmembers():
               if not m.isfile(): continue
               b=tf.extractfile(m).read()
-              if m.name.endswith(".kt"): open(J+"ui/classipod/"+os.path.basename(m.name),"wb").write(b)
+              if m.name.endswith(".kt"):
+                  # Tarball predates the rename: its sources declare
+                  # com.music.bitchord, which does not exist in this
+                  # repo (namespace com.music.wavr) and fails Kotlin
+                  # compile. Rename package/imports and visible name.
+                  b=b.replace(b"com.music.bitchord",b"com.music.wavr").replace(b"BitChord",b"wavr")
+                  open(J+"ui/classipod/"+os.path.basename(m.name),"wb").write(b)
               elif m.name.endswith(".ttf"): open(root+"/app/src/main/res/font/"+os.path.basename(m.name),"wb").write(b)
               elif m.name.endswith(".wav"): open(root+"/app/src/main/res/raw/"+os.path.basename(m.name),"wb").write(b)
           print("unpacked")
@@ -3164,6 +3188,8 @@ jobs:
       - name: wavr manual check for updates
         run: python3 tools/wavr_ui50.py .
 
+      - name: Pre-flight resource check (fail in seconds, list all missing)
+        run: python3 tools/check_resources.py .
       - name: Signing key and increasing versionCode
         env:
           KS_B64: ${{ secrets.WAVR_KS_B64 }}
