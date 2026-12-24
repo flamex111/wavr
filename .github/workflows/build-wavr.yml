@@ -3200,24 +3200,14 @@ jobs:
             printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
             echo "Signing with the repository keystore secrets."
           else
-            # New signing, approved by the owner for the clean repo: the
-            # legacy keystore secrets cannot be read back from wavr-legacy,
-            # so generate a fresh key here instead of failing the build.
-            # The first APK signed this way must be installed fresh (it
-            # cannot update an app signed with the legacy key). NOTE: this
-            # key exists only for this run — to make later releases update
-            # this one in-app, save this keystore as the WAVR_KS_B64 /
-            # WAVR_KS_PW repository secrets and every later build will use
-            # it automatically via the branch above.
-            echo "::warning::WAVR_KS_B64 / WAVR_KS_PW secrets are missing; generating a new signing key for this build. Install this APK fresh. Save the key as repository secrets so future updates keep the same signature."
-            KS_PW="$(openssl rand -hex 24)"
-            keytool -genkeypair -v \
-              -keystore app-release.jks \
-              -alias wavr \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -storepass "$KS_PW" -keypass "$KS_PW" \
-              -dname "CN=wavr, OU=wavr, O=wavr, L=, ST=, C=IN"
-            printf 'storeFile=app-release.jks\nstorePassword=%s\nkeyAlias=wavr\nkeyPassword=%s\n' "$KS_PW" "$KS_PW" > keystore.properties
+            # Fail instead of generating a fresh key: a per-run key signs
+            # every release differently, so Android refuses to install it
+            # over the previous version ("App not installed"). The
+            # permanent keystore must live in the WAVR_KS_B64 / WAVR_KS_PW
+            # repository secrets; every release then shares one signature
+            # and updates in place.
+            echo "::error::WAVR_KS_B64 / WAVR_KS_PW repository secrets are missing. Set the permanent signing keystore secrets; refusing to generate a one-off key that cannot update installed copies."
+            exit 1
           fi
           # versionCode derives from GITHUB_RUN_NUMBER in build.gradle.kts (+2000 so it stays above legacy builds)
           grep -n wavrVersionCode build.gradle.kts
@@ -3234,6 +3224,31 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew assembleProdRelease --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+      - name: Zipalign native libs and re-sign (fresh-install fix)
+        env:
+          KS_PW: ${{ secrets.WAVR_KS_PW }}
+        run: |
+          # extractNativeLibs=false: stored .so files must be page-aligned
+          # inside the APK or Android refuses even a fresh install
+          # ("App not installed"). v1.11.87 shipped with .so data offsets
+          # misaligned by 1-3 bytes. Align to 16 KB pages, then re-sign
+          # with the same permanent keystore (zipalign after signing
+          # would break the v2 signature) and verify both.
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          echo "build-tools: $BT"
+          for APK in app/build/outputs/apk/prod/release/*.apk tv/build/outputs/apk/prod/release/*.apk; do
+            [ -f "$APK" ] || continue
+            "$BT/zipalign" -P 16 -f 4 "$APK" "$APK.aligned"
+            "$BT/apksigner" sign --ks app-release.jks --ks-key-alias wavr \
+              --ks-pass "pass:$KS_PW" --key-pass "pass:$KS_PW" \
+              --out "$APK.signed" "$APK.aligned"
+            "$BT/zipalign" -c -P 16 -v 4 "$APK.signed" | tail -3
+            "$BT/apksigner" verify --verbose "$APK.signed" | head -5
+            mv "$APK.signed" "$APK"
+            rm -f "$APK.aligned"
+            echo "aligned+signed: $APK"
+          done
       - name: Upload gradle log
         if: always()
         uses: actions/upload-artifact@v4
