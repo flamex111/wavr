@@ -87,21 +87,12 @@ jobs:
               <item android:gravity="center" android:width="160dp" android:height="160dp" android:drawable="@drawable/ic_launcher_foreground"/>
           </layer-list>
           X
-          for t in values/themes.xml values-night/themes.xml; do
-            sed -i 's|<item name="android:windowBackground">@android:color/black</item>|<item name="android:windowBackground">@drawable/wavr_splash</item>|' app/src/main/res/$t
-          done
-          mkdir -p app/src/main/res/values-v31
-          cat > app/src/main/res/values-v31/wavr_splash.xml <<'X'
-          <resources>
-              <style name="Theme.Wavr" parent="Theme.AppCompat.DayNight.NoActionBar">
-                  <item name="android:windowBackground">@drawable/wavr_splash</item>
-                  <item name="android:windowSplashScreenBackground">#08080F</item>
-                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/wavr_splash_avd</item>
-                  <item name="android:windowSplashScreenAnimationDuration">1000</item>
-              </style>
-          </resources>
-          X
-          mkdir -p app/src/main/res/values-night-v31 && cp app/src/main/res/values-v31/wavr_splash.xml app/src/main/res/values-night-v31/wavr_splash.xml
+          # Theme.Wavr is defined in source (values, values-night,
+          # values-v31 and values-night-v31 themes.xml): plain black, no
+          # static splash, launch goes straight into the animated opening.
+          # Do not inject a second Theme.Wavr here: values-v31/wavr_splash.xml
+          # duplicated values-v31/themes.xml and failed
+          # :app:mergeProdReleaseResources (duplicate Style/Theme.Wavr).
           # animated splash (Android 12+): the wave-w draws itself, a light runs along it. System-driven, so it cannot be skipped by main-thread jank.
           cat > app/src/main/res/drawable/wavr_splash_avd.xml <<'X'
           <animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
@@ -395,7 +386,6 @@ jobs:
               <item android:gravity="center" android:width="160dp" android:height="160dp" android:drawable="@drawable/ic_launcher_foreground"/>
           </layer-list>
           X
-          sed -i 's|#08080F|#080808|' app/src/main/res/values-v31/wavr_splash.xml app/src/main/res/values-night-v31/wavr_splash.xml
           cat > app/src/main/res/drawable/wavr_splash_vector.xml <<X
           <vector xmlns:android="http://schemas.android.com/apk/res/android"
               android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
