@@ -187,6 +187,8 @@ fun HomeScreen(
     replayYear: ReplayYearBadge? = null,
     /** Over Christmas the wordmark wears a Santa cap; tapping it plays Christmas music. */
     onSantaCapTap: (() -> Unit)? = null,
+    /** A Home topic chip was tapped: play songs for that topic. Query text is passed. */
+    onTopicChipTap: ((String) -> Unit)? = null,
 ) {
     val holiday = remember { isHolidaySeason() }
     var snowBurst by remember { mutableIntStateOf(0) }
@@ -266,6 +268,48 @@ fun HomeScreen(
                                 .clickable { homeSection = section }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                         )
+                    }
+                }
+            }
+            if (onTopicChipTap != null) {
+                item(key = "home-topics") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val topics = buildList {
+                            if (holiday) add("Christmas" to "Christmas hits")
+                            add("Energize" to "energize hits")
+                            add("Feel good" to "feel good hits")
+                            add("Romance" to "romantic hits")
+                            add("Focus" to "focus music")
+                            add("Relax" to "chill hits")
+                            add("Party" to "party hits")
+                        }
+                        topics.forEach { (label, query) ->
+                            val gold = Color(0xFFD4AF37)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (label == "Christmas") Color.Black else MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (label == "Christmas") Color(0xFFE53935)
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (label == "Christmas") gold else MaterialTheme.colorScheme.outlineVariant,
+                                        CircleShape,
+                                    )
+                                    .clickable { onTopicChipTap(query) }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
             }

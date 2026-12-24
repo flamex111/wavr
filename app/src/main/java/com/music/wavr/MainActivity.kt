@@ -4322,8 +4322,19 @@ private fun WavrApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
+                                onTopicChipTap = { topic ->
+                                    viewModel.topicSongs(topic) { songs ->
+                                        if (songs.isNotEmpty()) {
+                                            playListRow(
+                                                songs,
+                                                0,
+                                                QueueSource(topic, PlaybackSourceType.HOME),
+                                            )
+                                        }
+                                    }
+                                },
                                 onSantaCapTap = {
-                                    viewModel.christmasSongs { songs ->
+                                    viewModel.topicSongs("Christmas hits") { songs ->
                                         if (songs.isNotEmpty()) {
                                             playListRow(
                                                 songs,

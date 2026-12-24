@@ -4745,11 +4745,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Home's Santa cap: Christmas tracks from the Spotify catalogue, ready to queue. */
-    fun christmasSongs(onResult: (List<Song>) -> Unit) {
+    /** Home's Santa cap and topic chips: tracks for a topic from the Spotify catalogue. */
+    fun topicSongs(query: String, onResult: (List<Song>) -> Unit) {
         viewModelScope.launch {
             val songs = runCatching {
-                SpotifyCatalog.search("Christmas hits", limit = 30).tracks
+                SpotifyCatalog.search(query, limit = 30).tracks
                     .map { it.asPendingSong().also(::registerSpotifyId) }
             }.getOrDefault(emptyList())
             onResult(songs)
