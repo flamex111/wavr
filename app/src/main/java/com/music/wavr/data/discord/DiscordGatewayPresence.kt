@@ -1,9 +1,12 @@
 package com.music.wavr.data.discord
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import androidx.browser.customtabs.CustomTabsClient
+import androidx.browser.customtabs.CustomTabsIntent
 import com.music.wavr.data.TrackLog
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -79,7 +82,14 @@ object DiscordGatewayPresence {
         else -> "connected, gateway idle"
     }
 
-    /** Opens Discord's authorize page; the callback lands in [DiscordAuthActivity]. */
+    /**
+     * Opens Discord's authorize page the Metrolist way: inside the Discord
+     * app itself first (its `discord://action/...` deep link), so the
+     * listener authorizes there and Discord redirects straight back to
+     * [DiscordAuthActivity] — the login never leaves for a browser tab.
+     * Only when no Discord app answers does it fall back to an in-app
+     * Custom Tab, and only then to the plain browser.
+     */
     fun startLogin(context: Context) {
         val verifier = randomToken(48)
         val state = randomToken(16)
@@ -100,6 +110,32 @@ object DiscordGatewayPresence {
             .appendQueryParameter("code_challenge", challenge)
             .appendQueryParameter("code_challenge_method", "S256")
             .build()
+        openAuthorize(context, url)
+    }
+
+    private fun openAuthorize(context: Context, url: Uri) {
+        // Metrolist's Android opener, copied: rewrite the authorize URL to
+        // the Discord app's own action scheme so authorization happens in
+        // the Discord app, which then redirects to wavr-auth://discord/callback.
+        val actionUri = url.toString()
+            .replace("https://discord.com", "discord://action")
+            .let { Uri.parse(it) }
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, actionUri)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return
+        } catch (_: ActivityNotFoundException) {
+            // No Discord app on the phone: stay in-app with a Custom Tab.
+        }
+        val customTabsPackage = CustomTabsClient.getPackageName(context, null)
+        if (customTabsPackage != null) {
+            val launched = runCatching {
+                CustomTabsIntent.Builder().build().launchUrl(context, url)
+            }.isSuccess
+            if (launched) return
+        }
         context.startActivity(
             Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
