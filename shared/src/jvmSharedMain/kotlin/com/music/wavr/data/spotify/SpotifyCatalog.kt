@@ -1908,12 +1908,51 @@ object SpotifyCatalog {
         val id = uri?.substringAfterLast(":")?.takeIf { it.isNotBlank() }
             ?: node.str("id")?.takeIf { it.isNotBlank() }
             ?: return
+        // The same entity can appear first as a lightweight reference
+        // with no artwork (a radio/chart playlist in a header or an
+        // association) and later as the full card that carries its
+        // cover. First-wins dedupe kept the blank copy, which is why
+        // Home's Radio/Charts cards drew empty while Podcasts (whose
+        // first copy already has coverArt) showed. Merge instead: a
+        // later copy fills whatever the first one was missing.
         when (kind) {
-            "track" -> parseTrack(node, id)?.let { bag.tracks.putIfAbsent(id, it) }
-            "album" -> parseAlbum(node, id)?.let { bag.albums.putIfAbsent(id, it) }
-            "artist" -> parseArtist(node, id)?.let { bag.artists.putIfAbsent(id, it) }
-            "playlist" -> parsePlaylist(node, id)?.let { bag.playlists.putIfAbsent(id, it) }
-            "show", "episode" -> parseShow(node, id)?.let { bag.shows.putIfAbsent(id, it) }
+            "track" -> parseTrack(node, id)?.let { parsed ->
+                val existing = bag.tracks[id]
+                bag.tracks[id] = if (existing == null) parsed else existing.copy(
+                    artist = existing.artist.ifBlank { parsed.artist },
+                    album = existing.album ?: parsed.album,
+                    durationMs = existing.durationMs.takeIf { it > 0 } ?: parsed.durationMs,
+                    imageUrl = existing.imageUrl ?: parsed.imageUrl,
+                )
+            }
+            "album" -> parseAlbum(node, id)?.let { parsed ->
+                val existing = bag.albums[id]
+                bag.albums[id] = if (existing == null) parsed else existing.copy(
+                    artist = existing.artist.ifBlank { parsed.artist },
+                    imageUrl = existing.imageUrl ?: parsed.imageUrl,
+                    releaseType = existing.releaseType ?: parsed.releaseType,
+                )
+            }
+            "artist" -> parseArtist(node, id)?.let { parsed ->
+                val existing = bag.artists[id]
+                bag.artists[id] = if (existing == null) parsed else existing.copy(
+                    imageUrl = existing.imageUrl ?: parsed.imageUrl,
+                )
+            }
+            "playlist" -> parsePlaylist(node, id)?.let { parsed ->
+                val existing = bag.playlists[id]
+                bag.playlists[id] = if (existing == null) parsed else existing.copy(
+                    owner = existing.owner ?: parsed.owner,
+                    imageUrl = existing.imageUrl ?: parsed.imageUrl,
+                )
+            }
+            "show", "episode" -> parseShow(node, id)?.let { parsed ->
+                val existing = bag.shows[id]
+                bag.shows[id] = if (existing == null) parsed else existing.copy(
+                    publisher = existing.publisher ?: parsed.publisher,
+                    imageUrl = existing.imageUrl ?: parsed.imageUrl,
+                )
+            }
         }
     }
 
@@ -2013,24 +2052,53 @@ object SpotifyCatalog {
             sources?.forEach { element ->
                 val source = runCatching { element.jsonObject }.getOrNull()
                     ?: return@forEach
-                val url = source.str("url") ?: return@forEach
+                val url = (source.str("url") ?: source.str("uri"))
+                    ?.takeIf { it.startsWith("http") } ?: return@forEach
                 candidates += url to (source.int("width") ?: source.int("maxWidth") ?: 0)
             }
         }
-        addSources(obj("coverArt")?.arr("sources"))
-        addSources(obj("artwork")?.arr("sources"))
-        addSources(obj("visuals")?.obj("avatarImage")?.arr("sources"))
-        addSources(obj("avatarImage")?.arr("sources"))
-        addSources(obj("image")?.arr("sources"))
+        // One image container in any of Spotify's shapes: `sources[]`
+        // directly, ImageV2's `data.sources[]`, or a bare `url`.
+        fun addContainer(container: JsonObject?) {
+            if (container == null) return
+            addSources(container.arr("sources"))
+            addSources(container.obj("data")?.arr("sources"))
+            (container.str("url") ?: container.obj("data")?.str("url"))
+                ?.takeIf { it.startsWith("http") }
+                ?.let { candidates += it to 0 }
+        }
+        addContainer(obj("coverArt"))
+        addContainer(obj("artwork"))
+        addContainer(obj("visuals")?.obj("avatarImage"))
+        addContainer(obj("avatarImage"))
+        addContainer(obj("image"))
         // `avatar` as an object rather than the bare string handled above: the
         // profileAttributes answer carries it this way, and reading only the
         // string shape is why a signed-in account drew no photo.
-        addSources(obj("avatar")?.arr("sources"))
-        obj("avatar")?.str("url")?.takeIf { it.startsWith("http") }?.let { candidates += it to 0 }
-        obj("avatarImage")?.str("url")?.takeIf { it.startsWith("http") }?.let { candidates += it to 0 }
-        obj("images")?.arr("items")?.forEach { element ->
-            addSources(runCatching { element.jsonObject }.getOrNull()?.arr("sources"))
+        addContainer(obj("avatar"))
+        // Home-feed playlist cards (Radio/Charts especially) often carry
+        // no `images` at all: the cover lives under visualIdentity's
+        // squareCoverImage (ImageV2), or on the cardRepresentation that
+        // wraps the entity. Reading only coverArt/images left those
+        // cards blank while podcast shows, which do send coverArt,
+        // rendered fine.
+        addContainer(obj("visualIdentity")?.obj("squareCoverImage"))
+        addContainer(obj("visualIdentity")?.obj("coverImage"))
+        addContainer(obj("squareCoverImage"))
+        addContainer(obj("coverImage"))
+        addContainer(obj("headerImage"))
+        obj("cardRepresentation")?.let { card ->
+            addContainer(card.obj("coverArt"))
+            addContainer(card.obj("artwork"))
+            addContainer(card.obj("image"))
+            addContainer(card.obj("avatarImage"))
+            addContainer(card.obj("visualIdentity")?.obj("squareCoverImage"))
+            addContainer(card)
         }
+        obj("images")?.arr("items")?.forEach { element ->
+            addContainer(runCatching { element.jsonObject }.getOrNull())
+        }
+        addContainer(obj("images"))
         arr("images")?.firstImageUrl()?.let { candidates += it to 0 }
         arr("icons")?.firstImageUrl()?.let { candidates += it to 0 }
         return candidates.maxByOrNull { it.second }?.first
