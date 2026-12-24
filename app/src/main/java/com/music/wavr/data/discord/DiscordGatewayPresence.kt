@@ -298,7 +298,7 @@ object DiscordGatewayPresence {
         }
     }
 
-    private inner class Listener(
+    private class Listener(
         private val context: Context,
         private val token: String,
     ) : WebSocketListener() {

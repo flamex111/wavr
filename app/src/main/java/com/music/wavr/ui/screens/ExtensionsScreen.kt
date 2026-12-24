@@ -210,8 +210,8 @@ fun ExtensionsScreen(
         val text = runCatching {
             context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
         }.getOrNull().orEmpty()
-        val url = Regex("https?://[^\s\"']+").find(text)?.value?.trimEnd(',', '}', ']')
-        val name = Regex("(?i)\"?(?:name|label)\"?\s*[:=]\s*\"?([^\"\n,}]+)")
+        val url = Regex("""https?://[^\s"']+""").find(text)?.value?.trimEnd(',', '}', ']')
+        val name = Regex("""(?i)"?(?:name|label)"?\s*[:=]\s*"?([^"\n,}]+)""")
             .find(text)?.groupValues?.get(1)?.trim()
             ?.takeIf { it.isNotBlank() } ?: "Extension from file"
         if (url.isNullOrBlank()) {
