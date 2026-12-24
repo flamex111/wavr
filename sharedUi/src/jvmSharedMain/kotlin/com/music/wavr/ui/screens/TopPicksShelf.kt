@@ -7,6 +7,8 @@ import com.music.wavr.ui.player.rememberDotMatrixTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.music.wavr.ui.components.isHolidaySeason
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -290,6 +292,25 @@ private fun TopPickCard(
         modifier = modifier
             .aspectRatio(TOP_PICK_RATIO)
             .clip(TopPickShape)
+            .then(
+                // A whisper of gold rim light on the cards in season only;
+                // after 5 January the cards are exactly as they were.
+                if (remember { isHolidaySeason() }) {
+                    Modifier.border(
+                        1.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color(0xFFD4AF37).copy(alpha = 0.55f),
+                                Color(0xFFC62828).copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.10f),
+                            ),
+                        ),
+                        TopPickShape,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .thumbnailBorder(TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(onClick = { onClick(pick, text.title) }, onLongClick = longPress)

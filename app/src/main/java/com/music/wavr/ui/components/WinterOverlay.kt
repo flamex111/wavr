@@ -53,7 +53,7 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
     )
     val flakes = remember {
         val random = Random(20261225)
-        List(150) { index ->
+        List(128) { index ->
             val layer = index % 3
             Flake(
                 x = random.nextFloat(),
@@ -65,13 +65,13 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
                 },
                 speed = 0.035f + layer * 0.022f + random.nextFloat() * 0.045f,
                 sway = random.nextFloat() * (2f * PI.toFloat()),
-                alpha = 0.30f + layer * 0.18f + random.nextFloat() * 0.35f,
+                alpha = 0.16f + layer * 0.14f + random.nextFloat() * 0.26f,
             )
         }.sortedBy { it.radius }
     }
     val sparkles = remember {
         val random = Random(20261224)
-        List(26) {
+        List(18) {
             Sparkle(
                 x = random.nextFloat(),
                 y = random.nextFloat() * 0.55f,
@@ -81,9 +81,11 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
         }
     }
     val bulbColors = remember {
+        // Warm candlelight only - gold, champagne, cream and deep red.
+        // No rainbow bulbs: that is what made the old theme look cheap.
         listOf(
-            Color(0xFFE53935), Color(0xFFFFC107), Color(0xFF43A047),
-            Color(0xFFD4AF37), Color(0xFFFF7043), Color(0xFF1E88E5),
+            Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFC62828),
+            Color(0xFFF3D98B), Color(0xFFFFF6E0), Color(0xFFB8860B),
         )
     }
 
@@ -105,7 +107,8 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
                     val color = bulbColors[(i + swag * 3) % bulbColors.size]
                     val twinkle = if ((i + swag) % 2 == 0) glow else 1.55f - glow
                     val centre = point + Offset(0f, 9f * density)
-                    drawCircle(color.copy(alpha = 0.32f * twinkle), radius = 13f * density, center = centre)
+                    drawCircle(color.copy(alpha = 0.13f * twinkle), radius = 20f * density, center = centre)
+                    drawCircle(color.copy(alpha = 0.26f * twinkle), radius = 11f * density, center = centre)
                     drawCircle(color.copy(alpha = 0.95f * twinkle), radius = 4.8f * density, center = centre)
                     drawCircle(
                         Color.White.copy(alpha = 0.85f * twinkle),
@@ -161,12 +164,12 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
         drawPath(
             drift,
             brush = Brush.verticalGradient(
-                colors = listOf(Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.20f)),
+                colors = listOf(Color.White.copy(alpha = 0.03f), Color(0xFFFFF6E0).copy(alpha = 0.14f)),
                 startY = driftTop,
                 endY = size.height,
             ),
         )
-        drawPath(drift, color = Color.White.copy(alpha = 0.14f), style = Stroke(width = 1.2f * density))
+        drawPath(drift, color = Color(0xFFD4AF37).copy(alpha = 0.22f), style = Stroke(width = 1.2f * density))
     }
 }
 

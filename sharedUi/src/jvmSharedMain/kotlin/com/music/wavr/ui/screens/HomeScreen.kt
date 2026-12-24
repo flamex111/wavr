@@ -58,6 +58,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.rememberCoroutineScope
@@ -197,6 +203,7 @@ fun HomeScreen(
     // here, so a tap only narrows what is drawn — no fetch, no spinner,
     // and no Explore page coming back to hold them.
     var homeSection by remember { mutableStateOf("All") }
+    var selectedTopic by remember { mutableStateOf<String?>(null) }
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -290,24 +297,60 @@ fun HomeScreen(
                             add("Party" to "party hits")
                         }
                         topics.forEach { (label, query) ->
+                            // Premium glass pills in wavr black-gold: a soft
+                            // top-light gradient, a hairline gold rim in
+                            // season, and the tapped topic stays lit gold so
+                            // it is clear what is playing. Christmas wears a
+                            // deep-red-to-gold gradient, never flat red.
                             val gold = Color(0xFFD4AF37)
+                            val christmas = label == "Christmas"
+                            val selected = selectedTopic == label
+                            val interaction = remember(label) { MutableInteractionSource() }
+                            val pressed by interaction.collectIsPressedAsState()
+                            val pressScale by animateFloatAsState(
+                                if (pressed) 0.94f else 1f, tween(140), label = "topic-press",
+                            )
                             Text(
-                                text = label,
+                                text = if (christmas) "✦  $label" else label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (label == "Christmas") Color.Black else MaterialTheme.colorScheme.onBackground,
+                                color = when {
+                                    christmas -> Color(0xFFFFF6E0)
+                                    selected -> Color.Black
+                                    else -> MaterialTheme.colorScheme.onBackground
+                                },
                                 modifier = Modifier
+                                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                                     .clip(CircleShape)
                                     .background(
-                                        if (label == "Christmas") Color(0xFFE53935)
-                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                        brush = when {
+                                            christmas -> Brush.horizontalGradient(
+                                                listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
+                                            )
+                                            selected -> Brush.horizontalGradient(
+                                                listOf(Color(0xFFF3D98B), gold, Color(0xFFB8860B)),
+                                            )
+                                            else -> Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.14f),
+                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                ),
+                                            )
+                                        },
                                     )
                                     .border(
                                         1.dp,
-                                        if (label == "Christmas") gold else MaterialTheme.colorScheme.outlineVariant,
+                                        when {
+                                            christmas || selected -> gold.copy(alpha = 0.85f)
+                                            holiday -> gold.copy(alpha = 0.35f)
+                                            else -> Color.White.copy(alpha = 0.16f)
+                                        },
                                         CircleShape,
                                     )
-                                    .clickable { onTopicChipTap(query) }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .clickable(interactionSource = interaction, indication = null) {
+                                        selectedTopic = label
+                                        onTopicChipTap(query)
+                                    }
+                                    .padding(horizontal = 18.dp, vertical = 9.dp),
                             )
                         }
                     }
@@ -658,6 +701,30 @@ private fun HomeTitle(
             }
             Box(
                 modifier = Modifier
+                    .then(
+                        if (capTap != null) {
+                            // A warm candle-gold halo behind the wordmark in
+                            // season, so the cap sits in light, not on flat
+                            // black the way BitChord's does.
+                            Modifier.drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFFD4AF37).copy(alpha = 0.30f),
+                                            Color(0xFFC62828).copy(alpha = 0.10f),
+                                            Color.Transparent,
+                                        ),
+                                        center = Offset(size.width * 0.42f, size.height * 0.55f),
+                                        radius = size.width * 0.72f,
+                                    ),
+                                    radius = size.width * 0.72f,
+                                    center = Offset(size.width * 0.42f, size.height * 0.55f),
+                                )
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
                     .height(logoHeight)
                     .aspectRatio(LOGO_ASPECT)
                     .then(
@@ -675,7 +742,7 @@ private fun HomeTitle(
                 Icon(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = if (capTap != null) Color(0xFFF6E3AC) else MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (capTap != null) {

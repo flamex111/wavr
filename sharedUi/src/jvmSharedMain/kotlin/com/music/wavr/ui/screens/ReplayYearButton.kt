@@ -5,6 +5,9 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.music.wavr.ui.components.isHolidaySeason
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -121,7 +124,25 @@ fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Mo
             }
             .height(height)
             .clip(RoundedCornerShape(height / 2))
-            .background(fill)
+            .background(
+                // In season the pill wears deep red melting into gold,
+                // with a hairline gold rim; the rest of the year it keeps
+                // its artwork colour exactly as before.
+                if (remember { isHolidaySeason() }) {
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
+                    )
+                } else {
+                    Brush.horizontalGradient(listOf(fill, fill))
+                },
+            )
+            .then(
+                if (remember { isHolidaySeason() }) {
+                    Modifier.border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f), RoundedCornerShape(height / 2))
+                } else {
+                    Modifier
+                },
+            )
             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 badge.onOpen()
