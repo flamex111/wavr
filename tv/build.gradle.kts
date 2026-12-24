@@ -349,6 +349,9 @@ dependencies {
     // and SpotifyPlayMirror uses androidx.webkit directly for the
     // desktop user-agent metadata — same version as :app.
     implementation("androidx.webkit:webkit:1.12.1")
+    // Same reason: DiscordGatewayPresence uses Custom Tabs for the
+    // Discord authorize fallback — same version as :app.
+    implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
