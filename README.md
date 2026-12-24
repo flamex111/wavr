@@ -99,17 +99,17 @@ Real captures straight off the phone — nothing here is a mock-up.
 <table>
 <tr>
 <td align="center"><img src="docs/assets/shots/home-1.11.jpg" width="200" alt="Home" /><br /><sub><b>Home</b> — circular Liquid Glass bar</sub></td>
-<td align="center"><img src="docs/assets/shots/lossless.jpg" width="200" alt="Now playing in Hi-Res Lossless" /><br /><sub><b>Now playing</b> — Hi-Res Lossless</sub></td>
-<td align="center"><img src="docs/assets/shots/lyrics.jpg" width="200" alt="Synced lyrics" /><br /><sub><b>Lyrics</b> — word-synced</sub></td>
+<td align="center"><img src="docs/assets/shots/player-1.11.jpg" width="200" alt="Now playing in Hi-Res Lossless" /><br /><sub><b>Now playing</b> — Hi-Res Lossless</sub></td>
+<td align="center"><img src="docs/assets/3-s-lyrics.jpg" width="200" alt="Synced lyrics" /><br /><sub><b>Lyrics</b> — word-synced</sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/shots/lockscreen.jpg" width="200" alt="Lock screen player" /><br /><sub><b>Lock screen</b> — synced lyric line</sub></td>
+<td align="center"><img src="docs/assets/2-s-np.jpg" width="200" alt="Now playing" /><br /><sub><b>Now playing</b></sub></td>
 <td align="center"><img src="docs/assets/shots/playlist.jpg" width="200" alt="Playlist" /><br /><sub><b>Playlist</b> — Spotify import</sub></td>
-<td align="center"><img src="docs/assets/shots/album.jpg" width="200" alt="Album page" /><br /><sub><b>Album page</b></sub></td>
+<td align="center"><img src="docs/assets/1-s-home.jpg" width="200" alt="Home" /><br /><sub><b>Home</b></sub></td>
 </tr>
 <tr>
-<td align="center"><img src="docs/assets/shots/listen.jpg" width="200" alt="Listen Together" /><br /><sub><b>Listen Together</b></sub></td>
-<td align="center"><img src="docs/assets/shots/android-search.jpg" width="200" alt="Search" /><br /><sub><b>Search</b> — official song first</sub></td>
+<!-- Listen Together capture wanted -->
+<!-- Search capture wanted -->
 <td align="center"><b>Desktop version</b><br /><a href="https://github.com/flamex111/wavr-desktop">flamex111/wavr-desktop →</a></td>
 </tr>
 </table>
