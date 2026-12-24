@@ -1336,7 +1336,13 @@ object SourceResolver {
             val strict = strictLength && matchOn.durationSec != null
             var matches = TrackMatcher.ranked(candidates, matchOn)
             if (requireSharedArtist) {
-                matches = matches.filter { TrackMatcher.sharesArtist(matchOn.artist, it.artist) }
+                matches = matches.filter {
+                    TrackMatcher.sharesArtist(matchOn.artist, it.artist) ||
+                        // Exact-runtime row under a different/unknown credit
+                        // is the same recording filed under another name
+                        // (Monochrome Alfaaz); TrackMatcher already allows it.
+                        TrackMatcher.withinSeconds(it, matchOn, 2)
+                }
             }
             // JioSaavn can return different audio under the same title and
             // artist on different releases. With no album on the requested
@@ -1384,6 +1390,9 @@ object SourceResolver {
                     )
                 }
                 matches = if (sameLength.isEmpty() && otherLength.size == 1 &&
+                    // Lossless only: a lossy wrong version (JioSaavn relight
+                    // cut) must never stand in for the asked recording.
+                    source.kind.canServeLossless &&
                     TrackMatcher.withinSeconds(otherLength.single(), matchOn, 30) &&
                     TrackMatcher.sharesArtist(matchOn.artist, otherLength.single().artist)
                 ) {
@@ -1641,11 +1650,22 @@ object SourceResolver {
         // measure for those: a FLAC's states how compressible the recording
         // was, and most lossless streams state none at all — so a 24/192 and a
         // 16/44.1 used to tie, and the tie went to whoever ranked first.
-        if (candidate.isLossless == true) {
+        if (candidate.isLossless == true && current.isLossless == true) {
+            // 24/96 FLAC buffers every second on a phone link; a 16/44.1 or
+            // 24/48 copy is still lossless and plays clean, so it wins when
+            // both are offered. 24/96 still plays when it is the only copy.
+            fun rateRank(rate: Int?): Int = when {
+                rate == null -> 0
+                rate in 40_000..48_000 -> 2
+                rate < 40_000 -> 1
+                else -> 0
+            }
+            val rank = rateRank(candidate.sampleRateHz).compareTo(rateRank(current.sampleRateHz))
+            if (rank != 0) return rank > 0
             val depth = (candidate.bitDepth ?: 0).compareTo(current.bitDepth ?: 0)
             if (depth != 0) return depth > 0
-            val rate = (candidate.sampleRateHz ?: 0).compareTo(current.sampleRateHz ?: 0)
-            if (rate != 0) return rate > 0
+            return (candidate.sampleRateHz ?: 0).coerceAtMost(48_000) >
+                (current.sampleRateHz ?: 0).coerceAtMost(48_000)
         }
         return (candidate.kbps ?: 0) > (current.kbps ?: 0)
     }
@@ -1710,10 +1730,10 @@ object SourceResolver {
      * does, 6s is the wait Direct Source Stream asks for before the
      * lossy copy starts and the upgrade path takes over mid-song.
      */
-    private const val DIRECT_LOSSLESS_GRACE_MS = 6_000L
+    private const val DIRECT_LOSSLESS_GRACE_MS = 800L
 
     /** The substitute race's grace, inside its 8s budget. */
-    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 5_000L
+    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 800L
 
     /**
      * How many of the matching rows are worth actually opening.

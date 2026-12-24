@@ -73,6 +73,14 @@ object DiscordGatewayPresence {
     @Volatile private var resumeUrl: String? = null
     @Volatile private var lastSentAt = 0L
     @Volatile private var lastSentKey: String? = null
+
+    /**
+     * Bumped on every publish and clear. A scheduled clear captures the
+     * sequence at clear time and only fires if nothing newer was published
+     * meanwhile — the old code let a previous track's clear erase the new
+     * track's card seconds after it was pushed (1.11.89 Alfaaz log).
+     */
+    @Volatile private var presenceSeq: Long = 0
     @Volatile private var pending: JsonObject? = null
     @Volatile private var reconnectAttempt = 0
     @Volatile private var appContext: Context? = null
@@ -378,6 +386,7 @@ object DiscordGatewayPresence {
         val gatewayUp = ready
         io.execute {
             pending = activity
+            presenceSeq++
             ensureConnected()
             flushPending()
         }
@@ -390,19 +399,25 @@ object DiscordGatewayPresence {
         io.execute {
             pending = null
             lastSentKey = null
+            val seq = ++presenceSeq
             if (!ready) return@execute
             // Respect the same send gap as a card, or Discord's rate
-            // limit can drop the next card after a clear.
+            // limit can drop the next card after a clear. The scheduled
+            // clear only fires if no newer publish landed meanwhile
+            // (sequence unchanged) — a new track's card must never be
+            // erased by the previous track's clear (1.11.89 Alfaaz log).
             val wait = MIN_SEND_GAP_MS - (System.currentTimeMillis() - lastSentAt)
             if (wait > 0) {
                 io.schedule({
-                    if (ready && pending == null) {
+                    if (ready && pending == null && presenceSeq == seq) {
                         lastSentAt = System.currentTimeMillis()
+                        TrackLog.d("Wavr", "Discord gateway presence cleared")
                         sendPresence(null)
                     }
                 }, wait, TimeUnit.MILLISECONDS)
-            } else {
+            } else if (presenceSeq == seq) {
                 lastSentAt = System.currentTimeMillis()
+                TrackLog.d("Wavr", "Discord gateway presence cleared")
                 sendPresence(null)
             }
         }
@@ -449,6 +464,7 @@ object DiscordGatewayPresence {
         pending = null
         lastSentKey = key
         lastSentAt = System.currentTimeMillis()
+        TrackLog.d("Wavr", "Discord gateway presence flushed")
         val (resolved, unresolved) = resolveAssets(activity)
         sendPresence(resolved)
         if (unresolved) {

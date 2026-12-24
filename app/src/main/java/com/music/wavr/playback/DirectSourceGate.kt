@@ -88,7 +88,7 @@ object DirectSourceGate {
      * only a cold tap pays it in front of the first note, which is the
      * Spotishit trade Krishna chose over an Opus start plus a swap.
      */
-    const val LOOKUP_TIMEOUT_MS = 9_000L
+    const val LOOKUP_TIMEOUT_MS = 1_500L
 
     /**
      * Whether Direct Source Stream is on *and* has an addon to stream from.

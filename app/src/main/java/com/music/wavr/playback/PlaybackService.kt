@@ -3325,6 +3325,21 @@ class PlaybackService : MediaLibraryService() {
                         )
                     }
                 }
+                // Bandwidth belongs to the playing stream first: alignment
+                // decode/range reads wait until playback is comfortably
+                // buffered (Hi-Res buffering, 1.11.89 Dooron log).
+                var alignWaitMs = 0L
+                while (alignWaitMs < 20_000L) {
+                    val live = player
+                    val aheadMs = if (live != null && live.playWhenReady) {
+                        live.bufferedPosition - live.currentPosition
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                    if (aheadMs >= 15_000L) break
+                    delay(1_000L)
+                    alignWaitMs += 1_000L
+                }
                 withTimeoutOrNull(ALIGNMENT_MEASURE_TIMEOUT_MS) {
                     VersionAudioAligner.findOffsetMs(
                         context = this@PlaybackService,
@@ -5625,15 +5640,16 @@ class PlaybackService : MediaLibraryService() {
         position: Long,
         keepComplete: Boolean,
         why: String,
+        refuseUpgrades: Boolean = true,
     ): Boolean {
         val videoId = playbackUri.getQueryParameter("v")
         val fallback = item.toYouTubeFallbackMediaItem() ?: return false
         val mediaId = item.mediaId
 
         QualityUpgrade.forget(mediaId)
-        QualityUpgrade.refuseUpgrades(mediaId)
+        if (refuseUpgrades) QualityUpgrade.refuseUpgrades(mediaId)
         videoId?.let {
-            StreamChoice.refuseSubstitutes(it)
+            if (refuseUpgrades) StreamChoice.refuseSubstitutes(it)
             StreamChoice.forget(it)
         }
         NerdStats.clearDeclared(mediaId)
@@ -6934,7 +6950,7 @@ class PlaybackService : MediaLibraryService() {
         val live = livePosition ?: auditionFromMs
         if (auditionElapsedMs >= 6_000L &&
             bytesLoaded >= MIN_PROVEN_LOAD_BYTES &&
-            buffered >= live + 4_000L
+            buffered >= live + 15_000L
         ) {
             return Audition.Ready(buffered)
         }
@@ -6951,7 +6967,7 @@ class PlaybackService : MediaLibraryService() {
         // nothing, instead of proving itself through a hole.
         if (auditionElapsedMs >= 10_000L &&
             bytesLoaded >= 512L * 1024 &&
-            buffered >= live + 2_000L
+            buffered >= live + 15_000L
         ) {
             return Audition.Ready(buffered)
         }
@@ -6967,7 +6983,7 @@ class PlaybackService : MediaLibraryService() {
         // buffer and buffers there; see the landing guard in [swapIn].
         if (auditionElapsedMs >= 10_000L &&
             bytesLoaded >= 512L * 1024 &&
-            buffered >= auditionFromMs
+            buffered >= live + 15_000L
         ) {
             return Audition.Ready(buffered)
         }
@@ -7343,6 +7359,17 @@ class PlaybackService : MediaLibraryService() {
             .getOrNull()
         if (direct != null) {
             hedge.cancel()
+            // Lossy-first: a direct lossy start still gets the background
+            // lossless second look and same-position upgrade.
+            if (direct.belowRequest) {
+                val settled = QualityUpgrade.settledForLess(
+                    mediaId = videoId,
+                    target = target,
+                    playing = direct.format,
+                    servedBy = direct.sourceConfigId,
+                )
+                if (!settled) NerdStats.onLosslessRaceEnd(videoId)
+            }
             return Resolved.Module(direct)
         }
         val running = DirectSourceGate.stillLooking(videoId)
@@ -8284,13 +8311,22 @@ class PlaybackService : MediaLibraryService() {
         )
         // From the top: what played was not this recording, so where it had
         // got to says nothing about where this one should start.
-        replaceWithYouTube(
+        val fellBack = replaceWithYouTube(
             item = item,
             playbackUri = uri,
             position = 0L,
             keepComplete = false,
             why = "is the wrong length on the copy it started on",
+            // Wrong version must not kill the lossless second look.
+            refuseUpgrades = false,
         )
+        if (fellBack) {
+            QualityUpgrade.settledForLess(
+                mediaId = item.mediaId,
+                target = SourceResolver.targetIn(uri),
+                playing = NerdStats.pickedBitrateKbps(item.mediaId)?.let { StreamFormat(kbps = it) },
+            )
+        }
     }
 
     /** When the listener last seeked, so [driveDirectWindow] can tell a scrub from playback. */
@@ -9443,8 +9479,24 @@ class PlaybackService : MediaLibraryService() {
         // now, and an animated image (GIF/WebP/AVIF — Discord animates
         // nothing else) rides along only if one is already known.
         val animatedArtworkUrl = CanvasRepository.cached(song)?.url
+        // Exact-track button: if the Spotify id is not known yet the card
+        // goes out with a search link; when the id resolves, re-push so
+        // the button becomes the exact track.
+        val spotifyId = com.music.wavr.data.spotify.connect.SpotifyTrackResolver.cached(song)
+        if (spotifyId == null) {
+            com.music.wavr.data.spotify.connect.SpotifyTrackResolver.request(song) {
+                scope.launch(Dispatchers.Main) {
+                    player?.takeIf {
+                        it.currentMediaItem?.mediaId == song.videoId && it.playWhenReady
+                    }?.let { live ->
+                        lastDiscordKey = null
+                        pushDiscordPresence(live)
+                    }
+                }
+            }
+        }
         val key = listOf(
-            song.videoId, song.title, song.artist, song.thumbnailUrl,
+            song.videoId, song.title, song.artist, song.thumbnailUrl, spotifyId,
             animatedArtworkUrl, audioQuality, speed,
             AppSettings.discordSpotifyCard.value,
             AppSettings.discordSmallLogoSpotify.value,
@@ -9512,6 +9564,9 @@ class PlaybackService : MediaLibraryService() {
      * for a reconnect. Discord clears the card on an activity-less presence.
      */
     private fun clearDiscordPresence() {
+        // A previous track's pause/end clear must not erase the new
+        // track's card: if something is playing, its push owns Discord.
+        if (player?.playWhenReady == true) return
         if (!discordPresenceUp) return
         discordPresenceUp = false
         lastDiscordKey = null
@@ -11564,7 +11619,7 @@ class PlaybackService : MediaLibraryService() {
         // cushion at 4.6Mbit/s and ~30s even at double it. It is a cap,
         // allocated only as bytes actually arrive, and opus tracks simply
         // hold the whole song as before.
-        const val FAR_BUFFER_BYTES = 48 * 1024 * 1024
+        const val FAR_BUFFER_BYTES = 96 * 1024 * 1024
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling
@@ -11579,7 +11634,7 @@ class PlaybackService : MediaLibraryService() {
         const val START_PLAYBACK_MS = 500
 
         /** More room after a stall than at the start — see the load control. */
-        const val RESUME_PLAYBACK_MS = 2_000
+        const val RESUME_PLAYBACK_MS = 8_000
 
         /**
          * Outer cap on stream resolution. Individual client calls and probes
@@ -11697,7 +11752,7 @@ class PlaybackService : MediaLibraryService() {
          * this feature exists to fetch and exactly the one the old
          * cut-then-wait order threw away.
          */
-        const val UPGRADE_AUDITION_MS = 25_000L
+        const val UPGRADE_AUDITION_MS = 40_000L
 
         /**
          * How far past the listener an upgrade has to be buffered before it is
@@ -11718,7 +11773,7 @@ class PlaybackService : MediaLibraryService() {
          * in [auditionVerdict] still let a slow link swap sooner, but only
          * from ahead of the listener.
          */
-        const val UPGRADE_PREBUFFER_MS = 10_000L
+        const val UPGRADE_PREBUFFER_MS = 18_000L
 
         /**
          * How much of the upgraded file's opening is fetched before the
@@ -11755,7 +11810,7 @@ class PlaybackService : MediaLibraryService() {
          */
         const val AUDITION_BUFFER_MS = 40_000
 
-        const val AUDITION_BUFFER_BYTES = 24 * 1024 * 1024
+        const val AUDITION_BUFFER_BYTES = 48 * 1024 * 1024
 
         /**
          * The pause between releasing the audition player and swapping onto

@@ -39,6 +39,9 @@ import kotlinx.serialization.json.putJsonArray
  * ```
  */
 class DiscordRPC(private val context: Context) {
+    /** Which transports carried the last card, for the honest log line. */
+    @Volatile private var lastTransport: String = "-"
+
     /**
      * Pushes [song] to Discord as the current activity.
      *
@@ -217,8 +220,15 @@ class DiscordRPC(private val context: Context) {
                     )
                 }
             }
-            val sent = DiscordGatewayPresence.publish(context, gatewayActivity) ||
-                DiscordIpcPresence.publish(context, activity)
+            // Dual-send: the gateway publish only queues behind its send
+            // gap, so letting it claim the card starved the IPC path that
+            // actually showed it (1.11.89: sent, socket false, no card).
+            // Both transports carrying the same presence is harmless.
+            val gatewaySent = DiscordGatewayPresence.publish(context, gatewayActivity)
+            val ipcSent = DiscordIpcPresence.publish(context, activity)
+            val sent = gatewaySent || ipcSent
+            lastTransport = (if (gatewaySent) "gateway" else "-") +
+                (if (ipcSent) "+ipc" else "")
             if (!sent) {
                 error("Discord unreachable: ${DiscordIpcPresence.status()}")
             }
@@ -228,7 +238,7 @@ class DiscordRPC(private val context: Context) {
                 "Discord presence sent: ${song.title} app=${DiscordApplication.ID} " +
                     "large=${artworkUrl?.take(48) ?: "none"} small=${if (AppSettings.discordSpotifyCard.value || AppSettings.discordSmallLogoSpotify.value) "spotify" else "wavr"} " +
                     "socketBefore=$socketBefore socketAfter=${(DiscordIpcPresence.status() == "ipc-open")} " +
-                    "transport=${DiscordIpcPresence.status()}",
+                    "transport=$lastTransport ipc=${DiscordIpcPresence.status()}",
                 about = song.videoId,
             )
         }.onFailure {

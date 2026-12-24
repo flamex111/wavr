@@ -281,8 +281,8 @@ class ChunkedDataSource(
 
         /** Enough to ride out a truncated range, not enough to hang on a dead one. */
         const val MAX_EMPTY_RANGES = 3
-        const val MAX_RANGE_RETRIES = 2
-        const val RANGE_RETRY_MS = 250L
+        const val MAX_RANGE_RETRIES = 3
+        const val RANGE_RETRY_MS = 80L
     }
 
     /** Wraps [upstream]'s sources so everything opened through it is ranged. */
