@@ -264,6 +264,16 @@ object TrackMatcher {
             normalize(candidate.artist).replace(NON_ALNUM, "").endsWith("vevo")
     }
 
+    /** Lyrics wording on the row itself. Such a row is never the
+     *  music video; it may only enter as the official lyrics video
+     *  through [officialLyricsVideoScore] (artist/label credit), else
+     *  nothing plays as video. */
+    fun isLyricsWorded(candidate: Song): Boolean {
+        val words = normalize(candidate.title).split(WORD_SPLIT)
+            .map { it.replace(NON_ALNUM, "") }.toSet()
+        return "lyric" in words || "lyrics" in words || "lyrical" in words
+    }
+
     /**
      * Label/VEVO official shape, judged on its own so ranking can tier
      * it above a bare credited twin: official/full-video wording, the
@@ -519,9 +529,16 @@ object TrackMatcher {
                 val dashArtistHead = dashHead != null &&
                     isArtistName(dashHead, target.artist)
                 val bareExactTitle = if (
-                    exactCredit && drift != null && drift <= 240 &&
+                    exactCredit && (drift == null || drift <= 240) &&
                     (candidate.isVideo || candidate.isOfficialVideoType ||
-                        dashArtistHead || drift > 3)
+                        dashArtistHead || (drift ?: 0) > 3 ||
+                        // An explicit "[Official Video]" row whose shelf
+                        // carried no runtime collected no bonus and lost
+                        // to a closer-runtime lyrics upload (Snowman:
+                        // gset79KMmt0 vs a 1600-point lyrics row). Unknown
+                        // runtime is not evidence against an official
+                        // title on the artist's own credit.
+                        officialPhrase)
                 ) 400 else 0
                 officialMusicVideo + vevo + official + typedVideo + credit +
                     bareExactTitle - minOf(drift ?: 60, 90)

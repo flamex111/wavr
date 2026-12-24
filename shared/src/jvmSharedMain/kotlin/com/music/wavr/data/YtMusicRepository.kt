@@ -849,7 +849,16 @@ object YtMusicRepository {
                 }.getOrNull()
             }
             val found = searched.await()
-            val paired = withTimeoutOrNull(if (found.first != null) 400L else OFFICIAL_PAIR_TIMEOUT_MS) {
+            // BitChord's mechanism, copied/adapted (TeamBitChord/BitChord,
+            // GPL-3.0, modified for wavr): YouTube's own Song/Video pairing
+            // is asked FIRST and awaited in full before any search answer
+            // is accepted — the pairing is an answer, search is a guess.
+            // wavr raced it with only a 400ms grace once search found a
+            // row, so on Snowman the pairing never landed (pair=null) and
+            // a lyrics-video search row won over the real official video.
+            // The searches still run in parallel; only accepting their
+            // winner waits for the pairing bound.
+            val paired = withTimeoutOrNull(OFFICIAL_PAIR_TIMEOUT_MS) {
                 official.await()
             }
             // Pairing wins only if it is not a wrong take: YouTube has
@@ -866,7 +875,14 @@ object YtMusicRepository {
                     TrackMatcher.isPlausibleOfficialVideo(it, target)
             }
             val distinctFound = found.first?.takeIf {
-                it.videoId != song.videoId && !TrackMatcher.isSquareArtTrack(it)
+                it.videoId != song.videoId && !TrackMatcher.isSquareArtTrack(it) &&
+                    // Krishna's hard rule: a lyrics video is admitted
+                    // ONLY as the official lyrics video (artist/label
+                    // credit, officialLyricsVideoScore) and only as the
+                    // fallback tier below — a lyrics-worded search row
+                    // never wins as the music video, else nothing.
+                    (!TrackMatcher.isLyricsWorded(it) ||
+                        TrackMatcher.officialLyricsVideoScore(it, target) != null)
             }
             // The pairing floor is for an official pair only. A bare
             // paired catalogue twin (Bulleya 9MhxA1pafso: exact core,
@@ -1187,7 +1203,18 @@ object YtMusicRepository {
                 TrackMatcher.strictVideoScore(candidate, target)
                     ?.takeIf { TrackMatcher.isPlausibleOfficialVideo(candidate, target) }
                     ?.let { candidate to it }
-            }.maxByOrNull { it.second }?.first
+            }.maxWithOrNull(
+                // Explicit official evidence on the artist's own shelf
+                // outranks a bare shelf row whatever the drift score:
+                // Snowman's shelf held the bare 2017 "Sia - Snowman"
+                // upload, and a bare row must never stand in for the
+                // "[Official Video]" upload when both are listed.
+                compareBy<Pair<Song, Int>> {
+                    if (TrackMatcher.hasOfficialVideoEvidence(it.first) ||
+                        TrackMatcher.isLabelOfficialVideo(it.first, target)
+                    ) 1 else 0
+                }.thenBy { it.second },
+            )?.first
             // No MV on the shelf: the artist's own official lyrics
             // video is the fallback, never a stranger's lyrics upload
             // from search (TIT FOR TAT). Shelf provenance is what
