@@ -16,8 +16,8 @@ playback, in an obsidian black-silver interface.
 > **Updating from an older wavr (v1.11.85 or earlier)? One-time reinstall needed.**
 > wavr has moved to this repository with a new signing key, so the new APK cannot update the old app in place. Download [wavr v1.11.86](https://github.com/flamex111/wavr/releases/download/v1.11.86/wavr-mobile-v1.11.86.apk), uninstall the old wavr first, then install the new APK and sign in again. After this one-time reinstall, future updates will come inside the app from this repository.
 
-<a href="https://github.com/flamex111/wavr-legacy/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr-legacy?style=for-the-badge&color=758a9a&labelColor=050505&label=RELEASE" alt="Latest release" /></a>
-<a href="https://github.com/flamex111/wavr-legacy/releases"><img src="https://img.shields.io/github/downloads/flamex111/wavr-legacy/total?style=for-the-badge&label=DOWNLOADS&color=758a9a&labelColor=050505" alt="Total downloads" /></a>
+<a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/v/release/flamex111/wavr?style=for-the-badge&color=758a9a&labelColor=050505&label=RELEASE" alt="Latest release" /></a>
+<a href="https://github.com/flamex111/wavr/releases/latest"><img src="https://img.shields.io/github/downloads/flamex111/wavr-legacy/total?style=for-the-badge&label=DOWNLOADS&color=758a9a&labelColor=050505" alt="Total downloads" /></a>
 <a href="LICENSE"><img src="https://img.shields.io/github/license/flamex111/wavr?style=for-the-badge&color=a7a7a7&labelColor=050505&label=LICENCE" alt="GPL-3.0 licence" /></a>
 <a href="https://github.com/flamex111/wavr/actions/workflows/build-wavr.yml"><img src="https://github.com/flamex111/wavr/actions/workflows/build-wavr.yml/badge.svg" alt="Build status" /></a>
 <a href="https://github.com/flamex111/wavr/stargazers"><img src="https://img.shields.io/github/stars/flamex111/wavr?style=for-the-badge&color=758a9a&labelColor=050505&label=STARS" alt="Stars" /></a>
@@ -143,7 +143,7 @@ Android TV player and home-screen widgets captures.</sub>
 | **Android TV** | [**wavr-tv-v1.11.83.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.83/wavr-tv-v1.11.83.apk) | [1.11.83](https://github.com/flamex111/wavr/releases/tag/v1.11.83) | Sideload on Android TV, about 91 MB |
 | **Desktop** | [**wavr-desktop**](https://github.com/flamex111/wavr-desktop/releases/latest) | Latest | Desktop version lives in [flamex111/wavr-desktop](https://github.com/flamex111/wavr-desktop) |
 
-All builds so far: [Releases](https://github.com/flamex111/wavr-legacy/releases) — wavr moved to this clean repository; earlier releases and the download count above are kept from the legacy repository, and new releases will be published here. ·
+All builds so far: [Releases](https://github.com/flamex111/wavr/releases/latest) — wavr moved to this clean repository; earlier releases and the download count above are kept from the legacy repository, and new releases will be published here. ·
 Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
 
 **Android**
