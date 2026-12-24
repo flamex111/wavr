@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.Month
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -50,6 +51,17 @@ import kotlin.random.Random
 fun isHolidaySeason(today: LocalDate = LocalDate.now()): Boolean =
     today.isBefore(LocalDate.of(2027, 1, 5)) &&
         (today.month == Month.DECEMBER || (today.month == Month.JANUARY && today.dayOfMonth <= 4))
+
+/**
+ * New Year mode: 31 December 2026 18:00 local to 2 January 2027 00:00
+ * local. Inside it the same thin decoration layer swaps its pieces - party
+ * hat for Santa cap, gold confetti for snow, Party chip first - and the app
+ * underneath is untouched. Outside it Christmas runs as before until the
+ * whole season removes itself on 5 January 2027.
+ */
+fun isNewYearWindow(now: LocalDateTime = LocalDateTime.now()): Boolean =
+    !now.isBefore(LocalDateTime.of(2026, 12, 31, 18, 0)) &&
+        now.isBefore(LocalDateTime.of(2027, 1, 2, 0, 0))
 
 /**
  * The cap's drawing space. Everything in [drawCap] is in these units, the
@@ -80,6 +92,98 @@ fun SantaCap(modifier: Modifier = Modifier) {
             val image = rasterize(size) { scale(size.width / CAP_UNITS_W, size.height / CAP_UNITS_H, Offset.Zero) { drawCap() } }
             onDrawBehind { image?.let { drawImage(it) } }
         },
+    )
+}
+
+/**
+ * The New Year swap for [SantaCap]: a small gold party hat in the same
+ * drawing space, resting on the same brim point, so Home sizes, tilts and
+ * wobbles it exactly as it does the cap. Drawn once into a bitmap like the
+ * cap, so it costs nothing while the page scrolls.
+ */
+@Composable
+fun PartyHat(modifier: Modifier = Modifier) {
+    Spacer(
+        modifier.drawWithCache {
+            val image = rasterize(size) { scale(size.width / CAP_UNITS_W, size.height / CAP_UNITS_H, Offset.Zero) { drawPartyHat() } }
+            onDrawBehind { image?.let { drawImage(it) } }
+        },
+    )
+}
+
+private fun DrawScope.drawPartyHat() {
+    val all = Size(CAP_UNITS_W + 4, CAP_UNITS_H + 4)
+
+    // Its shadow on whatever it sits on, same as the cap's.
+    scale(1f, 0.22f, pivot = Offset(50f, 97f)) {
+        drawCircle(
+            radial(50f, 97f, 40f, 0f to Color.Black.copy(alpha = 0.28f), 1f to Color.Transparent),
+            radius = 40f,
+            center = Offset(50f, 97f),
+        )
+    }
+
+    // The cone, lit from the upper left, narrower than the cap so it reads
+    // as a party hat and not a recoloured Santa cap.
+    val cone = Path().apply {
+        moveTo(24f, 84f)
+        cubicTo(34f, 56f, 46f, 30f, 60f, 13f)
+        cubicTo(70f, 34f, 78f, 58f, 84f, 84f)
+        cubicTo(64f, 90f, 42f, 90f, 24f, 84f)
+        close()
+    }
+    drawPath(
+        cone,
+        radial(
+            42f, 34f, 72f,
+            0f to Color(0xFFF6E3AC), 0.45f to Color(0xFFD4AF37), 0.82f to Color(0xFFB8860B), 1f to Color(0xFF7A5A08),
+        ),
+    )
+    clipPath(cone) {
+        // Diagonal cream stripes, soft-edged by a low alpha.
+        for (i in 0..4) {
+            val y = 26f + i * 15f
+            drawPath(
+                Path().apply {
+                    moveTo(14f, y + 16f)
+                    lineTo(94f, y - 14f)
+                    lineTo(94f, y - 7f)
+                    lineTo(14f, y + 23f)
+                    close()
+                },
+                Color(0xFFFFF6E0).copy(alpha = 0.35f),
+            )
+        }
+        // The right flank in shade, and a soft sheen on the left.
+        drawRect(linear(92f, 30f, 58f, 60f, 0f to Color(0x663A2A00), 1f to Color.Transparent), size = all)
+        drawRect(radial(40f, 42f, 22f, 0f to Color(0x4DFFF6E0), 1f to Color.Transparent), size = all)
+    }
+
+    // The band it rests on: deep gold with a hairline of light on top.
+    val band = Path().apply {
+        moveTo(18f, 82f)
+        cubicTo(40f, 88f, 68f, 88f, 90f, 82f)
+        cubicTo(92f, 88f, 91f, 93f, 87f, 95f)
+        cubicTo(64f, 100f, 40f, 100f, 21f, 95f)
+        cubicTo(17f, 93f, 16f, 88f, 18f, 82f)
+        close()
+    }
+    drawPath(band, linear(0f, 80f, 0f, 100f, 0f to Color(0xFFF3D98B), 0.55f to Color(0xFFB8860B), 1f to Color(0xFF7A5A08)))
+    drawPath(
+        Path().apply {
+            moveTo(20f, 83.5f)
+            cubicTo(42f, 89f, 66f, 89f, 88f, 83.5f)
+        },
+        Color(0xFFFFF6E0).copy(alpha = 0.8f),
+        style = Stroke(width = 1.6f, cap = StrokeCap.Round),
+    )
+
+    // A cream pompom on the tip, with its own little shadow on the cone.
+    drawCircle(radial(63f, 17f, 8f, 0f to Color(0x33000000), 1f to Color.Transparent), radius = 8f, center = Offset(62f, 16f))
+    drawCircle(
+        radial(58f, 10f, 8f, 0f to Color(0xFFFFF6E0), 0.6f to Color(0xFFF3D98B), 1f to Color(0xFFB8860B)),
+        radius = 6.4f,
+        center = Offset(60f, 12f),
     )
 }
 
@@ -275,7 +379,7 @@ private const val SPRITE_PX = 64
  * touches pass straight through it while it runs.
  */
 @Composable
-fun Snowfall(burst: Int, modifier: Modifier = Modifier) {
+fun Snowfall(burst: Int, modifier: Modifier = Modifier, confetti: Boolean = false) {
     // Seconds into the flurry, or -1 when there is none.
     val clock = remember { mutableFloatStateOf(-1f) }
     LaunchedEffect(burst) {
@@ -293,7 +397,7 @@ fun Snowfall(burst: Int, modifier: Modifier = Modifier) {
     Spacer(
         modifier
             .fillMaxSize()
-            .drawWithCache { snow(flakes) { clock.floatValue } },
+            .drawWithCache { snow(flakes, confetti) { clock.floatValue } },
     )
 }
 
@@ -328,7 +432,7 @@ private class Flakes(r: Random) {
     }
 }
 
-private fun CacheDrawScope.snow(flakes: Flakes, time: () -> Float): DrawResult {
+private fun CacheDrawScope.snow(flakes: Flakes, confetti: Boolean, time: () -> Float): DrawResult {
     val spriteSize = Size(SPRITE_PX.toFloat(), SPRITE_PX.toFloat())
     val soft = rasterize(spriteSize) { softFlake() }!!
     val star = rasterize(spriteSize) { crystalFlake() }!!
@@ -349,7 +453,22 @@ private fun CacheDrawScope.snow(flakes: Flakes, time: () -> Float): DrawResult {
             val px = side.roundToInt().coerceAtLeast(1)
             val dst = IntOffset((cx - px / 2f).roundToInt(), (cy - px / 2f).roundToInt())
             val a = flakes.alpha[i] * fade
-            if (flakes.crystal[i]) {
+            if (confetti) {
+                // New Year: the same flurry, but small gold and cream pieces
+                // turning as they fall instead of snow. Fewer of them - the
+                // far half only - so it stays sparse and premium.
+                if (i % 2 == 1) continue
+                val w = side * 0.55f
+                val h = side * 0.32f
+                val colour = if (i % 4 == 0) Color(0xFFFFF6E0) else Color(0xFFD4AF37)
+                rotate(flakes.spin[i] * 2.2f * local, pivot = Offset(cx, cy)) {
+                    drawRect(
+                        colour.copy(alpha = a),
+                        topLeft = Offset(cx - w / 2f, cy - h / 2f),
+                        size = Size(w, h),
+                    )
+                }
+            } else if (flakes.crystal[i]) {
                 rotate(flakes.spin[i] * local, pivot = Offset(cx, cy)) {
                     drawImage(star, IntOffset.Zero, src, dst, IntSize(px, px), alpha = a)
                 }

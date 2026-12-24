@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.music.wavr.ui.components.isHolidaySeason
+import com.music.wavr.ui.components.isNewYearWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -87,7 +88,13 @@ class ReplayYearBadge(
  * there.
  */
 @Composable
-fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Modifier) {
+fun ReplayYearButton(
+    badge: ReplayYearBadge,
+    height: Dp,
+    modifier: Modifier = Modifier,
+    festive: Boolean = true,
+    newYear: Boolean = false,
+) {
     val reduceMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     val glyphs = remember(badge.year) { "REPLAY'" + (badge.year % 100).toString().padStart(2, '0') }
     val fill = pillColor(rememberArtworkColors(badge.artworkUrl).colors)
@@ -128,16 +135,23 @@ fun ReplayYearButton(badge: ReplayYearBadge, height: Dp, modifier: Modifier = Mo
                 // In season the pill wears deep red melting into gold,
                 // with a hairline gold rim; the rest of the year it keeps
                 // its artwork colour exactly as before.
-                if (remember { isHolidaySeason() }) {
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
-                    )
+                if (festive && remember { isHolidaySeason() }) {
+                    if (newYear && remember { isNewYearWindow() }) {
+                        // New Year: deep gold instead of the Christmas red.
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF8A6408), Color(0xFFB8860B), Color(0xFFD4AF37)),
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
+                        )
+                    }
                 } else {
                     Brush.horizontalGradient(listOf(fill, fill))
                 },
             )
             .then(
-                if (remember { isHolidaySeason() }) {
+                if (festive && remember { isHolidaySeason() }) {
                     Modifier.border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f), RoundedCornerShape(height / 2))
                 } else {
                     Modifier

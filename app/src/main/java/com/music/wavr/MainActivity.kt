@@ -658,6 +658,7 @@ private fun WavrApp(
     // liquid-glass surface (the nav bar or artwork-page back button) can sample it.
     val glassActive = LocalLiquidGlassEnabled.current && isGlassSupported()
     val dotMatrixTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
+    val winterThemeOn by AppSettings.winterTheme.collectAsStateWithLifecycle()
     val dotMatrixActive =
         dotMatrixTheme == com.music.wavr.data.settings.PlayerTheme.DOT_MATRIX
     // "Reduce dynamic blur" keeps the glass bar's *shape* — the folding
@@ -4282,6 +4283,7 @@ private fun WavrApp(
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 title = stringResource(R.string.listen_now),
+                                holidayDecoration = winterThemeOn,
                                 signedIn = spotifySpdcToken.isNotBlank(),
                                 onSignIn = { showSpotifyLogin = true },
                                 onItemClick = { item, shelfTitle ->

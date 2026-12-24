@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Size
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.sin
@@ -31,11 +33,15 @@ import kotlin.random.Random
  * sparkles and a soft snow drift along the bottom, over the black-gold theme.
  * Pure decoration - no pointer input, so every tap passes through. Turned
  * off in Settings, Appearance, Winter theme, and it removes itself for good
- * on 5 January 2027 whatever the toggle says.
+ * on 5 January 2027 whatever the toggle says. In the New Year window
+ * (31 December 18:00 to 2 January 00:00 local) the same layer swaps its
+ * pieces: sparse gold confetti instead of snow, gold-only lights, and no
+ * snow drift. The app underneath never changes.
  */
 @Composable
 fun WinterOverlay(modifier: Modifier = Modifier) {
     if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
+    val newYear = remember { isNewYearWindow() }
     var elapsed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameMillis { it }
@@ -53,7 +59,7 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
     )
     val flakes = remember {
         val random = Random(20261225)
-        List(128) { index ->
+        List(if (newYear) 64 else 128) { index ->
             val layer = index % 3
             Flake(
                 x = random.nextFloat(),
@@ -80,13 +86,21 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
             )
         }
     }
-    val bulbColors = remember {
+    val bulbColors = remember(newYear) {
         // Warm candlelight only - gold, champagne, cream and deep red.
         // No rainbow bulbs: that is what made the old theme look cheap.
-        listOf(
-            Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFC62828),
-            Color(0xFFF3D98B), Color(0xFFFFF6E0), Color(0xFFB8860B),
-        )
+        // New Year drops the red: gold and cream only.
+        if (newYear) {
+            listOf(
+                Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFF3D98B),
+                Color(0xFFFFF6E0), Color(0xFFB8860B), Color(0xFFF6E3AC),
+            )
+        } else {
+            listOf(
+                Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFC62828),
+                Color(0xFFF3D98B), Color(0xFFFFF6E0), Color(0xFFB8860B),
+            )
+        }
     }
 
     Canvas(modifier.fillMaxSize()) {
@@ -127,10 +141,26 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
             drawLine(colour, centre - Offset(0f, arm), centre + Offset(0f, arm), strokeWidth = 1.4f * density)
             drawCircle(colour, radius = 1.8f * density, center = centre)
         }
-        for (flake in flakes) {
-            val y = ((flake.y + elapsed * flake.speed) % 1f) * size.height
+        for ((index, flake) in flakes.withIndex()) {
+            // Confetti falls slower than snow.
+            val fall = if (newYear) flake.speed * 0.55f else flake.speed
+            val y = ((flake.y + elapsed * fall) % 1f) * size.height
             val x = ((flake.x + elapsed * 0.006f) % 1f) * size.width +
                 sin(flake.sway + elapsed * (0.6f + flake.speed * 8f)) * 14f * density
+            if (newYear) {
+                // Small gold and cream pieces, turning as they fall.
+                val w = (3f + flake.radius * 1.6f) * density
+                val h = w * 0.58f
+                val colour = if (index % 4 == 0) Color(0xFFFFF6E0) else Color(0xFFD4AF37)
+                rotate(flake.sway * 57f + elapsed * (30f + flake.speed * 500f), pivot = Offset(x, y)) {
+                    drawRect(
+                        colour.copy(alpha = (flake.alpha + 0.25f).coerceAtMost(0.9f)),
+                        topLeft = Offset(x - w / 2f, y - h / 2f),
+                        size = Size(w, h),
+                    )
+                }
+                continue
+            }
             if (flake.radius > 2.6f) {
                 drawCircle(
                     Color.White.copy(alpha = flake.alpha * 0.22f),
@@ -144,6 +174,7 @@ fun WinterOverlay(modifier: Modifier = Modifier) {
                 center = Offset(x, y),
             )
         }
+        if (newYear) return@Canvas
         val driftTop = size.height - 34f * density
         val drift = Path().apply {
             moveTo(0f, size.height)

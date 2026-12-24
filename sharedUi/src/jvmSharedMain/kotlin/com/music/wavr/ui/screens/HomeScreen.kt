@@ -6,7 +6,9 @@ import com.music.wavr.ui.player.rememberDotMatrixTheme
 import com.music.wavr.ui.player.DotArtworkImage
 
 import com.music.wavr.ui.components.trackArtSize
+import com.music.wavr.ui.components.PartyHat
 import com.music.wavr.ui.components.SantaCap
+import com.music.wavr.ui.components.isNewYearWindow
 import com.music.wavr.ui.components.Snowfall
 import com.music.wavr.ui.components.isHolidaySeason
 import com.music.wavr.ui.components.CAP_BRIM_WIDTH
@@ -193,12 +195,24 @@ fun HomeScreen(
     replayYear: ReplayYearBadge? = null,
     /** Over Christmas the wordmark wears a Santa cap; tapping it plays Christmas music. */
     onSantaCapTap: (() -> Unit)? = null,
+    /** The winter-theme toggle. Off means no cap, hat or festive chip either. */
+    holidayDecoration: Boolean = true,
     /** A Home topic chip was tapped: play songs for that topic. Query text is passed. */
     onTopicChipTap: ((String) -> Unit)? = null,
 ) {
-    val holiday = remember { isHolidaySeason() }
+    val holiday = holidayDecoration && remember { isHolidaySeason() }
+    // New Year window: the same decoration layer swaps its pieces - party
+    // hat, confetti, Party chip first - over the unchanged app.
+    val newYear = holiday && remember { isNewYearWindow() }
     var snowBurst by remember { mutableIntStateOf(0) }
-    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap -> { snowBurst++; tap() } }
+    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap ->
+        {
+            snowBurst++
+            // The hat plays party music through the same topic mechanism the
+            // chips use; the cap plays Christmas as before.
+            if (newYear && onTopicChipTap != null) onTopicChipTap("party hits") else tap()
+        }
+    }
     // Music / Podcasts / Audiobooks open at once: the shelves are already
     // here, so a tap only narrows what is drawn — no fetch, no spinner,
     // and no Explore page coming back to hold them.
@@ -244,7 +258,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear, onSantaCapTap = capTap) }
+                item { HomeTitle(title, replayYear, onSantaCapTap = capTap, newYear = newYear, festive = holiday) }
             }
             item(key = "home-sections") {
                 Row(
@@ -288,13 +302,17 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val topics = buildList {
-                            if (holiday) add("Christmas" to "Christmas hits")
+                            if (newYear) {
+                                add("Party" to "party hits")
+                            } else if (holiday) {
+                                add("Christmas" to "Christmas hits")
+                            }
                             add("Energize" to "energize hits")
                             add("Feel good" to "feel good hits")
                             add("Romance" to "romantic hits")
                             add("Focus" to "focus music")
                             add("Relax" to "chill hits")
-                            add("Party" to "party hits")
+                            if (!newYear) add("Party" to "party hits")
                         }
                         topics.forEach { (label, query) ->
                             // Premium glass pills in wavr black-gold: a soft
@@ -304,6 +322,7 @@ fun HomeScreen(
                             // deep-red-to-gold gradient, never flat red.
                             val gold = Color(0xFFD4AF37)
                             val christmas = label == "Christmas"
+                            val partyGold = newYear && label == "Party"
                             val selected = selectedTopic == label
                             val interaction = remember(label) { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
@@ -311,10 +330,11 @@ fun HomeScreen(
                                 if (pressed) 0.94f else 1f, tween(140), label = "topic-press",
                             )
                             Text(
-                                text = if (christmas) "✦  $label" else label,
+                                text = if (christmas || partyGold) "✦  $label" else label,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = when {
                                     christmas -> Color(0xFFFFF6E0)
+                                    partyGold -> Color.Black
                                     selected -> Color.Black
                                     else -> MaterialTheme.colorScheme.onBackground
                                 },
@@ -325,6 +345,9 @@ fun HomeScreen(
                                         brush = when {
                                             christmas -> Brush.horizontalGradient(
                                                 listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
+                                            )
+                                            partyGold -> Brush.horizontalGradient(
+                                                listOf(Color(0xFFF3D98B), gold, Color(0xFFB8860B)),
                                             )
                                             selected -> Brush.horizontalGradient(
                                                 listOf(Color(0xFFF3D98B), gold, Color(0xFFB8860B)),
@@ -340,7 +363,7 @@ fun HomeScreen(
                                     .border(
                                         1.dp,
                                         when {
-                                            christmas || selected -> gold.copy(alpha = 0.85f)
+                                            christmas || partyGold || selected -> gold.copy(alpha = 0.85f)
                                             holiday -> gold.copy(alpha = 0.35f)
                                             else -> Color.White.copy(alpha = 0.16f)
                                         },
@@ -447,7 +470,7 @@ fun HomeScreen(
             }
         }
     }
-    Snowfall(snowBurst)
+    Snowfall(snowBurst, confetti = newYear)
     }
 
     }
@@ -672,6 +695,10 @@ private fun HomeTitle(
     replayYear: ReplayYearBadge? = null,
     /** The Santa cap is worn, and this is its tap. Null for no cap. */
     onSantaCapTap: (() -> Unit)? = null,
+    /** New Year window: a gold party hat instead of the Santa cap. */
+    newYear: Boolean = false,
+    /** Festive season with the toggle on, for the Replay pill's colours. */
+    festive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val style = MaterialTheme.typography.displayLarge
@@ -711,7 +738,7 @@ private fun HomeTitle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
                                             Color(0xFFD4AF37).copy(alpha = 0.30f),
-                                            Color(0xFFC62828).copy(alpha = 0.10f),
+                                            if (newYear) Color(0xFFD4AF37).copy(alpha = 0.12f) else Color(0xFFC62828).copy(alpha = 0.10f),
                                             Color.Transparent,
                                         ),
                                         center = Offset(size.width * 0.42f, size.height * 0.55f),
@@ -746,28 +773,29 @@ private fun HomeTitle(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (capTap != null) {
-                    val label = stringResource(Res.string.santa_cap_play)
-                    SantaCap(
-                        Modifier
-                            .wrapContentSize(Alignment.TopStart, unbounded = true)
-                            .offset(capX, capY)
-                            .size(capWidth, capHeight)
-                            .graphicsLayer {
-                                rotationZ = CAP_TILT + wobble.value
-                                transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClickLabel = label,
-                                onClick = capTap,
-                            ),
+                    val label = stringResource(
+                        if (newYear) Res.string.party_hat_play else Res.string.santa_cap_play,
                     )
+                    val hatModifier = Modifier
+                        .wrapContentSize(Alignment.TopStart, unbounded = true)
+                        .offset(capX, capY)
+                        .size(capWidth, capHeight)
+                        .graphicsLayer {
+                            rotationZ = CAP_TILT + wobble.value
+                            transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = label,
+                            onClick = capTap,
+                        )
+                    if (newYear) PartyHat(hatModifier) else SantaCap(hatModifier)
                 }
             }
             if (replayYear != null) {
                 Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f, festive = festive, newYear = newYear)
             }
         }
         if (rememberDotMatrixTheme()) {
