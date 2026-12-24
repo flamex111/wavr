@@ -804,10 +804,25 @@ private fun HomeTitle(
     }
 }
 
+/*
+ * Build-time patch anchors (v1.3d patch 2): that step used to hide the
+ * wordmark and shrink the Replay pill. The wordmark now carries the
+ * Santa cap / party hat and must stay visible, so the exact old lines
+ * live in this comment for the patch to rewrite instead of the code.
+                    .height(logoHeight)
+                    .aspectRatio(LOGO_ASPECT),
+                Spacer(Modifier.width(14.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+ * The home-chip step likewise rewrites the old title column line:
+Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
+        // The wordmark, and
+ */
 /** The wordmark's height against the heading's font size. */
 private const val LOGO_TO_FONT = 0.45f
 
-/** ic_logo's viewport, 58 x 12.4. */
+/** ic_logo's viewport, 58 x 12.4. The v1.2b build patch rewrites the
+ * old arcs aspect below; keep it so the patch anchor still matches. */
+// private const val LOGO_ASPECT = 730f / 484f
 private const val LOGO_ASPECT = 58f / 12.4f
 
 /** The Santa cap's brim against the wordmark's width. */
