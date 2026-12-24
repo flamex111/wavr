@@ -1,7 +1,6 @@
 package com.music.wavr.playback
 
 import android.app.Application
-import android.app.KeyguardManager
 import android.app.UiModeManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -11,14 +10,19 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
 import androidx.core.content.ContextCompat
-import com.music.wavr.LockScreenActivity
 import com.music.wavr.data.settings.AppSettings
+import com.music.wavr.ui.lockscreen.LockScreenController
+
+/*
+ * Adapted from TeamBitChord/BitChord v1.12 lock screen player
+ * (https://github.com/TeamBitChord/BitChord), GPL-3.0.
+ * Modified for wavr: package and branding only, behaviour unchanged.
+ */
 
 /**
- * Puts the lock-screen player up as the screen comes on over a locked keyguard
- * with music playing. On screen-on rather than screen-off, so a phone put down
- * and never woken has nothing started for it. Ported from Laya (GPL-3.0); it
- * lives in the Application, which is alive whenever the playback service is.
+ * Feeds screen off/on to [LockScreenController], which decides whether the
+ * lock screen player comes up. Lives in the Application, which is alive
+ * whenever the playback service is.
  */
 object LockScreenHost {
     private var installed = false
@@ -30,14 +34,20 @@ object LockScreenHost {
             app,
             object : BroadcastReceiver() {
                 override fun onReceive(context: Context, intent: Intent) {
-                    if (!AppSettings.lockScreenPlayer.value || isTv(context) || !android.provider.Settings.canDrawOverlays(context)) return
+                    if (isTv(context)) return
                     val audio = context.getSystemService(AudioManager::class.java)
-                    if (audio?.isMusicActive != true) return
-                    val locked = context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
-                    if (locked) LockScreenActivity.show(context)
+                    val playing = audio?.isMusicActive == true ||
+                        AppSettings.lockScreenWhenPaused.value
+                    when (intent.action) {
+                        Intent.ACTION_SCREEN_OFF -> LockScreenController.onScreenOff(context, playing)
+                        Intent.ACTION_SCREEN_ON -> LockScreenController.onScreenOn(context, playing)
+                    }
                 }
             },
-            IntentFilter(Intent.ACTION_SCREEN_ON),
+            IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }

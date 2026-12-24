@@ -1,28 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lock_screen_player" translatable="false">Lock screen player</string>
-    <string name="lock_screen_player_subtitle" translatable="false">Artwork, synced lyrics and controls over the lock screen while music plays</string>
-    <string name="lock_screen_player_needs_setup" translatable="false">On, but not working: permissions are missing. Tap to set up</string>
-    <string name="lock_screen_setup" translatable="false">Lock screen setup</string>
-    <string name="lock_screen_setup_subtitle" translatable="false">Grant all of these to turn on the lock screen player</string>
-    <string name="lock_screen_setup_overlay" translatable="false">Display over other apps</string>
-    <string name="lock_screen_setup_overlay_subtitle" translatable="false">Lets the player open over the lock screen</string>
-    <string name="lock_screen_setup_full_screen" translatable="false">Full-screen notifications</string>
-    <string name="lock_screen_setup_full_screen_subtitle" translatable="false">Lets the player open from a notification over the lock screen</string>
-    <string name="lock_screen_setup_battery" translatable="false">Battery: no restrictions</string>
-    <string name="lock_screen_setup_battery_subtitle" translatable="false">Stops the system closing the player during playback</string>
-    <string name="lock_screen_setup_manufacturer" translatable="false">Manufacturer permissions</string>
-    <string name="lock_screen_setup_manufacturer_subtitle" translatable="false">On Xiaomi, vivo and similar phones, also allow Show on lock screen, pop-up windows while in background, and Autostart</string>
-    <string name="lock_screen_setup_grant" translatable="false">Grant</string>
-    <string name="lock_screen_setup_open" translatable="false">Open settings</string>
-    <string name="lock_screen_previous" translatable="false">Previous</string>
-    <string name="lock_screen_play_pause" translatable="false">Play or pause</string>
-    <string name="lock_screen_next" translatable="false">Next</string>
-    <string name="lock_screen_like" translatable="false">Like</string>
-    <string name="lock_screen_unlock" translatable="false">Unlock</string>
-    <string name="lock_screen_options" translatable="false">Options</string>
-    <string name="lock_screen_lyrics_interactive" translatable="false">Interactive lyrics</string>
-    <string name="lock_screen_lyrics_interactive_subtitle" translatable="false">Scroll the lyrics and tap a line to jump to it</string>
-    <string name="lock_screen_progress" translatable="false">Progress bar</string>
-    <string name="lock_screen_progress_subtitle" translatable="false">Show a seek bar with elapsed and total time</string>
+    <string translatable="false" name="lock_screen_player">Lock screen player</string>
+    <string translatable="false" name="lock_screen_player_subtitle">Shows the song full screen over the lock screen while music plays. Swipe up to unlock</string>
+    <string translatable="false" name="lock_screen_player_permission">Allow access</string>
+    <string translatable="false" name="lock_screen_player_permission_subtitle">Needs \"Display over other apps\" to appear when the screen turns off</string>
+    <string translatable="false" name="lock_screen_flashlight">Flashlight</string>
+    <string translatable="false" name="lock_screen_open_app">Open wavr</string>
+    <string translatable="false" name="lock_screen">Lock Screen</string>
+    <string translatable="false" name="lock_screen_footer">The player stands over your phone\'s own lock screen rather than replacing it, so your PIN, pattern and fingerprint still guard the phone. Swipe up or press Back to reach it.</string>
+    <string translatable="false" name="lock_screen_when_paused">Show while paused</string>
+    <string translatable="false" name="lock_screen_when_paused_subtitle">Also appears when a song is paused, not only while music plays</string>
+    <string translatable="false" name="lock_screen_clock">Clock</string>
+    <string translatable="false" name="lock_screen_clock_subtitle">A compact line beside the date, or the large clock above the artwork</string>
+    <string translatable="false" name="lock_screen_clock_compact">Compact</string>
+    <string translatable="false" name="lock_screen_clock_large">Large</string>
+    <string translatable="false" name="lock_screen_animated_artwork">Animated artwork</string>
+    <string translatable="false" name="lock_screen_animated_artwork_subtitle">Plays Canvas and motion covers on the lock screen. Spotify Canvas fills the screen</string>
+    <string translatable="false" name="lock_screen_tall_artwork">Tall artwork</string>
+    <string translatable="false" name="lock_screen_tall_artwork_subtitle">Crops still covers to a tall 3:4 frame instead of a square</string>
+    <string translatable="false" name="lock_screen_quick_actions">Flashlight and wavr buttons</string>
+    <string translatable="false" name="lock_screen_quick_actions_subtitle">The two round buttons under the player: the flashlight, and one that unlocks into the app</string>
+    <string translatable="false" name="lock_screen_keep_awake">Keep screen awake</string>
+    <string translatable="false" name="lock_screen_keep_awake_subtitle">Stops the screen timing out while the player shows. Uses more battery</string>
 </resources>

@@ -10,7 +10,9 @@ wavr is its own app, and it stands on work other people shared. Thank you:
   reference.
 - **Spotishit** by obeliskbots — search and several Spotify behaviours were
   matched against Spotishit, with permission. Thank you.
-- **Laya** — the lock-screen player was ported with reference to Laya.
+- **TeamBitChord/BitChord** (https://github.com/TeamBitChord/BitChord) —
+  the lock screen player in wavr is the BitChord v1.12 lock screen player,
+  copied and modified for wavr (package and branding only) under GPL-3.0.
   Thank you.
 
 Where a licence applies, it is kept with the code it covers.

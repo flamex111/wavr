@@ -109,7 +109,7 @@ private fun adoptCanvas(
 }
 
 @Composable
-internal fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): CanvasArtwork? {
+fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): CanvasArtwork? {
     val canvasEnabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()
