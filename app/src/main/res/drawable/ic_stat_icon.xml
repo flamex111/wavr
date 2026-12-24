@@ -1,0 +1,13 @@
+<!--
+  Status-bar (small) notification icon. A library theme references
+  @drawable/ic_stat_icon at resource-link time; without this file
+  :app:processProdReleaseResources fails with "resource
+  drawable/ic_stat_icon not found" (new-repo run #5, 2026-12-24).
+  Same white serif-w glyph the workflow writes into
+  ic_notification_logo.xml, so the status bar mark matches the
+  notification mark. Keep the two in step.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7.92 5.18 2.72 5.61 2.61 6.62H3.09C4.24 6.62 4.66 6.87 4.66 7.52C4.66 7.8 4.58 8.25 4.44 8.73L2.98 13.7C2.64 14.82 2.5 15.5 2.5 16.09C2.5 17.75 3.68 18.82 5.51 18.82C6.74 18.82 7.87 18.31 8.82 17.35C9.53 16.65 9.95 16.15 10.96 14.63C10.93 15.05 10.9 15.47 10.9 15.78C10.9 17.64 12.08 18.82 13.94 18.82C15.85 18.82 17.34 17.83 18.83 15.53C20.38 13.17 21.5 9.71 21.5 7.4C21.5 6.14 20.74 5.18 19.76 5.18C19.03 5.18 18.46 5.8 18.46 6.59C18.46 7.07 18.61 7.38 19.05 7.88C19.73 8.64 19.84 8.87 19.84 9.46C19.84 10.52 19.31 12.3 18.58 13.73C17.34 16.09 15.99 17.33 14.67 17.33C13.71 17.33 13.12 16.57 13.12 15.3C13.12 14.29 13.29 13.31 13.77 11.68L15.6 5.61H13.15L11.75 10.3C11.27 12.01 10.43 13.67 9.3 15.22C8.29 16.65 7.33 17.33 6.38 17.33C5.54 17.33 4.92 16.74 4.92 15.98C4.92 15.36 4.95 15.27 5.48 13.42Z"/>
+</vector>
