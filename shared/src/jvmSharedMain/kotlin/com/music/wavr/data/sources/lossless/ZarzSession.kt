@@ -82,6 +82,12 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // track, and the state names why in the log exactly once.
         @SerialName("bootstrap_backoff_until_ms") val bootstrapBackoffUntilMs: Long = 0L,
         @SerialName("bootstrap_state") val bootstrapState: String = "",
+        // Genuine-captcha episodes in a row; drives the escalating
+        // silent-retry backoff (1h -> 6h -> 24h) and resets on any grant.
+        @SerialName("captcha_attempts") val captchaAttempts: Int = 0,
+        // When the listener was last told "verify once" for this episode,
+        // persisted so the toast fires once per episode, not per process.
+        @SerialName("captcha_notified_at_ms") val captchaNotifiedAtMs: Long = 0L,
     ) {
         fun expiry(): Instant? = parseExpiry(expiresAt)
         fun usable(now: Instant) = sessionId.isNotBlank() && sessionSecret.isNotBlank() && (expiry()?.let { now < it } ?: true)
@@ -125,6 +131,17 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
      * outright grant can — so the UI must say "verify once", not "Hi-Res".
      */
     val captchaRequired: StateFlow<Boolean> get() = _captchaRequired
+
+    /**
+     * True once per captcha episode: the caller shows the single
+     * "needs a one-time verify in Settings -> Sources" toast and
+     * never repeats it until a grant resets the episode.
+     */
+    fun consumeCaptchaNotice(): Boolean {
+        if (!_captchaRequired.value || record.captchaNotifiedAtMs > 0L) return false
+        save(record.copy(captchaNotifiedAtMs = Clock.System.now().toEpochMilliseconds()), keepBootstrapState = true)
+        return true
+    }
 
     private val _expired = MutableStateFlow(false)
     /** The last session ran out or was revoked (not [forget]); cleared once verified again or switched by hand. */
@@ -208,7 +225,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // kept the install flagged). One attempt an hour; a manual
         // verify resets it via save().
         val nowMs = Clock.System.now().toEpochMilliseconds()
-        val backoffUntil = maxOf(lastCaptchaRebootstrapMs + 10L * 60 * 1000, record.bootstrapBackoffUntilMs)
+        val backoffUntil = record.bootstrapBackoffUntilMs
         if (nowMs < backoffUntil) {
             TrackLog.d(TAG, "$appVersion: silent bootstrap backoff state=${record.bootstrapState.ifBlank { "captcha-required" }} retryInMs=${backoffUntil - nowMs}")
             return false
@@ -240,12 +257,25 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
             return false
         }
         if (url.isNotEmpty()) {
+            // A genuine captcha cannot be bypassed silently. Retrying
+            // /bootstrap every 10 minutes plausibly keeps the install
+            // flagged, so silent retries escalate 1h -> 6h -> 24h and
+            // then at most daily; Monochrome serves meanwhile and a
+            // manual verify in Settings -> Sources works at any time
+            // (it does not pass through this backoff).
             lastCaptchaRebootstrapMs = Clock.System.now().toEpochMilliseconds()
+            val attempts = record.captchaAttempts + 1
+            val backoffMs = when (attempts) {
+                1 -> 60L * 60 * 1000
+                2 -> 6L * 60 * 60 * 1000
+                else -> 24L * 60 * 60 * 1000
+            }
             save(record.copy(
-                bootstrapBackoffUntilMs = lastCaptchaRebootstrapMs + 10L * 60 * 1000,
+                bootstrapBackoffUntilMs = lastCaptchaRebootstrapMs + backoffMs,
                 bootstrapState = "captcha-required",
+                captchaAttempts = attempts,
             ), keepBootstrapState = true)
-            TrackLog.w(TAG, "$appVersion: silent bootstrap needs the browser check (captcha-required); no verify UI shown, other sources serve, retry after 10m")
+            TrackLog.w(TAG, "$appVersion: silent bootstrap needs the browser check (captcha-required); no verify UI shown, other sources serve, silent retry after ${backoffMs / 60000}m")
             return false
         }
         TrackLog.d(TAG, "$appVersion: silent bootstrap granted state=verified until ${record.expiresAt}")
@@ -296,7 +326,7 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
 
     private fun save(next: Record, manualVerify: Boolean = false, keepBootstrapState: Boolean = false) {
         record = if (next.usable(Clock.System.now()) && !keepBootstrapState) {
-            next.copy(hadSession = true, bootstrapBackoffUntilMs = 0L, bootstrapState = "verified")
+            next.copy(hadSession = true, bootstrapBackoffUntilMs = 0L, bootstrapState = "verified", captchaAttempts = 0, captchaNotifiedAtMs = 0L)
         } else if (next.usable(Clock.System.now())) {
             next.copy(hadSession = true)
         } else next
@@ -596,9 +626,13 @@ class ZarzSession(val appVersion: String, private val userAgent: () -> String) {
         // Renew before expiry, scaled to grant life: last hour for a
         // long grant, ~1/3 of life left for a ~5-minute grant (not at
         // the buzzer, where one slow broker call lost the session).
+        // Renew at half the grant's life (cap 6h left), not only in
+        // its last hour: a ~1-day grant then renews with ~12h to
+        // spare, so a closed app / missed alarm / dead network still
+        // has many watcher and T-60/T-30 chances before expiry.
         val dueWindowMs = when {
-            lifeMs != null && lifeMs > 0L -> minOf(60L*60*1000, maxOf(90_000L, lifeMs / 3))
-            remainingMs0 != null -> minOf(60L*60*1000, maxOf(90_000L, remainingMs0 / 2))
+            lifeMs != null && lifeMs > 0L -> minOf(6L*60*60*1000, maxOf(90_000L, lifeMs / 2))
+            remainingMs0 != null -> minOf(6L*60*60*1000, maxOf(90_000L, remainingMs0 / 2))
             else -> UNKNOWN_GRANT_MS / 3
         }
         if (onlyIfDue && remainingMs0 != null && remainingMs0 > dueWindowMs) return@withLock RefreshResult.Transient

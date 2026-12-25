@@ -126,6 +126,28 @@ object LyricsRepository {
      * fallback, and the search keeps going through the rest of [order] for a
      * word-synced one, taking the top-priority source that has one.
      */
+    private val prefetching = ConcurrentHashMap.newKeySet<String>()
+
+    /** Warm the cache for an upcoming queue track; deduped, fire-and-forget. */
+    fun prefetch(
+        videoId: String, title: String, artist: String, durationMs: Long,
+        album: String? = null,
+        sources: Set<LyricsSource> = LyricsSource.entries.toSet(),
+        order: List<LyricsSource> = LyricsSource.entries,
+    ) {
+        if (durationMs <= 0L) return
+        val key = songKey(title, artist)
+        if (!prefetching.add(key)) return
+        raceScope.launch {
+            try {
+                lyrics(videoId, title, artist, durationMs, album, sources, order)
+            } catch (_: Exception) {
+            } finally {
+                prefetching.remove(key)
+            }
+        }
+    }
+
     suspend fun lyrics(
         videoId: String,
         title: String,
@@ -198,6 +220,7 @@ object LyricsRepository {
         val cachedBest = bestOf(cached.values, sequence)
         if (cachedBest != null && cachedBest.lines.any { it.timeMs > 0 } &&
             (cachedBest.lines.any { it.isWordSynced } ||
+                !prioritizeSyllableSync ||
                 LyricsSource.LRC_RED !in sequence ||
                 LyricsSource.LRC_RED in cached)
         ) {
@@ -215,7 +238,7 @@ object LyricsRepository {
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
         // rather than by whichever source thought to do it for itself.
         val searchTitle = title.forLyricsSearch()
-        val searchArtist = artist.artistForLyricsSearch()
+        val searchArtist = artist.artistForLyricsSearch().primaryLyricsArtist()
 
         // Settled before anyone is asked for words, so every source that can
         // name the recording does. What the caller knows beats what we worked
@@ -246,7 +269,8 @@ object LyricsRepository {
                     // for identify; the rest were already racing.
                     val hit = if (source in ISRC_SOURCES) identifyJob?.await() else null
                     val recording = known ?: hit?.isrc?.takeIf { it.isNotBlank() }
-                    var found = fetch(
+                    val fetchStartedAt = System.nanoTime()
+                    var found = withTimeoutOrNull(PROVIDER_BUDGET_MS) { fetch(
                         source,
                         videoId,
                         searchTitle,
@@ -256,12 +280,18 @@ object LyricsRepository {
                         recording,
                         hit,
                         documents::get,
-                    )?.let { result(source, it) }
+                    ) }?.let { result(source, it) }
+                    // Budget expiry is not a miss: a provider cut off
+                    // mid-search must not be reported NOT_FOUND (the
+                    // sheet lied on every slow song). It reports as
+                    // cancelled -> NOT_FETCHED, tap retries it.
+                    val timedOut = found == null &&
+                        (System.nanoTime() - fetchStartedAt) / 1_000_000 >= PROVIDER_BUDGET_MS - 50
                     // lrc.red searched by name and missed: the recording
                     // identify found meanwhile names it exactly, and
                     // lrc.red files by ISRC — ask once more by code
                     // before giving the pinned first source up as a miss.
-                    if (found == null && source == LyricsSource.LRC_RED &&
+                    if (found == null && !timedOut && source == LyricsSource.LRC_RED &&
                         recording == null && identifyJob != null
                     ) {
                         val identified = withTimeoutOrNull(IDENTIFY_TIMEOUT_MS + 2_000L) {
@@ -277,7 +307,8 @@ object LyricsRepository {
                     if (found != null && found.lines.isNotEmpty()) {
                         rememberProvider(songKey, durationMs, found)
                     }
-                    onSourceResult?.invoke(source, found)
+                    if (timedOut) onSourceCancelled?.invoke(source)
+                    else onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
                     onSourceCancelled?.invoke(source)
@@ -314,7 +345,7 @@ object LyricsRepository {
             // a hard stop well past the pick deadline keeps a hung
             // host from lingering.
             raceScope.launch {
-                delay(PICK_DEADLINE_MS + GENIUS_CAP_MS + 5_000L)
+                delay(LATE_HIT_GRACE_MS)
                 racing.forEach { it.second.cancel() }
                 identifyJob?.cancel()
                 documents.cancel()
@@ -510,13 +541,13 @@ object LyricsRepository {
     private const val IDENTIFY_TIMEOUT_MS = 900L
 
     /** Hard deadline for the synced-source race, from the race start. */
-    private const val PICK_DEADLINE_MS = 10_000L
+    private const val PICK_DEADLINE_MS = 7_000L
 
     /**
      * How long a usable-but-lesser answer waits for a better class of one
      * (word-synced over line-synced, synced over plain) before it is shown.
      */
-    private const val GRACE_MS = 1_200L
+    private const val GRACE_MS = 800L
 
     /**
      * Longest the pick waits for pinned-first lrc.red before settling on
@@ -524,7 +555,15 @@ object LyricsRepository {
      * two requests; four seconds covers a slow morning without leaving
      * the panel on a lesser answer for the whole race.
      */
-    private const val LRC_RED_GRACE_MS = 4_000L
+    private const val LRC_RED_GRACE_MS = 2_500L
+
+    /** Per-provider budget: multi-request providers (search+document,
+     *  mirror races) used to chain 6s HTTP timeouts into 12-18s of
+     *  sheet FETCHING on every song. Cut off = not fetched, not a miss. */
+    private const val PROVIDER_BUDGET_MS = 6_000L
+
+    /** Late hits may still land in cache this long after the pick. */
+    private const val LATE_HIT_GRACE_MS = 4_000L
 
     /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
     private const val GENIUS_CAP_MS = 3_000L

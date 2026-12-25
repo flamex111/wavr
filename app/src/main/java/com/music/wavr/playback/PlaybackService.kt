@@ -5957,6 +5957,63 @@ class PlaybackService : MediaLibraryService() {
     private var shelvedRetryFor: String? = null
     private var shelvedRetryAtMs: Long = 0L
 
+    /** Explicit re-offer timer for a shelved upgrade (Location, 2026-12-26). */
+    private var shelvedReofferJob: Job? = null
+    private var shelvedReofferFor: String? = null
+    private var shelvedReofferAttempts: Int = 0
+
+    /**
+     * Shelving used to rely on the 5s progress sampler calling
+     * [lookForBetterCopy] again after [shelvedRetryAtMs]. That sampler only
+     * runs while `isPlaying`, and each early call launched a job that
+     * returned at the retry gate — so a blend-shelved FLAC could sit past
+     * its retry time with nothing actually scheduled to re-offer it
+     * (Location: FLAC matched in the direct lookup, swap shelved
+     * "blend busy/imminent" at selection, opus stayed). Schedule the
+     * re-offer itself: wait out the cooldown, then re-ask while the same
+     * track is still current. If that attempt shelves again (blend still
+     * busy, landing guard), [shelveUpgrade] reschedules — bounded, so a
+     * track whose planned transition keeps the guard closed cannot loop
+     * auditions for the whole song.
+     */
+    private fun scheduleShelvedReoffer(mediaId: String) {
+        if (shelvedReofferFor != mediaId) {
+            shelvedReofferFor = mediaId
+            shelvedReofferAttempts = 0
+        }
+        if (shelvedReofferAttempts >= UPGRADE_SHELVED_MAX_REOFFERS) {
+            TrackLog.d(
+                "Wavr",
+                "upgrade for $mediaId shelved re-offers exhausted; keeping shelf for a return visit",
+                about = mediaId,
+            )
+            return
+        }
+        shelvedReofferJob?.cancel()
+        val waitMs = (shelvedRetryAtMs - SystemClock.elapsedRealtime()).coerceAtLeast(250L)
+        shelvedReofferJob = scope.launch {
+            delay(waitMs)
+            val exoPlayer = player ?: return@launch
+            if (exoPlayer.currentMediaItem?.mediaId != mediaId) return@launch
+            if (QualityUpgrade.shelvedFor(mediaId) == null) return@launch
+            shelvedReofferAttempts += 1
+            TrackLog.d(
+                "Wavr",
+                "re-offering shelved upgrade for $mediaId (attempt $shelvedReofferAttempts)",
+                about = mediaId,
+            )
+            lookForBetterCopy(exoPlayer)
+        }
+    }
+
+    /** Shelve + arm the timed re-offer, in one place so no exit forgets it. */
+    private fun shelveUpgrade(mediaId: String, stream: SourceStream, retryMs: Long) {
+        QualityUpgrade.shelve(mediaId, stream)
+        shelvedRetryFor = mediaId
+        shelvedRetryAtMs = SystemClock.elapsedRealtime() + retryMs
+        scheduleShelvedReoffer(mediaId)
+    }
+
     /** Track whose last audition proved codec/duration but buffered too slowly (Janiye). */
     private var auditionSlowProvedFor: String? = null
 
@@ -6343,12 +6400,15 @@ class PlaybackService : MediaLibraryService() {
             val planned = crossfade?.plannedTransitionFor(mediaId)
             val position = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
                 ?.currentPosition ?: 0L
-            transitioning || (planned != null && planned - position < UPGRADE_BLEND_GUARD_MS)
+            // Only a transition still ahead guards the audition. A planned
+            // point already behind the playhead (cue-in past it, plan not
+            // yet replanned) made planned-position negative, which is
+            // < guard forever — every re-offer shelved again.
+            transitioning || (planned != null &&
+                planned - position in 0 until UPGRADE_BLEND_GUARD_MS)
         }
         if (blendBusy) {
-            QualityUpgrade.shelve(mediaId, stream)
-            shelvedRetryFor = mediaId
-            shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+            shelveUpgrade(mediaId, stream, UPGRADE_SHELVED_RETRY_MS)
             TrackLog.d("Wavr", "upgrade for $mediaId shelved before audition: blend busy/imminent")
             return
         }
@@ -6357,9 +6417,7 @@ class PlaybackService : MediaLibraryService() {
             // already upgraded): park the found stream and re-offer
             // after a cooldown instead of silently discarding a
             // matched lossless copy back to Opus.
-            QualityUpgrade.shelve(mediaId, stream)
-            shelvedRetryFor = mediaId
-            shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+            shelveUpgrade(mediaId, stream, UPGRADE_SHELVED_RETRY_MS)
             TrackLog.d("Wavr", "upgrade for $mediaId shelved: no swap point", about = mediaId)
             return
         }
@@ -6399,9 +6457,7 @@ class PlaybackService : MediaLibraryService() {
         if (warmedThrough == null) {
             if (auditionSlowProvedFor == mediaId && auditionSlowShelvedFor != mediaId) {
                 auditionSlowShelvedFor = mediaId
-                QualityUpgrade.shelve(mediaId, stream)
-                shelvedRetryFor = mediaId
-                shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+                shelveUpgrade(mediaId, stream, UPGRADE_SHELVED_RETRY_MS)
                 TrackLog.d(
                     "Wavr",
                     "upgrade for $mediaId slow but proved; shelved once with its cache kept",
@@ -6511,9 +6567,7 @@ class PlaybackService : MediaLibraryService() {
                     QualityUpgrade.forget(mediaId)
                     TrackLog.d("Wavr", "upgrade for $mediaId dropped: crossfade still running on re-offer (code=CROSSFADE_STUCK)")
                 } else {
-                    QualityUpgrade.shelve(mediaId, stream)
-                    shelvedRetryFor = mediaId
-                    shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_SHELVED_RETRY_MS
+                    shelveUpgrade(mediaId, stream, UPGRADE_SHELVED_RETRY_MS)
                     TrackLog.d("Wavr", "upgrade for $mediaId shelved: a crossfade was still running")
                 }
                 return@withContext
@@ -6569,9 +6623,7 @@ class PlaybackService : MediaLibraryService() {
             // lossy improvement keeps the guard: a gap is not worth
             // trading one lossy copy for another.
             if (now.position + UPGRADE_LANDING_MIN_AHEAD_MS > warmedThroughMs) {
-                QualityUpgrade.shelve(mediaId, stream)
-                shelvedRetryFor = mediaId
-                shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_LANDING_RETRY_MS
+                shelveUpgrade(mediaId, stream, UPGRADE_LANDING_RETRY_MS)
                 TrackLog.d(
                     "Wavr",
                     "upgrade for $mediaId shelved at the swap: landing at ${now.position}ms " +
@@ -6620,6 +6672,9 @@ class PlaybackService : MediaLibraryService() {
             )
             player.prepare()
             QualityUpgrade.unshelve(mediaId)
+            shelvedReofferJob?.cancel()
+            shelvedReofferFor = null
+            shelvedReofferAttempts = 0
             TrackLog.d("Wavr", "upgraded to ${stream.format.summary} at ${now.position}ms ($upgradedSourceName)")
             // No auto-download on play (Krishna): downloads are manual only.
             watchUpgrade(mediaId, now.uri, now.position, now.duration, previousFormat, stream.durationSec)
@@ -11748,6 +11803,9 @@ class PlaybackService : MediaLibraryService() {
         const val UPGRADE_BLEND_GUARD_MS = 20_000L
         /** Cooldown before a blend-shelved upgrade is re-offered (one audition, after settle). */
         const val UPGRADE_SHELVED_RETRY_MS = 10_000L
+
+        /** Timed re-offers of one shelved upgrade before it rests on the shelf. */
+        const val UPGRADE_SHELVED_MAX_REOFFERS = 6
 
         /** Cached audio that must still lie ahead of the listener at the swap itself. */
         const val UPGRADE_LANDING_MIN_AHEAD_MS = 6_000L

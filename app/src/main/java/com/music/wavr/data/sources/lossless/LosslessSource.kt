@@ -89,7 +89,7 @@ class LosslessSource(
             } catch (retryFailure: Exception) {
                 if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
                 noteVerificationFailure(provider)
-                TrackLog.w(TAG, "${provider.label}: search after silent bootstrap failed: ${retryFailure.message}; backoff 10m")
+                TrackLog.w(TAG, "${provider.label}: search after silent bootstrap failed: ${retryFailure.message}; backoff 60m")
                 return emptyList()
             }
         } catch (e: ZarzException) {
@@ -152,7 +152,7 @@ class LosslessSource(
             } catch (retryFailure: Exception) {
                 if (retryFailure is kotlinx.coroutines.CancellationException) throw retryFailure
                 noteVerificationFailure(provider)
-                TrackLog.w(TAG, "${provider.label}: stream after silent bootstrap failed: ${retryFailure.message}; backoff 10m")
+                TrackLog.w(TAG, "${provider.label}: stream after silent bootstrap failed: ${retryFailure.message}; backoff 60m")
                 return null
             }
         } catch (e: ZarzException) {
@@ -209,7 +209,7 @@ class LosslessSource(
             if (provider.session.verified.value) return
             synchronized(verificationBackoffUntil) {
                 verificationBackoffUntil[provider.id] =
-                    System.currentTimeMillis() + 10 * 60_000L
+                    System.currentTimeMillis() + 60 * 60_000L
             }
         }
 

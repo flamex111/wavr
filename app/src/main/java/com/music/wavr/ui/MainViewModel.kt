@@ -751,7 +751,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ServiceLyrics.lines.value = lines
                     }
             }
+            // Lookup over: a row still FETCHING is a detached loser,
+            // not a live search. Settle it honestly so the sheet never
+            // spins long after lyrics are already on screen.
+            _lyricsProviderStates.update { states ->
+                states.mapValues { (source, state) ->
+                    if (state == LyricsProviderState.FETCHING &&
+                        !lyricsProviderResults.containsKey(source)
+                    ) LyricsProviderState.NOT_FETCHED else state
+                }
+            }
             _lyricsChecked.value = true
+        }
+    }
+
+    /** Warm lyrics for upcoming queue tracks so Next shows words at once. */
+    fun prefetchLyrics(
+        tracks: List<Triple<String, String, Long>>,
+        artists: List<String>,
+    ) {
+        tracks.zip(artists).take(5).forEach { (track, artist) ->
+            LyricsRepository.prefetch(
+                track.first, track.second, artist, track.third,
+                sources = AppSettings.lyricsSources.value,
+                order = AppSettings.lyricsSourceOrder.value,
+            )
         }
     }
 
@@ -4195,7 +4219,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
 
         /** Hard cap on one automatic lyrics lookup, retries included. */
-        private const val LYRICS_LOOKUP_CAP_MS = 14_000L
+        private const val LYRICS_LOOKUP_CAP_MS = 9_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */

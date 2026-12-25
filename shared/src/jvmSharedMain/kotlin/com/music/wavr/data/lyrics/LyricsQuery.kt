@@ -56,3 +56,9 @@ private val CREDITS = listOf(
     ),
     Regex("""\s*[(\[]\s*official\s*[)\]]""", RegexOption.IGNORE_CASE),
 )
+
+/** Lead artist only: exact-match backends miss "Gunna, Burna Boy" for a
+ *  recording filed under Gunna; shared-artist checks still pass on lead. */
+fun String.primaryLyricsArtist(): String =
+    split(Regex("""\s*(?:,|&|;|/|\s+and\s+|\s+x\s+|\s+feat\.?\s+|\s+ft\.?\s+)\s*""", RegexOption.IGNORE_CASE))
+        .firstOrNull { it.isNotBlank() }?.trim()?.ifBlank { this } ?: this

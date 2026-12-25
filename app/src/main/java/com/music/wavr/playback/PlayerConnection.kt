@@ -32,6 +32,7 @@ import com.music.wavr.data.model.PlaybackSourceType
 import com.music.wavr.data.model.QueueEntryIdentity
 import com.music.wavr.data.model.QueueTier
 import com.music.wavr.data.model.Song
+import com.music.wavr.data.lyrics.LyricsRepository
 import com.music.wavr.data.model.artworkAt
 import com.music.wavr.data.model.youTubeThumbnailFallback
 import com.music.wavr.data.sources.SourceKind
@@ -502,6 +503,21 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             if (eqKey != null && eqKey != lastEqSongKey) {
                 lastEqSongKey = eqKey
                 com.music.wavr.data.extras.PerSongEq.applyFor(currentSong)
+            }
+            // Warm lyrics for the next five queue tracks so Next shows
+            // words at once instead of starting the provider race then.
+            // Deduped inside LyricsRepository; cheap on repeat syncs.
+            if (currentSong != null && queueSnapshot.isNotEmpty()) {
+                val index = player.currentMediaItemIndex
+                queueSnapshot.drop(index + 1).take(5).forEach { upcoming ->
+                    LyricsRepository.prefetch(
+                        upcoming.videoId, upcoming.title, upcoming.artist,
+                        (TrackMatcher.secondsOf(upcoming.durationText) ?: 0) * 1000L,
+                        album = upcoming.albumName,
+                        sources = AppSettings.lyricsSources.value,
+                        order = AppSettings.lyricsSourceOrder.value,
+                    )
+                }
             }
             state = state.copy(
                 song = currentSong,
