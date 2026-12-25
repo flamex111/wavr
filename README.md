@@ -141,7 +141,7 @@ Android TV player and home-screen widgets captures.</sub>
 | --- | --- | --- | --- |
 | **Android phone** | [**wavr-mobile-v1.11.83.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.83/wavr-mobile-v1.11.83.apk) | [1.11.83](https://github.com/flamex111/wavr/releases/tag/v1.11.83) | Android 8.0+, about 103 MB |
 | **Android TV** | [**wavr-tv-v1.11.83.apk**](https://github.com/flamex111/wavr/releases/download/v1.11.83/wavr-tv-v1.11.83.apk) | [1.11.83](https://github.com/flamex111/wavr/releases/tag/v1.11.83) | Sideload on Android TV, about 91 MB |
-| **Desktop** | [**wavr-desktop**](https://github.com/flamex111/wavr-desktop/releases/latest) | Latest | Desktop version lives in [flamex111/wavr-desktop](https://github.com/flamex111/wavr-desktop) |
+| **Desktop** | [**wavr-1.11.17-win-x64-setup.exe**](https://github.com/flamex111/wavr-desktop/releases/download/v1.1.17/wavr-1.11.17-win-x64-setup.exe) | [1.11.17](https://github.com/flamex111/wavr-desktop/releases/tag/v1.1.17) | Windows desktop app — [all desktop releases](https://github.com/flamex111/wavr-desktop/releases/latest) |
 
 All builds so far: [Releases](https://github.com/flamex111/wavr/releases/latest) — wavr moved to this clean repository; earlier releases and the download count above are kept from the legacy repository, and new releases will be published here. ·
 Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wavr/)
@@ -162,8 +162,9 @@ Website with QR code: [flamex111.github.io/wavr](https://flamex111.github.io/wav
 
 **Desktop**
 
-The desktop version has moved — download it from
-[flamex111/wavr-desktop](https://github.com/flamex111/wavr-desktop).
+Download the Windows desktop app from
+[wavr-desktop v1.1.17](https://github.com/flamex111/wavr-desktop/releases/tag/v1.1.17)
+([latest desktop release](https://github.com/flamex111/wavr-desktop/releases/latest)).
 
 ### Build from source
 
