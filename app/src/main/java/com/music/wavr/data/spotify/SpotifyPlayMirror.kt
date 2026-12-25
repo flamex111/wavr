@@ -170,6 +170,21 @@ object SpotifyPlayMirror {
     var holds: Boolean = false
         private set
 
+    /**
+     * True from the moment a playing track is handed to the mirror until it
+     * lands or gives up. Connect must not claim the active slot in that
+     * window either: claiming first and handing over when the page lands is
+     * exactly the Nothing Phone (2a) -> Web Player flip Krishna sees, and
+     * every flip risks the count. The page is the only active device while
+     * wavr plays a mirrored track.
+     */
+    @Volatile
+    var wantsHold: Boolean = false
+        private set
+
+    private var reassertsForTrack = 0
+    private var lastReassertAtMs = 0L
+
     /** Page device ids seen this process (Spotishit PlayCountMirror.deviceIds). */
     @Volatile var deviceIds: Set<String> = emptySet(); private set
     @Volatile private var pageDeviceId: String? = null
@@ -235,6 +250,46 @@ object SpotifyPlayMirror {
         if (holds == value) return
         holds = value
         com.music.wavr.data.spotify.connect.SpotifyConnect.onMirrorChanged()
+    }
+
+    private fun setWantsHold(value: Boolean) {
+        if (wantsHold == value) return
+        wantsHold = value
+        com.music.wavr.data.spotify.connect.SpotifyConnect.onMirrorChanged()
+    }
+
+    /**
+     * Another device (Spotify app opening onto the buds is the usual one)
+     * took the active slot while wavr is playing. Krishna's order: stay on
+     * the Web Player. Re-assert the page instead of pausing local play, but
+     * only a few times per track and spaced out - a deliberate manual play
+     * in the Spotify app must win eventually, not fight forever. When the
+     * re-asserts run out the mirror gives up (holds=false) and the normal
+     * takeover pause applies from the next cluster update.
+     */
+    fun onForeignTakeover() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post { onForeignTakeover() }
+            return
+        }
+        val trackId = mirroredTrackId ?: return
+        if (!wantPlaying || !localPlaying || catchupEntry != null) return
+        val now = System.currentTimeMillis()
+        if (now - lastReassertAtMs < 10_000L) return
+        if (reassertsForTrack >= 3) {
+            Log.w(TAG, "mirror re-asserts exhausted for spotify:track:$trackId; yielding the slot")
+            setWantsHold(false)
+            setHolds(false)
+            return
+        }
+        reassertsForTrack++
+        lastReassertAtMs = now
+        landed = false
+        landedAtMs = 0L
+        startsForTrack = 0
+        Log.d(TAG, "mirror re-asserting Web Player for spotify:track:$trackId (try $reassertsForTrack)")
+        if (pageDeviceId != null && pageReady) sendStart()
+        else webView?.let { loadShellIfNeeded(it, "reassert") }
     }
 
     private val _state = MutableStateFlow(State.OFF)
@@ -535,6 +590,7 @@ object SpotifyPlayMirror {
             // the Connect tick calls this every second (Spotishit onLocal).
             if (skip != lastSkipReason) Log.d(TAG, "mirror skipped: $skip")
             lastSkipReason = skip
+            setWantsHold(false)
             if (mirroredTrackId != null) stop()
             if (!isPlaying) maybeStartCatchup()
             return
@@ -580,6 +636,8 @@ object SpotifyPlayMirror {
         if (spotifyId != mirroredTrackId) {
             startGeneration++
             startsForTrack = 0
+            reassertsForTrack = 0
+            lastReassertAtMs = 0L
             alignsForTrack = 0
             seekRestartsTrack = false
             lastSeekTargetMs = -1L
@@ -599,6 +657,7 @@ object SpotifyPlayMirror {
             pendingStart?.let { mainHandler.removeCallbacks(it) }; pendingStart = null
         }
         mirroredTrackId = spotifyId
+        if (isPlaying) setWantsHold(true)
         if (startsForTrack >= PlayCountRules.MAX_STARTS) {
             // The page has refused this track every time it was asked. Asking
             // again is a loop that costs the listener battery and shows them
@@ -682,6 +741,7 @@ object SpotifyPlayMirror {
         pendingStart?.let { mainHandler.removeCallbacks(it) }; pendingStart = null
         alignsForTrack = 0
         seekRestartsTrack = false
+        setWantsHold(false)
         setHolds(false)
         startsForTrack = 0
         stopProbe()
@@ -1091,6 +1151,7 @@ object SpotifyPlayMirror {
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
                 runPageCommand("pause")
+                setWantsHold(false)
                 setHolds(false)
             }
             return
@@ -1166,6 +1227,7 @@ object SpotifyPlayMirror {
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
                 runPageCommand("pause")
+                setWantsHold(false)
                 setHolds(false)
             }
         }
@@ -1217,8 +1279,8 @@ object SpotifyPlayMirror {
         // advertisements are left out of both counts.
         val pageWallMs = if (lastPageStateWallMs > 0L) now - lastPageStateWallMs else 0L
         lastPageStateWallMs = now
-        val pagePlayingNow = landed && !pagePaused && !pageBuffering && !pageAdShowing &&
-            pageUri == "spotify:track:$mirroredTrackId"
+        val pagePlayingNow = landed && pageActive != false && !pagePaused && !pageBuffering &&
+            !pageAdShowing && pageUri == "spotify:track:$mirroredTrackId"
         if (lastPagePlaying && lastPageTrackId == mirroredTrackId &&
             pageWallMs in 1..15_000L
         ) {
@@ -1242,6 +1304,13 @@ object SpotifyPlayMirror {
         }
         lastPagePlaying = pagePlayingNow
         lastPageTrackId = mirroredTrackId
+        // Landed, then the slot moved elsewhere (Spotify app/buds): landed
+        // used to stay true forever, so nothing ever re-started the page and
+        // the count silently stopped. Treat it as a takeover to re-assert.
+        if (pageActive == false && landed && wantPlaying && now >= echoUntilMs) {
+            Log.d(TAG, "mirror page lost the active slot; re-asserting Web Player")
+            onForeignTakeover()
+        }
         applyPageRules(now)
     }
 

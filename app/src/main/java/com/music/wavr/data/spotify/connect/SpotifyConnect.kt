@@ -115,6 +115,8 @@ object SpotifyConnect {
                 // page's device read as a foreign takeover and local
                 // playback paused itself.
                 mirrorHolds = { com.music.wavr.data.spotify.SpotifyPlayMirror.holds },
+                mirrorWantsHold = { com.music.wavr.data.spotify.SpotifyPlayMirror.wantsHold },
+                mirrorReassert = { com.music.wavr.data.spotify.SpotifyPlayMirror.onForeignTakeover() },
                 mirrorDeviceIds = { com.music.wavr.data.spotify.SpotifyPlayMirror.deviceIds },
             )
             coordinator = coord

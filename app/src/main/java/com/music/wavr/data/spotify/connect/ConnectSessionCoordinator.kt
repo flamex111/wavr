@@ -71,6 +71,10 @@ class ConnectSessionCoordinator(
      * not claim to be the active player, so the two never compete for the active slot.
      */
     private val mirrorHolds: () -> Boolean = { false },
+    /** Mirror is expected to hold (track handed over, page not landed yet). */
+    private val mirrorWantsHold: () -> Boolean = { false },
+    /** Foreign device took the slot while wavr plays: re-assert the page. */
+    private val mirrorReassert: () -> Unit = {},
     /** Device ids of the play count page. They belong to this phone and are never a takeover. */
     private val mirrorDeviceIds: () -> Set<String> = { emptySet() },
 ) {
@@ -351,7 +355,7 @@ class ConnectSessionCoordinator(
     fun onMirrorChanged() {
         executor.execute {
             if (shutDown) return@execute
-            if (mirrorHolds()) {
+            if (mirrorHolds() || mirrorWantsHold()) {
                 // Spotishit's onMirrorChanged, restored in 1.11.73. The
                 // 1.11.68 parallel claim existed because the page never
                 // surfaced as a device - that was the mirror WebView's
@@ -751,7 +755,8 @@ class ConnectSessionCoordinator(
                 ownDeviceIds = ownIds,
                 // While the play count page holds playback this device reports itself inactive,
                 // yet the song still plays here, so a takeover by another device still pauses it.
-                isLocallyActive = (isDeviceActive || mirrorHolds()) && activePlay != null,
+                isLocallyActive = (isDeviceActive || mirrorHolds() || mirrorWantsHold()) &&
+                    activePlay != null,
                 nowMs = nowMs,
                 lastPutMs = lastPutElapsedMs,
             )
@@ -772,6 +777,16 @@ class ConnectSessionCoordinator(
                 // leaving the guard believing no put has ever happened.
                 lastPutElapsedMs = nowMs
                 reschedulePlayingRefreshIfNeeded(nowMs)
+                return
+            }
+            if ((mirrorHolds() || mirrorWantsHold()) && activePlay?.lastPlaying == true) {
+                // Krishna: bss Web Player pe rhe. The Spotify app opening
+                // onto the buds must not pause wavr or steal the count;
+                // the mirror re-asserts its page (bounded, spaced - a
+                // deliberate manual play still wins once it gives up).
+                appendLog("playback moved while mirror holds; re-asserting Web Player, local keeps playing")
+                mirrorReassert()
+                publishStatus()
                 return
             }
             appendLog("playback moved to another device; pausing local Spotishit")
@@ -955,7 +970,7 @@ class ConnectSessionCoordinator(
                     putDirty = true
                 }
             }
-            if (!isDeviceActive && !handedOff && !mirrorHolds()) {
+            if (!isDeviceActive && !handedOff && !mirrorHolds() && !mirrorWantsHold()) {
                 isDeviceActive = true
                 activeSinceEpochMs = clockEpochMs()
                 activeClaimedElapsedMs = clockElapsedMs()
