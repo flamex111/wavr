@@ -102,6 +102,11 @@ subprojects {
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
     }
+    // KMP common/metadata compilations are KotlinCompileCommon, not
+    // KotlinCompile, so the block above never reached them.
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompileCommon>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
 }
 
 /*

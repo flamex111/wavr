@@ -34,6 +34,14 @@ android {
     namespace = "com.music.wavr.wear"
     compileSdk = 36
 
+    // AGP 8.10 lint embeds Kotlin 2.1 and fails lintVital reading the
+    // 2.3/2.4/2.5 metadata in ktor/innertubex/stdlib (run 51857963240).
+    // The compiler itself skips the metadata check (root build file);
+    // lint cannot, so release lint is off until AGP catches up.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     defaultConfig {
         applicationId = "com.music.wavr"
         // Wear OS 3, the oldest a Galaxy Watch 4 ever shipped with.

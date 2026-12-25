@@ -73,6 +73,14 @@ android {
     // InnerTubeX's AAR requires compiling against 37; targetSdk (runtime behaviour) stays 36.
     compileSdk = 37
 
+    // AGP 8.10 lint embeds Kotlin 2.1 and fails lintVital reading the
+    // 2.3/2.4/2.5 metadata in ktor/innertubex/stdlib (run 51857963240).
+    // The compiler itself skips the metadata check (root build file);
+    // lint cannot, so release lint is off until AGP catches up.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     // Automix's models live in src/main/assets and ARE packaged in the APK
     // (32 MB: Beat This! + UMXHQ vocals, both MIT weights) so Automix works
     // by default with no separate download; AutomixModels unpacks them on

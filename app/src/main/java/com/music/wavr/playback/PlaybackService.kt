@@ -4724,7 +4724,7 @@ class PlaybackService : MediaLibraryService() {
             // Spotify-primary: the notification heart saves to Spotify
             // Liked Songs when the playing row carries a Spotify identity,
             // exactly like the player heart. YouTube rating is the fallback.
-            val spotifyId = exoPlayer.currentMediaItem
+            val spotifyId = player?.currentMediaItem
                 ?.takeIf { it.mediaId == videoId }
                 ?.mediaMetadata?.extras
                 ?.getString(com.music.wavr.playback.EXTRA_SPOTIFY_ID)

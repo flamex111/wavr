@@ -1095,7 +1095,6 @@ private fun TvStep(number: Int, text: String) {
 
 /** Google's own sign-in page, full screen, with the finish and cancel controls above it. */
 @Composable
-@Composable
 private fun TvSpotifySignIn(viewModel: MainViewModel, onBack: () -> Unit, onSignedIn: () -> Unit) {
     Dialog(
         onDismissRequest = onBack,
@@ -1140,6 +1139,7 @@ private fun TvSpotifySignIn(viewModel: MainViewModel, onBack: () -> Unit, onSign
     }
 }
 
+@Composable
 private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSignedIn: () -> Unit) {
     var capture by remember { mutableIntStateOf(0) }
     // Google's page owns the D-pad while one of its fields has focus, so Up can't

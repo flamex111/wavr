@@ -1158,7 +1158,7 @@ private fun WavrApp(
     // the shared-pages host. Spotify-connected counts as signed in here —
     // the heart writes to Spotify Liked Songs, not YouTube.
     val spotifyConnected = spotifySpdcToken.isNotBlank()
-    SideEffect {
+    androidx.compose.runtime.SideEffect {
         com.music.wavr.ui.AndroidAppUiHost.likeHandler = toggleLikeOf
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
