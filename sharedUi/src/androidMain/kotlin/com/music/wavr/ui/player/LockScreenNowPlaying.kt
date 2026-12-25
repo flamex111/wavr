@@ -22,6 +22,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Verified
+import com.music.wavr.data.NerdStats
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.music.wavr.ui.haptics.rememberHaptics
@@ -109,6 +113,7 @@ fun LockScreenNowPlaying(
                 transition = swipe.transition,
                 modifier = Modifier.fillMaxWidth().additiveChrome(true),
             ) { infoSong -> LockCredits(infoSong) }
+            LockQualityBadge()
             Spacer(Modifier.height(10.dp))
             LockScrubber(positionMs = positionMs, durationMs = durationMs, onSeek = onSeek)
             Spacer(Modifier.height(4.dp))
@@ -166,6 +171,37 @@ private fun LockCredits(song: Song) {
 
 /** A step under the main player's 20sp: the card is narrower than the player's column. */
 private val LOCK_CREDIT_SIZE = 18.sp
+
+/**
+ * Quality badge on the lock screen card (Krishna, 2026-12-25): High
+ * quality in yellow with the gold tick, Lossless/Hi-Res with the tick —
+ * plain lossy shows nothing, never a "Lossy" word.
+ */
+@Composable
+private fun LockQualityBadge() {
+    val stats by NerdStats.current.collectAsStateWithLifecycle()
+    val word = stats?.qualityWord ?: return
+    val highQuality = stats?.isHiQuality == true
+    Row(
+        Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = word,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+            color = if (highQuality) Color(0xFFE8B84B) else Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.size(3.dp))
+        Icon(
+            imageVector = Icons.Rounded.Verified,
+            contentDescription = null,
+            tint = Color(0xFFD4AF37),
+            modifier = Modifier.size(13.dp),
+        )
+    }
+}
 
 /** Elapsed, the bar, and what is left; dragged, it scrubs and seeks on letting go. */
 @Composable
