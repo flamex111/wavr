@@ -3,5 +3,5 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item><shape><solid android:color="#FF080808"/></shape></item>
     <item android:gravity="center" android:width="320dp" android:height="212dp"
-        android:drawable="@drawable/ic_logo" />
+        android:drawable="@drawable/ic_logo_tv" />
 </layer-list>
