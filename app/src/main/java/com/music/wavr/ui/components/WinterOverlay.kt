@@ -262,23 +262,39 @@ fun SnowCap(modifier: Modifier = Modifier) {
             // corners (Krishna tester verdict, 2026-12-26).
             val taper = minOf(x, 1f - x).let { (it / 0.09f).coerceIn(0f, 1f) }
             val smooth = taper * taper * (3f - 2f * taper)
-            (0.26f + ends * 0.5f + sin(x * 19f) * 0.04f) * smooth
+            // Green-line profile (Krishna 2026-12-26): thick mound
+            // left of centre, a dip, then a long lower mound right.
+            val leftMound = kotlin.math.exp(-((x - 0.22f) * (x - 0.22f)) / 0.018f) * 0.52f
+            val rightMound = kotlin.math.exp(-((x - 0.72f) * (x - 0.72f)) / 0.055f) * 0.34f
+            (0.16f + leftMound + rightMound + sin(x * 19f) * 0.03f) * smooth
         }
     }
     val depth = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
-    // Brushed snow grows back over about a minute.
+    // Brushed snow fills back with a smooth visible animation,
+    // full in about 11 seconds (Krishna 2026-12-26: 'aur faster
+    // bhade barf', 'bharne ka animation ho'). Frame-driven so the
+    // mounds rise gradually, never pop in steps.
     LaunchedEffect(Unit) {
+        var lastFrameMs = 0L
         while (true) {
-            delay(2_000)
-            for (i in depth.indices) {
-                if (depth[i] < resting[i]) depth[i] = minOf(resting[i], depth[i] + 0.03f)
+            withFrameMillis { frameMs ->
+                if (lastFrameMs != 0L) {
+                    val dtSec = (frameMs - lastFrameMs) / 1000f
+                    val grow = 0.06f * dtSec
+                    for (i in depth.indices) {
+                        if (depth[i] < resting[i]) {
+                            depth[i] = minOf(resting[i], depth[i] + grow)
+                        }
+                    }
+                }
+                lastFrameMs = frameMs
             }
         }
     }
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(12.dp)
+            .height(11.dp)
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitPointerEventScope {
@@ -331,12 +347,13 @@ fun SnowCap(modifier: Modifier = Modifier) {
                     quadraticBezierTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
                 }
             }
-            // Bottom edge follows the pill's top curve — lower at the
-            // ends where the corner falls away — and the caller
-            // overlaps it onto the pill, so the snow sits ON the edge
-            // with no floating gap.
+            // Base sits exactly on the pill's top BORDER line: the
+            // caller offsets the strip so this bottom edge aligns
+            // with the border (1.5dp seam only), mounds rise above
+            // it, and no snow covers the pill face inside
+            // (Krishna green line, 2026-12-26).
             lineTo(w, h)
-            quadraticBezierTo(w / 2f, h * 0.72f, 0f, h)
+            lineTo(0f, h)
             close()
         }
         // Soft shadow where the pile meets the pill.
