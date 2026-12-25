@@ -302,6 +302,11 @@ internal fun AndroidCanvasArtworkPlayer(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                // The decoded size, in the log: canvas quality reports
+                // are unanswerable without knowing which variant landed.
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    Log.d(TAG, "canvas video ${videoSize.width}x${videoSize.height} source=${canvas.source}")
+                }
                 val width = videoSize.width * videoSize.pixelWidthHeightRatio
                 val aspect = if (width.isFinite() && width > 0f && videoSize.height > 0) {
                     width / videoSize.height
@@ -1155,7 +1160,12 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
             // A 5-8s loop never lives long enough for ABR to ramp up
             // from the lowest HLS variant, so Apple animated art sat
             // blurry for its whole life. Start at the best variant.
-            .setMaxVideoSize(1920, 1080)
+            // The cap is square, not 1920x1080: canvas is portrait
+            // (Spotify 9:16, Apple tall 3:4), so a 1080 height ceiling
+            // excluded the 1080x1920 / 1080x1440 variants outright and
+            // the player settled for 720-wide — full-screen on a phone,
+            // that read as kharab quality however sharp the source was.
+            .setMaxVideoSize(1920, 1920)
             .setForceHighestSupportedBitrate(true)
             .apply { CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate) }
             .build()

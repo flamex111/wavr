@@ -3345,7 +3345,7 @@ fun NowPlayingScreen(
                                             // Canvas stays sharp above the deck; the
                                             // lower glass needs stronger separation
                                             // from a moving video than static artwork.
-                                            blurRadius = 48.dp,
+                                            blurRadius = 28.dp,
                                             noiseFactor = 0f,
                                             fallbackTint = HazeTint(Color.Transparent),
                                         ),
@@ -3368,15 +3368,18 @@ fun NowPlayingScreen(
                     )
                 }
 
-                // While the control deck is up, the whole Canvas sits under a flat 50%
-                // dim so the buttons and text read against any clip. It fades out as
+                // While the control deck is up, the whole Canvas sits under a flat 28%
+                // dim so the buttons and text read against any clip. (50% + a 48dp
+                // deck blur read as bad canvas quality — washed and soft — even
+                // when the clip itself was sharp; the deck gradient carries the
+                // rest of the contrast.) It fades out as
                 // the deck collapses to the full-screen video, and back in with the
                 // deck, on the deck's own timing. Alpha is read in the draw phase, so
                 // the fade never recomposes the player. Drawn above the glass deck, not
                 // under it: the deck's blur samples the video layer itself, so a dim
                 // beneath it never reached the glass and the deck stayed bright.
                 val spotifyCanvasDim = animateFloatAsState(
-                    targetValue = if (spotifyCanvasPresentation && spotifyCanvasControlsOpen) 0.5f else 0f,
+                    targetValue = if (spotifyCanvasPresentation && spotifyCanvasControlsOpen) 0.28f else 0f,
                     animationSpec = tween(SPOTIFY_CANVAS_CONTROLS_ANIMATION_MS),
                     label = "spotifyCanvasDim",
                 )
