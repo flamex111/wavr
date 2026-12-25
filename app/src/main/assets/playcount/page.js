@@ -46,6 +46,46 @@
     document.addEventListener("visibilitychange", function (e) { e.stopImmediatePropagation(); }, true);
   } catch (e) {}
 
+  // Adapted from Spotishit 2.2.1's play-count page (lighter hidden page):
+  // because the page reports itself visible, Chromium would lay out and
+  // animate the Web Player interface at refresh rate on wavr's main
+  // thread although nothing is drawn. The document is not rendered,
+  // animations are off, and animation-frame callbacks run at most twice
+  // a second. Media and timers are unaffected, so counting is unchanged
+  // while the mirror stops competing with lossless buffering for CPU.
+  try {
+    var unrendered = document.createElement("style");
+    unrendered.textContent = "html,body{display:none!important}" +
+      "*,*::before,*::after{animation:none!important;transition:none!important}";
+    (document.head || document.documentElement).appendChild(unrendered);
+    window.requestAnimationFrame = function (callback) {
+      return window.setTimeout(function () { callback(performance.now()); }, 500);
+    };
+    window.cancelAnimationFrame = function (id) { window.clearTimeout(id); };
+  } catch (e) {}
+
+  // Also from Spotishit 2.2.1: some tracks carry a looping canvas video
+  // the Web Player would download and decode beside the audio. This page
+  // is never seen, so it declines video codecs; track audio (audio-only
+  // streams) is unaffected and the bandwidth stays with the music.
+  try {
+    var VIDEO_CODEC = /\b(avc[13]|hev1|hvc1|vp0?[89]|av01|dvh[1e])/i;
+    var isVideo = function (type) { return VIDEO_CODEC.test(String(type)); };
+    var supported = MediaSource.isTypeSupported;
+    MediaSource.isTypeSupported = function (type) {
+      return isVideo(type) ? false : supported.call(MediaSource, type);
+    };
+    var addSourceBuffer = MediaSource.prototype.addSourceBuffer;
+    MediaSource.prototype.addSourceBuffer = function (type) {
+      if (isVideo(type)) throw new DOMException("Video is not played on this page", "NotSupportedError");
+      return addSourceBuffer.apply(this, arguments);
+    };
+    var canPlayType = HTMLMediaElement.prototype.canPlayType;
+    HTMLMediaElement.prototype.canPlayType = function (type) {
+      return isVideo(type) ? "" : canPlayType.apply(this, arguments);
+    };
+  } catch (e) { log("video guard not installed: " + e); }
+
   // Inaudible media guard.
   try {
     var proto = HTMLMediaElement.prototype;
@@ -62,6 +102,11 @@
       try {
         if (!el) return;
         var want = (shortAds && adNow) ? AD_RATE : desiredRate;
+        // Spotishit sets the default rate too: loading a new source
+        // resets an element's rate to its default, so without this the
+        // page fell back to 1x at every track change until the next
+        // timeupdate corrected it.
+        if (el.defaultPlaybackRate !== want) el.defaultPlaybackRate = want;
         if (el.playbackRate !== want) { el.__wRate = true; el.playbackRate = want; }
       } catch (e) {}
     };
