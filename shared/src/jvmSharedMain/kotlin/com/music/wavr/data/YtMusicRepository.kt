@@ -1202,6 +1202,18 @@ object YtMusicRepository {
             val match = candidates.mapNotNull { candidate ->
                 TrackMatcher.strictVideoScore(candidate, target)
                     ?.takeIf { TrackMatcher.isPlausibleOfficialVideo(candidate, target) }
+                    // Bare shelf row (no official evidence): shelf rows
+                    // carry the page name as their credit by construction,
+                    // so exact title alone proved nothing — Sanam Re's
+                    // "Tere Liye" on Shreya's shelf won for Prince's
+                    // "Tere Liye". BitChord (GPL-3.0) has no shelf tier:
+                    // pairing first, then video search. A bare row here
+                    // must prove identity in its own title + runtime.
+                    ?.takeIf {
+                        TrackMatcher.hasOfficialVideoEvidence(candidate) ||
+                            TrackMatcher.isLabelOfficialVideo(candidate, target) ||
+                            TrackMatcher.bareShelfIdentity(candidate, target)
+                    }
                     ?.let { candidate to it }
             }.maxWithOrNull(
                 // Explicit official evidence on the artist's own shelf

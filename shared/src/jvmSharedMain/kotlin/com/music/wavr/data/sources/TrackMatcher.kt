@@ -575,6 +575,38 @@ object TrackMatcher {
                 artistWords.all { it in listing })
     }
 
+    /**
+     * Identity proof for a BARE artist-shelf row (no official wording).
+     * Shelf rows are credited with the page name by construction, so the
+     * shared-artist gate proves nothing there: Shreya Ghoshal's Videos
+     * shelf holds Sanam Re's "Tere Liye" (Ankit Tiwari/Mithoon), and a
+     * bare exact title + injected page credit + unknown runtime passed
+     * every gate for Prince's "Tere Liye" (Atif/Shreya, 4:40). A bare
+     * row must therefore name every credited artist in its own title
+     * ("Sia - Snowman") or name the album/film, and carry a known
+     * runtime within video drift. Evidence-carrying rows do not need
+     * this; they are judged by [hasOfficialVideoEvidence] tiers.
+     * Mechanism adapted from TeamBitChord/BitChord (GPL-3.0): pairing
+     * first, then video search — BitChord has no artist-shelf tier at
+     * all, so a bare shelf row is wavr's own addition and carries the
+     * burden of proof.
+     */
+    fun bareShelfIdentity(candidate: Song, target: Target): Boolean {
+        val drift = target.durationSec?.let { expected ->
+            secondsOf(candidate.durationText)?.let { abs(expected - it) }
+        } ?: return false
+        if (drift > 90) return false
+        val titleWords = normalize(candidate.title)
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }.toSet()
+        val artistWords = artistNames(target.artist).flatten()
+        if (artistWords.isNotEmpty() && artistWords.all { it in titleWords }) return true
+        val albumWords = target.album?.let {
+            normalize(it).split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { w -> w.length > 2 && w !in setOf("original", "motion", "picture", "soundtrack") }
+        }.orEmpty()
+        return albumWords.isNotEmpty() && albumWords.all { it in titleWords }
+    }
+
     /** Core equality allowing a leading "the" on either side
      *  ("The Song" filed as "Song" and vice versa). */
     private fun coreEq(a: TitleParts, b: TitleParts): Boolean {

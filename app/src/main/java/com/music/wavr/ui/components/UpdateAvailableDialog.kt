@@ -205,7 +205,8 @@ fun UpdateAvailableDialog(
                 // dumped as raw text — GitHub release bodies lean on headings,
                 // bullet lists and bold for the changelog, and those are the
                 // whole point of reading this before installing.
-                if (!notes.isNullOrBlank()) {
+                val cleanNotes = remember(notes) { cleanReleaseNotes(notes) }
+                if (!cleanNotes.isNullOrBlank()) {
                     AlertRule(modifier = Modifier.padding(top = 12.dp))
                     Text(
                         text = stringResource(R.string.whats_new),
@@ -232,7 +233,7 @@ fun UpdateAvailableDialog(
                         // default regardless of theme.
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                             RichText(style = RichTextStyle.Default) {
-                                Markdown(notes)
+                                Markdown(cleanNotes)
                             }
                         }
                     }
@@ -321,4 +322,49 @@ internal fun AlertRule(modifier: Modifier = Modifier) {
             .height(0.5.dp)
             .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
     )
+}
+
+/**
+ * Release bodies are written for GitHub's wide page: a Downloads table,
+ * screenshot <img> tags and an Install section. Rendered raw in this
+ * 270dp card the table columns crush and cut text. Show only the
+ * What's new section as clean bullets; drop tables/images/HTML.
+ */
+internal fun cleanReleaseNotes(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val lines = raw.lines()
+    val start = lines.indexOfFirst {
+        it.trim().startsWith("### What's new", ignoreCase = true)
+    }
+    val section = if (start >= 0) {
+        lines.drop(start + 1).takeWhile {
+            !it.trim().startsWith("### ")
+        }
+    } else {
+        lines
+    }
+    val bullets = section.mapNotNull { line ->
+        val t = line.trim()
+        when {
+            t.isEmpty() -> null
+            t.startsWith("<!--") -> null
+            t.startsWith("<img", ignoreCase = true) -> null
+            // Markdown table separator / header rows carry no news.
+            t.startsWith("|") && t.contains("---") -> null
+            t.startsWith("|") -> {
+                val cells = t.trim('|').split('|').map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                if (cells.isEmpty() || cells.first().equals("Platform", true)) null
+                else "- " + cells.joinToString(": ")
+            }
+            t.startsWith("#") -> null
+            t.startsWith("- ") || t.startsWith("* ") -> "- " + t.drop(2).trim()
+            else -> "- $t"
+        }
+    }.filter { it.length > 2 }
+    // Windows line is maintained by the app, always current, never the
+    // stale hardcoded row from an old release body.
+    val withWindows = bullets + "- Windows: [Download wavr for Windows]" +
+        "(https://github.com/flamex111/wavr-desktop/releases/latest)"
+    return withWindows.joinToString("\n").ifBlank { null }
 }
