@@ -314,6 +314,12 @@ fun FrostedTopBar(
                     }
                 }
             }
+            /* Build-patch anchor: the v1.3c workflow step injects a small
+             * centred wordmark before the anchor line below. Home already
+             * carries the one wavr logo, so that injection must land inside
+             * this comment and never draw (two logos, Krishna 2026-12-25).
+            // No wordmark at the leading end: the root tabs carry it above
+             */
             // No wordmark at the leading end: the root tabs carry it above
             // their large heading instead (LargePageTitle in :sharedUi).
             // The accessory takes everything from the leading gutter up to the
