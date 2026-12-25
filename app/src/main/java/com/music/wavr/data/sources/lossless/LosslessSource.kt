@@ -276,12 +276,31 @@ class LosslessSource(
             inUse: Flow<Boolean>,
             switchOff: (LosslessProvider) -> Boolean = ::switchOffInRegistry,
             notify: suspend (LosslessProvider) -> Unit,
+            notifyCaptcha: suspend (LosslessProvider) -> Unit = {},
         ) {
             LosslessProvider.all.forEach { provider ->
                 val owed = MutableStateFlow(false)
                 var lastNotifiedFor: Long? = null
                 scope.launch {
                     provider.session.verified.collect { if (it) { owed.value = false; lastNotifiedFor = null } }
+                }
+                // Broker demands its one-time captcha and no session is held:
+                // silent bootstrap will keep backing off forever, so say so
+                // once per process instead of opus with no explanation
+                // (wgft, 1.12.3). One manual verify, then silent renewal.
+                var captchaNotified = false
+                scope.launch {
+                    provider.session.captchaRequired.collect { needed ->
+                        if (needed && !captchaNotified &&
+                            SourceRegistry.configs.value.any {
+                                it.kind == kindOf(provider) && it.enabled
+                            }
+                        ) {
+                            captchaNotified = true
+                            notifyCaptcha(provider)
+                        }
+                        if (!needed) captchaNotified = false
+                    }
                 }
                 scope.launch { lossesOf(provider).collect { if (switchOff(provider)) owed.value = true } }
                 // No switch-off merely for being unverified: that collector
