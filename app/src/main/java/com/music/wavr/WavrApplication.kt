@@ -160,6 +160,19 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
                 inUse = SourceRegistry.configs.map { configs ->
                     configs.any { it.enabled && it.kind.isLossless }
                 },
+                notifyCaptcha = { provider ->
+                    com.music.wavr.data.TrackLog.w(
+                        "Wavr",
+                        "${provider.label}: one-time verify needed in Settings > Sources (captcha); Monochrome keeps serving meanwhile",
+                    )
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(
+                            this,
+                            "${provider.label} needs a one-time verify in Settings → Sources",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                },
                 notify = { provider ->
                     com.music.wavr.data.TrackLog.w(
                         "Wavr",
