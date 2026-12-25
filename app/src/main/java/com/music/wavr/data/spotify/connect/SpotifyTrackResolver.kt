@@ -42,7 +42,10 @@ object SpotifyTrackResolver {
     private val missUntil = ConcurrentHashMap<String, Long>()
 
     private const val MAX_ATTEMPTS = 3
-    private const val MISS_TTL_MS = 10 * 60_000L
+    // Two minutes, not ten: a miss parked for ten outlives the song, so the
+    // mirror never counts it and Discord keeps the search link (After Hours
+    // log, 1.12.3). Re-asking after two is one search, not a hammer.
+    private const val MISS_TTL_MS = 2 * 60_000L
     private val inflight = ConcurrentHashMap.newKeySet<String>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -100,7 +103,7 @@ object SpotifyTrackResolver {
                     TrackLog.w(TAG, "lookup '${song.title}' busy; retry in ${wait}ms (try $attempt)")
                     delay(wait)
                 } catch (failure: Exception) {
-                    if (attempt >= 2) {
+                    if (attempt >= MAX_ATTEMPTS) {
                         missUntil[key] = System.currentTimeMillis() + MISS_TTL_MS
                         TrackLog.w(TAG, "lookup '${song.title}' failed: ${failure.message}")
                         break
@@ -116,7 +119,12 @@ object SpotifyTrackResolver {
         val title = normalize(song.title)
         if (title.isEmpty()) return null
         val artist = normalize(song.artist)
-        val results = SpotifyCatalog.search("${song.title} ${song.artist}".trim(), limit = 8)
+        // Limit 20, not 8: searchDesktop spends its page across tracks,
+        // albums and artists, so a famous title ("After Hours" is also the
+        // album) can push the track itself past an 8-row page and read as
+        // no match at all.
+        val results = SpotifyCatalog.search("${song.title} ${song.artist}".trim(), limit = 20)
+        var sawCandidates = results.tracks.isNotEmpty()
         val match = results.tracks.firstOrNull { candidate -> agrees(candidate, title, artist) }
             ?: if (SpotifyLibrary.rateLimitRemainingMs() == 0L) {
                 // Title-only second ask, accepted only on exact title +
@@ -124,12 +132,30 @@ object SpotifyTrackResolver {
                 // ("feat." credits, a channel name) must not cost the
                 // count, and a wrong id is still never accepted.
                 val wantedMs = song.durationMillis()
-                SpotifyCatalog.search(song.title, limit = 8).tracks.firstOrNull { candidate ->
+                val byTitle = SpotifyCatalog.search(song.title, limit = 20)
+                if (byTitle.tracks.isNotEmpty()) sawCandidates = true
+                byTitle.tracks.firstOrNull { candidate ->
                     normalize(candidate.title) == title && wantedMs > 0 &&
                         candidate.durationMs > 0 &&
                         kotlin.math.abs(candidate.durationMs - wantedMs) <= 3_000L
                 }
             } else null
+        if (match == null && !sawCandidates) {
+            // SpotifyCatalog.search never throws for a 429 or a dead
+            // network - it answers empty so the UI shows no busy error.
+            // Empty here is therefore "Spotify could not answer", never a
+            // genuine no-match: throw so request() retries instead of
+            // parking the song as a miss (After Hours, 1.12.3: mirror
+            // skipped, Discord search link, play never counted).
+            throw IllegalStateException("Spotify search answered empty for '${song.title}'")
+        }
+        if (match == null) {
+            TrackLog.d(
+                TAG,
+                "lookup '${song.title}' - '${song.artist}' saw " +
+                    results.tracks.take(3).joinToString { "'${it.title}' - '${it.artist}'" },
+            )
+        }
         // A wrong id is worse than no id: Spotify would draw another song on
         // every device. Only an exact-ish title with an agreeing artist counts.
         return match?.id
@@ -167,3 +193,4 @@ object SpotifyTrackResolver {
         .replace(Regex("\\s+"), " ")
         .trim()
 }
+
