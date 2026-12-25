@@ -6568,9 +6568,7 @@ class PlaybackService : MediaLibraryService() {
             // the landing point; the alternative costs the FLAC. A
             // lossy improvement keeps the guard: a gap is not worth
             // trading one lossy copy for another.
-            if (now.position + UPGRADE_LANDING_MIN_AHEAD_MS > warmedThroughMs &&
-                stream.format.isLossless != true
-            ) {
+            if (now.position + UPGRADE_LANDING_MIN_AHEAD_MS > warmedThroughMs) {
                 QualityUpgrade.shelve(mediaId, stream)
                 shelvedRetryFor = mediaId
                 shelvedRetryAtMs = SystemClock.elapsedRealtime() + UPGRADE_LANDING_RETRY_MS
@@ -6609,7 +6607,6 @@ class PlaybackService : MediaLibraryService() {
             val driftMs = stream.durationSec?.let { abs(it * 1_000L - now.duration) } ?: 0L
             val alignedPosition = when {
                 driftMs <= upgradeLengthSlackMs -> now.position
-                now.position < 20_000L -> 0L
                 now.duration > 0 && stream.durationSec != null ->
                     now.position * stream.durationSec * 1_000L / now.duration
                 else -> now.position
@@ -7017,22 +7014,15 @@ class PlaybackService : MediaLibraryService() {
         ) {
             return Audition.Ready(buffered)
         }
-        // Proved, behind live, and still the right answer (1.11.78).
-        // Decoder ready on the promised codec and duration (checked
-        // above), half a megabyte of real bytes, and buffered at least
-        // to where the audition seeked: that is proof. Demanding it
-        // also outrun a live position advancing at playback speed made
-        // the verdict unreachable whenever the FLAC link ran slower
-        // than playback in media time — 52 Bars buffered 16904ms in
-        // 25s against a live position past 30s, timed out unproved,
-        // retried, and stayed AAC. The swap lands past the warmed
-        // buffer and buffers there; see the landing guard in [swapIn].
-        if (auditionElapsedMs >= 10_000L &&
-            bytesLoaded >= 512L * 1024 &&
-            buffered >= auditionFromMs
-        ) {
-            return Audition.Ready(buffered)
-        }
+        // No behind-live accept any more. The old branch (buffered only
+        // to where the audition seeked) proved a stream whose warmed
+        // window ended far behind the listener: After Hours proved in
+        // 31.7s buffered through 5944ms, swapped at 37484ms onto a
+        // network fetch, 5.4s of silence, stall, reload from 0 - the
+        // song audibly restarting. Same position, no restart, no hole:
+        // a stream that cannot get ahead of live keeps auditioning
+        // under the old copy and is shelved with its cache kept for a
+        // spaced re-offer, never cut in behind.
         return Audition.Waiting
     }
 
@@ -11760,7 +11750,7 @@ class PlaybackService : MediaLibraryService() {
         const val UPGRADE_SHELVED_RETRY_MS = 10_000L
 
         /** Cached audio that must still lie ahead of the listener at the swap itself. */
-        const val UPGRADE_LANDING_MIN_AHEAD_MS = 1_000L
+        const val UPGRADE_LANDING_MIN_AHEAD_MS = 6_000L
 
         /** Re-offer delay after a swap shelved for landing past its warmed buffer. */
         const val UPGRADE_LANDING_RETRY_MS = 5_000L
