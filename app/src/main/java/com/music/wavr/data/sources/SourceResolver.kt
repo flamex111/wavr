@@ -1728,21 +1728,26 @@ object SourceResolver {
     private const val MATCH_CANDIDATES = 15
 
     /** How long prefetch holds a lossy pin open for a lossless source beside it. */
-    private const val PREFETCH_LOSSLESS_GRACE_MS = 4_000L
+    private const val PREFETCH_LOSSLESS_GRACE_MS = 8_000L
 
     /** Laya's direct-stream budget: playback waits this long, no longer. */
     private const val DIRECT_BUDGET_MS = 9_000L
 
     /**
      * How long a lossy direct answer waits on a still-looking lossless
-     * source. Was 10s while the grace never actually ran; now that it
-     * does, 6s is the wait Direct Source Stream asks for before the
-     * lossy copy starts and the upgrade path takes over mid-song.
+     * source. 800ms was shorter than a Monochrome search alone
+     * (2.6-3s in device logs): JioSaavn's 320 landed at ~1.5s, the
+     * grace expired at ~2.3s and the FLAC search was cut before it
+     * answered (Afghan Jalebi, 1.12.5), so lossless only ever arrived
+     * as a late mid-song upgrade, if at all. 2.5s covers search plus
+     * probe; a lossless answer still ends the wait at once, and the
+     * overall direct budget still caps the start delay.
      */
-    private const val DIRECT_LOSSLESS_GRACE_MS = 800L
+    private const val DIRECT_LOSSLESS_GRACE_MS = 2_500L
 
-    /** The substitute race's grace, inside its 8s budget. */
-    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 800L
+    /** The substitute race's grace, inside its 8s budget. Same
+     *  reasoning as [DIRECT_LOSSLESS_GRACE_MS]. */
+    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 2_500L
 
     /**
      * How many of the matching rows are worth actually opening.
