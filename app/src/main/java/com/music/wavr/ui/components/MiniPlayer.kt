@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
@@ -379,6 +381,9 @@ fun MiniPlayer(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
     /** 0..1 playback progress for the dot-theme dotted progress; negative hides it. */
     progressFraction: Float = -1f,
+    /** Like everywhere: heart on the mini player, filled when liked. */
+    isLiked: Boolean = false,
+    onToggleLike: (() -> Unit)? = null,
 ) {
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
@@ -515,6 +520,32 @@ fun MiniPlayer(
                         text = song.artist,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (onToggleLike != null) {
+                IconButton(
+                    onClick = {
+                        haptics.play(if (isLiked) Haptic.ToggleOff else Haptic.ToggleOn)
+                        onToggleLike()
+                    },
+                    modifier = Modifier.size(GLYPH_SLOT),
+                ) {
+                    Icon(
+                        if (isLiked) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                        contentDescription = stringResource(
+                            if (isLiked) R.string.remove_from_liked else R.string.like,
+                        ),
+                        tint = if (isLiked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        },
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }

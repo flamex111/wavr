@@ -8,6 +8,10 @@ import com.music.wavr.data.YtMusicRepository
 import com.music.wavr.data.canvas.AppleArtistArtRepository
 import com.music.wavr.data.canvas.CanvasArtwork
 import com.music.wavr.data.canvas.CanvasRepository
+import com.music.wavr.data.LikeState
+import com.music.wavr.data.OfflinePlaylists
+import com.music.wavr.data.model.LikeStatus
+import com.music.wavr.data.model.Song
 import com.music.wavr.data.settings.AppSettings
 import com.music.wavr.download.Downloads
 
@@ -21,6 +25,37 @@ object AndroidAppUiHost : AppUiHost {
     override fun downloadedIds(): Set<String> {
         val saved by Downloads.saved.collectAsStateWithLifecycle()
         return saved.keys
+    }
+
+    /**
+     * Registered by MainActivity, which owns the view model that writes the
+     * like to the Spotify account (or the device Liked playlist for local
+     * files) and splices it into Liked Songs at once.
+     */
+    @Volatile
+    var likeHandler: ((Song) -> Unit)? = null
+
+    @Composable
+    override fun likeEnabled(song: Song): Boolean {
+        val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+        return likeHandler != null &&
+            (song.localUri != null || spotifyToken.isNotBlank())
+    }
+
+    @Composable
+    override fun likeStatus(song: Song): LikeStatus {
+        val overrides by LikeState.overrides.collectAsStateWithLifecycle()
+        val offlineLiked by OfflinePlaylists.liked.collectAsStateWithLifecycle()
+        val uri = song.localUri
+        return when {
+            uri != null ->
+                if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
+            else -> overrides[song.videoId] ?: LikeStatus.INDIFFERENT
+        }
+    }
+
+    override fun toggleLike(song: Song) {
+        likeHandler?.invoke(song)
     }
 
     override suspend fun releaseMotion(album: String, artist: String): CanvasArtwork? {

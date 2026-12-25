@@ -4721,7 +4721,24 @@ class PlaybackService : MediaLibraryService() {
         LikeState.set(videoId, target)
         refreshCustomLayouts()
         favoriteActionJob = scope.launch {
-            YtMusicRepository.rate(videoId, target)
+            // Spotify-primary: the notification heart saves to Spotify
+            // Liked Songs when the playing row carries a Spotify identity,
+            // exactly like the player heart. YouTube rating is the fallback.
+            val spotifyId = exoPlayer.currentMediaItem
+                ?.takeIf { it.mediaId == videoId }
+                ?.mediaMetadata?.extras
+                ?.getString(com.music.wavr.playback.EXTRA_SPOTIFY_ID)
+            val write = if (!spotifyId.isNullOrBlank() &&
+                com.music.wavr.data.settings.AppSettings.spotifySpdcToken.value.isNotBlank()
+            ) {
+                runCatching {
+                    com.music.wavr.data.spotify.SpotifyCatalog
+                        .setLiked(spotifyId, target == LikeStatus.LIKE)
+                }
+            } else {
+                YtMusicRepository.rate(videoId, target)
+            }
+            write
                 .onFailure {
                     LikeState.set(videoId, previous)
                     refreshCustomLayouts()

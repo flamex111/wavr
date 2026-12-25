@@ -1154,6 +1154,13 @@ private fun WavrApp(
     val toggleLikeOf: (Song) -> Unit = { song ->
         if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song)
     }
+    // Like everywhere: rows/queue/typeahead reach the same toggle through
+    // the shared-pages host. Spotify-connected counts as signed in here —
+    // the heart writes to Spotify Liked Songs, not YouTube.
+    val spotifyConnected = spotifySpdcToken.isNotBlank()
+    SideEffect {
+        com.music.wavr.ui.AndroidAppUiHost.likeHandler = toggleLikeOf
+    }
     // Which tracks are being held on YouTube's own upload, so the player's menu
     // offers the way back out of a revert rather than the revert again.
     val pinnedToOriginal by OriginalVersion.pinned.collectAsStateWithLifecycle()
@@ -3387,7 +3394,7 @@ private fun WavrApp(
             repeatMode = player.repeatMode,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
-            signedIn = signedIn,
+            signedIn = signedIn || spotifyConnected,
             likeStatus = likeStatusOf(song),
             onToggleLike = { toggleLikeOf(song) },
             // The service owns both the queue and the Shuffle state. Keeping
@@ -5267,6 +5274,14 @@ private fun WavrApp(
                                 playerSheetMotion::open
                             },
                             controlsLocked = controlsLocked,
+                            isLiked = likeStatusOf(song) == LikeStatus.LIKE,
+                            onToggleLike = if (signedIn || spotifyConnected ||
+                                song.localUri != null
+                            ) {
+                                { toggleLikeOf(song) }
+                            } else {
+                                null
+                            },
                             onBlockedControl = showHostOnlyNotice,
                             dock = activeDock,
                             pull = playerSheetMotion.takeIf { !reducePlayerMotion },

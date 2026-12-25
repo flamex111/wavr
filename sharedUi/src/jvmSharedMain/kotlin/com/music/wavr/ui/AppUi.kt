@@ -3,6 +3,8 @@ package com.music.wavr.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.wavr.data.canvas.CanvasArtwork
+import com.music.wavr.data.model.LikeStatus
+import com.music.wavr.data.model.Song
 import com.music.wavr.data.settings.LibrarySort
 import kotlinx.coroutines.flow.StateFlow
 
@@ -39,6 +41,20 @@ interface AppUiHost {
      * [artistName], for Home's Top Picks. Null as for [releaseMotion].
      */
     suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? = null
+
+    /**
+     * Like everywhere (Spotishit-style): every track row, the queue and
+     * typeahead draw a heart when the host can record it — Spotify Liked
+     * Songs when connected, the device Liked playlist for local files.
+     * Hosts without an account answer false and rows stay as they were.
+     */
+    @Composable
+    fun likeEnabled(song: Song): Boolean = false
+
+    @Composable
+    fun likeStatus(song: Song): LikeStatus = LikeStatus.INDIFFERENT
+
+    fun toggleLike(song: Song) {}
 }
 
 object AppUi {

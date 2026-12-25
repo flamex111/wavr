@@ -41,6 +41,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NorthWest
@@ -905,6 +907,35 @@ private fun TypeaheadSongRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            // Like everywhere: heart on typeahead rows too.
+            if (com.music.wavr.ui.AppUi.host.likeEnabled(song)) {
+                val liked = com.music.wavr.ui.AppUi.host.likeStatus(song) ==
+                    com.music.wavr.data.model.LikeStatus.LIKE
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clickable { com.music.wavr.ui.AppUi.host.toggleLike(song) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (liked) {
+                            Icons.Rounded.Favorite
+                        } else {
+                            Icons.Rounded.FavoriteBorder
+                        },
+                        contentDescription = stringResource(
+                            if (liked) Res.string.remove_from_liked else Res.string.like,
+                        ),
+                        tint = if (liked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }

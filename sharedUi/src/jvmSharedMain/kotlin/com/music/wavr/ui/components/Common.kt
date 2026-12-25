@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PlaylistAdd
@@ -664,6 +666,37 @@ private fun SongRowContent(
         if (trailing != null && !matching && !unavailable) {
             Spacer(Modifier.width(4.dp))
             trailing()
+        }
+        // Like everywhere: a heart on every row, Spotishit-style. Filled
+        // when liked; tapping toggles and saves to the account's Liked
+        // Songs at once (the host owns the write).
+        if (!matching && !unavailable && AppUi.host.likeEnabled(song)) {
+            val liked = AppUi.host.likeStatus(song) ==
+                com.music.wavr.data.model.LikeStatus.LIKE
+            val haptics = rememberHaptics()
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        haptics.play(if (liked) Haptic.ToggleOff else Haptic.ToggleOn)
+                        AppUi.host.toggleLike(song)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = stringResource(
+                        if (liked) Res.string.remove_from_liked else Res.string.like,
+                    ),
+                    tint = if (liked) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        subtitleColor
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         // Same sheet the long-press opens, for anyone who doesn't think to hold.
         if (onMore != null && !matching && !unavailable) {

@@ -39,11 +39,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1248,6 +1251,37 @@ private fun InlineQueueRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        // Like everywhere: heart on queue rows too.
+        if (!preview && selectionChecked == null &&
+            com.music.wavr.ui.AppUi.host.likeEnabled(song)
+        ) {
+            val liked = com.music.wavr.ui.AppUi.host.likeStatus(song) ==
+                com.music.wavr.data.model.LikeStatus.LIKE
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { com.music.wavr.ui.AppUi.host.toggleLike(song) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    if (liked) {
+                        Icons.Rounded.Favorite
+                    } else {
+                        Icons.Rounded.FavoriteBorder
+                    },
+                    contentDescription = stringResource(
+                        if (liked) Res.string.remove_from_liked else Res.string.like,
+                    ),
+                    tint = if (liked) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.White.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
         when {
             selectionChecked != null -> Spacer(Modifier.width(24.dp))
