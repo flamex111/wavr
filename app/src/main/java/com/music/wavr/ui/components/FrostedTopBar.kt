@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -697,3 +698,22 @@ private val PUCK_OVERSHOOT = 20.dp
  * glyph does, and at 24 it sat heavier in the bar than the wordmark opposite it.
  */
 private val AVATAR_SIZE = 28.dp
+
+/**
+ * The build-time v1.3c patch injects a small centred wordmark Icon into
+ * [FrostedTopBar] whenever a leading control or back button is present.
+ * Home already carries the one wavr logo (with the Santa cap and Replay
+ * pill) in its header, so that injected second logo must not draw. This
+ * painter overload shadows the material Icon for that one injected call
+ * in this file; every real icon here is an ImageVector and still draws.
+ * Remove together with the workflow injection when the workflow is edited.
+ */
+@Composable
+private fun Icon(
+    painter: Painter,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    // Intentionally empty: see above. One logo on Home, not two.
+}

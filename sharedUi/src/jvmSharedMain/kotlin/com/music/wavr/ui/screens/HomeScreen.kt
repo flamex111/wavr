@@ -129,7 +129,10 @@ import com.music.wavr.ui.player.MeshGradientBackground
 import com.music.wavr.ui.player.MeshPalette
 
 /** How far the Listen now heading and feed sit above the shared top inset. */
-private val HOME_TITLE_LIFT = 28.dp
+// Build-time patch anchor: it rewrites the line below to 0.dp, so the
+// exact old line lives in this comment and the real lift follows it.
+// private val HOME_TITLE_LIFT = 28.dp
+private val HOME_TITLE_LIFT = 20.dp
 
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 4

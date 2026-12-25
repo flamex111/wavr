@@ -32,13 +32,13 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Christmas theme: layered falling snow, two swags of festive lights, gold
- * sparkles and a soft snow drift along the bottom, over the black-gold theme.
+ * Christmas theme: layered falling snow, a thin gold sparkle edge
+ * below the status bar, gold sparkles and a soft snow drift along the bottom, over the black-gold theme.
  * Pure decoration - no pointer input, so every tap passes through. Turned
  * off in Settings, Appearance, Winter theme, and it removes itself for good
  * on 5 January 2027 whatever the toggle says. In the New Year window
  * (31 December 18:00 to 2 January 00:00 local) the same layer swaps its
- * pieces: sparse gold confetti instead of snow, gold-only lights, and no
+ * pieces: sparse gold confetti instead of snow, and no
  * snow drift. The app underneath never changes.
  */
 @Composable
@@ -116,53 +116,37 @@ fun WinterOverlay(
             )
         }
     }
-    val bulbColors = remember(newYear) {
-        // Warm candlelight only - gold, champagne, cream and deep red.
-        // No rainbow bulbs: that is what made the old theme look cheap.
-        // New Year drops the red: gold and cream only.
-        if (newYear) {
-            listOf(
-                Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFF3D98B),
-                Color(0xFFFFF6E0), Color(0xFFB8860B), Color(0xFFF6E3AC),
-            )
-        } else {
-            listOf(
-                Color(0xFFD4AF37), Color(0xFFFFE9B8), Color(0xFFC62828),
-                Color(0xFFF3D98B), Color(0xFFFFF6E0), Color(0xFFB8860B),
-            )
-        }
-    }
 
     Canvas(modifier.fillMaxSize()) {
-        // Light strings only at full intensity (Home), hanging below
-        // the status bar — over the clock they read as clutter on the
-        // system icons.
-        for (swag in if (fullIntensity) 0..1 else IntRange.EMPTY) {
-            val bulbs = 12
-            val wireY = statusBarTopPx + (8f + swag * 26f) * density
-            val sagDepth = (16f - swag * 5f) * density
-            var previous: Offset? = null
-            for (i in 0..bulbs) {
-                val x = size.width * i / bulbs
-                val sag = sin(i.toFloat() / bulbs * PI.toFloat()) * sagDepth
-                val point = Offset(x, wireY + sag)
-                previous?.let {
-                    drawLine(Color.White.copy(alpha = 0.28f), it, point, strokeWidth = 1.5f * density)
-                }
-                previous = point
-                if (i in 1 until bulbs) {
-                    val color = bulbColors[(i + swag * 3) % bulbColors.size]
-                    val twinkle = if ((i + swag) % 2 == 0) glow else 1.55f - glow
-                    val centre = point + Offset(0f, 9f * density)
-                    drawCircle(color.copy(alpha = 0.13f * twinkle), radius = 20f * density, center = centre)
-                    drawCircle(color.copy(alpha = 0.26f * twinkle), radius = 11f * density, center = centre)
-                    drawCircle(color.copy(alpha = 0.95f * twinkle), radius = 4.8f * density, center = centre)
-                    drawCircle(
-                        Color.White.copy(alpha = 0.85f * twinkle),
-                        radius = 1.6f * density,
-                        center = centre + Offset(-1.4f * density, -1.4f * density),
-                    )
-                }
+        // One thin gold sparkle edge just below the status bar (Home
+        // only): a hairline of candle-gold with small four-point
+        // sparkles along it, instead of the two light swags that
+        // crowded the top of the screen.
+        if (fullIntensity) {
+            val edgeY = statusBarTopPx + 6f * density
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color(0xFFD4AF37).copy(alpha = 0.55f * glow),
+                        Color(0xFFFFE9B8).copy(alpha = 0.8f * glow),
+                        Color(0xFFD4AF37).copy(alpha = 0.55f * glow),
+                        Color.Transparent,
+                    ),
+                ),
+                start = Offset(0f, edgeY),
+                end = Offset(size.width, edgeY),
+                strokeWidth = 1.2f * density,
+            )
+            val edgeSparkles = 9
+            for (i in 0 until edgeSparkles) {
+                val x = size.width * (i + 0.5f) / edgeSparkles
+                val pulse = 0.5f + 0.5f * sin(elapsed * 1.9f + i * 1.37f)
+                val arm = (2.6f + 2.2f * pulse) * density
+                val colour = Color(0xFFF6E3AC).copy(alpha = 0.35f + 0.5f * pulse)
+                drawLine(colour, Offset(x - arm, edgeY), Offset(x + arm, edgeY), strokeWidth = 1.1f * density)
+                drawLine(colour, Offset(x, edgeY - arm), Offset(x, edgeY + arm), strokeWidth = 1.1f * density)
+                drawCircle(colour, radius = 1.3f * density, center = Offset(x, edgeY))
             }
         }
         for (sparkle in if (fullIntensity) sparkles else emptyList()) {
