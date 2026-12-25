@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
@@ -97,16 +98,16 @@ fun WinterOverlay(
         List(when {
             !fullIntensity -> 20
             newYear -> 40
-            else -> 42
+            else -> 26
         }) { index ->
             val layer = index % 3
             Flake(
                 x = random.nextFloat(),
                 y = random.nextFloat(),
                 radius = when (layer) {
-                    0 -> 0.6f + random.nextFloat() * 0.7f
-                    1 -> 1.0f + random.nextFloat() * 0.8f
-                    else -> 1.5f + random.nextFloat() * 0.8f
+                    0 -> 0.45f + random.nextFloat() * 0.55f
+                    1 -> 0.75f + random.nextFloat() * 0.6f
+                    else -> 1.1f + random.nextFloat() * 0.6f
                 },
                 speed = 0.035f + layer * 0.022f + random.nextFloat() * 0.045f,
                 sway = random.nextFloat() * (2f * PI.toFloat()),
@@ -257,17 +258,17 @@ fun SnowCap(modifier: Modifier = Modifier) {
     val resting = remember {
         FloatArray(columns) { i ->
             val x = i.toFloat() / (columns - 1)
-            val ends = (1f - x * 2f).let { it * it } // 1 at ends, 0 centre
-            // Taper to nothing at the extreme ends so the pile rounds
-            // off following the pill's corner radius — no square slab
-            // corners (Krishna tester verdict, 2026-12-26).
-            val taper = minOf(x, 1f - x).let { (it / 0.09f).coerceIn(0f, 1f) }
-            val smooth = taper * taper * (3f - 2f * taper)
-            // Green-line profile (Krishna 2026-12-26): thick mound
-            // left of centre, a dip, then a long lower mound right.
-            val leftMound = kotlin.math.exp(-((x - 0.22f) * (x - 0.22f)) / 0.018f) * 0.52f
-            val rightMound = kotlin.math.exp(-((x - 0.72f) * (x - 0.72f)) / 0.055f) * 0.34f
-            (0.16f + leftMound + rightMound + sin(x * 19f) * 0.03f) * smooth
+            // Claude video profile (Krishna 2026-12-26, 'aisa hi
+            // phone pe kr'): a thick high rounded mound at the left
+            // end, dipping through a thin wavy middle, then a low
+            // gentle layer tapering to a thin point at the right.
+            val leftMound = kotlin.math.exp(-((x - 0.14f) * (x - 0.14f)) / 0.012f) * 0.72f
+            val rightLayer = kotlin.math.exp(-((x - 0.68f) * (x - 0.68f)) / 0.07f) * 0.22f
+            val taperLeft = (x / 0.055f).coerceIn(0f, 1f)
+            val smoothLeft = taperLeft * taperLeft * (3f - 2f * taperLeft)
+            val taperRight = ((1f - x) / 0.10f).coerceIn(0.18f, 1f)
+            (0.22f + leftMound + rightLayer + sin(x * 17f) * 0.025f) *
+                smoothLeft * taperRight
         }
     }
     val depth = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
@@ -278,7 +279,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
     val brushTarget = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
     val particles = remember { mutableStateListOf<SnowParticle>() }
     // Brushed snow fills back with a smooth visible animation,
-    // full in about 11 seconds (Krishna 2026-12-26: 'aur faster
+    // full in about 6 seconds (Krishna 2026-12-26: 'aur faster
     // bhade barf', 'bharne ka animation ho'). Frame-driven so the
     // mounds rise gradually, never pop in steps.
     LaunchedEffect(Unit) {
@@ -287,13 +288,18 @@ fun SnowCap(modifier: Modifier = Modifier) {
             withFrameMillis { frameMs ->
                 if (lastFrameMs != 0L) {
                     val dtSec = (frameMs - lastFrameMs) / 1000f
-                    val grow = 0.06f * dtSec
+                    // Fill back fast like the Claude video: full in
+                    // about 6 seconds, mounds visibly rising.
+                    val grow = 0.15f * dtSec
                     for (i in depth.indices) {
+                        if (brushTarget[i] < resting[i]) {
+                            brushTarget[i] = minOf(resting[i], brushTarget[i] + grow)
+                        }
                         if (depth[i] > brushTarget[i]) {
                             // Smooth lowering under the finger.
                             depth[i] = maxOf(brushTarget[i], depth[i] - 2.4f * dtSec)
-                        } else if (depth[i] < resting[i]) {
-                            depth[i] = minOf(resting[i], depth[i] + grow)
+                        } else if (depth[i] < brushTarget[i]) {
+                            depth[i] = minOf(brushTarget[i], depth[i] + 0.35f * dtSec)
                         }
                     }
                     // Falling brushed-off snow.
@@ -302,7 +308,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
                         val p = iter.next()
                         p.life -= dtSec
                         if (p.life <= 0f) { iter.remove(); continue }
-                        p.vy += 260f * dtSec
+                        p.vy += 540f * dtSec
                         p.x += p.vx * dtSec
                         p.y += p.vy * dtSec
                     }
@@ -314,12 +320,36 @@ fun SnowCap(modifier: Modifier = Modifier) {
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(11.dp)
+            .height(72.dp)
+            // Report only the 19dp mound strip to the parent so the
+            // tall fall-space canvas never expands the pill's box or
+            // shifts the menu circles; drawing and the brush strip
+            // still use the full canvas, touches below the strip
+            // pass through to the pill.
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, 19.dp.roundToPx()) {
+                    placeable.place(0, 0)
+                }
+            }
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
+                        // The canvas extends below the pill only so
+                        // brushed flakes can fall past it (Claude
+                        // video). A touch starting below the mound
+                        // strip is never ours: wait it out without
+                        // consuming so pill taps/gestures work.
+                        if (down.position.y > 29.dp.toPx()) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                            }
+                            continue
+                        }
                         var brushing = false
                         var totalX = 0f
                         var totalY = 0f
@@ -351,19 +381,19 @@ fun SnowCap(modifier: Modifier = Modifier) {
                                     }
                                 }
                                 // Scatter a few flakes off the mound.
-                                repeat(3) {
+                                repeat(6) {
                                     particles.add(
                                         SnowParticle(
-                                            x = change.position.x + Random.nextFloat() * 14f - 7f,
-                                            y = change.position.y,
-                                            vx = Random.nextFloat() * 90f - 45f,
-                                            vy = -Random.nextFloat() * 35f,
-                                            radius = 1.2f + Random.nextFloat() * 1.8f,
-                                            life = 0.45f + Random.nextFloat() * 0.35f,
+                                            x = change.position.x + Random.nextFloat() * 22f - 11f,
+                                            y = 19.dp.toPx() * (1f - depth[centre.coerceIn(depth.indices)]),
+                                            vx = Random.nextFloat() * 220f - 110f,
+                                            vy = -Random.nextFloat() * 55f,
+                                            radius = 1.4f + Random.nextFloat() * 2.6f,
+                                            life = 0.9f + Random.nextFloat() * 0.5f,
                                         ),
                                     )
                                 }
-                                while (particles.size > 90) particles.removeAt(0)
+                                while (particles.size > 240) particles.removeAt(0)
                             }
                         }
                     }
@@ -371,7 +401,9 @@ fun SnowCap(modifier: Modifier = Modifier) {
             },
     ) {
         val w = size.width
-        val h = size.height
+        // Mound zone: top 19dp. The rest of the canvas hangs below
+        // the pill purely as fall space for brushed-off flakes.
+        val h = 19.dp.toPx()
         val step = w / (columns - 1)
         val cap = Path().apply {
             moveTo(0f, h)
@@ -404,8 +436,8 @@ fun SnowCap(modifier: Modifier = Modifier) {
             brush = Brush.verticalGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.98f),
-                    Color(0xFFF4F7FF).copy(alpha = 0.96f),
-                    Color.White.copy(alpha = 0.72f),
+                    Color(0xFFE8EDF3).copy(alpha = 0.97f),
+                    Color(0xFFD9E0E9).copy(alpha = 0.95f),
                 ),
                 startY = 0f,
                 endY = h,
