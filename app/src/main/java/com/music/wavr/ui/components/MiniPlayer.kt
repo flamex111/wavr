@@ -571,13 +571,15 @@ fun MiniPlayer(
             }
         }
     }
-    // Settled snow on the pill's top edge, overflowing above it and
-    // outside the pill clip (Christmas layer, auto-off 2027-01-05).
-    // Decoration only: no pointer input, menu circles untouched.
+    // Settled, brushable snow on the pill's top edge, overflowing
+    // above it and outside the pill clip (Christmas layer, auto-off
+    // 2027-01-05). Sideways finger drag wipes it; taps and the menu
+    // circles below are untouched.
     SnowCap(
         Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-9).dp)
+            .offset(y = (-14).dp)
+            .padding(horizontal = 6.dp)
             .zIndex(1f),
     )
     }

@@ -346,6 +346,13 @@ private fun GlassNowPlaying(
     val glyphSlot = if (isInline) 32.dp else 40.dp
     val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE
 
+    // Outer box, unclipped: the settled snow must overflow above the
+    // pill. Inside the pill box it was clipped twice over — by the
+    // accessory modifier's clip(accessoryShape) and by liquidGlass's
+    // drawBackdrop shape — so no snow ever showed (1.12.4). The pill
+    // box below keeps every gesture, the glass and the clip; the snow
+    // is its sibling here, outside both clips.
+    Box {
     Box(
         // Inline, the accessory is stretched to the row's height by the tab bar
         // (`fillMaxHeight` on a row measured at IntrinsicSize.Max), and this row
@@ -500,15 +507,18 @@ private fun GlassNowPlaying(
                 }
             }
         }
-        // Settled snow on the pill's top edge, overflowing above it
-        // (Claude-style, Krishna 2026-12-25). Christmas layer only,
-        // auto-off 2027-01-05; decoration only, no pointer input.
-        SnowCap(
-            Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-9).dp)
-                .zIndex(1f),
-        )
+    }
+    // Settled, brushable snow on the pill's top edge, overflowing
+    // above it (Claude-style, Krishna 2026-12-25/26). Sibling of the
+    // clipped pill box, never inside it. Christmas layer only,
+    // auto-off 2027-01-05.
+    SnowCap(
+        Modifier
+            .align(Alignment.TopCenter)
+            .offset(y = (-14).dp)
+            .padding(horizontal = 6.dp)
+            .zIndex(1f),
+    )
     }
 }
 

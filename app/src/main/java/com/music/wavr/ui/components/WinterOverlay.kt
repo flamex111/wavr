@@ -7,6 +7,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +65,7 @@ fun WinterOverlay(
     // `* density` in the draw block.
     val localDensity = LocalDensity.current
     val statusBarTopPx = WindowInsets.statusBars.getTop(localDensity).toFloat()
-    val flakeAlphaScale = if (fullIntensity) 1f else 0.5f
+    val flakeAlphaScale = if (fullIntensity) 0.55f else 0.3f
     var elapsed by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         val start = withFrameMillis { it }
@@ -89,28 +94,28 @@ fun WinterOverlay(
     val flakes = remember(fullIntensity, newYear) {
         val random = Random(20261225)
         List(when {
-            !fullIntensity -> 48
-            newYear -> 64
-            else -> 128
+            !fullIntensity -> 20
+            newYear -> 40
+            else -> 42
         }) { index ->
             val layer = index % 3
             Flake(
                 x = random.nextFloat(),
                 y = random.nextFloat(),
                 radius = when (layer) {
-                    0 -> 0.8f + random.nextFloat() * 1.1f
-                    1 -> 1.6f + random.nextFloat() * 1.6f
-                    else -> 2.8f + random.nextFloat() * 2.2f
+                    0 -> 0.6f + random.nextFloat() * 0.7f
+                    1 -> 1.0f + random.nextFloat() * 0.8f
+                    else -> 1.5f + random.nextFloat() * 0.8f
                 },
                 speed = 0.035f + layer * 0.022f + random.nextFloat() * 0.045f,
                 sway = random.nextFloat() * (2f * PI.toFloat()),
-                alpha = 0.16f + layer * 0.14f + random.nextFloat() * 0.26f,
+                alpha = 0.14f + layer * 0.10f + random.nextFloat() * 0.18f,
             )
         }.sortedBy { it.radius }
     }
     val sparkles = remember {
         val random = Random(20261224)
-        List(18) {
+        List(8) {
             Sparkle(
                 x = random.nextFloat(),
                 y = random.nextFloat() * 0.55f,
@@ -181,10 +186,10 @@ fun WinterOverlay(
                 }
                 continue
             }
-            if (flake.radius > 2.6f) {
+            if (flake.radius > 1.9f) {
                 drawCircle(
-                    Color.White.copy(alpha = flake.alpha * 0.22f * flakeAlphaScale),
-                    radius = flake.radius * 2.1f * density,
+                    Color.White.copy(alpha = flake.alpha * 0.10f * flakeAlphaScale),
+                    radius = flake.radius * 1.5f * density,
                     center = Offset(x, y),
                 )
             }
@@ -227,28 +232,100 @@ fun WinterOverlay(
 /**
  * Claude-style snow settled on a bar's top edge (Krishna, 2026-12-25):
  * soft uneven white piles, thicker mounds at both ends, a thin wavy
- * layer through the middle, a few tiny specks. Christmas layer only —
- * same 5 January 2027 auto-off as [WinterOverlay], gone in the New
- * Year window. Pure Canvas decoration: no pointer input, so taps,
- * text and buttons under it are untouched.
+ * layer through the middle. Christmas layer only — same 5 January 2027
+ * auto-off as [WinterOverlay], gone in the New Year window.
+ *
+ * Brushable (Krishna, 2026-12-26: "hath se htt jaye aisa"): a finger
+ * dragged sideways along the strip wipes the snow down where it passes;
+ * the piles then grow back slowly. Only a sideways drag is consumed —
+ * a plain tap is left unconsumed so the pill under the strip still
+ * expands, and a vertical pull still reaches the pill's own gestures.
+ * Play/next sit below the strip and are never covered.
+ *
+ * The caller must place this OUTSIDE any clip shaped like the pill:
+ * inside the glass accessory it was clipped to the pill shape and the
+ * overflow above the edge never drew (1.12.4).
  */
 @Composable
 fun SnowCap(modifier: Modifier = Modifier) {
     if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
     if (remember { isNewYearWindow() }) return
-    Canvas(modifier.fillMaxWidth().height(18.dp)) {
+    // Snow depth per column, 0..1 of the strip height. The resting
+    // profile is thick at both ends, thin and wavy through the middle.
+    val columns = 48
+    val resting = remember {
+        FloatArray(columns) { i ->
+            val x = i.toFloat() / (columns - 1)
+            val ends = (1f - x * 2f).let { it * it } // 1 at ends, 0 centre
+            0.34f + ends * 0.52f + sin(x * 19f) * 0.05f
+        }
+    }
+    val depth = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
+    // Brushed snow grows back over about a minute.
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(2_000)
+            for (i in depth.indices) {
+                if (depth[i] < resting[i]) depth[i] = minOf(resting[i], depth[i] + 0.03f)
+            }
+        }
+    }
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(26.dp)
+            .pointerInput(Unit) {
+                val slop = viewConfiguration.touchSlop
+                awaitPointerEventScope {
+                    while (true) {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var brushing = false
+                        var totalX = 0f
+                        var totalY = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) break
+                            val delta = change.positionChange()
+                            totalX += delta.x
+                            totalY += delta.y
+                            if (!brushing &&
+                                kotlin.math.abs(totalX) > slop &&
+                                kotlin.math.abs(totalX) > kotlin.math.abs(totalY) * 1.4f
+                            ) {
+                                brushing = true
+                            }
+                            if (brushing) {
+                                change.consume()
+                                // Wipe a soft brush-width of columns down
+                                // to a thin film where the finger passes.
+                                val centre = (change.position.x / size.width * columns).toInt()
+                                for (i in (centre - 3)..(centre + 3)) {
+                                    if (i in depth.indices) {
+                                        val fall = 1f - kotlin.math.abs(i - centre) / 4f
+                                        depth[i] = minOf(depth[i], 0.06f + (1f - fall) * 0.16f)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+    ) {
         val w = size.width
         val h = size.height
-        // Snow surface: high mounds at the ends, dipping thin and
-        // wavy through the middle, like snow that settled on a ledge.
+        val step = w / (columns - 1)
         val cap = Path().apply {
             moveTo(0f, h)
-            lineTo(0f, h * 0.42f)
-            cubicTo(w * 0.04f, h * 0.08f, w * 0.10f, h * 0.10f, w * 0.16f, h * 0.34f)
-            cubicTo(w * 0.24f, h * 0.58f, w * 0.32f, h * 0.52f, w * 0.42f, h * 0.60f)
-            cubicTo(w * 0.50f, h * 0.66f, w * 0.56f, h * 0.54f, w * 0.65f, h * 0.58f)
-            cubicTo(w * 0.74f, h * 0.62f, w * 0.80f, h * 0.40f, w * 0.87f, h * 0.26f)
-            cubicTo(w * 0.93f, h * 0.10f, w * 0.97f, h * 0.12f, w, h * 0.38f)
+            for (i in 0 until columns) {
+                val x = i * step
+                val y = h * (1f - depth[i].coerceIn(0f, 1f))
+                if (i == 0) lineTo(x, y) else {
+                    val prevX = (i - 1) * step
+                    val prevY = h * (1f - depth[i - 1].coerceIn(0f, 1f))
+                    quadraticBezierTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
+                }
+            }
             lineTo(w, h)
             close()
         }
@@ -257,22 +334,23 @@ fun SnowCap(modifier: Modifier = Modifier) {
             brush = Brush.verticalGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.98f),
-                    Color(0xFFF4F7FF).copy(alpha = 0.94f),
-                    Color.White.copy(alpha = 0.55f),
+                    Color(0xFFF4F7FF).copy(alpha = 0.96f),
+                    Color.White.copy(alpha = 0.72f),
                 ),
                 startY = 0f,
                 endY = h,
             ),
         )
-        // Tiny settled specks on the mounds.
-        val specks = listOf(0.06f, 0.13f, 0.30f, 0.48f, 0.70f, 0.90f, 0.96f)
-        for ((i, fx) in specks.withIndex()) {
-            drawCircle(
-                Color.White.copy(alpha = 0.85f),
-                radius = (0.9f + (i % 3) * 0.45f) * density,
-                center = Offset(w * fx, h * (0.30f + (i % 2) * 0.14f)),
-            )
+        // A bright rim along the surface so the pile reads against
+        // both dark cards and the pill's own artwork colours.
+        val rim = Path().apply {
+            for (i in 0 until columns) {
+                val x = i * step
+                val y = h * (1f - depth[i].coerceIn(0f, 1f))
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
         }
+        drawPath(rim, color = Color.White, style = Stroke(width = 1.6f * density))
     }
 }
 
