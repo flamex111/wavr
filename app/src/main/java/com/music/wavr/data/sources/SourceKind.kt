@@ -217,7 +217,7 @@ enum class SourceKind(
         label = "Official video",
         detail = "Audio fallback at Opus up to about 171 kbps, and the official " +
             "music/lyrics video on convert. The catalogue is Spotify when connected.",
-        labels = listOf("Lossy", "Official video", "Fallback"),
+        labels = listOf("Official video", "Fallback"),
         needsServer = false,
         canServeLossless = false,
         rank = 3,
