@@ -38,6 +38,7 @@ import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlin.random.Random
 
 /**
  * Christmas theme: layered falling snow, a thin gold sparkle edge
@@ -270,6 +271,12 @@ fun SnowCap(modifier: Modifier = Modifier) {
         }
     }
     val depth = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
+    // Brush target per column: brushing lowers the target and the
+    // mound eases down to it instead of vanishing instantly, while
+    // snow particles scatter and fall where the finger passes
+    // (Krishna 2026-12-26: 'hatane ka bhi acha sa').
+    val brushTarget = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
+    val particles = remember { mutableStateListOf<SnowParticle>() }
     // Brushed snow fills back with a smooth visible animation,
     // full in about 11 seconds (Krishna 2026-12-26: 'aur faster
     // bhade barf', 'bharne ka animation ho'). Frame-driven so the
@@ -282,9 +289,22 @@ fun SnowCap(modifier: Modifier = Modifier) {
                     val dtSec = (frameMs - lastFrameMs) / 1000f
                     val grow = 0.06f * dtSec
                     for (i in depth.indices) {
-                        if (depth[i] < resting[i]) {
+                        if (depth[i] > brushTarget[i]) {
+                            // Smooth lowering under the finger.
+                            depth[i] = maxOf(brushTarget[i], depth[i] - 2.4f * dtSec)
+                        } else if (depth[i] < resting[i]) {
                             depth[i] = minOf(resting[i], depth[i] + grow)
                         }
+                    }
+                    // Falling brushed-off snow.
+                    val iter = particles.listIterator()
+                    while (iter.hasNext()) {
+                        val p = iter.next()
+                        p.life -= dtSec
+                        if (p.life <= 0f) { iter.remove(); continue }
+                        p.vy += 260f * dtSec
+                        p.x += p.vx * dtSec
+                        p.y += p.vy * dtSec
                     }
                 }
                 lastFrameMs = frameMs
@@ -324,9 +344,26 @@ fun SnowCap(modifier: Modifier = Modifier) {
                                 for (i in (centre - 3)..(centre + 3)) {
                                     if (i in depth.indices) {
                                         val fall = 1f - kotlin.math.abs(i - centre) / 4f
-                                        depth[i] = minOf(depth[i], 0.06f + (1f - fall) * 0.16f)
+                                        brushTarget[i] = minOf(
+                                            brushTarget[i],
+                                            0.06f + (1f - fall) * 0.16f,
+                                        )
                                     }
                                 }
+                                // Scatter a few flakes off the mound.
+                                repeat(3) {
+                                    particles.add(
+                                        SnowParticle(
+                                            x = change.position.x + Random.nextFloat() * 14f - 7f,
+                                            y = change.position.y,
+                                            vx = Random.nextFloat() * 90f - 45f,
+                                            vy = -Random.nextFloat() * 35f,
+                                            radius = 1.2f + Random.nextFloat() * 1.8f,
+                                            life = 0.45f + Random.nextFloat() * 0.35f,
+                                        ),
+                                    )
+                                }
+                                while (particles.size > 90) particles.removeAt(0)
                             }
                         }
                     }
@@ -384,8 +421,25 @@ fun SnowCap(modifier: Modifier = Modifier) {
             }
         }
         drawPath(rim, color = Color.White, style = Stroke(width = 1.1f * density))
+        // Brushed-off flakes falling and fading.
+        for (p in particles) {
+            drawCircle(
+                color = Color.White.copy(alpha = (p.life * 1.6f).coerceIn(0f, 0.95f)),
+                radius = p.radius * density,
+                center = Offset(p.x, p.y),
+            )
+        }
     }
 }
+
+private class SnowParticle(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    val radius: Float,
+    var life: Float,
+)
 
 private data class Flake(
     val x: Float,
