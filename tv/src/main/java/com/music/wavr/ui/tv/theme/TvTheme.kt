@@ -80,25 +80,25 @@ data class TvColorPalette(
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TvDarkPalette = TvColorPalette(
-    accentRed = Color(0xFFFFFFFF),
+    accentRed = Color(0xFFD6C39A),
     accentRedGlow = Color(0x66FFFFFF),
     accentPink = Color(0xFFE5E5EA),
     accentPurple = Color(0xFFD1D1D6),
-    accentBlue = Color(0xFF0A84FF),
+    accentBlue = Color(0xFFD6C39A),
 
     background = Color(0xFF08080B),
     backgroundElevated = Color(0xFF101015),
     surface = Color(0xFF17171E),
     surfaceVariant = Color(0xFF22222C),
     surfaceFocused = Color(0xFF323242),
-    surfaceSelected = Color(0xFF38151D),
+    surfaceSelected = Color(0xFF2E2716),
 
     textPrimary = Color(0xFFFFFFFF),
     textSecondary = Color(0xFFA0A0AB),
     textMuted = Color(0xFF6E6E7A),
 
     borderSubtle = Color(0xFF282834),
-    borderFocused = Color(0xFFFFFFFF),
+    borderFocused = Color(0xFFD6C39A),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xCC000000),
@@ -121,11 +121,11 @@ val TvDarkPalette = TvColorPalette(
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TvOledPalette = TvColorPalette(
-    accentRed = Color(0xFFFFFFFF),
+    accentRed = Color(0xFFD6C39A),
     accentRedGlow = Color(0x66FFFFFF),
     accentPink = Color(0xFFE5E5EA),
     accentPurple = Color(0xFFD1D1D6),
-    accentBlue = Color(0xFF0A84FF),
+    accentBlue = Color(0xFFD6C39A),
 
     background = Color(0xFF000000),
     backgroundElevated = Color(0xFF080808),
@@ -139,7 +139,7 @@ val TvOledPalette = TvColorPalette(
     textMuted = Color(0xFF666670),
 
     borderSubtle = Color(0xFF1A1A1A),
-    borderFocused = Color(0xFFFFFFFF),
+    borderFocused = Color(0xFFD6C39A),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xFA000000),
@@ -183,7 +183,7 @@ val TvMidnightPalette = TvColorPalette(
     textMuted = Color(0xFF657595),
 
     borderSubtle = Color(0xFF1E2E50),
-    borderFocused = Color(0xFFFFFFFF),
+    borderFocused = Color(0xFFD6C39A),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xCC000000),

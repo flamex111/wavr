@@ -76,7 +76,6 @@ import com.music.wavr.ui.tv.dialogs.TvAccountDialog
 import com.music.wavr.ui.tv.dialogs.TvUpdateDialog
 import com.music.wavr.ui.tv.player.TvNowPlayingScreen
 import com.music.wavr.ui.tv.screens.TvDetailScreen
-import com.music.wavr.ui.tv.screens.TvExploreScreen
 import com.music.wavr.ui.tv.screens.TvHomeScreen
 import com.music.wavr.ui.tv.screens.TvLibraryScreen
 import com.music.wavr.ui.tv.screens.TvSearchScreen
@@ -88,7 +87,6 @@ import kotlinx.coroutines.delay
 /** The tabs of the top bar. Now Playing is a tab too, but it opens the player rather than a page. */
 enum class TvDestination(val label: String) {
     HOME("Home"),
-    EXPLORE("Explore"),
     LIBRARY("Library"),
     SEARCH("Search"),
     SETTINGS("Settings"),
@@ -471,12 +469,6 @@ private fun TvMainShell(
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
                             )
-                            TvDestination.EXPLORE -> TvExploreScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                onNavigateToDetail = openDetail,
-                                onNavigateToNowPlaying = openNowPlaying,
-                            )
                             TvDestination.LIBRARY -> TvLibraryScreen(
                                 viewModel = viewModel,
                                 mediaController = mediaController,
@@ -544,13 +536,19 @@ private fun TvMainShell(
                     }
                     .onFocusChanged { barHasFocus = it.hasFocus },
             )
+            // Christmas snow layer, same as phone; decoration only, no
+            // pointer/focus input, removes itself on 5 January 2027.
+            com.music.wavr.ui.components.WinterOverlay(
+                modifier = Modifier.fillMaxSize().zIndex(11f),
+                fullIntensity = false,
+            )
         }
     }
 }
 
 /**
  * The Apple Music tvOS tab bar: a translucent capsule centred at the top holding
- * the four tabs and, at its end, Search and Settings. Home, Explore and Library
+ * the four tabs and, at its end, Search and Settings. Home and Library
  * switch as focus lands on them, the way tvOS tabs do; the rest act on select.
  */
 @Composable
@@ -612,7 +610,7 @@ private fun TvTopBar(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            listOf(TvDestination.HOME, TvDestination.EXPLORE, TvDestination.LIBRARY).forEach { tab ->
+            listOf(TvDestination.HOME, TvDestination.LIBRARY).forEach { tab ->
                 val interaction = remember { MutableInteractionSource() }
                 val focused by interaction.collectIsFocusedAsState()
                 LaunchedEffect(focused) {

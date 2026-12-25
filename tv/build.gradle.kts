@@ -160,11 +160,11 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.music.wavr.dev.tv"
-            resValue("string", "app_name", "Wavr TV")
+            resValue("string", "app_name", "wavr TV")
         }
         create("prod") {
             dimension = "env"
-            resValue("string", "app_name", "Wavr TV")
+            resValue("string", "app_name", "wavr TV")
         }
     }
 
