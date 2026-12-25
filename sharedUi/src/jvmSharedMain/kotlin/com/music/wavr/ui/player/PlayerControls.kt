@@ -2195,6 +2195,9 @@ private fun LosslessOrStats(
         nerdStats?.isHiQuality == true -> LosslessLabel(
             text = stringResource(Res.string.high_quality),
             animated = false,
+            // Yellow with the gold tick, Lossless-badge style (Krishna).
+            warning = true,
+            verified = true,
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             iconSize = 13.dp,
             modifier = modifier,
@@ -2233,6 +2236,9 @@ private fun LosslessOrStats(
         nerdStats?.isHiQuality == true -> LosslessLabel(
             text = stringResource(Res.string.high_quality),
             animated = false,
+            // Yellow with the gold tick, Lossless-badge style (Krishna).
+            warning = true,
+            verified = true,
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             // A Material glyph's own size is 24dp; the badge's are drawn small.
             iconSize = 13.dp,
@@ -2253,7 +2259,7 @@ private fun LosslessLabel(
     modifier: Modifier = Modifier,
     /** The verified seal: measured lossless, not merely claimed by a source. */
     verified: Boolean = false,
-    /** Amber warning tint: this copy is lossy and the badge says so. */
+    /** Yellow/gold tint: High quality badge (Krishna's design). */
     warning: Boolean = false,
     /** Fades the whole label in and out, for a state that is still in progress. */
     pulsing: Boolean = false,
