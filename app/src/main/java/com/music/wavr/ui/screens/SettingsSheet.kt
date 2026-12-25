@@ -2339,7 +2339,7 @@ fun SettingsScreen(
                 withLink(LinkAnnotation.Url("https://flamex111.github.io/wavr/", linkStyles)) {
                     append("Website")
                 }
-                append("\n~YouTube Music & Listen Together Backend")
+                append("\n~Listen Together Backend")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

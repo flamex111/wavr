@@ -52,7 +52,7 @@ class ConnectSessionCoordinator(
     private val clockElapsedMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val softwareVersion: String = "1.0.0",
-    private val displayName: String = "Spotishit",
+    private val displayName: String = "wavr",
     private val manufacturer: String = Build.MANUFACTURER.orEmpty(),
     private val model: String = Build.MODEL.orEmpty(),
     private val isModeEnabled: () -> Boolean = { true },
@@ -63,7 +63,7 @@ class ConnectSessionCoordinator(
         ConnectHttpClient(clientTokenClient = clientTokenClient, onAuthRejected = onRejected)
     },
     private val executor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
-        Thread(runnable, "SpotishitConnectCoord").apply { isDaemon = true }
+        Thread(runnable, "WavrConnectCoord").apply { isDaemon = true }
     },
     /**
      * True while the play count page (see `com.music.wavr.data.spotify.SpotifyPlayMirror`) holds the
@@ -789,7 +789,7 @@ class ConnectSessionCoordinator(
                 publishStatus()
                 return
             }
-            appendLog("playback moved to another device; pausing local Spotishit")
+            appendLog("playback moved to another device; pausing local wavr")
             if (activePlay?.lastPlaying == true) {
                 executeHostCommand(ConnectCommand(commandType = ConnectCommandType.PAUSE))
             }

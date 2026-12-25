@@ -45,7 +45,7 @@ class DealerWebSocket(
     val host: String,
     val accessToken: String,
     private val listener: DealerTransport.Listener,
-    private val userAgent: String = "SpotishitConnect/1.0.0",
+    private val userAgent: String = "wavr/1.0.0",
 ) : DealerTransport {
 
     @Volatile
