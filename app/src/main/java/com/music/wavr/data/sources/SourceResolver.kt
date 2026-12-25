@@ -617,18 +617,27 @@ object SourceResolver {
         // and the seam then landed mid-song rather than near its start. Raced,
         // the same swap happens inside a second.
         val upgradeStartedAt = System.currentTimeMillis()
-        val ranked = aboveOrLossless(active).filterNot { it.configId == servedBy }
-        // Lossless asked: only lossless-capable sources. Asking lossy ones too
-        // bought a lossy swap and then a whole second lossless pass under the
-        // same "Upgrading quality" badge — the badge outlived two lookups.
-        val asked = if (request is StreamRequest.Lossless) {
-            // NoteBurner AAC256 is asked too: it is not lossless, but it
-            // beats YouTube Opus and sits in the lossless order for exactly
-            // that fallback. worthSwapping still judges the gain, and a
-            // FLAC answer still wins via stopOnLossless/preferred.
-            ranked.filter { it.kind.canServeLossless || it.kind == SourceKind.NOTEBURNER }
-                .ifEmpty { ranked }
-        } else ranked
+        // Never exclude a lossless source as "already serving": the track
+        // may be playing Opus while servedBy names the source whose late
+        // copy was refused, and excluding Monochrome there left the manual
+        // upgrade asking only the captcha-backed pair (wgft, 1.12.3).
+        val ranked = aboveOrLossless(active)
+            .filterNot { it.configId == servedBy && !it.kind.isLossless }
+        // The upgrade list is the direct list — every enabled source above
+        // YouTube, Monochrome and JioSaavn included. Filtering to
+        // lossless-capable only made upgrade ask "Qobuz, Tidal" while
+        // direct asked "Monochrome, Qobuz, Tidal, JioSaavn", so with the
+        // broker pair in captcha backoff the upgrade gave up in 13ms
+        // while Monochrome held the FLAC (wgft, 1.12.3). waitForAll +
+        // stopOnLossless mean a fast JioSaavn 320 cannot cancel a slow
+        // Monochrome FLAC; worthSwapping still judges any lossy answer.
+        val asked = ranked
+        val disabledLossless = SourceRegistry.configs.value
+            .filter { it.kind.isLossless && !it.enabled }
+            .map { it.kind.label }
+        if (disabledLossless.isNotEmpty()) {
+            TrackLog.d(TAG, "upgrade lookup: lossless source(s) switched off, not asked: $disabledLossless")
+        }
         TrackLog.d(TAG, "upgrade lookup start: '${target.title}' asking ${asked.joinToString { it.displayName }}")
         val (source, chosen) = bestAcross(
             asked,
@@ -644,7 +653,7 @@ object SourceResolver {
             // answer. Audio is already playing; give the upgrade race
             // room for a slow search plus probe retry. stopOnLossless
             // still ends it the moment FLAC lands.
-            timeoutMs = 40_000,
+            timeoutMs = 60_000,
         ) { candidate, stream ->
             worthSwapping(stream.format, playing).also { worth ->
                 // Named rather than skipped silently. This is the one refusal
