@@ -515,8 +515,8 @@ private fun GlassNowPlaying(
     SnowCap(
         Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-14).dp)
-            .padding(horizontal = 6.dp)
+            .offset(y = (-7).dp)
+            .padding(horizontal = 20.dp)
             .zIndex(1f),
     )
     }

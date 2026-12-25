@@ -257,7 +257,12 @@ fun SnowCap(modifier: Modifier = Modifier) {
         FloatArray(columns) { i ->
             val x = i.toFloat() / (columns - 1)
             val ends = (1f - x * 2f).let { it * it } // 1 at ends, 0 centre
-            0.34f + ends * 0.52f + sin(x * 19f) * 0.05f
+            // Taper to nothing at the extreme ends so the pile rounds
+            // off following the pill's corner radius — no square slab
+            // corners (Krishna tester verdict, 2026-12-26).
+            val taper = minOf(x, 1f - x).let { (it / 0.09f).coerceIn(0f, 1f) }
+            val smooth = taper * taper * (3f - 2f * taper)
+            (0.26f + ends * 0.5f + sin(x * 19f) * 0.04f) * smooth
         }
     }
     val depth = remember { mutableStateListOf<Float>().apply { addAll(resting.toList()) } }
@@ -273,7 +278,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(26.dp)
+            .height(12.dp)
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitPointerEventScope {
@@ -326,9 +331,20 @@ fun SnowCap(modifier: Modifier = Modifier) {
                     quadraticBezierTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f)
                 }
             }
+            // Bottom edge follows the pill's top curve — lower at the
+            // ends where the corner falls away — and the caller
+            // overlaps it onto the pill, so the snow sits ON the edge
+            // with no floating gap.
             lineTo(w, h)
+            quadraticBezierTo(w / 2f, h * 0.72f, 0f, h)
             close()
         }
+        // Soft shadow where the pile meets the pill.
+        drawPath(
+            cap,
+            color = Color.Black.copy(alpha = 0.16f),
+            style = Stroke(width = 2.2f * density),
+        )
         drawPath(
             cap,
             brush = Brush.verticalGradient(
@@ -350,7 +366,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
                 if (i == 0) moveTo(x, y) else lineTo(x, y)
             }
         }
-        drawPath(rim, color = Color.White, style = Stroke(width = 1.6f * density))
+        drawPath(rim, color = Color.White, style = Stroke(width = 1.1f * density))
     }
 }
 
