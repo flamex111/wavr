@@ -79,7 +79,6 @@ import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Watch
@@ -2190,6 +2189,16 @@ private fun LosslessOrStats(
         // [nerdStats] exists there is something measured to show instead, so
         // only a genuinely unmeasured track — or a real race via
         // [stillRacing] — earns this label.
+        // Measured High quality shows even while a lossless search is
+        // still racing: hiding it behind "Upgrading Quality" made the
+        // 320 badge vanish after a JioSaavn swap (Krishna, 1.12.3).
+        nerdStats?.isHiQuality == true -> LosslessLabel(
+            text = stringResource(Res.string.high_quality),
+            animated = false,
+            iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
+            iconSize = 13.dp,
+            modifier = modifier,
+        )
         (stillRacing && nerdStats?.isLossless != true) ||
             (isLoading && losslessRequested && nerdStats == null) -> LosslessLabel(
             text = stringResource(Res.string.upgrading_quality),
@@ -2229,18 +2238,8 @@ private fun LosslessOrStats(
             iconSize = 13.dp,
             modifier = modifier,
         )
-        // Measured, and below High quality: say so in one word, with the
-        // warning tint, rather than leaving a blank the listener reads as
-        // lossless. Only once something was actually measured — an
-        // unmeasured track still gets no badge.
-        nerdStats != null -> LosslessLabel(
-            text = "Lossy",
-            animated = false,
-            warning = true,
-            iconPainter = rememberVectorPainter(Icons.Rounded.WarningAmber),
-            iconSize = 13.dp,
-            modifier = modifier,
-        )
+        // Plain lossy: no badge at all (Krishna, 2026-12-25 — no "Lossy"
+        // word on the player). High quality / Lossless / Hi-Res above stay.
         else -> {}
     }
 }
