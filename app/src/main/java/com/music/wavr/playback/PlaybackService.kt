@@ -257,16 +257,19 @@ const val ACTION_UPGRADE_QUALITY = "com.music.wavr.action.UPGRADE_QUALITY"
  * a deliberate throttle from a search which failed to start.
  */
 internal class ManualUpgradeThrottle(private val cooldownMs: Long) {
-    private var lastAcceptedAtMs: Long? = null
+    // Per track, not global: asking on one song must not block the
+    // first hand ask on the next song (Ek Din Pyaar, 2026-12-25 —
+    // a 30s global cooldown ate every tap after the first).
+    private val lastAcceptedAtMs = HashMap<String, Long>()
 
     @Synchronized
-    fun tryAcquire(nowMs: Long): Long {
-        val previous = lastAcceptedAtMs
+    fun tryAcquire(mediaId: String, nowMs: Long): Long {
+        val previous = lastAcceptedAtMs[mediaId]
         if (previous != null) {
             val remaining = cooldownMs - (nowMs - previous)
             if (remaining > 0) return remaining
         }
-        lastAcceptedAtMs = nowMs
+        lastAcceptedAtMs[mediaId] = nowMs
         return 0L
     }
 }
@@ -6010,10 +6013,16 @@ class PlaybackService : MediaLibraryService() {
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
-        if (mediaId in upgradeExhaustedFor) return
+        if (mediaId in upgradeExhaustedFor) {
+            TrackLog.d("Wavr", "no upgrade look for $mediaId: exhausted this session", about = mediaId)
+            return
+        }
         val alreadyPending = QualityUpgrade.isPending(mediaId)
         val shelved = QualityUpgrade.shelvedFor(mediaId)
-        if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) return
+        if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) {
+            TrackLog.d("Wavr", "no upgrade look for $mediaId: couldStillUpgrade=false", about = mediaId)
+            return
+        }
         if (upgradeJob?.isActive == true && upgradeJob?.isCancelled != true) {
             // Already hunting for this track. One left over from a track the
             // queue has moved past is a different matter: it can only come
@@ -6159,7 +6168,7 @@ class PlaybackService : MediaLibraryService() {
             TrackLog.d("Wavr", "manual upgrade ignored for $mediaId: upgrade already running", about = mediaId)
             return
         }
-        val remaining = manualUpgradeThrottle.tryAcquire(SystemClock.elapsedRealtime())
+        val remaining = manualUpgradeThrottle.tryAcquire(mediaId, SystemClock.elapsedRealtime())
         if (remaining > 0) {
             TrackLog.d(
                 "Wavr",
@@ -6168,6 +6177,11 @@ class PlaybackService : MediaLibraryService() {
             )
             return
         }
+        // A hand ask also overrules the shelved-re-offer exhaustion
+        // verdict; without this the tap died silently in
+        // [lookForBetterCopy] and only the cooldown log remained.
+        upgradeExhaustedFor.remove(mediaId)
+        if (shelvedRetryFor == mediaId) shelvedRetryAtMs = 0L
         OriginalVersion.unpin(mediaId)
         // A manual retry is a request for the addon's state *now*. In
         // particular, do not replay a successful empty search cached while one
@@ -6177,6 +6191,16 @@ class PlaybackService : MediaLibraryService() {
         SourceRegistry.clearCompletedAddonTrackCalls()
         QualityUpgrade.askByHand(mediaId)
         TrackLog.d("Wavr", "upgrade asked for by hand for $mediaId", about = mediaId)
+        // Force-adopt so the search actually runs even when the
+        // automatic cache-adoption gates would refuse this track.
+        val uri = player.currentMediaItem?.localConfiguration?.uri
+        if (uri != null && !QualityUpgrade.isPending(mediaId)) {
+            QualityUpgrade.adoptByHand(
+                mediaId,
+                SourceResolver.targetIn(uri),
+                NerdStats.declaredFormat(mediaId),
+            )
+        }
         lookForBetterCopy(player)
     }
 
@@ -11716,7 +11740,7 @@ class PlaybackService : MediaLibraryService() {
         const val UPGRADE_MIN_REMAINING_MS = 20_000L
 
         /** Minimum interval between accepted listener-requested quality retries. */
-        const val MANUAL_UPGRADE_COOLDOWN_MS = 30_000L
+        const val MANUAL_UPGRADE_COOLDOWN_MS = 8_000L
 
         /** How often to recheck [CrossfadeController.isTransitioning] while an upgrade waits on one. */
         const val UPGRADE_CROSSFADE_POLL_MS = 250L

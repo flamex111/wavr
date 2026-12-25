@@ -45,7 +45,7 @@ data class StreamFormat(
 
     /**
      * The quality word on the source's claim alone ("Hi-Res Lossless" /
-     * "Lossless" / "High quality" / "Lossy"), for rows that have not
+     * "Lossless" / "High quality"), for rows that have not
      * played yet. The measured word is NerdStats.Snapshot.qualityWord;
      * a claim never carries the verified seal.
      */
@@ -55,7 +55,7 @@ data class StreamFormat(
             isLossless == true -> "Lossless"
             isDolbyAtmos -> "Dolby Atmos"
             (kbps ?: 0) >= 256 -> "High quality"
-            codec != null || (kbps ?: 0) > 0 -> "Lossy"
+            // No "Lossy" label anywhere (Krishna, 2026-12-25).
             else -> null
         }
 

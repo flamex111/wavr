@@ -157,7 +157,7 @@ object NerdStats {
 
         /**
          * The quality word for badges/labels (Spotishit naming):
-         * "Hi-Res Lossless", "Lossless", "High quality", "Lossy", or
+         * "Hi-Res Lossless", "Lossless", "High quality", or
          * null when nothing has been measured yet — the UI shows no
          * badge rather than a guessed one.
          */
@@ -167,7 +167,9 @@ object NerdStats {
                 isLossless -> "Lossless"
                 isDolbyAtmos -> "Dolby Atmos"
                 isHiQuality -> "High quality"
-                mimeType != null || (bitrateKbps ?: 0) > 0 -> "Lossy"
+                // Krishna (2026-12-25): no "Lossy" word on the player.
+                // A plain lossy stream shows no quality badge at all;
+                // Lossless / Hi-Res / High quality badges stay.
                 else -> null
             }
 

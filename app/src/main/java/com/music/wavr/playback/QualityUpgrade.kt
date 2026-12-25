@@ -827,6 +827,37 @@ object QualityUpgrade {
     }
 
     /**
+     * Manual "Upgrade quality" must always run a real search (Krishna,
+     * 2026-12-25, Ek Din Pyaar log: first hand ask logged, then only
+     * cooldown refusals — no search lines at all). The automatic gates
+     * ([couldStillUpgrade] / [adoptUnresolved]) can silently refuse a
+     * hand ask: cache-adoption needs the decoder format to already
+     * belong to this track, a substitute pin, a blank title, and so on.
+     * A hand ask overrules those verdicts, so it adopts the track
+     * directly as pending and [lookAgain] asks every lossless source
+     * (Monochrome included) from scratch.
+     */
+    fun adoptByHand(
+        mediaId: String,
+        target: TrackMatcher.Target,
+        playing: StreamFormat? = null,
+    ): Boolean {
+        if (pending.containsKey(mediaId)) return true
+        if (target.title.isBlank()) {
+            TrackLog.d(TAG, "manual upgrade for $mediaId cannot search: no title in queue row", about = mediaId)
+            return false
+        }
+        pending[mediaId] = Pending(target, inFlight = null, playing = playing)
+        NerdStats.onLosslessRaceStart(mediaId)
+        TrackLog.d(
+            TAG,
+            "manual upgrade adopted '${target.title}'; searching lossless sources now",
+            about = mediaId,
+        )
+        return true
+    }
+
+    /**
      * Abandons the second look for every track at once, because the player all
      * of it was about is gone.
      *
