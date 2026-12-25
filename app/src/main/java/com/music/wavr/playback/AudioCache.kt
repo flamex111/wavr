@@ -466,6 +466,21 @@ object AudioCache {
                 val rendition = QualityUpgrade.cacheTag(spec.uri)
                 when {
                     rendition != null -> "$videoId#$rendition"
+                    // A complete FLAC an earlier play upgraded to is the
+                    // best copy on disk: at a lossless tier it wins over
+                    // the cached lossy entry instead of sitting unread
+                    // under its #hifi key while the track re-resolves
+                    // and re-downloads the same lossless file. Complete
+                    // only, FLAC container only, never for the watch's
+                    // capped read.
+                    spec.uri.getQueryParameter(WATCH_READ_PARAM) == null &&
+                        SourceResolver.requestForNow() is StreamRequest.Lossless ->
+                        completeLosslessSibling(videoId)
+                            ?: if (SourceResolver.canSubstituteForYouTube()) {
+                                "$videoId#alt${atmosKeySuffix()}".let { completeSibling(videoId, it) ?: it }
+                            } else {
+                                completeSibling(videoId, videoId) ?: videoId
+                            }
                     SourceResolver.canSubstituteForYouTube() ->
                         "$videoId#alt${atmosKeySuffix()}".let { completeSibling(videoId, it) ?: it }
                     else -> completeSibling(videoId, videoId) ?: videoId
@@ -530,6 +545,21 @@ object AudioCache {
         if (isOffline()) return siblings.firstOrNull(::isComplete)
         if (preferred != videoId) return null
         return siblings.firstOrNull { key -> isComplete(key) && isKeptOrigin(key) }
+    }
+
+    /**
+     * The complete FLAC copy of [videoId] an earlier upgrade left under a
+     * `#hifi` key, or null. Complete and FLAC-container only: a partial
+     * upgrade rendition may be a different file next resolve and must
+     * never be finished by splicing, and a 320kbps AAC upgrade is not
+     * the lossless copy a lossless tier asked for.
+     */
+    private fun completeLosslessSibling(videoId: String): String? {
+        if (!::cache.isInitialized) return null
+        return cache.keys
+            .filter { it == "$videoId#hifi" || it.startsWith("$videoId#hifi-") }
+            .filter { isComplete(it) && containerOf(it)?.first == "flac" }
+            .maxByOrNull { key -> cache.getCachedSpans(key).sumOf { it.length } }
     }
 
     /**
@@ -1150,16 +1180,18 @@ object AudioCache {
      *
      *  - **Complete.** A whole entry is never written to again, so it can't
      *    become the mixed-file seam a partial one is.
-     *  - **Not an upgrade's rendition.** A `#hifi` entry is reached only
-     *    through the marked item that swapped it in, which no restored or
-     *    newly queued item carries — kept, it would sit on disk unread.
+     *  - **An upgrade's rendition only when it is a complete FLAC.**
+     *    [completeLosslessSibling] reaches it on the next lossless play,
+     *    so a whole FLAC is kept and replayed off disk; a partial or
+     *    lossy `#hifi` entry still goes, for the splice reason above.
      *  - **Audio, by its first bytes.** Tidal answers with a DASH manifest, and
      *    the XML lands under the track's own key; kept, the next play would
      *    read a manifest of expired segment URLs off disk as if it were the
      *    song. WebM, MP4 and FLAC pass, as [cachedContainerOf] reads them.
      */
     private fun keepsAddonCopy(key: String): Boolean =
-        !key.contains("#hifi") && isComplete(key) && containerOf(key) != null
+        isComplete(key) && containerOf(key) != null &&
+            (!key.contains("#hifi") || containerOf(key)?.first == "flac")
 
     /** The part of a cache key that names the track, before any `#rendition`; see [keyFactory]. */
     private fun cacheKeyBaseOf(mediaId: String): String =

@@ -11736,13 +11736,16 @@ class PlaybackService : MediaLibraryService() {
         const val FAR_BUFFER_BYTES = 96 * 1024 * 1024
 
         /**
-         * A short nudge backwards, and no more: this shares the byte ceiling
-         * above with the read-ahead it would otherwise starve. Ten seconds,
-         * not thirty — at Hi-Res rates thirty seconds of history is most of
-         * the ceiling (see [FAR_BUFFER_BYTES]), and seeking further back
-         * than this is a disk-cache read, not a network one.
+         * Thirty seconds of history: a seek back a little must not buffer.
+         * This shares the byte ceiling above, but at 96MB thirty seconds
+         * even at Hi-Res 4.6Mbit/s is ~17MB, leaving ample forward cushion.
+         * Seeking further back than this is a disk-cache read for the
+         * rendition that played those bytes — except the part before a
+         * lossless upgrade swapped in, which the FLAC entry never held;
+         * the wider window covers the nudge-back people actually make
+         * there too.
          */
-        const val BACK_BUFFER_MS = 10 * 1000
+        const val BACK_BUFFER_MS = 30 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500
