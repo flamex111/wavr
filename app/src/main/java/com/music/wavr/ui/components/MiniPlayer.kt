@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -395,9 +397,9 @@ fun MiniPlayer(
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val dotMatrix = playerTheme == PlayerTheme.DOT_MATRIX
     val shape = RoundedCornerShape(percent = 50)
+    Box(modifier = modifier.padding(horizontal = BAR_GUTTER)) {
     Box(
-        modifier = modifier
-            .padding(horizontal = BAR_GUTTER)
+        modifier = Modifier
             // Ahead of the surface, so a pull lifts the whole of it, frost and all.
             .miniPlayerGestures(
                 pull = pull,
@@ -568,10 +570,16 @@ fun MiniPlayer(
                 )
             }
         }
-        // Settled snow on the pill's top edge (Christmas layer,
-        // auto-off 2027-01-05). Decoration only: no pointer input,
-        // menu circles below untouched.
-        SnowCap(Modifier.align(Alignment.TopCenter))
+    }
+    // Settled snow on the pill's top edge, overflowing above it and
+    // outside the pill clip (Christmas layer, auto-off 2027-01-05).
+    // Decoration only: no pointer input, menu circles untouched.
+    SnowCap(
+        Modifier
+            .align(Alignment.TopCenter)
+            .offset(y = (-9).dp)
+            .zIndex(1f),
+    )
     }
 }
 
