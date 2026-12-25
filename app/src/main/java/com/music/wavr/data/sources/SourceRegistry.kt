@@ -47,8 +47,9 @@ data class SourceConfig(
      * has no bundled backend and stays off until its server link exists;
      * SoundCloud is switched on by the same one-time migration.
      */
-    val enabled: Boolean = !kind.isLossless &&
-        kind != SourceKind.NOTEBURNER && kind != SourceKind.SOUNDCLOUD,
+    // Lossless trio on by default (Krishna: all sources ON, no verify
+    // prompts); NoteBurner/SoundCloud stay off (no backend / search-only).
+    val enabled: Boolean = kind != SourceKind.NOTEBURNER && kind != SourceKind.SOUNDCLOUD,
     /**
      * The addon's `allowDownloads`, as its manifest last said. Stored rather
      * than asked each time so the answer is there without a request — see
@@ -185,13 +186,14 @@ object SourceRegistry {
         val monochromeDefaultOnDone = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V3, false)
         val builtInsOnDone = prefs.getBoolean(KEY_BUILT_INS_ON_V4, false)
         val losslessOnAgainDone = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V5, false)
+        val losslessOnV6Done = prefs.getBoolean(KEY_LOSSLESS_ALL_ON_V6, false)
         val after = sourcesForInit(
             stored,
             forceJioSaavnOff = !jioOptInMigrationDone,
             orderLosslessDefault = !losslessOrderDone,
             enableMonochromeDefault = !monochromeDefaultOnDone,
             enableBuiltInsDefault = !builtInsOnDone,
-            forceLosslessOn = !losslessOnAgainDone,
+            forceLosslessOn = !losslessOnAgainDone || !losslessOnV6Done,
         )
 
         // Publish state and the migration marker in one preferences edit. If a
@@ -200,7 +202,8 @@ object SourceRegistry {
         // opt-out had already happened and silently restore the old on state.
         publish(after, persist = false)
         if (after != stored || !jioOptInMigrationDone || !losslessOrderDone ||
-            !monochromeDefaultOnDone || !builtInsOnDone || !losslessOnAgainDone
+            !monochromeDefaultOnDone || !builtInsOnDone || !losslessOnAgainDone ||
+            !losslessOnV6Done
         ) {
             prefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
@@ -209,6 +212,7 @@ object SourceRegistry {
                 .putBoolean(KEY_LOSSLESS_ALL_ON_V3, true)
                 .putBoolean(KEY_BUILT_INS_ON_V4, true)
                 .putBoolean(KEY_LOSSLESS_ALL_ON_V5, true)
+                .putBoolean(KEY_LOSSLESS_ALL_ON_V6, true)
                 .apply()
         }
     }
@@ -833,6 +837,9 @@ object SourceRegistry {
     /** One-shot migration (1.11.87): lossless trio on again after a
      *  backup restore revived off configs with spent markers. */
     private const val KEY_LOSSLESS_ALL_ON_V5 = "lossless_all_on_v5"
+    /** One-shot migration v6 (1.12.4): trio on again — wgft log showed
+     * upgrade asking only Qobuz/Tidal with Monochrome off on device. */
+    private const val KEY_LOSSLESS_ALL_ON_V6 = "lossless_all_on_v6"
     private const val PREFIX = "src:"
     private const val SEPARATOR = "::"
 }
