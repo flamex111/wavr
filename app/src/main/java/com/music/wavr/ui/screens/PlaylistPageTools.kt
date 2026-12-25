@@ -83,12 +83,12 @@ fun Song.qualityRank(): Int = when {
     else -> 4
 }
 
-/** One-word quality for a file row: Lossless / Hi-Res Lossless / High quality / Lossy. */
+/** One-word quality for a file row; plain lossy shows nothing (no "Lossy" label). */
 fun Song.qualityWord(): String = when (qualityRank()) {
     0 -> "Hi-Res Lossless"
     1 -> "Lossless"
     2 -> "High quality"
-    else -> "Lossy"
+    else -> ""
 }
 
 /** Bytes on disk where the path is a plain file; 0 where it cannot be read. */
