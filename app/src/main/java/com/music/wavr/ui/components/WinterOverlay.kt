@@ -236,7 +236,7 @@ fun WinterOverlay(
 fun SnowCap(modifier: Modifier = Modifier) {
     if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
     if (remember { isNewYearWindow() }) return
-    Canvas(modifier.fillMaxWidth().height(14.dp)) {
+    Canvas(modifier.fillMaxWidth().height(18.dp)) {
         val w = size.width
         val h = size.height
         // Snow surface: high mounds at the ends, dipping thin and
@@ -256,9 +256,9 @@ fun SnowCap(modifier: Modifier = Modifier) {
             cap,
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.96f),
-                    Color(0xFFF4F7FF).copy(alpha = 0.88f),
-                    Color.White.copy(alpha = 0.25f),
+                    Color.White.copy(alpha = 0.98f),
+                    Color(0xFFF4F7FF).copy(alpha = 0.94f),
+                    Color.White.copy(alpha = 0.55f),
                 ),
                 startY = 0f,
                 endY = h,
