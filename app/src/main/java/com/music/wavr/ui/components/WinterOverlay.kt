@@ -15,7 +15,6 @@ import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.statusBars
@@ -262,12 +261,12 @@ fun SnowCap(modifier: Modifier = Modifier) {
             // phone pe kr'): a thick high rounded mound at the left
             // end, dipping through a thin wavy middle, then a low
             // gentle layer tapering to a thin point at the right.
-            val leftMound = kotlin.math.exp(-((x - 0.14f) * (x - 0.14f)) / 0.012f) * 0.72f
-            val rightLayer = kotlin.math.exp(-((x - 0.68f) * (x - 0.68f)) / 0.07f) * 0.22f
+            val leftMound = kotlin.math.exp(-((x - 0.14f) * (x - 0.14f)) / 0.012f) * 0.55f
+            val rightLayer = kotlin.math.exp(-((x - 0.68f) * (x - 0.68f)) / 0.07f) * 0.18f
             val taperLeft = (x / 0.055f).coerceIn(0f, 1f)
             val smoothLeft = taperLeft * taperLeft * (3f - 2f * taperLeft)
             val taperRight = ((1f - x) / 0.10f).coerceIn(0.18f, 1f)
-            (0.22f + leftMound + rightLayer + sin(x * 17f) * 0.025f) *
+            (0.45f + leftMound + rightLayer + sin(x * 17f) * 0.03f) *
                 smoothLeft * taperRight
         }
     }
@@ -320,16 +319,28 @@ fun SnowCap(modifier: Modifier = Modifier) {
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(72.dp)
-            // Report only the 19dp mound strip to the parent so the
-            // tall fall-space canvas never expands the pill's box or
-            // shifts the menu circles; drawing and the brush strip
-            // still use the full canvas, touches below the strip
-            // pass through to the pill.
+            // GEOMETRY (Krishna 2026-12-26, snow streaked INSIDE the
+            // pill in 1.12.5): do not trust align+offset arithmetic
+            // against a reported height. The old chain put
+            // height(72dp) BEFORE layout{}, so the size modifier
+            // coerced the layout's reported 19dp back to 72dp; the
+            // outer box grew to 72dp, the 48dp pill sat centred in
+            // it, and the cap landed ~24dp too low, across the
+            // pill face. Here the layout reports ZERO height, so
+            // the outer box is exactly the pill, and the canvas is
+            // placed at y=-19dp from the pill's top edge: mound
+            // zone is canvas y 0..19dp, so the snow base is at
+            // -19+19 = 0 = the pill top border, every mound point
+            // is at y<=0 above the border, and zero snow covers
+            // the pill face. The extra canvas below y=19dp is
+            // fall space for brushed flakes only.
             .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
-                layout(placeable.width, 19.dp.roundToPx()) {
-                    placeable.place(0, 0)
+                val canvasH = 72.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(minHeight = canvasH, maxHeight = canvasH),
+                )
+                layout(placeable.width, 0) {
+                    placeable.place(0, -19.dp.roundToPx())
                 }
             }
             .pointerInput(Unit) {

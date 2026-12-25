@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
@@ -515,7 +514,6 @@ private fun GlassNowPlaying(
     SnowCap(
         Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-17.5).dp)
             .padding(horizontal = 16.dp)
             .zIndex(1f),
     )

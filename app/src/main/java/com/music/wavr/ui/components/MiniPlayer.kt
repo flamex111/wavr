@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -578,7 +577,6 @@ fun MiniPlayer(
     SnowCap(
         Modifier
             .align(Alignment.TopCenter)
-            .offset(y = (-17.5).dp)
             .padding(horizontal = 16.dp)
             .zIndex(1f),
     )
