@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -498,6 +500,15 @@ private fun GlassNowPlaying(
                 }
             }
         }
+        // Settled snow on the pill's top edge, overflowing above it
+        // (Claude-style, Krishna 2026-12-25). Christmas layer only,
+        // auto-off 2027-01-05; decoration only, no pointer input.
+        SnowCap(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-9).dp)
+                .zIndex(1f),
+        )
     }
 }
 
