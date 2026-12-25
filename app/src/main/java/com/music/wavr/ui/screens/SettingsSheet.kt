@@ -2339,7 +2339,11 @@ fun SettingsScreen(
                 withLink(LinkAnnotation.Url("https://flamex111.github.io/wavr/", linkStyles)) {
                     append("Website")
                 }
-                append("\n~Listen Together Backend")
+                // CI footer patch anchor: the build replaces this whole footer
+                // block (version line through the line below) with the wavr
+                // GitHub/Discord/Website/licences footer, so the text below
+                // never reaches the built app. Do not rename it.
+                append("\n~YouTube Music & Listen Together Backend")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
