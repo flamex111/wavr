@@ -128,6 +128,9 @@ fun SpotifyLoginScreen(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT,
                 )
+                // Remote/D-pad focus on TV; harmless on phone touch.
+                isFocusable = true
+                isFocusableInTouchMode = true
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 // The device's own mobile Chrome, minus the WebView markers. A

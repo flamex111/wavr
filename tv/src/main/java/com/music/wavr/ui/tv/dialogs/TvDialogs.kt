@@ -82,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.music.wavr.BuildConfig
 import com.music.wavr.auth.GoogleAccountSession
+import com.music.wavr.auth.SpotifyLoginScreen
 import com.music.wavr.auth.WebSessionMode
 import com.music.wavr.auth.YouTubeProfile
 import com.music.wavr.data.lyrics.LyricsSource
@@ -121,7 +122,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private enum class AccountDialogMode { Profiles, SignInChoose, SignInPhone, SignInTv }
+private enum class AccountDialogMode { Profiles, SignInChoose, SignInPhone, SignInTv, SignInSpotify }
 
 /** Account: profile switcher, who is signed in, or ways to sign in from a TV. */
 @Composable
@@ -136,26 +137,26 @@ fun TvAccountDialog(
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val activeProfileId by viewModel.activeProfileId.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifySignedIn = spotifyToken.isNotBlank()
 
     var mode by remember {
         mutableStateOf(
-            if (googleAccounts.isNotEmpty() || signedIn) {
-                AccountDialogMode.Profiles
-            } else if (allowPhoneSignIn) {
+            if (!spotifySignedIn) {
                 AccountDialogMode.SignInChoose
+            } else if (googleAccounts.isNotEmpty() || signedIn) {
+                AccountDialogMode.Profiles
             } else {
-                AccountDialogMode.SignInTv
+                AccountDialogMode.SignInChoose
             }
         )
     }
 
     val backFromSignIn: () -> Unit = {
-        if (googleAccounts.isNotEmpty() || signedIn) {
-            mode = AccountDialogMode.Profiles
-        } else if (allowPhoneSignIn) {
-            mode = AccountDialogMode.SignInChoose
-        } else {
+        if (mode == AccountDialogMode.SignInChoose) {
             onDismiss()
+        } else {
+            mode = AccountDialogMode.SignInChoose
         }
     }
 
@@ -179,16 +180,22 @@ fun TvAccountDialog(
             )
         }
         AccountDialogMode.SignInChoose -> TvDialog(
-            title = "Sign In to YouTube Music",
-            message = "Your library, playlists and recommendations follow your account.",
+            title = "Sign In",
+            message = "Spotify brings your Home, Search, Library and listening history to wavr on TV.",
             onDismissRequest = backFromSignIn,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 TvListRow(
-                    title = "Sign In on This TV",
-                    subtitle = "Use the remote to sign in to Google.",
+                    title = if (spotifySignedIn) "Spotify Connected" else "Sign In with Spotify",
+                    subtitle = if (spotifySignedIn) "Home, Search and Library use your Spotify account." else "Use the remote to sign in once. Your library follows you.",
                     leadingIcon = Icons.Rounded.Tv,
                     modifier = Modifier.tvInitialFocus(),
+                    onClick = { if (!spotifySignedIn) mode = AccountDialogMode.SignInSpotify },
+                )
+                TvListRow(
+                    title = "Sign In to Google on This TV",
+                    subtitle = "Optional, for YouTube Music library.",
+                    leadingIcon = Icons.Rounded.Tv,
                     onClick = { mode = AccountDialogMode.SignInTv },
                 )
                 TvListRow(
@@ -204,6 +211,11 @@ fun TvAccountDialog(
                 onClick = backFromSignIn,
             )
         }
+        AccountDialogMode.SignInSpotify -> TvSpotifySignIn(
+            viewModel = viewModel,
+            onBack = backFromSignIn,
+            onSignedIn = onDismiss,
+        )
         AccountDialogMode.SignInPhone -> TvPhoneSignIn(viewModel = viewModel, onBack = backFromSignIn)
         AccountDialogMode.SignInTv -> TvGoogleSignIn(
             viewModel = viewModel,
@@ -1083,6 +1095,51 @@ private fun TvStep(number: Int, text: String) {
 
 /** Google's own sign-in page, full screen, with the finish and cancel controls above it. */
 @Composable
+@Composable
+private fun TvSpotifySignIn(viewModel: MainViewModel, onBack: () -> Unit, onSignedIn: () -> Unit) {
+    Dialog(
+        onDismissRequest = onBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF141416)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sign In with Spotify",
+                        style = TvType.Headline,
+                        color = TvGlass.TextPrimary,
+                    )
+                    Text(
+                        text = "Sign in once with the remote. Press Back to cancel.",
+                        style = TvType.Caption,
+                        color = TvGlass.TextTertiary,
+                    )
+                }
+                TvButton(text = "Cancel", onClick = onBack)
+            }
+            SpotifyLoginScreen(
+                modifier = Modifier.fillMaxSize(),
+                onConnected = { token, key ->
+                    AppSettings.setSpotifySession(token, key.orEmpty())
+                    AppSettings.setSpotifyPrimaryCatalog(true)
+                    viewModel.refresh(MainViewModel.Feed.HOME)
+                    viewModel.refresh(MainViewModel.Feed.LIBRARY)
+                    onSignedIn()
+                },
+            )
+        }
+    }
+}
+
 private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSignedIn: () -> Unit) {
     var capture by remember { mutableIntStateOf(0) }
     // Google's page owns the D-pad while one of its fields has focus, so Up can't
