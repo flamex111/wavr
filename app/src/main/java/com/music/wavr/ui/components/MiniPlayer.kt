@@ -568,6 +568,10 @@ fun MiniPlayer(
                 )
             }
         }
+        // Settled snow on the pill's top edge (Christmas layer,
+        // auto-off 2027-01-05). Decoration only: no pointer input,
+        // menu circles below untouched.
+        SnowCap(Modifier.align(Alignment.TopCenter))
     }
 }
 

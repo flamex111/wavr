@@ -9,6 +9,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -218,6 +221,58 @@ fun WinterOverlay(
             ),
         )
         drawPath(drift, color = Color(0xFFD4AF37).copy(alpha = 0.22f), style = Stroke(width = 1.2f * density))
+    }
+}
+
+/**
+ * Claude-style snow settled on a bar's top edge (Krishna, 2026-12-25):
+ * soft uneven white piles, thicker mounds at both ends, a thin wavy
+ * layer through the middle, a few tiny specks. Christmas layer only —
+ * same 5 January 2027 auto-off as [WinterOverlay], gone in the New
+ * Year window. Pure Canvas decoration: no pointer input, so taps,
+ * text and buttons under it are untouched.
+ */
+@Composable
+fun SnowCap(modifier: Modifier = Modifier) {
+    if (!remember { LocalDate.now().isBefore(LocalDate.of(2027, 1, 5)) }) return
+    if (remember { isNewYearWindow() }) return
+    Canvas(modifier.fillMaxWidth().height(14.dp)) {
+        val w = size.width
+        val h = size.height
+        // Snow surface: high mounds at the ends, dipping thin and
+        // wavy through the middle, like snow that settled on a ledge.
+        val cap = Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.42f)
+            cubicTo(w * 0.04f, h * 0.08f, w * 0.10f, h * 0.10f, w * 0.16f, h * 0.34f)
+            cubicTo(w * 0.24f, h * 0.58f, w * 0.32f, h * 0.52f, w * 0.42f, h * 0.60f)
+            cubicTo(w * 0.50f, h * 0.66f, w * 0.56f, h * 0.54f, w * 0.65f, h * 0.58f)
+            cubicTo(w * 0.74f, h * 0.62f, w * 0.80f, h * 0.40f, w * 0.87f, h * 0.26f)
+            cubicTo(w * 0.93f, h * 0.10f, w * 0.97f, h * 0.12f, w, h * 0.38f)
+            lineTo(w, h)
+            close()
+        }
+        drawPath(
+            cap,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.96f),
+                    Color(0xFFF4F7FF).copy(alpha = 0.88f),
+                    Color.White.copy(alpha = 0.25f),
+                ),
+                startY = 0f,
+                endY = h,
+            ),
+        )
+        // Tiny settled specks on the mounds.
+        val specks = listOf(0.06f, 0.13f, 0.30f, 0.48f, 0.70f, 0.90f, 0.96f)
+        for ((i, fx) in specks.withIndex()) {
+            drawCircle(
+                Color.White.copy(alpha = 0.85f),
+                radius = (0.9f + (i % 3) * 0.45f) * density,
+                center = Offset(w * fx, h * (0.30f + (i % 2) * 0.14f)),
+            )
+        }
     }
 }
 
