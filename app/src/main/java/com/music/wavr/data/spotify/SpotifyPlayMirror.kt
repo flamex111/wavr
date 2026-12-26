@@ -276,6 +276,9 @@ object SpotifyPlayMirror {
         if (!wantPlaying || !localPlaying || catchupEntry != null) return
         val now = System.currentTimeMillis()
         if (now - lastReassertAtMs < 10_000L) return
+        // Budget refills after a quiet minute: yielding for good flipped
+        // the slot to the phone device and killed the card/count.
+        if (now - lastReassertAtMs > 60_000L) reassertsForTrack = 0
         if (reassertsForTrack >= 3) {
             Log.w(TAG, "mirror re-asserts exhausted for spotify:track:$trackId; yielding the slot")
             setWantsHold(false)
@@ -978,14 +981,16 @@ object SpotifyPlayMirror {
                 paused = pagePaused,
             )
         ) {
-            Log.d(TAG, "mirror page went on by itself to ${pageUri}; pausing it")
+            // No pause first: pausing the page published a real Spotify
+            // pause and Discord's Spotify card came down, then the restart
+            // put it back - the flicker. A start for the wanted track
+            // replaces the stray one in one step (Spotishit behaviour).
+            Log.d(TAG, "mirror page went on by itself to ${pageUri}; re-asserting wanted track")
             landed = false
             landedAtMs = 0L
-            webView?.evaluateJavascript(PAUSE_SCRIPT, null)
-            // Pausing alone left the wanted track unstarted until some
-            // unrelated tick noticed: the land check that would retry
-            // was cancelled when the earlier track landed. Re-arm it.
             if (wantPlaying && startsForTrack < PlayCountRules.MAX_STARTS) {
+                startsForTrack = 0
+                sendStart()
                 scheduleLandCheck(PlayCountRules.REFUSED_RETRY_MS)
             }
             return

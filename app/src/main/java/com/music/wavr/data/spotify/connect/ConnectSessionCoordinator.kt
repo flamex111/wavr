@@ -658,6 +658,9 @@ class ConnectSessionCoordinator(
                     }, effect.delayMs, TimeUnit.MILLISECONDS)
                 }
                 is ConnectionEffect.RegisterConnectDevice -> {
+                    // Dealer reconnect must not re-claim the slot from the
+                    // Web Player page (cluster flip on every reconnect).
+                    if (mirrorHolds() || mirrorWantsHold()) isDeviceActive = false
                     sendPutState(PutStateReason.NEW_DEVICE, isActive = isDeviceActive && activePlay != null)
                     startPingTimer()
                     reschedulePlayingRefreshIfNeeded(clockElapsedMs())
@@ -958,7 +961,13 @@ class ConnectSessionCoordinator(
                 // seconds: the position moving is the truth, the flag is not.
                 val positionAdvanced = snapshot.positionMs > active.lastPositionMs + 250L
                 val believePlaying = playing || (positionAdvanced && !handedOff)
-                active.snapshot = snapshot
+                // Store the believed state, not the transient PAUSED flag:
+                // PutState reads snapshot.state, so a source-swap pause was
+                // published to Spotify (and Discord's Spotify card) as a
+                // real pause, then Playing again - the card flicker.
+                active.snapshot = if (believePlaying && !playing) {
+                    snapshot.copy(state = ConnectPlaybackState.PLAYING)
+                } else snapshot
                 active.contextUri = resolveContextUri(snapshot, active.trackId)
                 active.positionTimestampMs = clockEpochMs()
                 active.lastPositionMs = snapshot.positionMs
@@ -1006,6 +1015,11 @@ class ConnectSessionCoordinator(
 
     private fun scheduleDebouncedPut(delayMs: Long) {
         if (stateMachine.state !is DealerConnectionState.Connected) return
+        // While the Web Player page holds/wants the slot this device sends
+        // nothing: every inactive PutState re-ran the cluster election and
+        // flipped active spotishit/Nothing/Web Player, pausing the page.
+        // putDirty stays set; onMirrorChanged flushes when the page lets go.
+        if (mirrorHolds() || mirrorWantsHold()) return
         val sinceLast = clockElapsedMs() - lastPutElapsedMs
         if (sinceLast >= DEBOUNCE_PUT_DELAY_MS && delayMs == DEBOUNCE_PUT_DELAY_MS) {
             debouncePutFuture?.cancel(false)
@@ -1016,7 +1030,8 @@ class ConnectSessionCoordinator(
         debouncePutFuture?.cancel(false)
         debouncePutFuture = executor.schedule({
             debouncePutFuture = null
-            if (!shutDown && putDirty && stateMachine.state is DealerConnectionState.Connected) {
+            if (!shutDown && putDirty && stateMachine.state is DealerConnectionState.Connected &&
+                !mirrorHolds() && !mirrorWantsHold()) {
                 sendPutState(PutStateReason.PLAYER_STATE_CHANGED, isActive = isDeviceActive && activePlay != null)
             }
         }, delayMs, TimeUnit.MILLISECONDS)
