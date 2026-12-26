@@ -9544,12 +9544,12 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             SpotifyPlayMirror.spotifyCardActive
                 .collect { suppressed ->
-                    if (suppressed) {
+                    if (suppressed && AppSettings.discordSpotifyCard.value) {
                         TrackLog.d("Wavr", "Discord wavr card suppressed: Spotify card is active")
                         clearDiscordPresence(reason = "spotify-card", immediate = true)
-                    } else if (!SpotifyPlayMirror.wantsHold && !SpotifyPlayMirror.holds) {
-                        // The Spotify card went down and mirror no longer wants hold:
-                        // the wavr card may show again.
+                    } else {
+                        // The Spotify card went down (or user chose wavr card):
+                        // push current song immediately so card never stays blank after skip.
                         player?.takeIf { p -> p.isPlaying }?.let(::pushDiscordPresence)
                     }
                 }
@@ -9625,7 +9625,7 @@ class PlaybackService : MediaLibraryService() {
         // Never both cards: while the real Spotify card is up, the
         // wavr card stays down (and comes down if it was the fallback),
         // whatever card preference was picked - counting comes first.
-        if (SpotifyPlayMirror.spotifyCardActive.value || SpotifyPlayMirror.wantsHold || SpotifyPlayMirror.holds) {
+        if (AppSettings.discordSpotifyCard.value && SpotifyPlayMirror.spotifyCardActive.value) {
             clearDiscordPresence(reason = "spotify-card", immediate = true)
             return
         }

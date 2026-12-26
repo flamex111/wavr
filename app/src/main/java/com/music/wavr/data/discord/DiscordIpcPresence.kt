@@ -70,10 +70,12 @@ object DiscordIpcPresence {
         sent
     }
 
-    /** Hides the card and closes the connection. Best effort. */
+    /** Hides the card while keeping the IPC connection warm for instant skip updates. */
     suspend fun clear() = lock.withLock {
-        transport?.clearActivity()
-        drop()
+        val t = transport ?: return@withLock
+        if (!t.clearActivity()) {
+            drop()
+        }
     }
 
     /** Closes without sending anything. Called when the app is done publishing. */

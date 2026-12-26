@@ -189,9 +189,6 @@ class DiscordRPC(private val context: Context) {
                 put("details", songTitleWithRate.takeBytes(128))
                 put("state", song.artist.takeBytes(128))
                 put("application_id", DiscordApplication.ID)
-                // Same lead-line choice as the IPC card; without this the
-                // gateway route ignored "Lead with the song".
-                put("status_display_type", if (useDetails) 2 else 1)
                 put("created_at", currentTime)
                 put(
                     "timestamps",
