@@ -33,6 +33,7 @@ import com.music.wavr.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.wavr.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.wavr.data.model.isMatchPending
 import com.music.wavr.data.model.isUnresolvedSpotify
+import com.music.wavr.data.model.spotifyTrackId
 import com.music.wavr.data.spotify.SPOTIFY_ALBUM_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_ARTIST_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_CATEGORY_PREFIX
@@ -4107,7 +4108,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val artistLower = track.artist.lowercase()
             if (artistLower.isNotEmpty() && (artistLower == q || q in artistLower)) score += 20
-            if (track.explicit) score += 5
             if (derivatives.any { it in title }) score -= 50
             score
         }

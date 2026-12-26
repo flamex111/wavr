@@ -55,7 +55,7 @@ buildscript {
  */
 extra["wavrVersionCode"] =
     System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(2000) ?: 77
-extra["wavrVersionName"] = "1.12.5"
+extra["wavrVersionName"] = "1.12.6"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
