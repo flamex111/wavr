@@ -985,15 +985,15 @@ object AppSettings {
     val discordSmallLogoSpotify = MutableStateFlow(false)
 
     /**
-     * Which one card Discord shows. On (default): only the real Spotify
-     * card — while the mirror page plays as the active Spotify device,
-     * the wavr card is cleared and suppressed, never both. Before the
-     * page lands the wavr card is the fallback, styled as the Spotify
-     * card. Off: only the wavr card; the mirror stands down while the
-     * wavr card is on, because its playing is what puts the Spotify
-     * card up (counting pauses, missed plays queue for Catchup). With
-     * the wavr card itself off this choice does not gate the mirror:
-     * the Spotify card shows independently.
+     * Card preference. On (default): the real Spotify card - while
+     * the mirror page plays as the active Spotify device, the wavr
+     * card is cleared and suppressed, never both; before the page
+     * lands the wavr card is the fallback, styled as the Spotify
+     * card. Off: the wavr card is preferred as that fallback (its
+     * own logo/style), but it still cannot hide the Spotify card
+     * once counting lands - the page playing is what counts the
+     * listen, so this choice never gates the mirror or Catchup.
+     * Only [spotifyPlayCountMirror] off stops counting.
      */
     val discordSpotifyCard = MutableStateFlow(true)
 

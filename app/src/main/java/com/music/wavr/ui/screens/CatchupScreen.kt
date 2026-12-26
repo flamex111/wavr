@@ -76,6 +76,7 @@ fun CatchupScreen(
     val mobileData by AppSettings.catchupMobileData.collectAsStateWithLifecycle()
     val leaveAds by AppSettings.catchupLeaveAds.collectAsStateWithLifecycle()
     val mirrorState by SpotifyPlayMirror.state.collectAsStateWithLifecycle()
+    val catchupState by SpotifyCatchup.state.collectAsStateWithLifecycle()
     val gold = Color(0xFFD4AF37)
 
     LazyColumn(
@@ -109,11 +110,19 @@ fun CatchupScreen(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            text = when (mirrorState) {
-                                SpotifyPlayMirror.State.OFF -> "Mirror is off"
-                                SpotifyPlayMirror.State.NEEDS_LOGIN -> "Sign in to Spotify first"
-                                SpotifyPlayMirror.State.READY -> "Mirror ready"
-                                SpotifyPlayMirror.State.COUNTING -> "Counting this play"
+                            text = when {
+                                catchupState == SpotifyCatchup.State.CATCHING_UP ->
+                                    "Sending a missed play now"
+                                catchupState == SpotifyCatchup.State.WAITING_WIFI ->
+                                    "Waiting for Wi-Fi to send"
+                                catchupState == SpotifyCatchup.State.WAITING ->
+                                    "Waiting to send when playback is idle"
+                                else -> when (mirrorState) {
+                                    SpotifyPlayMirror.State.OFF -> "Mirror is off"
+                                    SpotifyPlayMirror.State.NEEDS_LOGIN -> "Sign in to Spotify first"
+                                    SpotifyPlayMirror.State.READY -> "Mirror ready"
+                                    SpotifyPlayMirror.State.COUNTING -> "Counting this play"
+                                }
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

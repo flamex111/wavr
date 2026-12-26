@@ -1,8 +1,11 @@
 /*
  * Ported from Spotishit's ConnectManager (github.com/obeliskbots/spotishit,
  * AGPL-3.0) with the author's permission. Slimmed to wavr's needs: register
- * this phone as a Spotify Connect device, report what it plays, and obey the
- * transport commands Spotify's own apps send back.
+ * as a Spotify Connect device (Spotishit registers one too - removing
+ * it would lose dealer commands and takeover detection), report what
+ * it plays, and obey the transport commands Spotify's own apps send
+ * back. The device registers as "wavr", never under the phone's
+ * name, and stays inactive while the Web Player mirror counts.
  */
 package com.music.wavr.data.spotify.connect
 
@@ -108,7 +111,12 @@ object SpotifyConnect {
                 tokenProvider = WavrSpotifyTokenProvider(app),
                 clientTokenClient = clientToken,
                 softwareVersion = BuildConfig.VERSION_NAME,
-                displayName = ConnectDeviceName.of(app),
+                // "wavr", not the phone's name: the Nothing Phone (2a)
+                // entry Krishna kept seeing connecting instead of the
+                // Web Player. The phone name is passed only so a
+                // sibling Spotify app on this handset is recognised.
+                displayName = "wavr",
+                siblingName = ConnectDeviceName.of(app),
                 isModeEnabled = { SpotifyMode.enabled(app) },
                 // Spotishit wires both of these in ConnectManager; the port
                 // had the parameters and never passed them, so the mirror
@@ -124,7 +132,7 @@ object SpotifyConnect {
                 Log.d(TAG, "status: ${status.statusText} ready=${status.ready} auth=${status.authenticated}")
             }
             startSampling()
-            Log.i(TAG, "INIT device='${ConnectDeviceName.of(app)}' enabled=${SpotifyMode.enabled(app)} storeEnabled=${store.isConnectEnabled()} build=$BUILD_MARKER")
+            Log.i(TAG, "INIT device='wavr' enabled=${SpotifyMode.enabled(app)} storeEnabled=${store.isConnectEnabled()} build=$BUILD_MARKER")
             watchSpotifySession(app)
             probeOnce(clientToken, coord)
         }

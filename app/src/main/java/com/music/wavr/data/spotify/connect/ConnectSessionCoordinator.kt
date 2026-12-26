@@ -53,6 +53,14 @@ class ConnectSessionCoordinator(
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val softwareVersion: String = "1.0.0",
     private val displayName: String = "wavr",
+    /**
+     * The phone's own system device name, used only to recognise a
+     * sibling Spotify app on this handset. It is never what wavr
+     * registers as: Krishna ordered the phone-name device entry gone,
+     * so this device registers as "wavr" and stays inactive while
+     * the Web Player page counts.
+     */
+    private val siblingName: String = displayName,
     private val manufacturer: String = Build.MANUFACTURER.orEmpty(),
     private val model: String = Build.MODEL.orEmpty(),
     private val isModeEnabled: () -> Boolean = { true },
@@ -127,14 +135,15 @@ class ConnectSessionCoordinator(
     /**
      * Remembers a device id that belongs to another Spotify app on this phone.
      *
-     * Only a device that reports our own name and is not already ours is
-     * learned; anything else keeps taking the active slot, so a laptop or a
+     * Only a device that reports this phone's system name and is not
+     * already ours is learned (the Spotify app on this handset);
+     * anything else keeps taking the active slot, so a laptop or a
      * second phone still takes over as it should.
      */
     private fun learnSibling(id: String?, name: String?) {
         if (id.isNullOrEmpty() || name.isNullOrEmpty()) return
         if (id in coreIds || id.startsWith("hobs_")) return
-        if (!name.equals(displayName, ignoreCase = true)) return
+        if (!name.equals(siblingName, ignoreCase = true)) return
         if (id in storage.getSiblingDeviceIds()) return
         storage.addSiblingDeviceId(id)
         appendLog("noting a sibling Spotify app on this phone: $id (\"$name\"); it is not a takeover")
@@ -524,8 +533,8 @@ class ConnectSessionCoordinator(
             ClusterParser.parseWebApiDevices(
                 root = root,
                 ownDeviceIds = ownIds,
-                ownDeviceName = displayName,
-                onSiblingDevice = { id -> learnSibling(id, displayName) },
+                ownDeviceName = siblingName,
+                onSiblingDevice = { id -> learnSibling(id, siblingName) },
             )
         } catch (_: Throwable) {
             lastClusterSnapshot?.devices ?: emptyList()
@@ -774,6 +783,28 @@ class ConnectSessionCoordinator(
             selectedRemote = null
         }
 
+        // The cluster names a device that is not the page while the
+        // page holds playback and wavr is playing: the Spotify app
+        // opening on this phone (a learned sibling, exempt from the
+        // takeover pause below), its buds, or a stale claim by this
+        // device itself. Krishna: Web Player pe rahe - re-assert the
+        // page (spaced inside the mirror) instead of letting the
+        // slot sit on the phone/Buds entry. Only while the page
+        // actually holds, not while it is still landing.
+        val clusterActiveId = delta.activeDeviceId
+        if (mirrorHolds() && activePlay?.lastPlaying == true &&
+            !clusterActiveId.isNullOrEmpty() &&
+            clusterActiveId !in mirrorDeviceIds()
+        ) {
+            appendLog(
+                "cluster active=${clusterLabel(clusterActiveId, delta.deviceNames)} " +
+                    "while Web Player holds; re-asserting Web Player",
+            )
+            mirrorReassert()
+            publishStatus()
+            return
+        }
+
         if (TakeoverGuard.shouldPauseLocalOnClusterChange(
                 activeDeviceId = delta.activeDeviceId,
                 ownDeviceIds = ownIds,
@@ -806,8 +837,8 @@ class ConnectSessionCoordinator(
             if ((mirrorHolds() || mirrorWantsHold()) && activePlay?.lastPlaying == true) {
                 // Krishna: bss Web Player pe rhe. The Spotify app opening
                 // onto the buds must not pause wavr or steal the count;
-                // the mirror re-asserts its page (bounded, spaced - a
-                // deliberate manual play still wins once it gives up).
+                // the mirror re-asserts its page, spaced, for as long
+                // as wavr keeps playing; pausing wavr hands it over.
                 appendLog("playback moved while mirror holds; re-asserting Web Player, local keeps playing")
                 mirrorReassert()
                 publishStatus()

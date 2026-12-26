@@ -281,7 +281,8 @@ fun DiscordScreen(
                 icon = SfIcons.Label,
                 title = "Spotify card",
                 subtitle = "Only the real Spotify card; the wavr card hides while it plays. " +
-                    "Off shows only the wavr card and pauses Spotify counting. " +
+                    "Off prefers the wavr card until counting lands - it cannot hide " +
+                    "the Spotify card without stopping counting, so counting stays on. " +
                     "Turning the wavr card off above still shows the Spotify card",
                 enabled = connected,
                 trailing = {

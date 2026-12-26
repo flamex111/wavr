@@ -159,6 +159,12 @@ object SpotifyPlayMirror {
     private var catchupProgressSavedMs = 0L
     private var catchupWatchdog: Runnable? = null
 
+    /** Wakes a Catchup queue waiting only on a refusal backoff. */
+    private var catchupRetryTimer: Runnable? = null
+
+    /** Next start round after the page refused a whole round. */
+    private var mirrorRetryTimer: Runnable? = null
+
     /**
      * What the mirror is actually doing, so the screen can say it instead of
      * showing a switch that is on while nothing happens.
@@ -268,11 +274,11 @@ object SpotifyPlayMirror {
     /**
      * Another device (Spotify app opening onto the buds is the usual one)
      * took the active slot while wavr is playing. Krishna's order: stay on
-     * the Web Player. Re-assert the page instead of pausing local play, but
-     * only a few times per track and spaced out - a deliberate manual play
-     * in the Spotify app must win eventually, not fight forever. When the
-     * re-asserts run out the mirror gives up (holds=false) and the normal
-     * takeover pause applies from the next cluster update.
+     * the Web Player. Re-assert the page instead of pausing local play,
+     * spaced out so it is not a start loop, and never yield the slot
+     * while wavr keeps playing - the old three-try budget handed it to
+     * the phone/Buds device and counting stopped. Pausing wavr hands
+     * the slot over.
      */
     fun onForeignTakeover() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -280,18 +286,21 @@ object SpotifyPlayMirror {
             return
         }
         val trackId = mirroredTrackId ?: return
-        if (!wantPlaying || !localPlaying || catchupEntry != null) return
+        if (!wantPlaying || (!localPlaying && catchupEntry == null)) return
         val now = System.currentTimeMillis()
         if (now - lastReassertAtMs < PlayCountRules.AGAIN_GAP_MS) return
-        // Budget refills after a quiet minute: yielding for good flipped
-        // the slot to the phone device and killed the card/count.
-        if (now - lastReassertAtMs > 60_000L) reassertsForTrack = 0
-        if (reassertsForTrack >= 3) {
-            Log.w(TAG, "mirror re-asserts exhausted for spotify:track:$trackId; yielding the slot")
-            setWantsHold(false)
-            setHolds(false)
-            return
-        }
+        // A start is already on its way to the page: a cluster update
+        // naming the previous device is not a takeover yet, and a
+        // second start on top only risks a rate limit.
+        if (!landed && startSentAtMs > 0L &&
+            now - startSentAtMs < PlayCountRules.LAND_MS
+        ) return
+        // No give-up budget while wavr is playing: yielding flipped the
+        // slot to the phone/Buds device and killed the card and the
+        // count (Krishna: Web Player pe rahe). Re-asserts stay spaced
+        // by AGAIN_GAP_MS, so this resists an automatic takeover
+        // (Spotify app opening onto the buds) without a start loop.
+        // Pausing wavr is what hands the slot over.
         reassertsForTrack++
         lastReassertAtMs = now
         landed = false
@@ -322,18 +331,14 @@ object SpotifyPlayMirror {
             mirroredTrackId != null && pageUri == "spotify:track:$mirroredTrackId"
     }
 
-    /**
-     * The listener chose the wavr card instead of the Spotify card
-     * (Discord settings, Spotify card off) while the wavr card itself is
-     * on. The only way to show wavr only is for the page not to play:
-     * Discord's Spotify card follows the active Spotify device, and wavr
-     * cannot hide it from here. So the mirror stands down in that mode
-     * (counting pauses; missed plays still queue for Catchup). The wavr
-     * card toggle alone never does this: with it off, the mirror and the
-     * Spotify card carry on independently.
-     */
-    private fun wavrCardOnly(): Boolean =
-        AppSettings.discordRpcEnabled.value && !AppSettings.discordSpotifyCard.value
+    // Card choice never gates this mirror. Discord's Spotify card
+    // follows the active Spotify device, and the page playing as that
+    // device is exactly what counts the play - so a wavr-card-only
+    // display cannot be had without killing counting, and counting
+    // wins (Krishna, 2026-12-26: the card toggle left the mirror off
+    // and Catchup waiting). The preference only decides how the wavr
+    // card is styled/suppressed in PlaybackService; the mirror runs
+    // whenever the count switch is on and Spotify is signed in.
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -351,18 +356,11 @@ object SpotifyPlayMirror {
                 combine(
                     AppSettings.spotifySpdcToken,
                     AppSettings.spotifyPlayCountMirror,
-                    // Card choice flips stand the mirror down / let it
-                    // back at once, not on the next track: choosing the
-                    // wavr card mid-song must take the Spotify card down,
-                    // and turning the wavr card off must free it again.
-                    AppSettings.discordRpcEnabled,
-                    AppSettings.discordSpotifyCard,
-                ) { _, _, _, _ -> Unit }.collect {
-                    if (wavrCardOnly()) {
-                        if (catchupEntry != null) cancelCatchup(refused = false)
-                        else if (mirroredTrackId != null) stop()
-                    }
+                ) { _, _ -> Unit }.collect {
                     refreshState()
+                    // Login landing / count switch back on can make a
+                    // waiting Catchup queue sendable right away.
+                    maybeStartCatchup()
                 }
             }
             // A speed change mid-track moves the page with the listener:
@@ -383,7 +381,8 @@ object SpotifyPlayMirror {
                     AppSettings.spotifyCatchupEnabled,
                     AppSettings.spotifyCatchupUseMobileData,
                     AppSettings.spotifySpdcToken,
-                ) { _, _, _, _ -> Unit }.collect {
+                    AppSettings.spotifyPlayCountMirror,
+                ) { _, _, _, _, _ -> Unit }.collect {
                     SpotifyCatchup.refreshState()
                     maybeStartCatchup()
                 }
@@ -398,7 +397,6 @@ object SpotifyPlayMirror {
     private fun refreshState() {
         updateSpotifyCardActive()
         _state.value = when {
-            wavrCardOnly() -> State.OFF
             !AppSettings.spotifyPlayCountMirror.value -> State.OFF
             AppSettings.spotifySpdcToken.value.isBlank() -> State.NEEDS_LOGIN
             mirroredTrackId != null && wantPlaying -> State.COUNTING
@@ -480,6 +478,11 @@ object SpotifyPlayMirror {
         sessionListenedMs = 0L
         sessionCountedMs = 0L
         lastAccountPlaying = false
+        // Track end with nothing playing next: the play just queued
+        // (and anything older) may send now instead of waiting for
+        // some later trigger. While the next track plays the page is
+        // counting it live, so the queue waits for idle as before.
+        if (!localPlaying) mainHandler.post { maybeStartCatchup() }
     }
 
     /**
@@ -511,16 +514,52 @@ object SpotifyPlayMirror {
         mainHandler.postDelayed(timer, waitMs)
     }
 
+    private fun scheduleCatchupRetry() {
+        if (catchupRetryTimer != null) return
+        val waitMs = SpotifyCatchup.nextAttemptDelayMs()
+            .coerceIn(5_000L, 60_000L)
+        val timer = Runnable {
+            catchupRetryTimer = null
+            maybeStartCatchup()
+        }
+        catchupRetryTimer = timer
+        mainHandler.postDelayed(timer, waitMs)
+        Log.d(TAG, "catchup waiting on backoff; retrying in ${waitMs}ms")
+    }
+
+    /**
+     * The page refused a whole round of starts for the track wavr is
+     * still playing. The old path released the hold, Connect claimed
+     * the slot as the phone device, and nothing ever asked the page
+     * again for that track. Keep the hold (Connect stays silent) and
+     * start a fresh round after a spaced pause; the missed seconds
+     * queue for Catchup either way.
+     */
+    private fun scheduleMirrorRetry(trackId: String) {
+        setWantsHold(true)
+        setHolds(true)
+        // Replace, not keep: a pending retry for the previous track
+        // must not swallow this track's.
+        mirrorRetryTimer?.let { mainHandler.removeCallbacks(it) }
+        val timer = Runnable {
+            mirrorRetryTimer = null
+            if (mirroredTrackId != trackId || !wantPlaying || !localPlaying) return@Runnable
+            if (landed) return@Runnable
+            startsForTrack = 0
+            Log.d(TAG, "mirror retrying spotify:track:$trackId after refused starts")
+            if (pageDeviceId != null && pageReady) sendStart()
+            else webView?.let { loadShellIfNeeded(it, "retry") }
+        }
+        mirrorRetryTimer = timer
+        mainHandler.postDelayed(timer, PlayCountRules.AGAIN_GAP_MS)
+    }
+
     fun maybeStartCatchup() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post { maybeStartCatchup() }
             return
         }
         if (catchupEntry != null || localPlaying) return
-        // A Catchup replay plays on the page, so it would put the
-        // Spotify card up in wavr-card-only mode. It waits in the queue
-        // until the Spotify card is chosen again (or the wavr card off).
-        if (wavrCardOnly()) return
         // Idle grace: never steal the page during a track transition.
         // A fresh process with no local session yet (idleSince still 0)
         // may replay at once — that is the previous process's queue.
@@ -530,7 +569,18 @@ object SpotifyPlayMirror {
             scheduleCatchupAfterIdle()
             return
         }
-        val entry = SpotifyCatchup.next() ?: return
+        val entry = SpotifyCatchup.next() ?: run {
+            // Waiting only on a refusal backoff: nothing else would
+            // ever re-ask, so the queue sat at "Waiting" forever.
+            // Wake up when the backoff ends (capped, so a long one is
+            // re-checked rather than trusted blindly).
+            if (SpotifyCatchup.pendingCount > 0 &&
+                SpotifyCatchup.enabled() && SpotifyCatchup.networkAllowed()
+            ) {
+                scheduleCatchupRetry()
+            }
+            return
+        }
         val view = ensureWebView()
         if (view == null) {
             // No page can be built (login vanished between checks): put
@@ -637,7 +687,7 @@ object SpotifyPlayMirror {
         }
         accountTick(spotifyId, isPlaying, positionMs)
         val skip = PlayCountRules.skipReason(
-            enabled = AppSettings.spotifyPlayCountMirror.value && !wavrCardOnly(),
+            enabled = AppSettings.spotifyPlayCountMirror.value,
             signedIn = AppSettings.spotifySpdcToken.value.isNotBlank(),
             trackId = spotifyId,
             supported = appContext != null,
@@ -646,9 +696,8 @@ object SpotifyPlayMirror {
             // Named, not a bare false: a toggle that is on while the mirror
             // cannot run was the state Kris was left in. Once per reason:
             // the Connect tick calls this every second (Spotishit onLocal).
-            val reason = if (wavrCardOnly()) "the wavr card is chosen over the Spotify card" else skip
-            if (reason != lastSkipReason) Log.d(TAG, "mirror skipped: $reason")
-            lastSkipReason = reason
+            if (skip != lastSkipReason) Log.d(TAG, "mirror skipped: $skip")
+            lastSkipReason = skip
             setWantsHold(false)
             if (mirroredTrackId != null) stop()
             if (!isPlaying) maybeStartCatchup()
@@ -792,6 +841,8 @@ object SpotifyPlayMirror {
         if (finalizeSession) finalizeSession()
         catchupIdleTimer?.let { mainHandler.removeCallbacks(it) }
         catchupIdleTimer = null
+        mirrorRetryTimer?.let { mainHandler.removeCallbacks(it) }
+        mirrorRetryTimer = null
         startGeneration++
         mirroredTrackId = null
         wantPlaying = false
@@ -836,7 +887,7 @@ object SpotifyPlayMirror {
     }
 
     private fun enabled(): Boolean =
-        AppSettings.spotifyPlayCountMirror.value && !wavrCardOnly() &&
+        AppSettings.spotifyPlayCountMirror.value &&
             AppSettings.spotifySpdcToken.value.isNotBlank()
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1223,17 +1274,15 @@ object SpotifyPlayMirror {
         // one and reset landed/echo mid-flight (double start).
         pendingStart?.let { mainHandler.removeCallbacks(it) }; pendingStart = null
         if (startsForTrack >= PlayCountRules.MAX_STARTS) {
-            Log.w(TAG, "mirror gave up on spotify:track:$trackId after $startsForTrack starts; plays in wavr only")
+            Log.w(TAG, "mirror starts refused for spotify:track:$trackId; holding Web Player, retrying spaced")
             if (catchupEntry != null) {
                 cancelCatchup(refused = true)
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
-                // No pause: the page may be the active device playing
-                // this song (a start can be refused/rate-limited after
-                // it landed); pausing it is what took the Spotify card
-                // down. Releasing the hold lets Connect reclaim instead.
-                setWantsHold(false)
-                setHolds(false)
+                // No pause, and no releasing the hold: that let the
+                // phone Connect device claim the slot (the Nothing
+                // Phone entry) and nothing asked the page again.
+                scheduleMirrorRetry(trackId)
             }
             return
         }
@@ -1312,17 +1361,15 @@ object SpotifyPlayMirror {
             Log.d(TAG, "mirror spotify:track:$trackId did not land; retrying")
             sendStart()
         } else {
-            Log.w(TAG, "mirror spotify:track:$trackId did not land after $startsForTrack starts; plays in wavr only")
+            Log.w(TAG, "mirror spotify:track:$trackId did not land; holding Web Player, retrying spaced")
             if (catchupEntry != null) {
                 cancelCatchup(refused = true)
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
-                // No pause: the page may be the active device playing
-                // this song (a start can be refused/rate-limited after
-                // it landed); pausing it is what took the Spotify card
-                // down. Releasing the hold lets Connect reclaim instead.
-                setWantsHold(false)
-                setHolds(false)
+                // No pause, and no releasing the hold: that let the
+                // phone Connect device claim the slot (the Nothing
+                // Phone entry) and nothing asked the page again.
+                scheduleMirrorRetry(trackId)
             }
         }
     }

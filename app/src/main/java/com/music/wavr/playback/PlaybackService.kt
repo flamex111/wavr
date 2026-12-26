@@ -9514,13 +9514,14 @@ class PlaybackService : MediaLibraryService() {
      * Publish from the playback service alone, only after the listener opts in.
      *
      * This toggle controls the wavr card only. The Spotify card is the
-     * mirror page playing as the active Spotify device, and it is not
-     * gated on anything here: turning the wavr card off leaves the
-     * Spotify card showing on its own. With the Spotify card chosen
-     * (the default) the wavr card is suppressed while that real card is
-     * up, so the profile never shows both; before the page lands, or if
-     * it never does, the wavr card is the fallback and is cleared the
-     * moment the Spotify card takes over.
+     * mirror page playing as the active Spotify device - that playing
+     * is what counts the listen, so no card preference gates it:
+     * choosing the wavr card cannot hide the Spotify card without
+     * stopping counting, and counting wins. While that real card is
+     * up the wavr card is suppressed whatever the preference, so the
+     * profile never shows both; before the page lands, or if it never
+     * does, the wavr card is the fallback and is cleared the moment
+     * the Spotify card takes over.
      */
     private fun observeDiscord() {
         scope.launch {
@@ -9536,18 +9537,15 @@ class PlaybackService : MediaLibraryService() {
         }
 
         scope.launch {
-            combine(
-                AppSettings.discordSpotifyCard,
-                SpotifyPlayMirror.spotifyCardActive,
-            ) { spotifyCard, spotifyActive -> spotifyCard && spotifyActive }
+            SpotifyPlayMirror.spotifyCardActive
                 .distinctUntilChanged()
                 .collect { suppressed ->
                     if (suppressed) {
                         TrackLog.d("Wavr", "Discord wavr card suppressed: Spotify card is active")
                         clearDiscordPresence(reason = "spotify-card", immediate = true)
                     } else {
-                        // The Spotify card went down (takeover, pause,
-                        // wavr card chosen): the wavr card may show again.
+                        // The Spotify card went down (takeover, pause):
+                        // the wavr card may show again.
                         player?.takeIf { p -> p.isPlaying }?.let(::pushDiscordPresence)
                     }
                 }
@@ -9620,11 +9618,10 @@ class PlaybackService : MediaLibraryService() {
         discordClearJob?.cancel()
         discordClearJob = null
         val rpc = discordRpc ?: return
-        // Never both cards: while the real Spotify card is up and chosen,
-        // the wavr card stays down (and comes down if it was the fallback).
-        if (AppSettings.discordSpotifyCard.value &&
-            SpotifyPlayMirror.spotifyCardActive.value
-        ) {
+        // Never both cards: while the real Spotify card is up, the
+        // wavr card stays down (and comes down if it was the fallback),
+        // whatever card preference was picked - counting comes first.
+        if (SpotifyPlayMirror.spotifyCardActive.value) {
             clearDiscordPresence(reason = "spotify-card", immediate = true)
             return
         }
@@ -9701,9 +9698,7 @@ class PlaybackService : MediaLibraryService() {
                 // The Spotify card may have landed while this push was
                 // queued or retrying: a late wavr push would put both
                 // cards back up after the clear.
-                if (AppSettings.discordSpotifyCard.value &&
-                    SpotifyPlayMirror.spotifyCardActive.value
-                ) {
+                if (SpotifyPlayMirror.spotifyCardActive.value) {
                     return Result.success(Unit)
                 }
                 return rpc.updateSong(

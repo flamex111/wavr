@@ -209,6 +209,18 @@ object SpotifyCatchup {
         return entry
     }
 
+    /**
+     * How long until the earliest waiting play may be attempted, or
+     * 0 when one may go now / nothing waits. The mirror schedules its
+     * wake-up from this; without it a backoff-waiting queue had no
+     * trigger and sat at "Waiting" until some unrelated event.
+     */
+    @Synchronized
+    fun nextAttemptDelayMs(nowMs: Long = System.currentTimeMillis()): Long {
+        val earliest = queue.minOfOrNull { it.nextAttemptAtMs } ?: return 0L
+        return (earliest - nowMs).coerceAtLeast(0L)
+    }
+
     /** Persists how much of the in-flight replay has actually played. */
     @Synchronized
     fun progress(playedMs: Long) {
