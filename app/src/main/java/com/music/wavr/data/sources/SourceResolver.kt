@@ -1592,6 +1592,7 @@ object SourceResolver {
             // should not come down to which catalogue happened to be asked
             // first.
             settleFor = betterOf(settleFor, stream.copy(belowRequest = true))
+            if (wantsLossless && !source.kind.canServeLossless) break
         }
         return best ?: settleFor
     }

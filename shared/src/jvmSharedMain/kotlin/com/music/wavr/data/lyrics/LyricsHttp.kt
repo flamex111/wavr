@@ -29,13 +29,24 @@ private val client by lazy {
         .build()
 }
 
-/** Body of a successful GET, or null for any failure at all. */
-internal fun lyricsGet(url: String): String? = runCatching {
+/**
+ * Body of a successful GET, or null for a genuine miss (404/204/410).
+ * Transient failures (IO/timeout, 429, 5xx) throw so [LyricsRepository]
+ * marks the provider NOT_FETCHED instead of false NOT_FOUND.
+ */
+internal fun lyricsGet(url: String): String? {
     val request = Request.Builder().url(url)
         .header("User-Agent", LYRICS_AGENT)
         .header("Accept", "application/json")
         .build()
     client.newCall(request).execute().use { response ->
-        if (response.isSuccessful) response.body?.string() else null
+        if (response.isSuccessful) {
+            return if (response.code == 204) null else response.body?.string()
+        }
+        if (response.code == 404 || response.code == 410) return null
+        if (response.code == 429 || response.code >= 500) {
+            throw java.io.IOException("lyrics HTTP ${response.code}")
+        }
+        return null
     }
-}.getOrNull()
+}

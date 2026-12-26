@@ -299,7 +299,7 @@ object SpotifyCatalog {
                     (fresh as? SpotifySearchResults)?.total() == 0
                 val staleEmpty = ((stale as? List<*>)?.isEmpty() != false) &&
                     (stale as? SpotifyArtistPage)?.allTracks?.isEmpty() != false &&
-                    (stale as? SpotifySearchResults)?.total() != 0
+                    ((stale as? SpotifySearchResults)?.total()?.let { it == 0 } != false)
                 if (freshEmpty && !staleEmpty) {
                     Log.w(TAG, "shelf '$key' refreshed empty; serving stale cache")
                     stale!!

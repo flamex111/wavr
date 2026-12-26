@@ -505,9 +505,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
 
-    private fun lyricsSongKey(title: String, artist: String): String =
-        (title.forLyricsSearch().lowercase() + "|" +
-            artist.artistForLyricsSearch().lowercase())
+    private fun lyricsSongKey(title: String, artist: String): String {
+        val fold = Regex("[^\\p{L}\\p{N}]+")
+        val t = title.forLyricsSearch().lowercase().replace(fold, " ").trim()
+        val a = artist.artistForLyricsSearch().lowercase().replace(fold, " ").trim()
+        return "$t|$a"
+    }
 
     private data class LyricsRequest(
         val videoId: String,
@@ -4095,10 +4098,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val titleWords = title.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
             val queryWords = q.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
             if (queryWords.isNotEmpty() && titleWords.isNotEmpty() &&
-                queryWords.all { qw -> titleWords.any { it.startsWith(qw) || qw.startsWith(it) } }
+                queryWords.all { qw -> titleWords.any { it.startsWith(qw) || (it.length >= 2 && qw.startsWith(it)) } }
             ) {
                 score += 55
             }
+            val artistLower = track.artist.lowercase()
+            if (artistLower.isNotEmpty() && (artistLower == q || q in artistLower)) score += 20
+            if (track.explicit) score += 5
             if (derivatives.any { it in title }) score -= 50
             score
         }

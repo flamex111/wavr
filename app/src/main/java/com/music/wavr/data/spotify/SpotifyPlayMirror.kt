@@ -954,8 +954,24 @@ object SpotifyPlayMirror {
                     }
                     Log.d(TAG, "mirror shell loaded: $url")
                 }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: android.webkit.RenderProcessGoneDetail,
+                ): Boolean {
+                    Log.w(TAG, "mirror WebView renderer gone (didCrash=${detail.didCrash()}); rebuilding")
+                    if (webView === view) webView = null
+                    shellLoading = false
+                    pageReady = false
+                    landed = false
+                    updateSpotifyCardActive()
+                    runCatching { view.destroy() }
+                    return true
+                }
             }
             installPageScript(this, context)
+            onResume()
+            resumeTimers()
             webView = this
         }
     }

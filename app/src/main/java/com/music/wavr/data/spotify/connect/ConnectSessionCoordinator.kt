@@ -61,8 +61,8 @@ class ConnectSessionCoordinator(
      * the Web Player page counts.
      */
     private val siblingName: String = displayName,
-    private val manufacturer: String = Build.MANUFACTURER.orEmpty(),
-    private val model: String = Build.MODEL.orEmpty(),
+    private val manufacturer: String = "",
+    private val model: String = "",
     private val isModeEnabled: () -> Boolean = { true },
     private val socketFactory: (String, String, DealerTransport.Listener) -> DealerTransport = { host, token, listener ->
         DealerWebSocket(host = host, accessToken = token, listener = listener, userAgent = "wavr/$softwareVersion")
