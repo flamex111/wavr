@@ -35,7 +35,7 @@ import androidx.compose.material.icons.Icons
 import com.music.wavr.ui.icons.SfIcons
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -306,7 +306,7 @@ fun FrostedTopBar(
                         onClick = onBack,
                         modifier = Modifier.align(Alignment.CenterStart).padding(start = 4.dp),
                     ) {
-                        Icon(
+                        MaterialIcon(
                             SfIcons.ArrowBack,
                             contentDescription = stringResource(R.string.back),
                             tint = MaterialTheme.colorScheme.onSurface,
@@ -381,7 +381,7 @@ private fun ArtworkPageBackButton(
             .size(TOP_CONTROL_SIZE)
             .then(artworkPageSurface(shape = shape, hazeState = hazeState)),
     ) {
-        Icon(
+        MaterialIcon(
             SfIcons.ArrowBack,
             contentDescription = stringResource(R.string.back),
             tint = contentColor,
@@ -596,7 +596,7 @@ fun TopBarAccountButton(
                     .thumbnailBorder(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                MaterialIcon(
                     Icons.Rounded.Person,
                     contentDescription = stringResource(R.string.switch_account),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -715,8 +715,10 @@ private val AVATAR_SIZE = 28.dp
  * [FrostedTopBar] whenever a leading control or back button is present.
  * Home already carries the one wavr logo (with the Santa cap and Replay
  * pill) in its header, so that injected second logo must not draw. This
- * painter overload shadows the material Icon for that one injected call
- * in this file; every real icon here is an ImageVector and still draws.
+ * painter overload is the only plain `Icon` in this file (the material
+ * one is imported as MaterialIcon, because an explicit import otherwise
+ * wins over this shadow and the second logo draws — Krishna's video,
+ * 2026-12-26); every real icon here is an ImageVector via MaterialIcon.
  * Remove together with the workflow injection when the workflow is edited.
  */
 @Composable
