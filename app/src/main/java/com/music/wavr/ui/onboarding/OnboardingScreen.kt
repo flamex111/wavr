@@ -1,8 +1,5 @@
 package com.music.wavr.ui.onboarding
 
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -50,14 +47,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -129,9 +123,7 @@ private val BUNDLED_COVERS = listOf(
  * -> Spotify connected (name from the account) -> Almost there -> Getting
  * things ready -> Start listening. SF Pro everywhere. No name page, no
  * background/battery popup; sign-in is Spotify's own page in the existing
- * persistent login WebView, so it happens once. A soft original Japanese
- * zen flute loop (synthesised in code, no sampled audio) plays under the
- * welcome with a mute toggle and stops on Start listening.
+ * persistent login WebView, so it happens once. No login music.
  */
 @Composable
 fun OnboardingScreen(
@@ -141,28 +133,19 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_CONNECT) }
-    var muted by rememberSaveable { mutableStateOf(false) }
     // Reference intro: ring draws centre-screen, album cards drift in dim,
     // then the sheet rises and the hero settles small. Outro mirrors it.
     var introDone by remember { mutableStateOf(false) }
     var outro by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_600); introDone = true }
     LaunchedEffect(outro) {
-        if (outro) { kotlinx.coroutines.delay(1_100); ZenFlute.stop(); onFinish() }
+        if (outro) { kotlinx.coroutines.delay(1_100); onFinish() }
     }
     val sheetIn by animateFloatAsState(
         targetValue = if (introDone && !outro) 1f else 0f,
         animationSpec = tween(720, easing = FastOutSlowInEasing), label = "sheetIn",
     )
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
-
-    // Zen flute loop: starts audibly with the welcome; mute pauses it,
-    // unmute resumes; stops on finish/dispose.
-    DisposableEffect(Unit) {
-        ZenFlute.start()
-        onDispose { ZenFlute.stop() }
-    }
-    LaunchedEffect(muted) { ZenFlute.setMuted(muted) }
 
 
     Box(modifier.fillMaxSize().background(Ink)) {
@@ -195,21 +178,6 @@ fun OnboardingScreen(
             // Hero: silver glow, ring + wordmark, orbiting real album cards.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Hero(page = page, intro = !introDone, outro = outro)
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 18.dp)
-                        .size(40.dp).clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Silver.copy(alpha = 0.25f), CircleShape)
-                        .clickable { muted = !muted },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (muted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                        contentDescription = if (muted) "Unmute flute music" else "Mute flute music",
-                        tint = Silver,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
             }
             // Bottom sheet.
             Box(
@@ -973,144 +941,5 @@ fun WavrLoginHeader(onClose: () -> Unit) {
                 ),
             ),
         )
-    }
-}
-
-/**
- * Soft original Japanese zen flute loop for the welcome, synthesised live —
- * no audio file, nothing sampled or copied: a breathy shakuhachi-style tone
- * (sine + soft harmonics + breath noise, slow vibrato, long attack/release)
- * wandering a pentatonic phrase over a quiet drone, very low volume.
- * Starts with onboarding; stops on mute, Start listening, and dispose.
- */
-private object ZenFlute {
-    @Volatile private var muted = false
-    private var track: AudioTrack? = null
-
-    // Original phrase, in-pitch pentatonic (D F G A C), Hz + seconds.
-    // First note is immediate and full so the welcome is audible at once.
-    private val phrase = listOf(
-        587.33 to 3.2, 0.0 to 0.7, 523.25 to 2.6, 440.00 to 3.8, 0.0 to 0.9,
-        392.00 to 2.8, 349.23 to 3.4, 0.0 to 0.8, 440.00 to 2.4, 587.33 to 4.2,
-        0.0 to 1.0, 523.25 to 2.6, 440.00 to 3.0, 392.00 to 2.6, 293.66 to 4.6,
-        0.0 to 1.2,
-    )
-    private const val DRONE = 146.83 // D3
-
-    @Synchronized
-    fun start() {
-        if (track != null) {
-            if (!muted) runCatching { track?.play() }
-            return
-        }
-        val sampleRate = 44_100
-        val pcm = renderLoop(sampleRate)
-        val audioTrack = runCatching {
-            AudioTrack.Builder()
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build(),
-                )
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .build(),
-                )
-                .setBufferSizeInBytes(pcm.size * 2)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-        }.getOrNull() ?: return
-        runCatching { audioTrack.write(pcm, 0, pcm.size) }
-        runCatching { audioTrack.setLoopPoints(0, pcm.size / 2, -1) }
-        runCatching { audioTrack.setVolume(1.0f) }
-        track = audioTrack
-        if (!muted) runCatching { audioTrack.play() }
-    }
-
-    @Synchronized
-    fun setMuted(value: Boolean) {
-        muted = value
-        val t = track ?: return
-        if (value) runCatching { t.pause() } else runCatching { t.play() }
-    }
-
-    @Synchronized
-    fun stop() {
-        runCatching { track?.pause() }
-        runCatching { track?.flush() }
-        runCatching { track?.release() }
-        track = null
-    }
-
-    // Pre-render one full loop, stereo, so playback starts instantly and
-    // never starves on a writer thread. Proper zen voicing (1.11.51): the
-    // old mono render was harsh — loud drone, 0.35 breath noise and hard
-    // linear envelopes. Now: smoothstep attack/release, soft harmonics,
-    // whisper-quiet breath, a low drone, gentle stereo echo (temple-room
-    // feel) and soft clipping. Original phrase, nothing sampled.
-    private fun renderLoop(sampleRate: Int): ShortArray {
-        val totalSeconds = phrase.sumOf { it.second }
-        val total = (totalSeconds * sampleRate).toInt()
-        val mono = DoubleArray(total)
-        var phase = 0.0
-        var noise = 0.0
-        var seed = 12_345L
-        fun smooth(x: Double): Double {
-            val c = x.coerceIn(0.0, 1.0)
-            return c * c * (3.0 - 2.0 * c)
-        }
-        for (sample in 0 until total) {
-            val t = sample.toDouble() / sampleRate
-            var pos = t
-            var freq = 0.0
-            var noteT = 0.0
-            var noteLen = 1.0
-            for ((f, len) in phrase) {
-                if (pos < len) { freq = f; noteT = pos; noteLen = len; break }
-                pos -= len
-            }
-            var flute = 0.0
-            if (freq > 0.0) {
-                // Long breath in, longer breath out — shakuhachi, not synth.
-                val env = smooth(noteT / 0.55) * smooth((noteLen - noteT) / 1.1)
-                val vibDepth = 0.0035 * smooth((noteT - 0.7) / 1.4)
-                val vib = 1.0 + vibDepth * sin(2 * PI * 4.4 * t)
-                val scoop = 1.0 - 0.008 * kotlin.math.exp(-noteT * 2.2)
-                phase += 2 * PI * freq * vib * scoop / sampleRate
-                seed = seed * 6_364_136_223_846_793_005L + 1_442_695_040_888_963_407L
-                val white = ((seed ushr 33).toDouble() / (Int.MAX_VALUE.toDouble() / 2.0)) - 1.0
-                noise += 0.025 * (white - noise)
-                flute = env * (
-                    sin(phase) +
-                        0.16 * sin(2 * phase) +
-                        0.04 * sin(3 * phase) +
-                        0.10 * noise
-                    )
-            }
-            val drone = 0.07 * sin(2 * PI * DRONE * t) +
-                0.02 * sin(2 * PI * DRONE * 2 * t)
-            val fadeIn = smooth(t / 0.8)
-            mono[sample] = (flute * 0.42 + drone) * fadeIn
-        }
-        // Stereo echo: two quiet taps, slightly different per ear.
-        val out = ShortArray(total * 2)
-        val tapL = (0.31 * sampleRate).toInt()
-        val tapR = (0.43 * sampleRate).toInt()
-        for (sample in 0 until total) {
-            val dry = mono[sample]
-            val echoL = if (sample >= tapL) mono[sample - tapL] * 0.22 else 0.0
-            val echoR = if (sample >= tapR) mono[sample - tapR] * 0.18 else 0.0
-            val left = kotlin.math.tanh((dry + echoL) * 1.15) * 0.72
-            val right = kotlin.math.tanh((dry + echoR) * 1.15) * 0.72
-            out[sample * 2] = (left * Short.MAX_VALUE).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            out[sample * 2 + 1] = (right * Short.MAX_VALUE).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-        }
-        return out
     }
 }
