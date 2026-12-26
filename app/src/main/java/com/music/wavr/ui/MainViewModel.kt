@@ -651,16 +651,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _lyricsChecked.value = retainedBest != null || seeded != null
-        // Already loaded at the best class there is (word-synced, or
-        // synced with pinned-first lrc.red in hand): no re-race. The
-        // sheet opens on the retained FOUND rows at once instead of
-        // flipping every provider back to "Fetching" for words that
-        // are already on screen.
-        if (retainedBest != null && retainedBest.lines.any { it.timeMs > 0 } &&
-            (retainedBest.lines.any { it.isWordSynced } ||
-                !AppSettings.prioritizeSyllableSync.value ||
-                LyricsSource.LRC_RED in retained)
-        ) {
+        val allCanonicalRetained = LyricsSource.offered
+            .filter {
+                it in sources &&
+                    it != LyricsSource.GENIUS &&
+                    it != LyricsSource.SIMP_MUSIC &&
+                    it != LyricsSource.MEGALOBIZ
+            }
+            .all { it in retained }
+        if (retainedBest != null && retainedBest.lines.any { it.timeMs > 0 } && allCanonicalRetained) {
             return
         }
         lyricsJob = viewModelScope.launch {
@@ -801,16 +800,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ServiceLyrics.cache[timing.videoId] = lines
                         ServiceLyrics.lines.value = lines
                     }
-            }
-            // Lookup over: a row still FETCHING is a detached loser,
-            // not a live search. Settle it honestly so the sheet never
-            // spins long after lyrics are already on screen.
-            _lyricsProviderStates.update { states ->
-                states.mapValues { (source, state) ->
-                    if (state == LyricsProviderState.FETCHING &&
-                        !lyricsProviderResults.containsKey(source)
-                    ) LyricsProviderState.NOT_FETCHED else state
-                }
             }
             _lyricsChecked.value = true
         }
