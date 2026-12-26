@@ -340,8 +340,17 @@ object SpotifyPlayMirror {
     // card is styled/suppressed in PlaybackService; the mirror runs
     // whenever the count switch is on and Spotify is signed in.
 
+    @Volatile
+    private var adFilter: PageAdFilter? = null
+
     fun init(context: Context) {
         appContext = context.applicationContext
+        if (adFilter == null) {
+            runCatching {
+                val text = context.assets.open("playcount/page-filter.txt").bufferedReader().use { it.readText() }
+                adFilter = PageAdFilter(PageAdFilter.parse(text))
+            }.onFailure { Log.w(TAG, "page-filter.txt not loaded: ${it.message}") }
+        }
         SpotifyCatchup.init(context)
         refreshState()
         // The stored cookie and the toggle are read off disk after this runs,
@@ -552,6 +561,15 @@ object SpotifyPlayMirror {
         }
         mirrorRetryTimer = timer
         mainHandler.postDelayed(timer, PlayCountRules.AGAIN_GAP_MS)
+    }
+
+    fun catchupNow() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { catchupNow() }
+            return
+        }
+        localIdleSinceMs = 0L
+        maybeStartCatchup()
     }
 
     fun maybeStartCatchup() {
@@ -953,6 +971,49 @@ object SpotifyPlayMirror {
                         shellLoadedAtMs = System.currentTimeMillis()
                     }
                     Log.d(TAG, "mirror shell loaded: $url")
+                }
+
+                override fun shouldInterceptRequest(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): android.webkit.WebResourceResponse? {
+                    val url = request.url?.toString() ?: return null
+                    if (PageAdFilter.isStyle(url)) {
+                        return android.webkit.WebResourceResponse(
+                            "text/css",
+                            "utf-8",
+                            java.io.ByteArrayInputStream(ByteArray(0)),
+                        )
+                    }
+                    val filter = adFilter ?: return null
+                    if (filter.declines(url, System.currentTimeMillis(), AppSettings.spotifyCatchupLeaveOutAds.value)) {
+                        return android.webkit.WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            204,
+                            "No Content",
+                            emptyMap(),
+                            java.io.ByteArrayInputStream(ByteArray(0)),
+                        )
+                    }
+                    return null
+                }
+
+                override fun shouldOverrideUrlLoading(
+                    view: WebView,
+                    request: android.webkit.WebResourceRequest,
+                ): Boolean {
+                    val url = request.url?.toString().orEmpty()
+                    if (url.contains("accounts.spotify.com") && url.contains("login")) {
+                        Log.w(TAG, "mirror redirected to Spotify login; marking NEEDS_LOGIN")
+                        shellLoading = false
+                        pageReady = false
+                        landed = false
+                        _state.value = State.NEEDS_LOGIN
+                        updateSpotifyCardActive()
+                        return true
+                    }
+                    return false
                 }
 
                 override fun onRenderProcessGone(
@@ -1414,6 +1475,9 @@ object SpotifyPlayMirror {
         pageBuffering = o.optBoolean("buffering", false)
         pageUri = o.optString("uri").takeIf { it.isNotBlank() && it != "null" }
         pageAdShowing = o.optBoolean("ad", false)
+        if (adFilter?.noteItem(pageAdShowing, now) == true) {
+            Log.w(TAG, "mirror ad stalled; PageAdFilter entering pass-through")
+        }
         pageActive = if (o.has("active") && !o.isNull("active")) o.optBoolean("active") else null
         // Spotishit landed rule: right track, playing, and the page device
         // is not inactive. Without the active check wavr counted a start as
