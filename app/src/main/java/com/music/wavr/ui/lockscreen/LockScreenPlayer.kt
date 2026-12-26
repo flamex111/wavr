@@ -544,6 +544,21 @@ private fun LockScreenSleeve(
             )
         }
 
+        val visualConfig by com.music.wavr.ui.player.LyricsVisualPrefs.state.collectAsStateWithLifecycle()
+        if (visualConfig.ambientEnabled && visualConfig.lockScreenPlayer) {
+            val lockArtPalette = com.music.wavr.ui.player.rememberArtworkColors(remoteArt)
+            val lockGlow = remember(lockArtPalette) {
+                com.music.wavr.ui.player.glowPaletteFrom(lockArtPalette.colors)
+            }
+            com.music.wavr.ui.player.AmbientEdgeLight(
+                palette = lockGlow,
+                config = visualConfig,
+                playing = isPlaying,
+                cornerRadiusDp = 0f,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         chrome(haze, spotify && clipShowing)
     }
 }
