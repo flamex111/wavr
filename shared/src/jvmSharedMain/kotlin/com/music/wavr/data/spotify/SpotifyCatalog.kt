@@ -434,9 +434,30 @@ object SpotifyCatalog {
                 val failure = answer.exceptionOrNull()
                 if (failure is SpotifyRateLimitedException) throw failure
                 if (failure != null) {
-                    suggestBroken = true
-                    Log.w(TAG, "searchSuggestions failed (${failure.message}); full-search fallback")
+                    // Spotishit flips to the heavy fallback ONLY when
+                    // Spotify rejects the persisted-query hash (412 /
+                    // PersistedQueryNotFound). Wavr used to flip on ANY
+                    // failure, so one slow moment demoted every later
+                    // keystroke to paced, 429-gated searchDesktop for the
+                    // whole session - the busy search coming back.
+                    val message = failure.message.orEmpty()
+                    if (message.contains("412") ||
+                        message.contains("PersistedQueryNotFound", ignoreCase = true)
+                    ) {
+                        suggestBroken = true
+                        Log.w(TAG, "searchSuggestions hash rejected; full-search fallback")
+                    } else {
+                        throw failure
+                    }
+                } else if (results == null) {
+                    // Timed out (withTimeoutOrNull): a failure, not an
+                    // empty catalogue. Throw so the rows already on
+                    // screen stay and the caller retries once quietly,
+                    // instead of a heavy fallback per keystroke.
+                    throw IllegalStateException("searchSuggestions timed out")
                 }
+                // Answered but no entities (query-only hits): the small
+                // urgent fallback below is the one case that earns it.
             }
             searchUncached(query, limit = 10, fast = true)
         }
@@ -462,10 +483,13 @@ object SpotifyCatalog {
             // search waits at most ~8s. Cached/prefix rows cover the gap.
             val primary = runCatching {
                 val answer = if (fast) {
+                    // Typing fallback is urgent like the suggestions it
+                    // stands in for: no 250ms pace slot, no shared 429
+                    // gate, no cooldown wait. Spotishit has no gate on
+                    // this path at all; parking typing behind Home's
+                    // cooldown is the busy skeleton Krishna reported.
                     withTimeoutOrNull(3_000L) {
-                        retryOn429("searchDesktop", maxWaitMs = 1_200L, maxAttempts = 1) {
-                            gql("searchDesktop", variables)
-                        }
+                        gql("searchDesktop", variables, urgent = true)
                     } ?: throw IllegalStateException("searchDesktop fast timeout")
                 } else {
                     retryOn429("searchDesktop", maxWaitMs = 8_000L, maxAttempts = 2) {
@@ -488,7 +512,13 @@ object SpotifyCatalog {
             // more before giving up. The wait is cancellable, so typing on
             // abandons it instead of queueing behind it.
             if (rateLimited) {
-                if (fast) return@withContext SpotifySearchResults(emptyList(), emptyList(), emptyList(), emptyList())
+                // Fast typing: surface the refusal so the caller keeps
+                // the rows on screen and retries once quietly. An empty
+                // answer here read as "No results" - busy in disguise.
+                if (fast) throw SpotifyRateLimitedException(
+                    2_000L,
+                    "Spotify search rate-limited (HTTP 429)",
+                )
                 val left = SpotifyLibrary.rateLimitRemainingMs().coerceAtMost(8_000L)
                 if (left > 0) delay(left + 250L)
                 val retried = runCatching {

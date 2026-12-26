@@ -3536,7 +3536,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Instant paint: exact/prefix cached rows for the text just typed go
         // up in this same frame, before any network answer (Spotishit-fast).
         val instantKey = cacheKey(newValue.trim(), _filter.value)
-        (searchCache.get(instantKey)?.rows ?: prefixMatch(newValue.trim(), _filter.value))
+        // Prefix rows paint filtered to the text just typed (Spotishit's
+        // hitsOfShorterText): every typed word must appear in the row,
+        // so stale prefix rows never lead the list.
+        val typedWords = newValue.trim().lowercase(Locale.ROOT)
+            .split(Regex("\\s+")).filter { it.isNotEmpty() }
+        (searchCache.get(instantKey)?.rows ?: prefixMatch(newValue.trim(), _filter.value)
+            ?.filter { row ->
+                val haystack = when (row) {
+                    is SearchResult.TopTrack -> "${row.song.title} ${row.song.artist}"
+                    is SearchResult.Track -> "${row.song.title} ${row.song.artist}"
+                    is SearchResult.Browse -> "${row.item.title} ${row.item.subtitle}"
+                }.lowercase(Locale.ROOT)
+                typedWords.all { it in haystack }
+            })
             ?.takeIf { it.isNotEmpty() }
             ?.let {
                 _results.value = UiState.Success(it)
@@ -3884,69 +3897,113 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Spotishit mechanism (credit to Spotishit by obeliskbots, with
         // permission; reimplemented): NO debounce. Every keystroke asks
         // at once, at most two suggestion requests fly together, and
-        // the pending slot holds only the latest text — a fast typist
-        // never queues a letter at a time, and a slow answer for an
-        // old prefix never blocks the current one. The old 90ms
-        // debounce + collectLatest cancelled the coroutine but not the
-        // blocking HTTP call behind it, so requests piled up anyway.
-        val gate = Semaphore(2)
-        suggestRequests.collect { input ->
-            viewModelScope.launch {
-                gate.withPermit {
-                    val q = input.trim()
-                    val now = _query.value.trim()
-                    // Typed past already and not even a prefix of the
-                    // current text: not worth a round trip.
-                    if (q.isEmpty() || searchSubmitted ||
-                        _searchSource.value != SearchSource.SPOTIFY ||
-                        !(now == q || now.startsWith(q, ignoreCase = true))
-                    ) {
-                        return@withPermit
-                    }
-                    val filter = _filter.value
-                    val key = cacheKey(q, filter)
-                    val rows = searchCache.get(key)?.rows ?: run {
-                        // Signed-out typeahead works on the anonymous token.
-                        val fetched = runCatching {
-                            spotifySearchRowsRetryingBusy(q, filter, fast = true)
-                        }.onFailure { failure ->
-                            if (failure is CancellationException) throw failure
-                            Log.w(
-                                "Wavr",
-                                "Spotify typeahead '$q' failed: ${failure.message}",
-                                failure,
-                            )
-                        }.getOrNull() ?: return@withPermit
-                        // Empty is not cached: the next keystroke/submit retries.
-                        if (fetched.isNotEmpty()) {
-                            searchCache.put(key, SearchCacheEntry(fetched, null))
-                        }
-                        fetched
-                    }
-                    // The field is live throughout: drop answers typed
-                    // past, and never repopulate over a committed search.
-                    // An answer for a prefix still paints (filtered rows
-                    // are already up); only the exact text publishes.
-                    if (searchSubmitted || _query.value.trim() != q) return@withPermit
-                    _typeaheadResults.value = rows.take(TYPEAHEAD_MAX_RESULTS)
-                    if (rows.isNotEmpty()) {
-                        _results.value = UiState.Success(rows)
-                    } else if ((_results.value as? UiState.Success)?.data.isNullOrEmpty()) {
-                        _results.value = UiState.Error(text(R.string.no_results))
-                    }
-                    _suggestions.value = (
-                        listOf(input) + rows.mapNotNull { row ->
-                            when (row) {
-                                is SearchResult.TopTrack -> row.song.title
-                                is SearchResult.Track -> row.song.title
-                                is SearchResult.Browse -> row.item.title
+        // ONE waiting slot holds only the latest text - a newer
+        // keystroke overwrites it, so skipped letters are never
+        // requested. The previous Semaphore(2) version launched a
+        // coroutine per keystroke into an unbounded queue and then
+        // still ran every queued prefix, so the latest text waited
+        // behind "t", "te", "ter"... - the busy search returning.
+        val lock = Any()
+        var running = 0
+        var waiting: String? = null
+        val retried = mutableSetOf<String>()
+
+        suspend fun process(input: String) {
+            val q = input.trim()
+            // Only the exact current text is worth a round trip; a
+            // queued prefix the typist already passed is dropped, as
+            // Spotishit's waiting slot drops it. In-flight requests
+            // are never cancelled - their answers are dropped below.
+            if (q.isEmpty() || searchSubmitted ||
+                _searchSource.value != SearchSource.SPOTIFY ||
+                _query.value.trim() != q
+            ) {
+                return
+            }
+            val filter = _filter.value
+            val key = cacheKey(q, filter)
+            val rows = searchCache.get(key)?.rows ?: run {
+                // Signed-out typeahead works on the anonymous token.
+                val fetched = try {
+                    spotifySearchRowsRetryingBusy(q, filter, fast = true)
+                } catch (failure: CancellationException) {
+                    throw failure
+                } catch (failure: Exception) {
+                    Log.w(
+                        "Wavr",
+                        "Spotify typeahead '$q' failed: ${failure.message}",
+                        failure,
+                    )
+                    // One quiet retry if this text is still current:
+                    // a busy/refused moment must recover by itself,
+                    // never sit on screen as an error. Rows already
+                    // up stay up meanwhile.
+                    if (synchronized(lock) { retried.add(q.lowercase(Locale.ROOT)) }) {
+                        viewModelScope.launch {
+                            delay(2_000L)
+                            if (!searchSubmitted && _query.value.trim() == q) {
+                                suggestRequests.tryEmit(q)
                             }
                         }
-                        ).filter { it.isNotBlank() }
-                        .distinctBy { it.lowercase(Locale.ROOT) }
-                        .take(8)
+                    }
+                    return
+                }
+                if (fetched.isNotEmpty()) {
+                    synchronized(lock) { retried.remove(q.lowercase(Locale.ROOT)) }
+                    searchCache.put(key, SearchCacheEntry(fetched, null))
+                }
+                fetched
+            }
+            // The field is live throughout: drop answers typed past,
+            // and never repopulate over a committed search.
+            if (searchSubmitted || _query.value.trim() != q) return
+            _typeaheadResults.value = rows.take(TYPEAHEAD_MAX_RESULTS)
+            if (rows.isNotEmpty()) {
+                _results.value = UiState.Success(rows)
+            } else if ((_results.value as? UiState.Success)?.data.isNullOrEmpty()) {
+                _results.value = UiState.Error(text(R.string.no_results))
+            }
+            _suggestions.value = (
+                listOf(input) + rows.mapNotNull { row ->
+                    when (row) {
+                        is SearchResult.TopTrack -> row.song.title
+                        is SearchResult.Track -> row.song.title
+                        is SearchResult.Browse -> row.item.title
+                    }
+                }
+                ).filter { it.isNotBlank() }
+                .distinctBy { it.lowercase(Locale.ROOT) }
+                .take(8)
+        }
+
+        fun launchSuggest(input: String) {
+            viewModelScope.launch {
+                try {
+                    process(input)
+                } finally {
+                    val next = synchronized(lock) {
+                        running--
+                        val queued = waiting
+                        waiting = null
+                        if (queued != null) running++
+                        queued
+                    }
+                    if (next != null) launchSuggest(next)
                 }
             }
+        }
+
+        suggestRequests.collect { input ->
+            val startNow = synchronized(lock) {
+                if (running < 2) {
+                    running++
+                    true
+                } else {
+                    waiting = input
+                    false
+                }
+            }
+            if (startNow) launchSuggest(input)
         }
     }
 
