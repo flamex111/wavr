@@ -12,7 +12,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.runtime.mutableStateListOf
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.layout.layout
@@ -316,51 +318,25 @@ fun SnowCap(modifier: Modifier = Modifier) {
             }
         }
     }
-    Canvas(
+    // TOUCH (Krishna 2026-12-26: snow bar touch nahi ho raha, pill
+    // khul nahi raha): the old canvas reported ZERO height and was
+    // placed 19dp ABOVE the pill, i.e. outside the parent Box bounds
+    // — Compose hit-testing never reaches a child outside its
+    // parent, so brushing the snow did nothing, while the 72dp
+    // canvas hanging over the pill face sat on top of its tap.
+    // Now the touch strip is a real 19dp box INSIDE the parent,
+    // over the pill's top edge only: sideways drag brushes, a tap
+    // is never consumed so the pill still expands, play/next below
+    // the strip are untouched. Drawing canvas has no pointer input.
+    Box(
         modifier
             .fillMaxWidth()
-            // GEOMETRY (Krishna 2026-12-26, snow streaked INSIDE the
-            // pill in 1.12.5): do not trust align+offset arithmetic
-            // against a reported height. The old chain put
-            // height(72dp) BEFORE layout{}, so the size modifier
-            // coerced the layout's reported 19dp back to 72dp; the
-            // outer box grew to 72dp, the 48dp pill sat centred in
-            // it, and the cap landed ~24dp too low, across the
-            // pill face. Here the layout reports ZERO height, so
-            // the outer box is exactly the pill, and the canvas is
-            // placed at y=-19dp from the pill's top edge: mound
-            // zone is canvas y 0..19dp, so the snow base is at
-            // -19+19 = 0 = the pill top border, every mound point
-            // is at y<=0 above the border, and zero snow covers
-            // the pill face. The extra canvas below y=19dp is
-            // fall space for brushed flakes only.
-            .layout { measurable, constraints ->
-                val canvasH = 72.dp.roundToPx()
-                val placeable = measurable.measure(
-                    constraints.copy(minHeight = canvasH, maxHeight = canvasH),
-                )
-                layout(placeable.width, 0) {
-                    placeable.place(0, -19.dp.roundToPx())
-                }
-            }
+            .height(19.dp)
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitPointerEventScope {
                     while (true) {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        // The canvas extends below the pill only so
-                        // brushed flakes can fall past it (Claude
-                        // video). A touch starting below the mound
-                        // strip is never ours: wait it out without
-                        // consuming so pill taps/gestures work.
-                        if (down.position.y > 29.dp.toPx()) {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                            }
-                            continue
-                        }
                         var brushing = false
                         var totalX = 0f
                         var totalY = 0f
@@ -379,8 +355,6 @@ fun SnowCap(modifier: Modifier = Modifier) {
                             }
                             if (brushing) {
                                 change.consume()
-                                // Wipe a soft brush-width of columns down
-                                // to a thin film where the finger passes.
                                 val centre = (change.position.x / size.width * columns).toInt()
                                 for (i in (centre - 3)..(centre + 3)) {
                                     if (i in depth.indices) {
@@ -391,7 +365,6 @@ fun SnowCap(modifier: Modifier = Modifier) {
                                         )
                                     }
                                 }
-                                // Scatter a few flakes off the mound.
                                 repeat(6) {
                                     particles.add(
                                         SnowParticle(
@@ -408,6 +381,23 @@ fun SnowCap(modifier: Modifier = Modifier) {
                             }
                         }
                     }
+                }
+            },
+    ) {
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            // Drawing only, no pointer input: zero reported height,
+            // placed 19dp above the strip top (= pill top border),
+            // mound zone canvas y 0..19dp, base exactly on border,
+            // rest is fall space for brushed flakes.
+            .layout { measurable, constraints ->
+                val canvasH = 72.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(minHeight = canvasH, maxHeight = canvasH),
+                )
+                layout(placeable.width, 0) {
+                    placeable.place(0, -19.dp.roundToPx())
                 }
             },
     ) {
@@ -472,6 +462,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
                 center = Offset(p.x, p.y),
             )
         }
+    }
     }
 }
 
