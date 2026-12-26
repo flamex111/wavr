@@ -68,7 +68,10 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.foundation.Canvas
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import com.music.wavr.ui.player.AmbientEdgeLighting
 import com.music.wavr.ui.player.LockScreenLyrics
+import com.music.wavr.ui.player.rememberArtworkColors
+import com.music.wavr.ui.player.resolveAmbientColorPair
 import com.music.wavr.playback.PlaybackPosition
 import com.music.wavr.data.lyrics.LyricsRepository
 import com.music.wavr.data.lyrics.LyricLine
@@ -544,6 +547,32 @@ private fun LockScreenSleeve(
             )
         }
 
+        val ambientEnabled by AppSettings.ambientLightingEnabled.collectAsStateWithLifecycle()
+        val lockAmbient by AppSettings.lockScreenAmbientLight.collectAsStateWithLifecycle()
+        if (ambientEnabled && lockAmbient) {
+            val ambientIntensity by AppSettings.ambientLightIntensity.collectAsStateWithLifecycle()
+            val ambientMode by AppSettings.ambientLightMode.collectAsStateWithLifecycle()
+            val ambientColorMode by AppSettings.ambientColorMode.collectAsStateWithLifecycle()
+            val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+            val extracted = rememberArtworkColors(
+                imageUrl = remoteArt,
+                canvasFrame = backdropFrame,
+            )
+            val (primaryGlow, secondaryGlow) = remember(extracted, ambientColorMode) {
+                resolveAmbientColorPair(extracted.colors, ambientColorMode)
+            }
+            AmbientEdgeLighting(
+                primaryColor = primaryGlow,
+                secondaryColor = secondaryGlow,
+                enabled = true,
+                intensity = ambientIntensity,
+                lightMode = ambientMode,
+                isPlaying = isPlaying,
+                reduceMotion = reduceMotion,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         chrome(haze, spotify && clipShowing)
     }
 }
@@ -712,18 +741,27 @@ private fun LockScreenChrome(
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     val lyrics = rememberLockScreenLyrics(song, durationMs)
-                    LockScreenLyrics(
-                        lines = lyrics.lines,
-                        trackKey = song.videoId,
-                        looking = !lyrics.checked,
-                        position = position,
-                        isPlaying = isPlaying,
-                        onSeek = { controller?.seekTo(it) },
-                        // Just past the top fade, so the sung line is never in it.
-                        focusTop = LYRICS_FADE_TOP + 8.dp,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = statusTop)
+                    Column(Modifier.fillMaxSize()) {
+                        // Keep the clock visible above lyrics so light + clock + lyrics appear together.
+                        LockScreenClock(
+                            large = false,
+                            haze = haze,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = statusTop + 6.dp, bottom = 4.dp),
+                        )
+                        LockScreenLyrics(
+                            lines = lyrics.lines,
+                            trackKey = song.videoId,
+                            looking = !lyrics.checked,
+                            position = position,
+                            isPlaying = isPlaying,
+                            onSeek = { controller?.seekTo(it) },
+                            // Just past the top fade, so the sung line is never in it.
+                            focusTop = LYRICS_FADE_TOP + 8.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
                             // Lines dissolve under the status bar and into the card.
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
@@ -750,7 +788,8 @@ private fun LockScreenChrome(
                                 )
                             }
                             .padding(horizontal = LYRICS_SIDE_PADDING),
-                    )
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))

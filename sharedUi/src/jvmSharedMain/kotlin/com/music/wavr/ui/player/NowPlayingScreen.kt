@@ -3080,6 +3080,30 @@ fun NowPlayingScreen(
                             .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = -1f) else Modifier)
                             .graphicsLayer { alpha = fullArtworkBackdropAlpha },
                     )
+                    val ambientEnabled by PlayerSettings.ambientLightingEnabled.collectAsStateWithLifecycle()
+                    if (ambientEnabled) {
+                        val ambientIntensity by PlayerSettings.ambientLightIntensity.collectAsStateWithLifecycle()
+                        val ambientMode by PlayerSettings.ambientLightMode.collectAsStateWithLifecycle()
+                        val ambientColorMode by PlayerSettings.ambientColorMode.collectAsStateWithLifecycle()
+                        val ambientReduce by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+                        val extracted = rememberArtworkColors(
+                            imageUrl = remoteArt,
+                            canvasFrame = canvasFrame.takeIf { canvasOwnsAmbient },
+                        )
+                        val (primaryGlow, secondaryGlow) = remember(extracted, ambientColorMode) {
+                            resolveAmbientColorPair(extracted.colors, ambientColorMode)
+                        }
+                        AmbientEdgeLighting(
+                            primaryColor = primaryGlow,
+                            secondaryColor = secondaryGlow,
+                            enabled = true,
+                            intensity = ambientIntensity,
+                            lightMode = ambientMode,
+                            isPlaying = isPlaying,
+                            reduceMotion = ambientReduce,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
 
                 // Mount once, behind the controls. A known portrait aspect changes the

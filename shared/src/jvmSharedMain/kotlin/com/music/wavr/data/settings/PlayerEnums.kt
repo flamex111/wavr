@@ -63,3 +63,67 @@ enum class LastPlayerScreen {
     LYRICS,
     QUEUE,
 }
+
+/**
+ * Animated lyrics rendering style.
+ *
+ * [CLASSIC] keeps wavr's original word-synced scrolling lyrics panel unchanged.
+ * The other modes are original kinetic styles inspired by live stage typography
+ * and modern lock-screen lyric views.
+ */
+enum class LyricStyle(val label: String, val family: String, val detail: String) {
+    CLASSIC("Classic", "Default", "Standard word-synced scrolling lyrics"),
+    // Kinetic Type
+    KINETIC_GLOW("Kinetic Glow", "Kinetic Type", "Big bold words with spring motion and glowing active word"),
+    SHIP("Ship", "Kinetic Type", "Words land one by one on a wall drifting in 3D"),
+    FISHEYE("Fisheye", "Kinetic Type", "Tight centered stack bulging through a lens"),
+    VISUAL("Visual", "Kinetic Type", "Centered stack with an icon beside words that have one"),
+    FISHEYE_VISUAL("Fisheye Visual", "Kinetic Type", "Lens-bulged word stack paired with expressive icons"),
+    WALL("Wall", "Kinetic Type", "Rising bold wall popping word by word"),
+    BUTTER("Butter", "Kinetic Type", "Smooth gliding phrases with passing light sweep"),
+    SLOT("Slot", "Kinetic Type", "Three-word vertical reel beside a changing icon"),
+    SILK("Silk", "Kinetic Type", "Words sharpening into focus where they stand"),
+    // Motion Scenes
+    CODESTYLE("Codestyle", "Motion Scenes", "Lyric typed out as code under a blinking red cursor"),
+    CODESTYLE_VISUAL("Codestyle Visual", "Motion Scenes", "Typed code lyric with inline icons"),
+    BRANCHES("Branches", "Motion Scenes", "A line draws itself and each word lights a node"),
+    WEB("Web", "Motion Scenes", "Each line spun into a web, one strand per word"),
+    CONSTELLATION("Constellation", "Motion Scenes", "Each line traced star by star across the night sky"),
+    // Magnetic
+    RECORD("Record", "Magnetic", "Spinning dotted vinyl record that parts around your finger"),
+    MAGNETIC_ROSE("Magnetic Rose", "Magnetic", "Swaying dotted rose whose petals part around your finger"),
+    // Native Design
+    BUBBLE("Messages", "Native Design", "Chat-style bubbles, one bubble for every line"),
+    MONEY("Money", "Native Design", "Song as a stream of sleek transaction cards"),
+    MAP("Map", "Native Design", "Stylized dark city map with a glowing pin per line"),
+    NOTIFICATIONS("Notifications", "Native Design", "Lines arrive as frosted lock-screen notification stacks"),
+}
+
+/** Vertical anchor for kinetic lyrics views. */
+enum class LyricPosition(val label: String) {
+    TOP("Top"),
+    CENTER("Center"),
+    BOTTOM("Bottom"),
+}
+
+/** Active word highlight color source for kinetic lyrics. */
+enum class LyricColorMode(val label: String) {
+    SILVER("Silver Ice"),
+    ALBUM("Match Album"),
+    CUSTOM("Custom"),
+}
+
+/** Motion behavior for ambient edge lighting. */
+enum class AmbientLightMode(val label: String, val detail: String) {
+    BEAT_SYNC("Beat Sync", "Pulses gently with the audio energy and beat"),
+    BREATHING("Breathing", "Slow calm glow while playing"),
+    STATIC("Static", "Steady edge glow without pulsing"),
+}
+
+/** Color mode for ambient edge lighting. */
+enum class AmbientColorMode(val label: String) {
+    DUAL("Dual Gradient"),
+    SINGLE("Single Color"),
+    ALBUM_ACCENT("Album Accent"),
+}
+

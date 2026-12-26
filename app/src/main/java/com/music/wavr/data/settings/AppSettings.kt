@@ -733,6 +733,22 @@ object AppSettings {
      */
     val syncedLyrics = MutableStateFlow(true)
 
+    /** Kinetic lyrics style (CLASSIC keeps original scrolling word-synced lyrics). */
+    val lyricStyle = MutableStateFlow(LyricStyle.CLASSIC)
+    val lyricScale = MutableStateFlow(1.0f)
+    val lyricColorMode = MutableStateFlow(LyricColorMode.SILVER)
+    val lyricCustomColor = MutableStateFlow(0xFFC9D6E2.toInt())
+    val lyricPosition = MutableStateFlow(LyricPosition.CENTER)
+    val miniPlayerLyrics = MutableStateFlow(false)
+
+    /** Lumn-inspired ambient edge lighting around the player and lock screen. */
+    val ambientLightingEnabled = MutableStateFlow(true)
+    val ambientLightIntensity = MutableStateFlow(0.45f)
+    val ambientLightMode = MutableStateFlow(AmbientLightMode.BEAT_SYNC)
+    val ambientColorMode = MutableStateFlow(AmbientColorMode.DUAL)
+    val ambientMotionArtwork = MutableStateFlow(true)
+    val lockScreenAmbientLight = MutableStateFlow(true)
+
     /** The databases [syncedLyrics] may ask. Empty is the same as off. */
     val lyricsSources = MutableStateFlow(LyricsSource.offered.toSet())
 
@@ -1382,6 +1398,28 @@ object AppSettings {
             )
         }.getOrDefault(LastPlayerScreen.MAIN)
         syncedLyrics.value = prefs.getBoolean(KEY_SYNCED_LYRICS, true)
+        lyricStyle.value = runCatching {
+            LyricStyle.valueOf(prefs.getString(KEY_LYRIC_STYLE, null) ?: LyricStyle.CLASSIC.name)
+        }.getOrDefault(LyricStyle.CLASSIC)
+        lyricScale.value = prefs.getFloat(KEY_LYRIC_SCALE, 1.0f).coerceIn(0.75f, 1.5f)
+        lyricColorMode.value = runCatching {
+            LyricColorMode.valueOf(prefs.getString(KEY_LYRIC_COLOR_MODE, null) ?: LyricColorMode.SILVER.name)
+        }.getOrDefault(LyricColorMode.SILVER)
+        lyricCustomColor.value = prefs.getInt(KEY_LYRIC_CUSTOM_COLOR, 0xFFC9D6E2.toInt())
+        lyricPosition.value = runCatching {
+            LyricPosition.valueOf(prefs.getString(KEY_LYRIC_POSITION, null) ?: LyricPosition.CENTER.name)
+        }.getOrDefault(LyricPosition.CENTER)
+        miniPlayerLyrics.value = prefs.getBoolean(KEY_MINI_PLAYER_LYRICS, false)
+        ambientLightingEnabled.value = prefs.getBoolean(KEY_AMBIENT_LIGHTING_ENABLED, true)
+        ambientLightIntensity.value = prefs.getFloat(KEY_AMBIENT_LIGHT_INTENSITY, 0.45f).coerceIn(0.15f, 1.0f)
+        ambientLightMode.value = runCatching {
+            AmbientLightMode.valueOf(prefs.getString(KEY_AMBIENT_LIGHT_MODE, null) ?: AmbientLightMode.BEAT_SYNC.name)
+        }.getOrDefault(AmbientLightMode.BEAT_SYNC)
+        ambientColorMode.value = runCatching {
+            AmbientColorMode.valueOf(prefs.getString(KEY_AMBIENT_COLOR_MODE, null) ?: AmbientColorMode.DUAL.name)
+        }.getOrDefault(AmbientColorMode.DUAL)
+        ambientMotionArtwork.value = prefs.getBoolean(KEY_AMBIENT_MOTION_ARTWORK, true)
+        lockScreenAmbientLight.value = prefs.getBoolean(KEY_LOCK_SCREEN_AMBIENT_LIGHT, true)
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
@@ -2192,6 +2230,68 @@ object AppSettings {
         if (lastPlayerScreen.value == value) return
         lastPlayerScreen.value = value
         prefs.edit().putString(KEY_LAST_PLAYER_SCREEN, value.name).apply()
+    }
+
+    fun setLyricStyle(value: LyricStyle) {
+        lyricStyle.value = value
+        prefs.edit().putString(KEY_LYRIC_STYLE, value.name).apply()
+    }
+
+    fun setLyricScale(value: Float) {
+        val clamped = value.coerceIn(0.75f, 1.5f)
+        lyricScale.value = clamped
+        prefs.edit().putFloat(KEY_LYRIC_SCALE, clamped).apply()
+    }
+
+    fun setLyricColorMode(value: LyricColorMode) {
+        lyricColorMode.value = value
+        prefs.edit().putString(KEY_LYRIC_COLOR_MODE, value.name).apply()
+    }
+
+    fun setLyricCustomColor(value: Int) {
+        lyricCustomColor.value = value
+        prefs.edit().putInt(KEY_LYRIC_CUSTOM_COLOR, value).apply()
+    }
+
+    fun setLyricPosition(value: LyricPosition) {
+        lyricPosition.value = value
+        prefs.edit().putString(KEY_LYRIC_POSITION, value.name).apply()
+    }
+
+    fun setMiniPlayerLyrics(value: Boolean) {
+        miniPlayerLyrics.value = value
+        prefs.edit().putBoolean(KEY_MINI_PLAYER_LYRICS, value).apply()
+    }
+
+    fun setAmbientLightingEnabled(value: Boolean) {
+        ambientLightingEnabled.value = value
+        prefs.edit().putBoolean(KEY_AMBIENT_LIGHTING_ENABLED, value).apply()
+    }
+
+    fun setAmbientLightIntensity(value: Float) {
+        val clamped = value.coerceIn(0.15f, 1.0f)
+        ambientLightIntensity.value = clamped
+        prefs.edit().putFloat(KEY_AMBIENT_LIGHT_INTENSITY, clamped).apply()
+    }
+
+    fun setAmbientLightMode(value: AmbientLightMode) {
+        ambientLightMode.value = value
+        prefs.edit().putString(KEY_AMBIENT_LIGHT_MODE, value.name).apply()
+    }
+
+    fun setAmbientColorMode(value: AmbientColorMode) {
+        ambientColorMode.value = value
+        prefs.edit().putString(KEY_AMBIENT_COLOR_MODE, value.name).apply()
+    }
+
+    fun setAmbientMotionArtwork(value: Boolean) {
+        ambientMotionArtwork.value = value
+        prefs.edit().putBoolean(KEY_AMBIENT_MOTION_ARTWORK, value).apply()
+    }
+
+    fun setLockScreenAmbientLight(value: Boolean) {
+        lockScreenAmbientLight.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_AMBIENT_LIGHT, value).apply()
     }
 
     /**
@@ -3011,6 +3111,19 @@ object AppSettings {
     private const val KEY_DISCORD_BUTTON_2_VISIBLE = "discord_button_2_visible"
     private const val KEY_DISCORD_INFO_DISMISSED = "discord_info_dismissed"
     private const val KEY_LAST_VERSION_CODE = "last_version_code"
+
+    private const val KEY_LYRIC_STYLE = "lyric_style"
+    private const val KEY_LYRIC_SCALE = "lyric_scale"
+    private const val KEY_LYRIC_COLOR_MODE = "lyric_color_mode"
+    private const val KEY_LYRIC_CUSTOM_COLOR = "lyric_custom_color"
+    private const val KEY_LYRIC_POSITION = "lyric_position"
+    private const val KEY_MINI_PLAYER_LYRICS = "mini_player_lyrics"
+    private const val KEY_AMBIENT_LIGHTING_ENABLED = "ambient_lighting_enabled"
+    private const val KEY_AMBIENT_LIGHT_INTENSITY = "ambient_light_intensity"
+    private const val KEY_AMBIENT_LIGHT_MODE = "ambient_light_mode"
+    private const val KEY_AMBIENT_COLOR_MODE = "ambient_color_mode"
+    private const val KEY_AMBIENT_MOTION_ARTWORK = "ambient_motion_artwork"
+    private const val KEY_LOCK_SCREEN_AMBIENT_LIGHT = "lock_screen_ambient_light"
 }
 
 
