@@ -1723,7 +1723,8 @@ private fun WavrApp(
                 val earlyStart = if (video.videoId == song.videoId) {
                     c.currentPosition
                 } else {
-                    YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                    (YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                        ?: VersionAudioAligner.getCachedMap(song.videoId, video.videoId))
                         ?.map(c.currentPosition)
                         ?: (c.currentPosition +
                             (VersionAudioAligner.getCachedOffsetMs(song.videoId, video.videoId) ?: 0L))
@@ -1810,7 +1811,8 @@ private fun WavrApp(
             val alignedStart = if (video.videoId == song.videoId) {
                 c.currentPosition
             } else {
-                YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                (YtMusicRepository.versionTimeMap(song.videoId, video.videoId)
+                    ?: VersionAudioAligner.getCachedMap(song.videoId, video.videoId))
                     ?.map(c.currentPosition)
                     ?: (c.currentPosition +
                         (VersionAudioAligner.getCachedOffsetMs(song.videoId, video.videoId) ?: 0L))

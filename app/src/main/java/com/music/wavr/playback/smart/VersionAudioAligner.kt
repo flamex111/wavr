@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import com.music.wavr.data.TrackLog
 import com.music.wavr.data.model.Song
+import com.music.wavr.data.model.VersionTimeMap
 import com.music.wavr.playback.AudioCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -40,6 +41,18 @@ object VersionAudioAligner {
     // Cache computed offsets so subsequent switches are instantaneous:
     // (sourceVideoId, targetVideoId) -> offsetMs
     private val offsetCache = ConcurrentHashMap<Pair<String, String>, Long>()
+
+    /**
+     * Piecewise maps for edited cuts whose lag changes mid-song (Tere Liye:
+     * catalogue 4:40, official video 3:37, same opening, a whole section
+     * cut later). One offset cannot describe those: the opening lag is ~0
+     * and the tail lag is about the duration difference, so holding the
+     * opening figure put the picture a section away from the singing while
+     * the lyrics — correctly on the catalogue clock — looked out of sync
+     * with the video. Measured by anchor windows across the whole track,
+     * in the same shape as YouTube's own segmentMap.
+     */
+    private val mapCache = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
     /** How far a switch to the other cut has got; published for stats for nerds. */
     enum class CutPhase { FETCHING, MEASURING, ALIGNED, FAILED }
@@ -116,6 +129,10 @@ object VersionAudioAligner {
         return offsetCache[sourceVideoId to targetVideoId]
     }
 
+    /** Measured piecewise map for an edited cut, when one was built. */
+    fun getCachedMap(sourceVideoId: String, targetVideoId: String): VersionTimeMap? =
+        if (sourceVideoId == targetVideoId) null else mapCache[sourceVideoId to targetVideoId]
+
     /**
      * Drops a cached offset for one pair (both directions) so the next
      * caller re-measures instead of trusting a figure published for an
@@ -127,6 +144,8 @@ object VersionAudioAligner {
     fun evictOffsetMs(sourceVideoId: String, targetVideoId: String) {
         offsetCache.remove(sourceVideoId to targetVideoId)
         offsetCache.remove(targetVideoId to sourceVideoId)
+        mapCache.remove(sourceVideoId to targetVideoId)
+        mapCache.remove(targetVideoId to sourceVideoId)
     }
 
     /**
@@ -488,6 +507,43 @@ object VersionAudioAligner {
                 val startDiffMs = ((startTargetSec - startSourceSec) * 1000.0).toLong()
                 val totalOffsetMs = lagMs + startDiffMs
 
+                // Unexplained duration with a proven opening is not
+                // automatically an outro: an edited video cut (Tere
+                // Liye) opens identically and drops a section later, so
+                // the lag changes mid-song and no single offset syncs
+                // picture and lyrics. Measure anchor lags across the
+                // whole track and cache a piecewise map when they move.
+                if (unexplainedSec > 10.0 && sourceDurSec != null &&
+                    targetDurSec != null && durationDiffSec != null
+                ) {
+                    runCatching {
+                        measurePiecewiseMap(
+                            sourceDs, targetDs,
+                            sourceDurSec, targetDurSec, durationDiffSec,
+                            sourceSong,
+                        )
+                    }.onFailure {
+                        TrackLog.w(
+                            TAG,
+                            "Alignment piecewise map failed for " +
+                                "'${sourceSong.title}': ${it.javaClass.simpleName}",
+                            sourceSong.videoId,
+                        )
+                    }.getOrNull()?.let { map ->
+                        mapCache[sourceSong.videoId to targetSong.videoId] = map
+                        mapCache[targetSong.videoId to sourceSong.videoId] = map.inverted()
+                        TrackLog.d(
+                            TAG,
+                            "Alignment piecewise map for '${sourceSong.title}': " +
+                                map.segments.joinToString(" ") {
+                                    "[${it.fromStartMs / 1000}s->${it.toStartMs / 1000}s" +
+                                        " +${it.durationMs / 1000}s]"
+                                },
+                            sourceSong.videoId,
+                        )
+                    }
+                }
+
                 offsetCache[sourceSong.videoId to targetSong.videoId] = totalOffsetMs
                 offsetCache[targetSong.videoId to sourceSong.videoId] = -totalOffsetMs
                 return@withContext totalOffsetMs
@@ -508,6 +564,149 @@ object VersionAudioAligner {
         null
     }
 
+
+
+    /**
+     * Anchor lags every five seconds across the whole source cut, grouped
+     * into shared stretches. Full-track envelopes are streamed to RMS
+     * frames (never whole PCM), then each 8s source window is correlated
+     * against the target span the duration prior allows. Returns null
+     * unless most anchors land and the lag genuinely moves — a constant
+     * lag is the single offset's job, and a thin anchor set is not a map.
+     */
+    private fun measurePiecewiseMap(
+        sourceDs: MediaDataSource,
+        targetDs: MediaDataSource,
+        sourceDurSec: Double,
+        targetDurSec: Double,
+        durationDiffSec: Double,
+        sourceSong: Song,
+    ): VersionTimeMap? {
+        val sourceEnv = streamEnvelope(sourceDs, sourceDurSec) ?: return null
+        val targetEnv = streamEnvelope(targetDs, targetDurSec) ?: return null
+        if (sourceEnv.size < 2_000 || targetEnv.size < 2_000) return null
+        val lagLoSec = min(0.0, durationDiffSec) - 5.0
+        val lagHiSec = max(0.0, durationDiffSec) + 5.0
+        val windowFrames = 800 // 8s at 10ms hop
+        data class Anchor(val atSec: Double, val lagMs: Long)
+        val anchors = ArrayList<Anchor>()
+        var total = 0
+        var atSec = 0.0
+        while (atSec + 8.0 <= sourceDurSec) {
+            total++
+            val srcStart = (atSec * 100).toInt()
+            val tgtStartSec = max(0.0, atSec + lagLoSec - 2.0)
+            val tgtStart = (tgtStartSec * 100).toInt()
+            val tgtEnd = min(
+                targetEnv.size,
+                ((atSec + lagHiSec + 10.0) * 100).toInt(),
+            )
+            if (srcStart + windowFrames <= sourceEnv.size &&
+                tgtEnd - tgtStart > windowFrames
+            ) {
+                val src = sourceEnv.copyOfRange(srcStart, srcStart + windowFrames)
+                val tgt = targetEnv.copyOfRange(tgtStart, tgtEnd)
+                // crossCorrelate lag is slice-relative: absolute lag =
+                // (tgtStartSec + lag) - atSec.
+                val relLo = lagLoSec - (tgtStartSec - atSec)
+                val relHi = lagHiSec - (tgtStartSec - atSec)
+                val env = crossCorrelate(src, tgt, minLagSec = relLo, maxLagSec = relHi)
+                val onset = crossCorrelate(
+                    onsetEnvelope(src), onsetEnvelope(tgt),
+                    minLagSec = relLo, maxLagSec = relHi,
+                )
+                val agree = kotlin.math.abs(env.lagFrames - onset.lagFrames) <= 50 &&
+                    env.confidence >= 0.35 && onset.confidence >= 0.35
+                val best = if (onset.confidence > env.confidence &&
+                    env.confidence < 0.70
+                ) onset else env
+                if (best.confidence >= 0.55 && (agree || best.confidence >= 0.80)) {
+                    val lagMs = ((tgtStartSec - atSec) * 1000.0 +
+                        best.lagFrames * HOP_MS).toLong()
+                    anchors += Anchor(atSec, lagMs)
+                }
+            }
+            atSec += 5.0
+        }
+        TrackLog.d(
+            TAG,
+            "Alignment anchors for '${sourceSong.title}': " +
+                "${anchors.size}/$total landed " +
+                anchors.joinToString(" ") { "${it.atSec.toInt()}s:${it.lagMs / 1000}s" },
+            sourceSong.videoId,
+        )
+        if (total == 0 || anchors.size < 8 ||
+            anchors.size * 5 < total * 3
+        ) return null
+        // Group consecutive anchors whose lag holds within 750ms; a new
+        // group is where the edit sits (within one 5s step).
+        val groups = ArrayList<MutableList<Anchor>>()
+        for (anchor in anchors) {
+            val group = groups.lastOrNull()
+            val groupLag = group?.map { it.lagMs }?.sorted()
+                ?.let { it[it.size / 2] }
+            if (group == null || groupLag == null ||
+                kotlin.math.abs(anchor.lagMs - groupLag) > 750L
+            ) {
+                groups += mutableListOf(anchor)
+            } else {
+                group += anchor
+            }
+        }
+        if (groups.size < 2) return null
+        val lags = groups.map { group ->
+            group.map { it.lagMs }.sorted().let { it[it.size / 2] }
+        }
+        if ((lags.max() - lags.min()) < 3_000L) return null
+        val segments = ArrayList<VersionTimeMap.Segment>()
+        for (i in groups.indices) {
+            val fromMs = if (i == 0) 0L else (groups[i].first().atSec * 1000).toLong()
+            val untilMs = if (i + 1 < groups.size) {
+                (groups[i + 1].first().atSec * 1000).toLong()
+            } else {
+                (sourceDurSec * 1000).toLong()
+            }
+            val toMs = (fromMs + lags[i]).coerceAtLeast(0L)
+            if (segments.isNotEmpty() && toMs < segments.last().toStartMs) return null
+            if (untilMs > fromMs) {
+                segments += VersionTimeMap.Segment(
+                    fromStartMs = fromMs,
+                    toStartMs = toMs,
+                    durationMs = untilMs - fromMs,
+                )
+            }
+        }
+        return if (segments.size >= 2) VersionTimeMap(segments) else null
+    }
+
+    /**
+     * Whole-track RMS envelope at [HOP_MS], streamed chunk by chunk so a
+     * five-minute cut never sits in memory as PCM. Frame zero is the
+     * track's first decoded sample.
+     */
+    private fun streamEnvelope(ds: MediaDataSource, durationSec: Double): FloatArray? {
+        val frames = ArrayList<Float>()
+        var sumSq = 0.0
+        var count = 0
+        var frameSamples = 0
+        val decoded = AudioDecoder.streamRegion(ds, 0.0, durationSec + 2.0) {
+                samples, _, sampleRate ->
+            if (frameSamples == 0) {
+                frameSamples = max(1, (sampleRate * HOP_MS / 1000.0).toInt())
+            }
+            for (sample in samples) {
+                sumSq += sample.toDouble() * sample
+                count++
+                if (count >= frameSamples) {
+                    frames += sqrt(sumSq / count).toFloat()
+                    sumSq = 0.0
+                    count = 0
+                }
+            }
+        } ?: return null
+        if (decoded.second > 0.5) return null // did not start at the top
+        return FloatArray(frames.size) { frames[it] }
+    }
 
     /** "4:34" / "1:02:03" row text to seconds; null when the row never said. */
     private fun durationSeconds(song: Song): Double? {

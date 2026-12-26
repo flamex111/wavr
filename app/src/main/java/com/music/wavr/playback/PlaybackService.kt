@@ -2598,6 +2598,7 @@ class PlaybackService : MediaLibraryService() {
         // is on, and the measurement is skipped.
         val officialMap = if (sameIdSwap) null
             else YtMusicRepository.versionTimeMap(sourceSong.videoId, targetSong.videoId)
+                ?: VersionAudioAligner.getCachedMap(sourceSong.videoId, targetSong.videoId)
         val measureAlignment = !sameIdSwap && officialMap == null &&
             AppSettings.smartVersionAlignment.value
         // The bar's sheen still covers the whole swap — standby buffering and
@@ -2661,7 +2662,13 @@ class PlaybackService : MediaLibraryService() {
                         timing.offsetMs == null &&
                         player?.currentMediaItem?.mediaId == targetSong.videoId
                     ) {
-                        ServiceLyrics.timing.value = timing.copy(offsetMs = measured)
+                        ServiceLyrics.timing.value = timing.copy(
+                            offsetMs = measured,
+                            forwardMap = timing.forwardMap
+                                ?: VersionAudioAligner.getCachedMap(
+                                    sourceSong.videoId, targetSong.videoId,
+                                ),
+                        )
                         TrackLog.d(
                             "Wavr",
                             "video lyric timing measured: source=${sourceSong.videoId} " +
@@ -3223,6 +3230,7 @@ class PlaybackService : MediaLibraryService() {
                 (standing.offsetMs != null || standing.forwardMap != null)
             ) return@launch
             val officialMap = YtMusicRepository.versionTimeMap(audio.videoId, video.videoId)
+                ?: VersionAudioAligner.getCachedMap(audio.videoId, video.videoId)
             val cached = VersionAudioAligner.getCachedOffsetMs(audio.videoId, video.videoId)
             ServiceLyrics.timing.value = LyricTiming(
                 videoId = video.videoId,
@@ -3258,7 +3266,11 @@ class PlaybackService : MediaLibraryService() {
                     current.sourceId == audio.videoId &&
                     player?.currentMediaItem?.mediaId == video.videoId
                 ) {
-                    ServiceLyrics.timing.value = current.copy(offsetMs = measured)
+                    ServiceLyrics.timing.value = current.copy(
+                        offsetMs = measured,
+                        forwardMap = current.forwardMap
+                            ?: VersionAudioAligner.getCachedMap(audio.videoId, video.videoId),
+                    )
                 }
             }
         }

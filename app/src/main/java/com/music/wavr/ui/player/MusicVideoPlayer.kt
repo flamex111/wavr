@@ -200,13 +200,22 @@ object MusicVideoEngine {
         if (item?.mediaId == pictureId &&
             item.mediaMetadata.extras?.getString("wavr.pictureVideoId") == null
         ) return 0L
-        if (pictureOffsetForId == pictureId) return pictureOffsetMs
         val row = item?.toSong()
-        if (row == null || row.pictureVideoId != pictureId || row.videoId == pictureId) return 0L
+        if (row == null || row.pictureVideoId != pictureId || row.videoId == pictureId) {
+            return if (pictureOffsetForId == pictureId) pictureOffsetMs else 0L
+        }
         val pos = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
-        val offset = YtMusicRepository.versionTimeMap(row.videoId, pictureId)
-            ?.let { it.map(pos) - pos }
-            ?: VersionAudioAligner.getCachedOffsetMs(row.videoId, pictureId)
+        // A piecewise map (official segmentMap or the measured edited-cut
+        // map) is read at the current position on every tick, never
+        // frozen at the convert moment: Tere Liye's lag is ~0 at the
+        // opening and about -63s after the video's cut section, so the
+        // frozen opening offset held the picture a section away from
+        // the singing (and the correctly-timed lyrics) for the rest.
+        val map = YtMusicRepository.versionTimeMap(row.videoId, pictureId)
+            ?: VersionAudioAligner.getCachedMap(row.videoId, pictureId)
+        if (map != null) return map.map(pos) - pos
+        if (pictureOffsetForId == pictureId) return pictureOffsetMs
+        val offset = VersionAudioAligner.getCachedOffsetMs(row.videoId, pictureId)
             ?: 0L
         pictureOffsetMs = offset
         pictureOffsetForId = pictureId
