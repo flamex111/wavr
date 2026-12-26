@@ -710,7 +710,8 @@ private fun HomeTitle(
     val capHeight = capWidth * (CAP_UNITS_H / CAP_UNITS_W)
     val capX = logoHeight * LOGO_ASPECT * CAP_ANCHOR_X - capWidth * CAP_BRIM_X
     val capY = logoHeight * CAP_ANCHOR_Y - capHeight * CAP_BRIM_Y
-    val topPadding = if (onSantaCapTap != null) maxOf(8.dp, -capY + 4.dp) else 8.dp
+    // Krishna: logo a little higher — 6dp less headroom above the cap.
+    val topPadding = if (onSantaCapTap != null) maxOf(2.dp, -capY - 2.dp) else 2.dp
     Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topPadding, bottom = 8.dp)) {
         Row(
             modifier = Modifier.padding(bottom = 14.dp),
