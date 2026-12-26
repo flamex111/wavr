@@ -2075,11 +2075,18 @@ object AppSettings {
      * The sources that existed before [KEY_LYRICS_SOURCES_SEEN] was written.
      * Fixed forever: it describes what an old build could have saved, so it
      * does not grow when [LyricsSource] does.
+     *
+     * [LyricsSource.SIMP_MUSIC] and [LyricsSource.MEGALOBIZ] are deliberately
+     * absent even though their providers are old: both were hidden — never
+     * offered, never choosable — in every build before they were enabled
+     * after Genius, so nobody's saved list is a decision about them. Leaving
+     * them out of "seen" is what enables them for existing users on upgrade,
+     * exactly like a newly added source; once shown, turning one off writes
+     * it into [KEY_LYRICS_SOURCES_SEEN] and the choice sticks.
      */
     private val LEGACY_SOURCES = setOf(
         LyricsSource.LYRICS_PLUS,
         LyricsSource.BETTER_LYRICS,
-        LyricsSource.SIMP_MUSIC,
         LyricsSource.KUGOU,
         LyricsSource.LRCLIB,
         LyricsSource.GENIUS,

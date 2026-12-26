@@ -1394,7 +1394,15 @@ private fun WavrApp(
                 if (it === playing) {
                     player.durationMs.takeIf { ms -> ms > 0L } ?: it.durationMillis()
                 } else {
-                    it.durationMillis()
+                    // The catalogue row's own length first — after a
+                    // convert the playing video may be a different cut —
+                    // but a row with no length at all used to pass 0,
+                    // which the lookup gate turns away unclaimed, and
+                    // once the player's duration stopped changing no
+                    // trigger ever carried a length again: no automatic
+                    // lyrics for that track, ever. The player's length
+                    // is the fallback, not the first choice.
+                    it.durationMillis().takeIf { ms -> ms > 0L } ?: player.durationMs
                 },
                 it.albumName,
                 it.localUri,

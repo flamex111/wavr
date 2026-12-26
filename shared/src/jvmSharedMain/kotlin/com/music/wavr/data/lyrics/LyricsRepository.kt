@@ -12,6 +12,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -33,7 +35,9 @@ import java.util.concurrent.ConcurrentHashMap
  *    per-syllable, from independent hosts so one having a bad day
  *    doesn't cost the timing.
  *  - [LyricsPlus] — the YouLy+ backend; finest timing of the lot, flakiest hosting.
- *  - [SimpMusicLyrics] — keyed on the video id, so it can't fetch the wrong edit.
+ *  - [SimpMusicLyrics] and [Megalobiz] — last resorts after [Genius],
+ *    only asked when the canonical series above missed; [SimpMusicLyrics]
+ *    is keyed on the video id, so it can't fetch the wrong edit.
  *  - [Unison] — contributed rather than licensed; thin, and occasionally the
  *    only place a track exists.
  *  - [LrcLib], [KuGou] — line-synced only, but between them
@@ -126,21 +130,186 @@ object LyricsRepository {
      * fallback, and the search keeps going through the rest of [order] for a
      * word-synced one, taking the top-priority source that has one.
      */
+    /**
+     * One provider race per song, however many surfaces ask at once.
+     *
+     * This is the auto-load fix. A track change used to start up to seven
+     * full races for overlapping songs — the player UI, the playback
+     * service, and prefetch for the next five queue tracks — each asking
+     * every provider on the same bounded IO pool with blocking HTTP. The
+     * playing track's own providers queued behind its own prefetch storm,
+     * their budgets expired, and the sheet settled on "Tap to fetch" for
+     * providers the automatic race never got a thread for; a later manual
+     * tap, one provider with the pool drained, then worked. That was
+     * "khud se load nahi, tap se ho jata hai" on every queued song.
+     *
+     * Now concurrent [lyrics] calls for the same song join one flight:
+     * one race, callbacks fanned out to every caller, and a caller who
+     * joins mid-race is first replayed what already started, landed, or
+     * was cancelled, so its provider sheet is never missing rows the race
+     * already settled. The race runs in [raceScope], so one caller going
+     * away (track skipped, lookup cap) does not cancel it for the others.
+     */
+    private val flights = ConcurrentHashMap<String, LyricsFlight>()
+    private val flightLock = Any()
+
+    /** One caller's provider callbacks, fanned out to by its flight. */
+    private class FlightListener(
+        val onStarted: ((LyricsSource) -> Unit)?,
+        val onResult: ((LyricsSource, Result?) -> Unit)?,
+        val onCancelled: ((LyricsSource) -> Unit)?,
+    )
+
+    private class LyricsFlight(
+        val sequence: List<LyricsSource>,
+        val durationMs: Long,
+        val prioritizeSyllableSync: Boolean,
+    ) {
+        lateinit var deferred: Deferred<Result?>
+
+        private val lock = Any()
+        private val listeners = mutableListOf<FlightListener>()
+        private val started = mutableSetOf<LyricsSource>()
+        private val results = mutableMapOf<LyricsSource, Result?>()
+        private val cancelled = mutableSetOf<LyricsSource>()
+
+        /**
+         * Registers [listener] and returns what it missed, for [replayTo].
+         * Registration and the snapshot are one step, so no event can fall
+         * between them; replay itself runs outside the lock, because a
+         * callback may ask this repository for something else.
+         */
+        fun addListener(
+            listener: FlightListener,
+        ): Triple<Set<LyricsSource>, Map<LyricsSource, Result?>, Set<LyricsSource>> =
+            synchronized(lock) {
+                listeners += listener
+                Triple(started.toSet(), results.toMap(), cancelled.toSet())
+            }
+
+        fun replayTo(
+            listener: FlightListener,
+            missed: Triple<Set<LyricsSource>, Map<LyricsSource, Result?>, Set<LyricsSource>>,
+        ) {
+            val (missedStarted, missedResults, missedCancelled) = missed
+            missedStarted.forEach { source -> safely { listener.onStarted?.invoke(source) } }
+            missedResults.forEach { (source, result) ->
+                safely { listener.onResult?.invoke(source, result) }
+            }
+            // A result supersedes an earlier cancellation of the same
+            // provider (a late hit after the pick gave up on it).
+            missedCancelled.filter { it !in missedResults }.forEach { source ->
+                safely { listener.onCancelled?.invoke(source) }
+            }
+        }
+
+        fun emitStarted(source: LyricsSource) {
+            val targets = synchronized(lock) {
+                started += source
+                listeners.toList()
+            }
+            targets.forEach { safely { it.onStarted?.invoke(source) } }
+        }
+
+        fun emitResult(source: LyricsSource, result: Result?) {
+            val targets = synchronized(lock) {
+                results[source] = result
+                cancelled -= source
+                listeners.toList()
+            }
+            targets.forEach { safely { it.onResult?.invoke(source, result) } }
+        }
+
+        fun emitCancelled(source: LyricsSource) {
+            val targets = synchronized(lock) {
+                // Already answered: a cancellation must not demote a hit.
+                if (source in results) return
+                cancelled += source
+                listeners.toList()
+            }
+            targets.forEach { safely { it.onCancelled?.invoke(source) } }
+        }
+
+        /** One caller's callback throwing must not kill the shared race. */
+        private inline fun safely(block: () -> Unit) {
+            try {
+                block()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private val prefetching = ConcurrentHashMap.newKeySet<String>()
 
-    /** Warm the cache for an upcoming queue track; deduped, fire-and-forget. */
+    /**
+     * When a song was last prefetched, hit or miss. A miss used to leave
+     * no trace, so every player sync event re-raced the next five songs
+     * against the playing track's own lookup, all song long. A prefetched
+     * song is not prefetched again for [PREFETCH_NEGATIVE_TTL_MS]; the
+     * playing track's own [lyrics] call is never blocked by this.
+     */
+    private val prefetchAttempted = ConcurrentHashMap<String, Long>()
+
+    /** One prefetch race at a time; the playing track always goes first. */
+    private val prefetchGate = Semaphore(1)
+
+    /**
+     * Warm the cache for an upcoming queue track; deduped, fire-and-forget.
+     *
+     * Deliberately the lowest priority work in this object: it waits
+     * [startDelayMs] (the caller staggers the next five), then takes the
+     * single prefetch slot, then waits for any *other* song's race — the
+     * playing track's above all — to finish before asking anybody. If the
+     * queue keeps moving and that wait runs out, the prefetch is dropped
+     * without recording an attempt, so a later track change may queue it
+     * again; by then it may simply be the playing track, whose own lookup
+     * needs no warming.
+     */
     fun prefetch(
         videoId: String, title: String, artist: String, durationMs: Long,
         album: String? = null,
         sources: Set<LyricsSource> = LyricsSource.entries.toSet(),
         order: List<LyricsSource> = LyricsSource.entries,
+        prioritizeSyllableSync: Boolean = false,
+        startDelayMs: Long = PREFETCH_DELAY_MS,
     ) {
         if (durationMs <= 0L) return
         val key = songKey(title, artist)
+        val lastAttempt = prefetchAttempted[key]
+        if (lastAttempt != null &&
+            System.currentTimeMillis() - lastAttempt < PREFETCH_NEGATIVE_TTL_MS
+        ) {
+            return
+        }
         if (!prefetching.add(key)) return
         raceScope.launch {
             try {
-                lyrics(videoId, title, artist, durationMs, album, sources, order)
+                if (startDelayMs > 0L) delay(startDelayMs)
+                prefetchGate.withPermit {
+                    var waitedMs = 0L
+                    while (flights.keys.any { it != key } && waitedMs < PREFETCH_MAX_WAIT_MS) {
+                        delay(PREFETCH_PRIORITY_POLL_MS)
+                        waitedMs += PREFETCH_PRIORITY_POLL_MS
+                    }
+                    if (flights.keys.any { it != key }) return@withPermit
+                    val attemptedAt = prefetchAttempted[key]
+                    if (attemptedAt != null &&
+                        System.currentTimeMillis() - attemptedAt < PREFETCH_NEGATIVE_TTL_MS
+                    ) {
+                        return@withPermit
+                    }
+                    prefetchAttempted[key] = System.currentTimeMillis()
+                    if (prefetchAttempted.size > PREFETCH_ATTEMPTED_CAP) {
+                        val cutoff = System.currentTimeMillis() - PREFETCH_NEGATIVE_TTL_MS
+                        prefetchAttempted.keys
+                            .filter { (prefetchAttempted[it] ?: 0L) < cutoff }
+                            .forEach { prefetchAttempted.remove(it) }
+                    }
+                    lyrics(
+                        videoId, title, artist, durationMs, album, sources, order,
+                        prioritizeSyllableSync = prioritizeSyllableSync,
+                    )
+                }
             } catch (_: Exception) {
             } finally {
                 prefetching.remove(key)
@@ -180,7 +349,8 @@ object LyricsRepository {
         // Canonical provider order, series-wise (BitChord v1.12 mechanism,
         // adapted with credit): lrc.red main first, then BiniLyrics,
         // BetterLyrics, BetterLyrics Portato, LyricsPlus, Unison,
-        // Official captions, Official lyrics, KuGou, LRCLIB, Genius.
+        // Official captions, Official lyrics, KuGou, LRCLIB, Genius, and
+        // only then SimpMusic and Megalobiz as last resorts.
         // That is LyricsSource.offered declaration order; a stale saved
         // order must not reshuffle it (Official sources were being moved
         // behind KuGou/LRCLIB, and the sheet disagreed with the race).
@@ -188,6 +358,67 @@ object LyricsRepository {
         // single-provider fetch still asks only that provider.
         val sequence = LyricsSource.offered.filter { it in sources }
         if (sequence.isEmpty()) return null
+
+        // Join the race already running for this song instead of starting
+        // a second (or seventh) one — see [flights]. A caller only joins
+        // a flight that asks at least the sources it asked for, under the
+        // same syllable preference, matched against a compatible length:
+        // a flight started before the duration landed must not be joined
+        // by a caller who knows it (its match, and the cache entry it
+        // writes, would be made against no length at all), and a length
+        // seconds away is a different edit. Anything else starts its own
+        // race and becomes the flight later callers join; the older race
+        // still answers its own callers and cannot evict the newer one.
+        val songKey = songKey(title, artist)
+        val listener = FlightListener(onSourceStarted, onSourceResult, onSourceCancelled)
+        val flight: LyricsFlight
+        val missed: Triple<Set<LyricsSource>, Map<LyricsSource, Result?>, Set<LyricsSource>>
+        synchronized(flightLock) {
+            val existing = flights[songKey]
+            val joinable = existing != null &&
+                existing.prioritizeSyllableSync == prioritizeSyllableSync &&
+                existing.sequence.containsAll(sequence) &&
+                !(existing.durationMs <= 0L && durationMs > 0L) &&
+                !(existing.durationMs > 0L && durationMs > 0L &&
+                    kotlin.math.abs(existing.durationMs - durationMs) > DURATION_TOLERANCE_MS)
+            flight = if (joinable) {
+                existing!!
+            } else {
+                LyricsFlight(sequence, durationMs, prioritizeSyllableSync).also { created ->
+                    created.deferred = raceScope.async {
+                        runRace(
+                            videoId, title, artist, durationMs, album, sequence,
+                            prioritizeSyllableSync, isrc, songKey, created,
+                        )
+                    }
+                    flights[songKey] = created
+                    created.deferred.invokeOnCompletion {
+                        flights.remove(songKey, created)
+                    }
+                }
+            }
+            missed = flight.addListener(listener)
+        }
+        flight.replayTo(listener, missed)
+        // Awaiting a raceScope deferred: this caller being cancelled
+        // (skipped track, lookup cap) leaves the race running for every
+        // other caller and for the cache.
+        return flight.deferred.await()
+    }
+
+    /** The one shared race behind [lyrics]; callbacks go through [flight]. */
+    private suspend fun runRace(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String?,
+        sequence: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+        isrc: String?,
+        songKey: String,
+        flight: LyricsFlight,
+    ): Result? {
 
         // One cache for every surface: the sheet, the panel and the lock
         // screen all ask here, so lyrics found in-app are already in hand
@@ -206,9 +437,8 @@ object LyricsRepository {
         // reported "not found" for lyrics it had already handed over once.
         // Now every provider's hit is kept, in memory and on disk, and a
         // replay is answered from it before anyone is asked again.
-        val songKey = songKey(title, artist)
         val cached = withContext(Dispatchers.IO) { cachedProviders(songKey, durationMs, sequence) }
-        cached.values.forEach { onSourceResult?.invoke(it.source, it) }
+        cached.values.forEach { flight.emitResult(it.source, it) }
         val cachedBest = bestOf(cached.values, sequence)
         if (cachedBest != null && cachedBest.lines.any { it.timeMs > 0 } &&
             (cachedBest.lines.any { it.isWordSynced } ||
@@ -250,12 +480,15 @@ object LyricsRepository {
         }
         val documents = SharedDocuments(raceScope)
 
-        // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
-        // it starts lazily and is only contacted if all higher-priority synced sources miss.
+        // Genius, SimpMusic and Megalobiz are last resorts after the
+        // canonical series: they start lazily and are only contacted if
+        // everything above them missed or offered a lesser class of
+        // timing, so enabling them adds no load to a song the series
+        // already answered. See [pick].
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
-            val startMode = if (source == LyricsSource.GENIUS) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
+            val startMode = if (source in LAST_RESORT_SOURCES) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
             source to raceScope.async(start = startMode) {
-                onSourceStarted?.invoke(source)
+                flight.emitStarted(source)
                 try {
                     // Only the sources that can name the recording wait
                     // for identify; the rest were already racing.
@@ -312,11 +545,11 @@ object LyricsRepository {
                     if (found != null && found.lines.isNotEmpty()) {
                         rememberProvider(songKey, durationMs, found)
                     }
-                    if (timedOut) onSourceCancelled?.invoke(source)
-                    else onSourceResult?.invoke(source, found)
+                    if (timedOut) flight.emitCancelled(source)
+                    else flight.emitResult(source, found)
                     found
                 } catch (cancelled: CancellationException) {
-                    onSourceCancelled?.invoke(source)
+                    flight.emitCancelled(source)
                     throw cancelled
                 } catch (_: Exception) {
                     // A network/host failure is not a genuine miss.
@@ -324,7 +557,7 @@ object LyricsRepository {
                     // NOT_FOUND; an errored provider stays NOT_FETCHED
                     // (tap retries) instead of the sheet claiming
                     // "not found" on every provider after one bad minute.
-                    onSourceCancelled?.invoke(source)
+                    flight.emitCancelled(source)
                     null
                 }
             }
@@ -382,9 +615,13 @@ object LyricsRepository {
      * word timing — then it is held as the fallback for a short grace
      * window ([GRACE_MS]), not for the whole race. A plain result is held
      * the same way while synced sources are still out. Among answers in
-     * hand when the grace ends, priority order breaks the tie. Genius is
-     * the lazy last resort: started only when nothing else produced
-     * anything, and bounded by the same overall deadline.
+     * hand when the grace ends, priority order breaks the tie. Genius,
+     * SimpMusic and Megalobiz are the lazy last resorts after the canonical
+     * series: started one at a time, in that order, only when what is in
+     * hand is a lesser class of timing than they could offer — Genius's
+     * plain text never displaces plain or line-synced words already
+     * showing, SimpMusic's word timing may displace either, Megalobiz's
+     * lines may displace plain text — each bounded by [LAST_RESORT_CAP_MS].
      */
     internal suspend fun pick(
         racing: List<Pair<LyricsSource, suspend () -> Result?>>,
@@ -393,10 +630,10 @@ object LyricsRepository {
         val startedAt = System.nanoTime()
         fun elapsedMs() = (System.nanoTime() - startedAt) / 1_000_000
 
-        val genius = racing.firstOrNull { it.first == LyricsSource.GENIUS }
+        val lastResorts = racing.filter { it.first in LAST_RESORT_SOURCES }
         val priority = racing.mapIndexed { index, (source, _) -> source to index }.toMap()
         val pending = racing
-            .filter { it.first != LyricsSource.GENIUS }
+            .filter { it.first !in LAST_RESORT_SOURCES }
             .map { (source, await) ->
                 source to async {
                         try { await() } catch (cancelled: CancellationException) { throw cancelled }
@@ -478,14 +715,41 @@ object LyricsRepository {
             pending.forEach { it.second.cancel() }
         }
 
-        wordSynced ?: lineSynced ?: plain ?: genius?.let { (_, await) ->
-            val waitMs = minOf(GENIUS_CAP_MS, PICK_DEADLINE_MS + GENIUS_CAP_MS - elapsedMs())
-            if (waitMs <= 0) null
-            else withTimeoutOrNull(waitMs) {
+        if (wordSynced != null) return@coroutineScope wordSynced
+        if (lineSynced != null && !prioritizeSyllableSync) return@coroutineScope lineSynced
+
+        // Last resorts, in series order. A manual single-provider fetch
+        // for one of them lands here too, with nothing in hand.
+        fun rank(result: Result?): Int = when {
+            result == null || result.lines.isEmpty() -> -1
+            result.lines.any { it.isWordSynced } -> 2
+            result.lines.any { it.timeMs > 0 } -> 1
+            else -> 0
+        }
+        var best: Result? = lineSynced ?: plain
+        for ((source, await) in lastResorts) {
+            // The best class this source could offer; asking it when that
+            // cannot beat what is already showing is load for nothing.
+            val bestPossible = when (source) {
+                LyricsSource.SIMP_MUSIC -> 2
+                LyricsSource.MEGALOBIZ -> 1
+                else -> 0
+            }
+            if (bestPossible <= rank(best)) continue
+            val waitMs = minOf(
+                LAST_RESORT_CAP_MS,
+                PICK_DEADLINE_MS + LAST_RESORT_CAP_MS * lastResorts.size - elapsedMs(),
+            )
+            if (waitMs <= 0) break
+            val found = withTimeoutOrNull(waitMs) {
                 try { await() } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
             }
+            if (found != null && found.lines.isNotEmpty() && rank(found) > rank(best)) {
+                best = found
+            }
         }
+        best
     }
 
     private suspend fun fetch(
@@ -512,9 +776,14 @@ object LyricsRepository {
                     ?.also { remember(videoId, it.isrc) }
                     ?.lines
             LyricsSource.UNISON -> Unison.lyrics(title, artist, durationMs, album)
-            LyricsSource.SIMP_MUSIC -> SimpMusicLyrics.lyrics(videoId, durationMs)
-            LyricsSource.YOUTUBE_TRANSCRIPT -> YouTubeTranscriptLyrics.lyrics(videoId)
-            LyricsSource.YOUTUBE_MUSIC -> YouTubeMusicLyrics.lyrics(videoId)
+            // Keyed on the exact YouTube video: a catalogue id that is not
+            // one ("sp:…" and friends) can only miss, so it is not asked.
+            LyricsSource.SIMP_MUSIC ->
+                if (':' in videoId) null else SimpMusicLyrics.lyrics(videoId, durationMs)
+            LyricsSource.YOUTUBE_TRANSCRIPT ->
+                if (':' in videoId) null else YouTubeTranscriptLyrics.lyrics(videoId)
+            LyricsSource.YOUTUBE_MUSIC ->
+                if (':' in videoId) null else YouTubeMusicLyrics.lyrics(videoId)
             LyricsSource.LRCLIB -> LrcLib.lyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)
@@ -583,8 +852,32 @@ object LyricsRepository {
     /** Late hits may still land in cache this long after the pick. */
     private const val LATE_HIT_GRACE_MS = 4_000L
 
-    /** Longest [pick] waits on the lazy Genius scrape once it is reached. */
-    private const val GENIUS_CAP_MS = 3_000L
+    /** Longest [pick] waits on each lazy last resort once it is reached. */
+    private const val LAST_RESORT_CAP_MS = 3_000L
+
+    /**
+     * Asked only after the canonical series, one at a time and lazily:
+     * Genius, then SimpMusic, then Megalobiz, in declaration order.
+     */
+    private val LAST_RESORT_SOURCES = setOf(
+        LyricsSource.GENIUS,
+        LyricsSource.SIMP_MUSIC,
+        LyricsSource.MEGALOBIZ,
+    )
+
+    /** A prefetched song, hit or miss, is not prefetched again this soon. */
+    private const val PREFETCH_NEGATIVE_TTL_MS = 10 * 60_000L
+
+    /** Default wait before a prefetch asks anybody; callers stagger more. */
+    private const val PREFETCH_DELAY_MS = 4_000L
+
+    /** Longest a prefetch waits for another song's race before dropping. */
+    private const val PREFETCH_MAX_WAIT_MS = 30_000L
+
+    private const val PREFETCH_PRIORITY_POLL_MS = 500L
+
+    /** Bound on [prefetchAttempted]; expired entries are pruned past it. */
+    private const val PREFETCH_ATTEMPTED_CAP = 200
 
     /** How many songs' provider hits to keep in hand; see [providerCache]. */
     private const val REMEMBERED_SONGS = 100

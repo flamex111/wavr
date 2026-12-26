@@ -65,12 +65,6 @@ enum class LyricsSource(
         detail = "Syllable by syllable, on community mirrors",
         wordSynced = true,
     ),
-    SIMP_MUSIC(
-        label = "SimpMusic",
-        detail = "Matched on the video, so never the wrong edit",
-        wordSynced = true,
-        hidden = true,
-    ),
     UNISON(
         label = "Unison",
         detail = "Contributed by listeners, so it has what nobody licensed",
@@ -86,12 +80,6 @@ enum class LyricsSource(
         detail = "Timed lyrics from the playing video's Lyrics tab",
         wordSynced = false,
     ),
-    MEGALOBIZ(
-        label = "Megalobiz",
-        detail = "Community-made, whole-line LRC",
-        wordSynced = false,
-        hidden = true,
-    ),
     KUGOU(
         label = "KuGou",
         detail = "Whole lines, strong outside the English catalogue",
@@ -105,6 +93,22 @@ enum class LyricsSource(
     GENIUS(
         label = "Genius",
         detail = "Plain text fallback, massive web catalogue",
+        wordSynced = false,
+    ),
+    // After Genius, deliberately: the canonical series above (lrc.red main
+    // first) is unchanged, and these two — hidden in BitChord v1.12 and in
+    // wavr until now, though their providers were already written — are
+    // last resorts the race only asks when everything above missed or
+    // could only offer a lesser class of timing. See
+    // [LyricsRepository]'s last-resort handling.
+    SIMP_MUSIC(
+        label = "SimpMusic",
+        detail = "Matched on the video, so never the wrong edit",
+        wordSynced = true,
+    ),
+    MEGALOBIZ(
+        label = "Megalobiz",
+        detail = "Community-made, whole-line LRC",
         wordSynced = false,
     ),
 

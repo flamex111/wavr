@@ -530,6 +530,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var lyricsFor: List<Any>? = null
 
     /**
+     * The lookup key whose total miss already got its one automatic
+     * retry. Without this the retry below rescheduled itself after every
+     * miss, re-racing every provider for the rest of the song — a slower
+     * version of the storm this round removes. A different track or a
+     * settings change is a different key and earns its own retry.
+     */
+    private var lyricsAutoRetriedKey: List<Any>? = null
+
+    /**
      * Called as the playing track changes; cheap no-op when already loaded.
      *
      * [localUri] is the file this track plays from when it is on the device,
@@ -555,7 +564,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val key = lyricsLookupKey(
             videoId, sources, AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
         )
-        if (lyricsFor == key) return
+        if (lyricsFor == key) {
+            // The key deliberately excludes duration, so the re-trigger
+            // carrying the settled length used to be dropped here and
+            // every provider stayed matched against whichever length the
+            // first trigger happened to carry — the previous track's, a
+            // rounded catalogue length, a substitute's. If nothing has
+            // been found yet and the length has since moved materially,
+            // ask again with the real one. Lyrics already showing are
+            // never disturbed by a length settling around them.
+            val previous = currentLyricsRequest
+            val nothingYet = _lyrics.value.isNullOrEmpty() &&
+                lyricsProviderResults.isEmpty()
+            val lengthMoved = previous != null && previous.videoId == videoId &&
+                durationMs > 0L &&
+                kotlin.math.abs(previous.durationMs - durationMs) > 4_000L
+            if (!nothingYet || !lengthMoved) {
+                // Keep the sheet-tap request on the latest length even
+                // when this trigger itself is a duplicate.
+                if (previous != null && previous.videoId == videoId && durationMs > 0L) {
+                    currentLyricsRequest = previous.copy(durationMs = durationMs)
+                }
+                return
+            }
+        }
         // The duration lands a beat after the track, and a database match needs
         // it. Turned away here rather than inside the job below: claiming the
         // lookup first and giving it up asynchronously means the very re-trigger
@@ -657,45 +689,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lyricsFor = null
                 return@launch
             }
-            // One automatic retry on a total miss: a transient network
-            // failure or a provider having a slow minute used to leave the
-            // track marked checked with no lyrics until it was replayed,
-            // even though tapping a provider by hand then found them.
             var found: LyricsRepository.Result? = null
-            // Hard cap on the whole lookup: two full races back to back
-            // could hold "Getting the lyrics" for ~28s even with a usable
-            // answer already reported by a provider. On timeout the best
-            // retained hit is applied below instead of nothing.
+            // One race, under a cap that actually fits it. The cap used
+            // to be 9s wrapped around two attempts, but one race may
+            // legitimately take its 7s pick deadline plus the lazy
+            // last-resort caps after it — so the second attempt was
+            // unreachable whenever the first ran to deadline, and the cap
+            // cancelled the first mid-last-resort, settling every row to
+            // "Tap to fetch" on a song a manual tap then loaded. A total
+            // miss still retries by itself below, sooner and with the
+            // latest duration. Hits are applied as providers land, so
+            // the longer cap never leaves a found song unshown; on
+            // timeout the best retained hit is applied below.
             withTimeoutOrNull(LYRICS_LOOKUP_CAP_MS) {
-                for (attempt in 0..1) {
-                    if (attempt > 0) {
-                        if (generation != lyricsGeneration) return@withTimeoutOrNull
-                        delay(2_500L)
-                        if (generation != lyricsGeneration) return@withTimeoutOrNull
-                    }
-                    // Video-mode titles carry "(Music Video)" (Cheques
-                    // lines=0): databases know the song title only.
-                    val lyricsTitle = title
-                        .replace(Regex("(?i)\\s*\\((official\\s+)?(music\\s+)?video\\)"), "")
-                        .trim().ifBlank { title }
-                    found = LyricsRepository.lyrics(
-                        videoId, lyricsTitle, artist, durationMs, album, sources,
-                        AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
-                        onSourceStarted = { source -> providerStarted(generation, source) },
-                        onSourceResult = { source, result ->
-                            providerFinished(generation, source, result)
-                        },
-                        onSourceCancelled = { source -> providerCancelled(generation, source) },
-                    )
-                    // Something found (by the race, the cache, or a late
-                    // provider) is enough: a retry re-races providers and
-                    // used to overwrite FOUND with a fresh miss.
-                    if (found != null || lyricsProviderResults.isNotEmpty()) break
-                }
+                // Video-mode titles carry "(Music Video)" (Cheques
+                // lines=0): databases know the song title only.
+                val lyricsTitle = title
+                    .replace(Regex("(?i)\\s*\\((official\\s+)?(music\\s+)?video\\)"), "")
+                    .trim().ifBlank { title }
+                found = LyricsRepository.lyrics(
+                    videoId, lyricsTitle, artist, durationMs, album, sources,
+                    AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
+                    onSourceStarted = { source -> providerStarted(generation, source) },
+                    onSourceResult = { source, result ->
+                        providerFinished(generation, source, result)
+                    },
+                    onSourceCancelled = { source -> providerCancelled(generation, source) },
+                )
             }
             if (generation != lyricsGeneration) return@launch
             Log.d("Wavr", "lyrics lookup '$title': lines=${found?.lines?.size ?: 0} synced=${found?.lines?.count { it.timeMs > 0 } ?: 0}")
             if (found == null) found = bestRetainedLyrics()
+            if (found != null) lyricsAutoRetriedKey = null
             if (found == null && selectedLyricsSource == null &&
                 generation == lyricsGeneration && _lyrics.value.isNullOrEmpty()
             ) {
@@ -706,10 +731,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // — so a total miss sat lyric-less until a manual tap.
                 // Ask once more by ourselves, generation-guarded.
                 lyricsFor = null
-                viewModelScope.launch {
-                    delay(20_000L)
-                    if (generation == lyricsGeneration && _lyrics.value.isNullOrEmpty()) {
-                        loadLyrics(videoId, title, artist, durationMs, album, localUri)
+                if (lyricsAutoRetriedKey != key) {
+                    lyricsAutoRetriedKey = key
+                    viewModelScope.launch {
+                        // Soon, not 20s later, and with the latest length
+                        // the player has since reported — the captured one
+                        // may be the wrong length that made the first race
+                        // miss. Once only: see [lyricsAutoRetriedKey].
+                        delay(5_000L)
+                        if (generation == lyricsGeneration && _lyrics.value.isNullOrEmpty()) {
+                            val latestDuration = currentLyricsRequest
+                                ?.takeIf { it.videoId == videoId }
+                                ?.durationMs?.takeIf { it > 0L } ?: durationMs
+                            loadLyrics(videoId, title, artist, latestDuration, album, localUri)
+                        }
                     }
                 }
             }
@@ -777,19 +812,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Warm lyrics for upcoming queue tracks so Next shows words at once. */
-    fun prefetchLyrics(
-        tracks: List<Triple<String, String, Long>>,
-        artists: List<String>,
-    ) {
-        tracks.zip(artists).take(5).forEach { (track, artist) ->
-            LyricsRepository.prefetch(
-                track.first, track.second, artist, track.third,
-                sources = AppSettings.lyricsSources.value,
-                order = AppSettings.lyricsSourceOrder.value,
-            )
-        }
-    }
+    // Upcoming-track lyrics warming lives in PlayerConnection, the one
+    // place that sees track changes; a second, uncalled copy here only
+    // invited the two to drift apart.
 
     /**
      * Selects a provider from the player drawer. Completed hits are applied
@@ -953,6 +978,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun providerCancelled(generation: Long, source: LyricsSource) {
         if (generation != lyricsGeneration) return
+        val wasFetching =
+            _lyricsProviderStates.value[source] == LyricsProviderState.FETCHING
         _lyricsProviderStates.update { states ->
             if (states[source] == LyricsProviderState.FETCHING &&
                 !lyricsProviderResults.containsKey(source)
@@ -965,7 +992,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // A tap may have selected a provider while the priority race was still
         // using it. If that race then cancels the loser, honour the tap with a
         // dedicated request instead of leaving the row stuck at "Fetching".
-        if (selectedLyricsSource == source) {
+        // Only while it was actually fetching: a late cancellation landing
+        // after the lookup settled must not re-fire the tap for ever.
+        if (wasFetching && selectedLyricsSource == source) {
             currentLyricsRequest?.let { fetchLyricsProvider(it, generation, source) }
         }
     }
@@ -4287,8 +4316,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
 
-        /** Hard cap on one automatic lyrics lookup, retries included. */
-        private const val LYRICS_LOOKUP_CAP_MS = 9_000L
+        /**
+         * Hard cap on one automatic lyrics lookup: the repository's 7s
+         * pick deadline plus its three 3s lazy last-resort caps, with
+         * room for the cache read — a cap shorter than the race it wraps
+         * cancels the race it was meant to bound.
+         */
+        private const val LYRICS_LOOKUP_CAP_MS = 18_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */

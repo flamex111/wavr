@@ -61,7 +61,8 @@ internal fun LyricsProviderSheet(
 ) {
     // Canonical series order, same as the race: lrc.red, BiniLyrics,
     // BetterLyrics, Portato, LyricsPlus, Unison, Official captions,
-    // Official lyrics, KuGou, LRCLIB, Genius.
+    // Official lyrics, KuGou, LRCLIB, Genius, then SimpMusic and
+    // Megalobiz as last resorts.
     val sources = LyricsSource.offered
     var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
     LaunchedEffect(currentSource, requestedSource) {

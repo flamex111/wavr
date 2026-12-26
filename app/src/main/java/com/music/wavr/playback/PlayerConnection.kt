@@ -471,6 +471,12 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
 
         var lastEqSongKey: String? = null
 
+        // Which track the next-five lyrics prefetch was last queued for.
+        // sync() runs on every player event; without this the prefetch
+        // block below re-fired on each one, and a queue song whose lyrics
+        // missed was re-raced against the playing track all song long.
+        var lastLyricsPrefetchKey: String? = null
+
         fun sync(
             error: String? = null,
             rebuildQueue: Boolean = false,
@@ -506,17 +512,40 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             }
             // Warm lyrics for the next five queue tracks so Next shows
             // words at once instead of starting the provider race then.
-            // Deduped inside LyricsRepository; cheap on repeat syncs.
-            if (currentSong != null && queueSnapshot.isNotEmpty()) {
+            // Only when the track actually changes, only while synced
+            // lyrics are on, and staggered behind the playing track's own
+            // lookup: this block used to run on every sync event, so five
+            // prefetch races competed with the current track's race for
+            // the same provider pool and the current track lost — its
+            // providers timed out unasked and the sheet said "Tap to
+            // fetch" until a manual tap, with the pool drained, worked.
+            // LyricsRepository also serialises prefetches one at a time
+            // behind any current race and remembers misses, so a repeat
+            // queueing here would still be cheap; not queueing is cheaper.
+            if (currentSong != null && queueSnapshot.isNotEmpty() &&
+                AppSettings.syncedLyrics.value &&
+                AppSettings.lyricsSources.value.isNotEmpty()
+            ) {
                 val index = player.currentMediaItemIndex
-                queueSnapshot.drop(index + 1).take(5).forEach { upcoming ->
-                    LyricsRepository.prefetch(
-                        upcoming.videoId, upcoming.title, upcoming.artist,
-                        (TrackMatcher.secondsOf(upcoming.durationText) ?: 0) * 1000L,
-                        album = upcoming.albumName,
-                        sources = AppSettings.lyricsSources.value,
-                        order = AppSettings.lyricsSourceOrder.value,
-                    )
+                val prefetchKey = "$index:${currentSong.videoId}"
+                if (prefetchKey != lastLyricsPrefetchKey) {
+                    lastLyricsPrefetchKey = prefetchKey
+                    queueSnapshot.drop(index + 1).take(5)
+                        .forEachIndexed { offset, upcoming ->
+                            LyricsRepository.prefetch(
+                                upcoming.videoId, upcoming.title, upcoming.artist,
+                                (TrackMatcher.secondsOf(upcoming.durationText) ?: 0) * 1000L,
+                                album = upcoming.albumName,
+                                sources = AppSettings.lyricsSources.value,
+                                order = AppSettings.lyricsSourceOrder.value,
+                                prioritizeSyllableSync =
+                                    AppSettings.prioritizeSyllableSync.value,
+                                // The playing track's race owns the pool
+                                // first; each upcoming song queues behind
+                                // the one before it.
+                                startDelayMs = 4_000L + offset * 1_500L,
+                            )
+                        }
                 }
             }
             state = state.copy(

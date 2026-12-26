@@ -28,10 +28,33 @@ class ProviderLyricsTest {
     }
 
     @Test
-    fun `hidden providers are kept but never offered`() {
-        assertTrue(LyricsSource.entries.containsAll(listOf(LyricsSource.SIMP_MUSIC, LyricsSource.MEGALOBIZ)))
+    fun `simp music and megalobiz are offered after genius, canonical series first`() {
+        // lrc.red main, then the BitChord series unchanged; the two
+        // formerly-hidden providers sit after Genius as last resorts.
+        assertEquals(
+            listOf(
+                LyricsSource.LRC_RED,
+                LyricsSource.BINI_LYRICS,
+                LyricsSource.BETTER_LYRICS,
+                LyricsSource.BETTER_LYRICS_PORTATO,
+                LyricsSource.LYRICS_PLUS,
+                LyricsSource.UNISON,
+                LyricsSource.YOUTUBE_TRANSCRIPT,
+                LyricsSource.YOUTUBE_MUSIC,
+                LyricsSource.KUGOU,
+                LyricsSource.LRCLIB,
+                LyricsSource.GENIUS,
+                LyricsSource.SIMP_MUSIC,
+                LyricsSource.MEGALOBIZ,
+            ),
+            LyricsSource.offered,
+        )
         assertTrue(LyricsSource.offered.none { it.hidden })
-        assertEquals(LyricsSource.LRC_RED, LyricsSource.offered.first())
+        // Only the listener's own file stays off the list.
+        assertEquals(
+            listOf(LyricsSource.CUSTOM_FILE),
+            LyricsSource.entries.filter { it.hidden },
+        )
     }
 
     @Test

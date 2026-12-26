@@ -9948,7 +9948,14 @@ class PlaybackService : MediaLibraryService() {
             return
         }
 
-        val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 } ?: 0L
+        // The catalogue length when the player has not landed one yet.
+        // Racing with duration 0 matched providers against no length at
+        // all and cached the hit under 0, which the cache's duration
+        // check then never refused for a different edit. With the
+        // repository's single-flight this call normally just joins the
+        // player UI's race for the same song instead of duplicating it.
+        val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 }
+            ?: (TrackMatcher.secondsOf(currentSong.durationText) ?: 0) * 1000L
 
         serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
