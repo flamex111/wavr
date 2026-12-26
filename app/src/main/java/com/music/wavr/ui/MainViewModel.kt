@@ -615,6 +615,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _lyricsChecked.value = retainedBest != null || seeded != null
+        // Already loaded at the best class there is (word-synced, or
+        // synced with pinned-first lrc.red in hand): no re-race. The
+        // sheet opens on the retained FOUND rows at once instead of
+        // flipping every provider back to "Fetching" for words that
+        // are already on screen.
+        if (retainedBest != null && retainedBest.lines.any { it.timeMs > 0 } &&
+            (retainedBest.lines.any { it.isWordSynced } ||
+                !AppSettings.prioritizeSyllableSync.value ||
+                LyricsSource.LRC_RED in retained)
+        ) {
+            return
+        }
         lyricsJob = viewModelScope.launch {
             // The file first, and without the duration gate below: a length is
             // only needed to *match* a track against a stranger's database, and
@@ -685,7 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Log.d("Wavr", "lyrics lookup '$title': lines=${found?.lines?.size ?: 0} synced=${found?.lines?.count { it.timeMs > 0 } ?: 0}")
             if (found == null) found = bestRetainedLyrics()
             if (found == null && selectedLyricsSource == null &&
-                generation == lyricsGeneration
+                generation == lyricsGeneration && _lyrics.value.isNullOrEmpty()
             ) {
                 // Nothing anywhere (yet): do not claim this lookup forever.
                 // Clearing the claim lets the next trigger ask afresh

@@ -298,10 +298,16 @@ object LyricsRepository {
                             identifyJob.await()
                         }?.isrc?.takeIf { it.isNotBlank() }
                         if (identified != null) {
-                            found = fetch(
-                                source, videoId, searchTitle, searchArtist,
-                                durationMs, album, identified, null, documents::get,
-                            )?.let { result(source, it) }
+                            // Same budget as the first ask: this second
+                            // fetch used to run unbounded, so one hung
+                            // lrc.red document left its sheet row on
+                            // "Fetching" long after lyrics were showing.
+                            found = withTimeoutOrNull(PROVIDER_BUDGET_MS) {
+                                fetch(
+                                    source, videoId, searchTitle, searchArtist,
+                                    durationMs, album, identified, null, documents::get,
+                                )
+                            }?.let { result(source, it) }
                         }
                     }
                     if (found != null && found.lines.isNotEmpty()) {
@@ -320,11 +326,13 @@ object LyricsRepository {
             }
         }
 
+        var pickedResult: Result? = null
         return try {
             val picked = pick(
                 racing.map { (source, job) -> source to suspend { job.await() } },
                 prioritizeSyllableSync,
             )
+            pickedResult = picked
             // Never settle for less than the cache already held: a race
             // that timed out or came back plain must not displace a synced
             // answer found on an earlier play.
@@ -337,18 +345,24 @@ object LyricsRepository {
             )
             merged
         } finally {
-            // Losers are NOT cancelled: every provider gets to finish
-            // searching, so its hit lands in the cache and its row in
-            // the picker tells the truth instead of "not fetched".
-            // Cancelling on the first answer is what left most sources
-            // never searched at all. They run detached in raceScope;
-            // a hard stop well past the pick deadline keeps a hung
-            // host from lingering.
-            raceScope.launch {
-                delay(LATE_HIT_GRACE_MS)
+            // A synced answer is already showing: cancel the losers now
+            // so their sheet rows settle at once instead of spinning
+            // "Fetching" behind lyrics the listener can already see.
+            // Only a plain/no answer keeps the short late-hit grace,
+            // where a late synced hit can still upgrade the panel.
+            val settledSynced = pickedResult?.lines?.any { it.timeMs > 0 } == true ||
+                cachedBest?.lines?.any { it.timeMs > 0 } == true
+            if (settledSynced) {
                 racing.forEach { it.second.cancel() }
                 identifyJob?.cancel()
                 documents.cancel()
+            } else {
+                raceScope.launch {
+                    delay(LATE_HIT_GRACE_MS)
+                    racing.forEach { it.second.cancel() }
+                    identifyJob?.cancel()
+                    documents.cancel()
+                }
             }
         }
     }

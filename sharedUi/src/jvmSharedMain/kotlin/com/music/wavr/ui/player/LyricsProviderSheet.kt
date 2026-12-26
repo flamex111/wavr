@@ -137,6 +137,14 @@ private fun LyricsProviderRow(
             contentAlignment = Alignment.Center,
         ) {
             when {
+                // The source already showing never spins, even if a
+                // re-race marked it FETCHING again.
+                current -> Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp),
+                )
                 state == LyricsProviderState.FETCHING -> CircularProgressIndicator(
                     color = Color.White.copy(alpha = 0.8f),
                     strokeWidth = 2.dp,
