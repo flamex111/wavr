@@ -114,6 +114,13 @@ object SpotifyPlayMirror {
     private var adSinceMs = 0L
     /** Last resume sent to a paused advertisement item on the page. */
     private var lastAdResumeAtMs = 0L
+    /** Page stopped by itself while landed+active (Spotishit resumeStopped). */
+    private var stoppedCheck: Runnable? = null
+    private var lastStoppedResumeAtMs = 0L
+    /** Since when the page last reported itself not the active device. */
+    private var pageInactiveSinceMs = 0L
+    /** Spotify answered a start with 429: no new start before this time. */
+    private var rateLimitedUntilMs = 0L
     private var lastAlignAtMs = 0L
     private var startsForTrack = 0
     private var probe: Runnable? = null
@@ -275,7 +282,7 @@ object SpotifyPlayMirror {
         val trackId = mirroredTrackId ?: return
         if (!wantPlaying || !localPlaying || catchupEntry != null) return
         val now = System.currentTimeMillis()
-        if (now - lastReassertAtMs < 10_000L) return
+        if (now - lastReassertAtMs < PlayCountRules.AGAIN_GAP_MS) return
         // Budget refills after a quiet minute: yielding for good flipped
         // the slot to the phone device and killed the card/count.
         if (now - lastReassertAtMs > 60_000L) reassertsForTrack = 0
@@ -760,6 +767,8 @@ object SpotifyPlayMirror {
         // pause button: through page.js's fake setters the page then
         // believed itself muted at volume 0 for the next track, and the
         // button acts on whichever device is active, not just the page.
+        stoppedCheck?.let { mainHandler.removeCallbacks(it) }; stoppedCheck = null
+        pageInactiveSinceMs = 0L
         runPageCommand("pause")
         idleUnload?.let { mainHandler.removeCallbacks(it) }
         val unload = Runnable {
@@ -995,8 +1004,10 @@ object SpotifyPlayMirror {
             landedAtMs = 0L
             if (wantPlaying && startsForTrack < PlayCountRules.MAX_STARTS) {
                 startsForTrack = 0
+                // sendStart schedules its own LAND_MS check; a second
+                // 2.5s check here fired checkLanded mid-start and sent a
+                // duplicate spclient play command (429 amplifier).
                 sendStart()
-                scheduleLandCheck(PlayCountRules.REFUSED_RETRY_MS)
             }
             return
         }
@@ -1151,6 +1162,14 @@ object SpotifyPlayMirror {
         val trackId = mirroredTrackId ?: return
         val device = pageDeviceId ?: return
         if (!wantPlaying || !pageReady) return
+        val rateWaitMs = rateLimitedUntilMs - System.currentTimeMillis()
+        if (rateWaitMs > 0L) {
+            // 429 is not a refusal of this track: wait it out, keep the
+            // hold, and do not spend a start (or pause the page) on it.
+            Log.d(TAG, "mirror start held ${rateWaitMs}ms by Spotify rate limit")
+            scheduleLandCheck(rateWaitMs)
+            return
+        }
         // A queued start for this same track must not fire after this
         // one and reset landed/echo mid-flight (double start).
         pendingStart?.let { mainHandler.removeCallbacks(it) }; pendingStart = null
@@ -1160,7 +1179,10 @@ object SpotifyPlayMirror {
                 cancelCatchup(refused = true)
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
-                runPageCommand("pause")
+                // No pause: the page may be the active device playing
+                // this song (a start can be refused/rate-limited after
+                // it landed); pausing it is what took the Spotify card
+                // down. Releasing the hold lets Connect reclaim instead.
                 setWantsHold(false)
                 setHolds(false)
             }
@@ -1203,7 +1225,17 @@ object SpotifyPlayMirror {
                 mainHandler.post {
                     if (mirroredTrackId == trackId && !landed) {
                         landCheck?.let { mainHandler.removeCallbacks(it) }
-                        scheduleLandCheck(PlayCountRules.REFUSED_RETRY_MS)
+                        if (r.retryAfterMs > 0L) {
+                            // 429: honour Retry-After (capped), refund the
+                            // start so rate limiting alone never exhausts
+                            // MAX_STARTS into the give-up path.
+                            rateLimitedUntilMs = System.currentTimeMillis() +
+                                r.retryAfterMs.coerceIn(1_000L, 60_000L)
+                            if (startsForTrack > 0) startsForTrack--
+                            scheduleLandCheck(rateLimitedUntilMs - System.currentTimeMillis())
+                        } else {
+                            scheduleLandCheck(PlayCountRules.REFUSED_RETRY_MS)
+                        }
                     }
                 }
             }
@@ -1236,7 +1268,10 @@ object SpotifyPlayMirror {
                 cancelCatchup(refused = true)
                 mainHandler.postDelayed({ maybeStartCatchup() }, 5_000L)
             } else {
-                runPageCommand("pause")
+                // No pause: the page may be the active device playing
+                // this song (a start can be refused/rate-limited after
+                // it landed); pausing it is what took the Spotify card
+                // down. Releasing the hold lets Connect reclaim instead.
                 setWantsHold(false)
                 setHolds(false)
             }
@@ -1316,12 +1351,65 @@ object SpotifyPlayMirror {
         lastPageTrackId = mirroredTrackId
         // Landed, then the slot moved elsewhere (Spotify app/buds): landed
         // used to stay true forever, so nothing ever re-started the page and
-        // the count silently stopped. Treat it as a takeover to re-assert.
-        if (pageActive == false && landed && wantPlaying && now >= echoUntilMs) {
+        // the count silently stopped. Treat it as a takeover to re-assert,
+        // but only once it has lasted (Spotishit IDLE_PAGE_MS): one
+        // transient active=false reading (getDevices race right after
+        // landing) used to fire a full re-assert start at a page that
+        // still held the slot, and the 429/refusal chain then paused it.
+        if (pageActive != false) {
+            pageInactiveSinceMs = 0L
+        } else if (pageInactiveSinceMs == 0L) {
+            pageInactiveSinceMs = now
+        }
+        if (pageActive == false && landed && wantPlaying && now >= echoUntilMs &&
+            pageInactiveSinceMs > 0L && now - pageInactiveSinceMs >= PlayCountRules.IDLE_PAGE_MS
+        ) {
             Log.d(TAG, "mirror page lost the active slot; re-asserting Web Player")
+            pageInactiveSinceMs = 0L
             onForeignTakeover()
         }
+        // Page paused by itself while it is still the active device and
+        // wavr plays on (Spotishit resumeStopped): nothing in wavr ever
+        // resumed it - applyPlayState runs only on a local transition,
+        // maybeAlign returns on pagePaused - so the Spotify presence
+        // stayed paused and the card dropped for the rest of the track.
+        if (landed && wantPlaying && pagePaused && !pageAdShowing &&
+            pageActive == true && pageUri == "spotify:track:$mirroredTrackId" &&
+            now >= echoUntilMs
+        ) {
+            if (stoppedCheck == null) {
+                val check = Runnable {
+                    stoppedCheck = null
+                    resumeStoppedPage()
+                }
+                stoppedCheck = check
+                mainHandler.postDelayed(check, PlayCountRules.STOPPED_MS)
+            }
+        } else if (!pagePaused) {
+            stoppedCheck?.let { mainHandler.removeCallbacks(it) }
+            stoppedCheck = null
+        }
         applyPageRules(now)
+    }
+
+    /** Spotishit resumeStopped: still paused, still active, wavr still
+     *  playing, no other device asked for it - seek to wavr and resume,
+     *  at most once per STOPPED_GAP_MS. */
+    private fun resumeStoppedPage() {
+        val now = System.currentTimeMillis()
+        if (!landed || !wantPlaying || !pagePaused || pageAdShowing) return
+        if (pageActive != true || pageUri != "spotify:track:$mirroredTrackId") return
+        if (lastStoppedResumeAtMs > 0L && now - lastStoppedResumeAtMs < PlayCountRules.STOPPED_GAP_MS) return
+        lastStoppedResumeAtMs = now
+        echoUntilMs = now + PlayCountRules.ECHO_MS
+        val targetMs = localPositionAt(now)
+        Log.d(TAG, "mirror page stopped by itself; resuming at ${targetMs ?: mirroredPositionMs}ms")
+        if (targetMs != null) {
+            landingLagKnown = false
+            lagSampleAfterMs = echoUntilMs
+            runPageCommand("seek", targetMs)
+        }
+        runPageCommand("resume")
     }
 
     /**
@@ -1600,6 +1688,17 @@ object SpotifyPlayMirror {
         /** Shortest time between two resumes of a paused advertisement item
          *  on the page (Spotishit PlayCountRules.AD_RESUME_GAP_MS). */
         const val AD_RESUME_GAP_MS = 4_000L
+
+        /** Spotishit: page not active this long before it is started again. */
+        const val IDLE_PAGE_MS = 5_000L
+
+        /** Spotishit: a page that stopped by itself is resumed after this
+         *  long, at most every [STOPPED_GAP_MS]. */
+        const val STOPPED_MS = 2_500L
+        const val STOPPED_GAP_MS = 15_000L
+
+        /** Spotishit: shortest gap between start-again/re-assert attempts. */
+        const val AGAIN_GAP_MS = 30_000L
 
         /** Why a track is not mirrored, or null when it is. */
         fun skipReason(

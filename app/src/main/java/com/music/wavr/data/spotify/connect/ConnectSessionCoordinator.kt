@@ -376,17 +376,21 @@ class ConnectSessionCoordinator(
                 // cluster believes (dealer was down, or the put was
                 // refused). Spotishit sends this state; silencing it kept
                 // the stale claim alive.
-                putDirty = true
                 if (isDeviceActive) {
+                    putDirty = true
                     isDeviceActive = false
                     cancelIdleTimer()
                     if (stateMachine.state is DealerConnectionState.Connected) {
                         sendPutState(PutStateReason.PLAYER_STATE_CHANGED, isActive = false)
                     }
                     appendLog("play count page holds playback; device inactive")
-                } else if (stateMachine.state is DealerConnectionState.Connected) {
-                    scheduleDebouncedPut(DEBOUNCE_PUT_DELAY_MS)
                 }
+                // Already inactive: send nothing (Spotishit reports
+                // inactive once, then stays silent while the page holds).
+                // A refused inactive put is resent on the ping beat via
+                // lostReason; a dealer reconnect re-registers inactive at
+                // the wire. Re-sending on every hold change only fed the
+                // spclient rate limit that refused the mirror's starts.
             } else {
                 val snapshot = latestSnapshot
                 if (snapshot != null) {
@@ -453,6 +457,9 @@ class ConnectSessionCoordinator(
             ?: return ConnectResult.failure("Spotify authentication required")
         val spclient = sendSpclientPlayCommand(token, pageDeviceId, trackId, positionMs)
         if (spclient.isSuccess) return spclient
+        // Rate limited: a Web API transfer on top only deepens the 429.
+        // The mirror waits out retryAfterMs and starts again.
+        if (spclient.retryAfterMs > 0L) return spclient
         val webApi = sendWebApiTransfer(token, pageDeviceId, trackId, positionMs)
         return if (webApi.isSuccess) {
             webApi
@@ -1046,6 +1053,14 @@ class ConnectSessionCoordinator(
 
     private fun scheduleDebouncedPut(delayMs: Long) {
         if (stateMachine.state !is DealerConnectionState.Connected) return
+        // While the page holds/wants the slot this device is inactive and
+        // stays silent (Spotishit keepConnection returns when not active):
+        // every dirty snapshot (queue/shuffle/position jump/playing flip)
+        // was another inactive PLAYER_STATE_CHANGED on spclient, competing
+        // with the mirror's play command until it was rate limited.
+        // putDirty stays set, so releasing the mirror flushes one state.
+        // A lost/refused state is still resent on the ping beat.
+        if ((mirrorHolds() || mirrorWantsHold()) && !isDeviceActive) return
         // Spotishit sends the inactive state while the page holds the
         // slot (isActive=false, flag down). Silencing these puts kept a
         // stale server-side active claim alive when the one immediate
