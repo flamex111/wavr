@@ -9702,7 +9702,7 @@ class PlaybackService : MediaLibraryService() {
                 // The Spotify card may have landed while this push was
                 // queued or retrying: a late wavr push would put both
                 // cards back up after the clear.
-                if (SpotifyPlayMirror.spotifyCardActive.value) {
+                if (AppSettings.discordSpotifyCard.value && SpotifyPlayMirror.spotifyCardActive.value) {
                     return Result.success(Unit)
                 }
                 return rpc.updateSong(

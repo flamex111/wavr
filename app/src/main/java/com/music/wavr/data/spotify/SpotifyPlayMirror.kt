@@ -230,6 +230,10 @@ object SpotifyPlayMirror {
      *  instead of treating landing delay as drift. */
     private var startSentAtMs = 0L
     private var startPositionMs = 0L
+    /** Timestamp when a playing skip momentarily had no Spotify track ID yet;
+     *  hold Web Player briefly so SpotifyTrackResolver can finish without
+     *  wavr hijacking Connect active=true or flashing wavr's Discord card. */
+    private var unresolvedHoldStartedAtMs = 0L
 
     /** Shell-load guard. A second track arriving while the shell was
      *  still loading (or loaded but not yet registered) used to call
@@ -711,9 +715,21 @@ object SpotifyPlayMirror {
             supported = appContext != null,
         )
         if (skip != null) {
-            // Named, not a bare false: a toggle that is on while the mirror
-            // cannot run was the state Kris was left in. Once per reason:
-            // the Connect tick calls this every second (Spotishit onLocal).
+            val transientNoTrack = skip == "the row carries no Spotify track" &&
+                isPlaying &&
+                AppSettings.spotifyPlayCountMirror.value &&
+                AppSettings.spotifySpdcToken.value.isNotBlank() &&
+                (wantsHold || holds)
+            if (transientNoTrack) {
+                val now = System.currentTimeMillis()
+                if (unresolvedHoldStartedAtMs == 0L) unresolvedHoldStartedAtMs = now
+                if (now - unresolvedHoldStartedAtMs < 2_500L) {
+                    // Keep Web Player holding Spotify Connect & keep Discord steady
+                    // during the brief window before SpotifyTrackResolver attaches the ID.
+                    return
+                }
+            }
+            unresolvedHoldStartedAtMs = 0L
             if (skip != lastSkipReason) Log.d(TAG, "mirror skipped: $skip")
             lastSkipReason = skip
             setWantsHold(false)
@@ -721,6 +737,7 @@ object SpotifyPlayMirror {
             if (!isPlaying) maybeStartCatchup()
             return
         }
+        unresolvedHoldStartedAtMs = 0L
         lastSkipReason = null
         idleUnload?.let { mainHandler.removeCallbacks(it) }; idleUnload = null
         val wasPlaying = wantPlaying
@@ -1368,7 +1385,7 @@ object SpotifyPlayMirror {
         landedAtMs = 0L
         landingLagMs = 0L
         landingLagKnown = false
-        lagSampleAfterMs = 0L
+        lagSampleAfterMs = System.currentTimeMillis() + 1_000L
         alignCandidateCount = 0
         // Spotishit echo(PLAY_ECHO_MS) on sendStart, not the 2.5s command
         // echo: the page needs seconds to load and start, and nothing -
@@ -1603,6 +1620,11 @@ object SpotifyPlayMirror {
         val pageMs = pagePositionAt(now)
         if (pageMs < 0L) return
         val localMs = localPositionAt(now) ?: return
+        if (startSentAtMs > 0L && now - startSentAtMs < 3_500L &&
+            kotlin.math.abs(pageMs - startPositionMs) > 12_000L
+        ) {
+            return
+        }
         landingLagMs = (localMs - pageMs).coerceIn(-15_000L, 45_000L)
         landingLagKnown = true
         Log.d(
