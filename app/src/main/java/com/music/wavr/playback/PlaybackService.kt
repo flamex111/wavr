@@ -9542,7 +9542,6 @@ class PlaybackService : MediaLibraryService() {
 
         scope.launch {
             SpotifyPlayMirror.spotifyCardActive
-                .distinctUntilChanged()
                 .collect { suppressed ->
                     if (suppressed) {
                         TrackLog.d("Wavr", "Discord wavr card suppressed: Spotify card is active")
