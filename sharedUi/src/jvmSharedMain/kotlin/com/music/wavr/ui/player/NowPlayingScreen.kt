@@ -58,7 +58,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -70,9 +69,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -1485,10 +1481,7 @@ fun NowPlayingScreen(
     // recomposition: this is a piece of state on the window, not a per-frame
     // value, and the panel now outlives a track change (see above), so there is
     // no longer a whole-player recomposition standing behind it as a backstop.
-    val visualConfig by LyricsVisualPrefs.state.collectAsStateWithLifecycle()
-    var lyricsStudioOpen by remember { mutableStateOf(false) }
-    var ambientBeatSeed by remember { mutableIntStateOf(0) }
-    KeepScreenOn(enabled = lyricsOpen && visualConfig.keepScreenAwake)
+    KeepScreenOn(enabled = lyricsOpen)
 
     // Back out of full screen to the player, as its corner button does, rather
     // than past it to the mini player: with the phone lying flat no sensor
@@ -4631,92 +4624,47 @@ fun NowPlayingScreen(
                                             modifier = Modifier.fillMaxSize(),
                                             artworkUrl = remoteArt,
                                         )
-                                    } else {
-                                        val artPalette = rememberArtworkColors(remoteArt)
-                                        val glowPalette = remember(artPalette) { glowPaletteFrom(artPalette.colors) }
-                                        Box(Modifier.fillMaxSize()) {
-                                            if (lyricsPanelVisible && visualConfig.albumArtGlowPercent > 0) {
-                                                val glowAlpha = (visualConfig.albumArtGlowPercent / 100f).coerceIn(0f, 1f)
-                                                val artScale = (visualConfig.albumArtSizePercent / 100f).coerceIn(0.6f, 1.6f)
-                                                Box(
-                                                    modifier = Modifier
-                                                        .align(Alignment.Center)
-                                                        .size((240f * artScale).dp)
-                                                        .graphicsLayer {
-                                                            alpha = 0.28f + glowAlpha * 0.34f
-                                                            shape = RoundedCornerShape(32.dp)
-                                                            clip = false
-                                                        }
-                                                        .background(
-                                                            Brush.radialGradient(
-                                                                listOf(
-                                                                    glowPalette.primary.copy(alpha = 0.65f * glowAlpha),
-                                                                    glowPalette.secondary.copy(alpha = 0.42f * glowAlpha),
-                                                                    Color.Transparent,
-                                                                ),
-                                                            ),
-                                                        ),
-                                                )
-                                            }
-                                            AnimatedLyricsStage(
-                                                lines = lyrics.orEmpty(),
-                                                positionMs = { lyricsPlayhead.positionMs },
-                                                isPlaying = (position.isPlaying ?: isPlaying),
-                                                palette = glowPalette,
-                                                config = visualConfig,
-                                                title = song.title,
-                                                artist = song.artist,
-                                                onSeekToLine = { line -> seekToLyric(line.timeMs) },
-                                                onBeatSeed = { ambientBeatSeed = it },
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                            if (lyricsPanelVisible && visualConfig.ambientEnabled) {
-                                                AmbientEdgeLight(
-                                                    palette = glowPalette,
-                                                    config = visualConfig,
-                                                    playing = (position.isPlaying ?: isPlaying),
-                                                    beatSeed = ambientBeatSeed,
-                                                    cornerRadiusDp = 0f,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
-                                            }
-                                        }
-                                    }
+                                    } else LyricsPanel(
+                                        lines = lyrics.orEmpty(),
+                                        subLines = lyricsTranslation.subLines,
+                                        trackKey = song.videoId,
+                                        playhead = lyricsPlayhead,
+                                        looking = !lyricsUnavailable,
+                                        isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
+                                        active = lyricsPanelVisible,
+                                        onSeekToLine = seekToLyric,
+                                        controlsOpen = lyricsControlsOpen,
+                                        onRevealControls = { lyricsControlsOpen = true },
+                                        onHideControls = { lyricsControlsOpen = false },
+                                        translationProgress = particleProgress,
+                                        onScrollingChange = { lyricsScrolling = it },
+                                        canPick = lyricsShareEnabled,
+                                        picking = lyricPicker.picking,
+                                        picked = lyricPicker.picks,
+                                        onPickLine = lyricPicker.pick,
+                                        onTogglePick = lyricPicker.toggle,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
                                 }
 
+                            // Floated over the foot of the lyrics rather than placed in
+                            // the controls below them. In the controls it was a row of
+                            // layout like any other, and the bottom block is measured at
+                            // its natural height — so the button's 34dp came straight
+                            // off the panel above it and the lyrics lost a line. Drawn
+                            // here it costs the panel nothing and still reads as sitting
+                            // on top of the half player, because that is where it is.
+                            //
+                            // Arrives and leaves on the controls' own fade: the panel is
+                            // for reading, and a control parked over the words when
+                            // nobody asked for the controls is one more thing between
+                            // the reader and them.
                             val translateShown = lyricsPanelVisible && lyricsControlsOpen
                             val translateFade by animateFloatAsState(
                                 targetValue = if (translateShown) 1f else 0f,
                                 animationSpec = tween(if (translateShown) 220 else 160),
                                 label = "translateFade",
                             )
-                            if (lyricsPanelVisible && !lyricPicker.picking) {
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 10.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x9912141B))
-                                        .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                                        .clickable { lyricsStudioOpen = true }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AutoAwesome,
-                                        contentDescription = "Lyrics & Ambient Studio",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Text(
-                                        text = visualConfig.style.label,
-                                        color = Color.White,
-                                        fontSize = 12.sp,
-                                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                    )
-                                }
-                            }
                             if (translateFade > 0.01f && !lyricPicker.picking) {
                                 Box(
                                     modifier = Modifier
@@ -4738,26 +4686,10 @@ fun NowPlayingScreen(
                                     TranslationToggleButton(
                                         state = lyricsTranslation.translationState,
                                         showingTranslation = lyricsTranslation.showingTranslation,
+                                        // Not tappable on the way out: a disc at 20%
+                                        // opacity is on its way to gone, not a target.
                                         enabled = translateShown && !lyrics.isNullOrEmpty(),
                                         onClick = lyricsTranslation.toggleTranslation,
-                                    )
-                                }
-                            }
-                            if (lyricsStudioOpen) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.35f))
-                                        .clickable { lyricsStudioOpen = false },
-                                ) {
-                                    LyricsStudioSheet(
-                                        config = visualConfig,
-                                        onUpdate = { transform -> LyricsVisualPrefs.update(transform) },
-                                        onResetColors = { LyricsVisualPrefs.resetColors() },
-                                        onDismiss = { lyricsStudioOpen = false },
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .clickable(enabled = false) {},
                                     )
                                 }
                             }

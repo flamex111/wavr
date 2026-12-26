@@ -1349,10 +1349,6 @@ object AppSettings {
                 parts[0].takeIf { it.isNotBlank() }
                     ?.to(ms.coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS))
             }.toMap()
-        com.music.wavr.ui.player.LyricsVisualPrefs.hydrate(prefs.getString(KEY_LYRICS_VISUAL_CONFIG, null))
-        com.music.wavr.ui.player.LyricsVisualPrefs.onPersist = { config ->
-            prefs.edit().putString(KEY_LYRICS_VISUAL_CONFIG, config.encode()).apply()
-        }
         playbackSpeed.value = prefs.getFloat(KEY_PLAYBACK_SPEED, 1f).coerceIn(0.5f, 2f)
         translationLanguage.value = prefs.getString(KEY_TRANSLATION_LANGUAGE, "").orEmpty()
         if (highPerformanceMode.value) {
@@ -2930,7 +2926,6 @@ object AppSettings {
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_LYRICS_OFFSET_BY_SONG = "lyrics_offset_by_song"
-    private const val KEY_LYRICS_VISUAL_CONFIG = "lyrics_visual_config_v1"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
