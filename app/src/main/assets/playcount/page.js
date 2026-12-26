@@ -239,13 +239,33 @@
   var started = Date.now();
   var localActive = null;
   function readActive() {
-    if (!services || !services.devices || typeof services.devices.getDevices !== "function") return;
-    Promise.resolve(services.devices.getDevices()).then(function (list) {
+    if (!services || !services.devices || typeof services.devices.getDevices !== "function") return Promise.resolve();
+    return Promise.resolve(services.devices.getDevices()).then(function (list) {
       var me = (list || []).find(function (d) { return d && d.isLocal; });
       if (!me) return;
       localActive = !!me.isActive;
       if (me.id) reportDevice(me.id);
     }).catch(function () {});
+  }
+  // Spotishit refresh: state is sent once the active device has been read
+  // again, so a report never carries the reading from before a start or a
+  // takeover. The stale reading made the host log "landed" while the
+  // cluster's active device was still the phone. 400ms fallback.
+  function refresh(force) {
+    var sent = false;
+    var send = function () { if (sent) return; sent = true; pushState(force); };
+    readActive().then(send, send);
+    setTimeout(send, 400);
+  }
+  // The player's controls act on the account's ACTIVE device. These
+  // commands are for this page only, so they are left out while another
+  // device is active (Spotishit here()): an unguarded pause/seek paused
+  // or seeked the phone device and killed the Spotify presence/card.
+  function here(name, run) {
+    return readActive().then(function () {
+      if (localActive === false) { log(name + " left out: another device is active"); return null; }
+      return run();
+    });
   }
   var lastJson = "";
   function pushState(force) {
@@ -269,15 +289,15 @@
     post(state);
   }
   var commands = {
-    pause: function () { return services.player.pause(); },
-    resume: function () { return services.player.resume(); },
-    seek: function (a) { return services.player.seekTo(Number(a.positionMs) || 0); },
+    pause: function () { return here("pause", function () { return services.player.pause(); }); },
+    resume: function () { return here("resume", function () { return services.player.resume(); }); },
+    seek: function (a) { return here("seek", function () { return services.player.seekTo(Number(a.positionMs) || 0); }); },
     lowQuality: function () {
       var harmony = services.sdk && services.sdk.harmony;
       var target = [harmony && harmony._streamer, harmony].find(function (t) { return t && typeof t.setMediaPlaybackQuality === "function"; });
       return target ? target.setMediaPlaybackQuality({ audio: "low" }) : null;
     },
-    state: function () { readActive(); pushState(true); return true; },
+    state: function () { refresh(true); return true; },
     adMode: function (a) { shortAds = !!a.on; if (window.__wavrRefreshRates) window.__wavrRefreshRates(); return true; },
     rate: function (a) {
       var r = Number(a.rate);
@@ -297,7 +317,7 @@
             // moves it, instead of leaving the pre-command anchor for
             // the host to extrapolate from.
             if (a.cmd === "seek" || a.cmd === "resume" || a.cmd === "pause") {
-              setTimeout(function () { pushState(true); }, 300);
+              setTimeout(function () { refresh(true); }, 300);
             }
           });
       } catch (e) { log(a.cmd + " failed: " + e); }
@@ -314,16 +334,15 @@
     }
     try {
       var events = services.player.getEvents && services.player.getEvents();
-      if (events && typeof events.addListener === "function") events.addListener("update", function () { pushState(false); });
+      if (events && typeof events.addListener === "function") events.addListener("update", function () { refresh(false); });
     } catch (e) {}
-    readActive();
     post({ t: "ready" });
-    pushState(true);
-    // Force the 5s heartbeat: positionAsOfTimestamp is an anchor that does
-    // not move while a track plays steadily, so the dedupe in pushState
-    // swallowed every interval report and the host booked ~1s of counted
-    // time for a whole song — queueing nearly every play into Catchup.
-    setInterval(function () { readActive(); pushState(true); }, 5000);
+    refresh(true);
+    // Forced heartbeat (Spotishit 2s): positionAsOfTimestamp is an anchor
+    // that does not move while a track plays steadily, so dedupe would
+    // swallow interval reports and the host would book ~1s of counted
+    // time for a whole song. Each report carries a fresh active reading.
+    setInterval(function () { refresh(true); }, 2000);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();

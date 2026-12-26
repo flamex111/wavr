@@ -233,6 +233,13 @@ class ConnectSessionCoordinator(
     private var lastSampleElapsedMs: Long = 0L
     private var handedOff: Boolean = false
     private var putDirty: Boolean = false
+    /** A PutState that did not reach Spotify (Spotishit lostReason): resent
+     *  a few times on the dealer ping beat. Without this a refused inactive
+     *  state left the cluster believing this phone was still the active
+     *  (paused) device, the page played but never held the slot, and
+     *  Discord's Spotify card never appeared. */
+    private var lostReason: PutStateReason? = null
+    private var lostStates: Int = 0
     private var putMessageCounter: Int = 0
     private var lastCommandDeviceId: String? = null
     private var lastCommandId: Int = 0
@@ -301,11 +308,10 @@ class ConnectSessionCoordinator(
         executor.execute {
             if (shutDown || screenInteractive == interactive) return@execute
             screenInteractive = interactive
-            if (!interactive) {
-                cancelPlayingRefreshTimer()
-            } else {
-                reschedulePlayingRefreshIfNeeded(clockElapsedMs())
-            }
+            // Presence refresh runs screen-off too (Spotishit): locked
+            // phone, music playing, card must stay. Conditions inside
+            // reschedule decide, not the screen.
+            reschedulePlayingRefreshIfNeeded(clockElapsedMs())
         }
     }
 
@@ -364,14 +370,22 @@ class ConnectSessionCoordinator(
                 // this device reports inactive once instead of stealing
                 // the slot back on every snapshot tick, which paused the
                 // page and lost the count.
+                cancelPlayingRefreshTimer()
+                // The inactive state is owed even if the flag was already
+                // false: an earlier active put may still be what the
+                // cluster believes (dealer was down, or the put was
+                // refused). Spotishit sends this state; silencing it kept
+                // the stale claim alive.
+                putDirty = true
                 if (isDeviceActive) {
                     isDeviceActive = false
                     cancelIdleTimer()
-                    cancelPlayingRefreshTimer()
                     if (stateMachine.state is DealerConnectionState.Connected) {
                         sendPutState(PutStateReason.PLAYER_STATE_CHANGED, isActive = false)
                     }
                     appendLog("play count page holds playback; device inactive")
+                } else if (stateMachine.state is DealerConnectionState.Connected) {
+                    scheduleDebouncedPut(DEBOUNCE_PUT_DELAY_MS)
                 }
             } else {
                 val snapshot = latestSnapshot
@@ -805,7 +819,12 @@ class ConnectSessionCoordinator(
     }
 
     private fun clusterLabel(id: String, names: Map<String, String>): String {
-        if (id in ownIds || id.startsWith("hobs_")) return "spotishit"
+        // Own devices named apart: "spotishit" for all three hid whether
+        // the cluster's active device was the page (good) or this phone's
+        // Connect device claiming the slot back (the card-killer).
+        if (id == deviceId) return "wavr-connect"
+        if (id in mirrorDeviceIds()) return "web-player"
+        if (id in ownIds || id.startsWith("hobs_")) return "sibling"
         val name = names[id]
         val prefix = id.take(6)
         return if (name.isNullOrEmpty()) prefix else "$name:$prefix"
@@ -979,7 +998,19 @@ class ConnectSessionCoordinator(
                     putDirty = true
                 }
             }
-            if (!isDeviceActive && !handedOff && !mirrorHolds() && !mirrorWantsHold()) {
+            // Spotishit: only playback makes this phone the active device.
+            // A paused song merely shown here claimed the slot as
+            // "Paused <phone>", the cluster stayed on it, and the page /
+            // Discord card never got the slot. While the mirror holds or
+            // wants it, the flag is forced down here too, not only in
+            // onMirrorChanged (a claim made between tracks must not live).
+            if (mirrorHolds() || mirrorWantsHold()) {
+                if (isDeviceActive) {
+                    isDeviceActive = false
+                    cancelPlayingRefreshTimer()
+                    putDirty = true
+                }
+            } else if (active.lastPlaying && !isDeviceActive && !handedOff) {
                 isDeviceActive = true
                 activeSinceEpochMs = clockEpochMs()
                 activeClaimedElapsedMs = clockElapsedMs()
@@ -1015,11 +1046,11 @@ class ConnectSessionCoordinator(
 
     private fun scheduleDebouncedPut(delayMs: Long) {
         if (stateMachine.state !is DealerConnectionState.Connected) return
-        // While the Web Player page holds/wants the slot this device sends
-        // nothing: every inactive PutState re-ran the cluster election and
-        // flipped active spotishit/Nothing/Web Player, pausing the page.
-        // putDirty stays set; onMirrorChanged flushes when the page lets go.
-        if (mirrorHolds() || mirrorWantsHold()) return
+        // Spotishit sends the inactive state while the page holds the
+        // slot (isActive=false, flag down). Silencing these puts kept a
+        // stale server-side active claim alive when the one immediate
+        // inactive put was refused or the dealer was down: cluster stayed
+        // on this phone paused, page landed but never held, no card.
         val sinceLast = clockElapsedMs() - lastPutElapsedMs
         if (sinceLast >= DEBOUNCE_PUT_DELAY_MS && delayMs == DEBOUNCE_PUT_DELAY_MS) {
             debouncePutFuture?.cancel(false)
@@ -1030,8 +1061,7 @@ class ConnectSessionCoordinator(
         debouncePutFuture?.cancel(false)
         debouncePutFuture = executor.schedule({
             debouncePutFuture = null
-            if (!shutDown && putDirty && stateMachine.state is DealerConnectionState.Connected &&
-                !mirrorHolds() && !mirrorWantsHold()) {
+            if (!shutDown && putDirty && stateMachine.state is DealerConnectionState.Connected) {
                 sendPutState(PutStateReason.PLAYER_STATE_CHANGED, isActive = isDeviceActive && activePlay != null)
             }
         }, delayMs, TimeUnit.MILLISECONDS)
@@ -1046,6 +1076,20 @@ class ConnectSessionCoordinator(
         val token = tokenProvider.currentToken() ?: return
         putDirty = false
         lastPutElapsedMs = clockElapsedMs()
+        // Kill the claim at the wire, whatever path asked: while the page
+        // holds/wants the slot no PutState from this device may say
+        // active (refresh timer, focus resume, device-type change and
+        // dealer re-register all bypassed the snapshot guard). BECAME_
+        // INACTIVE while a track is current is answered HTTP 422, so the
+        // inactive state goes as PLAYER_STATE_CHANGED (Spotishit).
+        val mirrorOwns = mirrorHolds() || mirrorWantsHold()
+        if (mirrorOwns) isDeviceActive = false
+        val effectiveActive = isActive && !mirrorOwns
+        val effectiveReason = if (mirrorOwns && reason == PutStateReason.BECAME_INACTIVE) {
+            PutStateReason.PLAYER_STATE_CHANGED
+        } else {
+            reason
+        }
 
         val active = activePlay
         val nowEpoch = clockEpochMs()
@@ -1059,7 +1103,7 @@ class ConnectSessionCoordinator(
             manufacturer = manufacturer,
             model = model,
         )
-        val activeState = if (isActive && active != null) {
+        val activeState = if (effectiveActive && active != null) {
             ConnectStateProto.ActivePlayerState(
                 snapshot = active.snapshot,
                 trackId = active.trackId,
@@ -1074,10 +1118,10 @@ class ConnectSessionCoordinator(
         }
         val payload = ConnectStateProto.buildPutState(
             device = descriptor,
-            reason = reason,
+            reason = effectiveReason,
             messageId = ++putMessageCounter,
             nowMs = nowEpoch,
-            isActive = isActive && activeState != null,
+            isActive = effectiveActive && activeState != null,
             playerState = activeState,
             lastCommandDeviceId = lastCommandDeviceId,
             lastCommandId = lastCommandId,
@@ -1093,28 +1137,30 @@ class ConnectSessionCoordinator(
                 connectionId = connId,
             )
             if (response.isSuccess) {
+                lostReason = null
+                lostStates = 0
                 val activeDevice = ConnectStateProto.parseActiveDeviceId(response.body)
                 appendLog(
-                    "PutState ${reason.label} ok active=$isActive clusterActive=" +
+                    "PutState ${effectiveReason.label} ok active=$effectiveActive clusterActive=" +
                         when {
                             activeDevice == null -> "none"
                             activeDevice == deviceId -> "self"
                             else -> "other"
                         },
                 )
-                if (reason == PutStateReason.NEW_DEVICE) appendLog("device registered")
-            } else if (response.code == 422) {
-                // The cluster refuses a put from a device it has already moved
-                // on from (BECAME_INACTIVE in the log). That is its own
-                // bookkeeping, not a statement about what this phone is
-                // playing: keep asserting, and do not touch local state.
-                appendLog("PutState ${reason.label} HTTP 422; keeping local state")
-            } else {
-                appendLog("PutState ${reason.label} HTTP ${response.code}")
+                if (effectiveReason == PutStateReason.NEW_DEVICE) appendLog("device registered")
+                return
             }
+            // Refused (422 included): the state is owed again, bounded
+            // resends on the ping beat (Spotishit keepConnection). The
+            // old code dropped it, so a refused inactive state left the
+            // cluster on this phone and the card absent.
+            appendLog("PutState ${effectiveReason.label} HTTP ${response.code}; will resend")
         } catch (error: Throwable) {
-            appendLog("PutState ${reason.label} failed ${error.javaClass.simpleName}")
+            appendLog("PutState ${effectiveReason.label} failed ${error.javaClass.simpleName}; will resend")
         }
+        if (lostReason != PutStateReason.NEW_DEVICE) lostReason = effectiveReason
+        lostStates++
     }
 
     private fun startPingTimer() {
@@ -1122,6 +1168,15 @@ class ConnectSessionCoordinator(
         pingFuture = executor.scheduleWithFixedDelay({
             if (!shutDown && stateMachine.state is DealerConnectionState.Connected) {
                 liveSocket?.send("{\"type\":\"ping\"}")
+                val lost = lostReason.takeIf { lostStates <= LOST_STATE_REPEATS }
+                if (lost != null) {
+                    val reason = if (lost == PutStateReason.NEW_DEVICE) {
+                        lost
+                    } else {
+                        PutStateReason.PLAYER_STATE_CHANGED
+                    }
+                    sendPutState(reason, isActive = isDeviceActive && activePlay != null)
+                }
             }
         }, DEALER_PING_INTERVAL_MS, DEALER_PING_INTERVAL_MS, TimeUnit.MILLISECONDS)
     }
@@ -1145,11 +1200,13 @@ class ConnectSessionCoordinator(
         // player and is actually playing. The moment the cluster names another
         // device the takeover handler clears isDeviceActive (and pauses), so a
         // laptop that starts playing is not dragged back every 45 seconds.
+        // No screen gate (Spotishit keepConnection has none): phone locked
+        // and music playing is exactly when presence must stay fresh.
         val shouldKeepAlive = !shutDown &&
-            screenInteractive &&
             stateMachine.state is DealerConnectionState.Connected &&
             isDeviceActive &&
             !handedOff &&
+            !mirrorHolds() && !mirrorWantsHold() &&
             activePlay?.lastPlaying == true
         if (!shouldKeepAlive) {
             cancelPlayingRefreshTimer()
@@ -1158,15 +1215,17 @@ class ConnectSessionCoordinator(
         if (playingRefreshFuture != null && !playingRefreshFuture!!.isCancelled) return
         val initialDelay = (ACTIVE_REFRESH_INTERVAL_MS - (nowMs - lastPutElapsedMs)).coerceIn(1_000L, ACTIVE_REFRESH_INTERVAL_MS)
         playingRefreshFuture = executor.scheduleWithFixedDelay({
-            if (!shutDown && screenInteractive && isDeviceActive &&
-                !handedOff && activePlay?.lastPlaying == true
+            if (!shutDown && isDeviceActive &&
+                !handedOff && !mirrorHolds() && !mirrorWantsHold() &&
+                activePlay?.lastPlaying == true
             ) {
-                // isActive = true, not "whatever the flag says": this is the
-                // assertion that keeps Spotify showing this device's track and
-                // position. Sending the flag back to itself was why a device
-                // that had once gone inactive stayed inactive for the session,
-                // and why Spotify could take playback and keep it.
-                sendPutState(PutStateReason.PLAYER_STATE_CHANGED, isActive = true)
+                // Spotishit sends the flag, never a hardcoded true: a
+                // hardcoded active refresh re-claimed the slot from the
+                // Web Player page every 45s.
+                sendPutState(
+                    PutStateReason.PLAYER_STATE_CHANGED,
+                    isActive = isDeviceActive && activePlay != null,
+                )
             } else {
                 cancelPlayingRefreshTimer()
             }
@@ -1188,18 +1247,15 @@ class ConnectSessionCoordinator(
             if (focusLossGuard.evaluateResume(clockElapsedMs(), connectPlaying, otherAudioActive = otherAudio)) {
                 appendLog("resuming playback after transient audio focus loss")
                 executeHostCommand(ConnectCommand(commandType = ConnectCommandType.RESUME))
-                // Take the device back with the playback, and keep asserting it.
-                // The resume is only worth anything if the cluster is told: left
-                // handed off, the next cluster line naming the other device
-                // would pause us straight back and the cycle would repeat every
-                // time the cooldown expired. FocusLossGuard is the cooldown here
-                // (30s between resumes, and only when the cluster change landed
-                // within 8s of the focus loss), so this cannot become a loop.
+                // Spotishit resumes only; it never claims the device here.
+                // The claim this used to make bypassed the mirror guard and
+                // took the slot back from the Web Player page. The next
+                // playing snapshot claims normally when no mirror holds.
                 handedOff = false
-                isDeviceActive = true
-                activeClaimedElapsedMs = clockElapsedMs()
                 putDirty = true
-                scheduleDebouncedPut(DEBOUNCE_PUT_DELAY_MS)
+                if (!mirrorHolds() && !mirrorWantsHold()) {
+                    scheduleDebouncedPut(DEBOUNCE_PUT_DELAY_MS)
+                }
                 reschedulePlayingRefreshIfNeeded(clockElapsedMs())
                 publishStatus()
             }
@@ -1408,7 +1464,11 @@ class ConnectSessionCoordinator(
                     snapshot != null && !snapshot.reportableToExternalSync && snapshot.trackUri != null ->
                         "Playing from ${snapshot.providerLabel.ifBlank { "external source" }} · not shared" to ConnectBadgeLevel.NEUTRAL
                     !reportable -> "Connected · Ready for Connect playback" to ConnectBadgeLevel.OK
+                    activePlay?.lastPlaying == true && (mirrorHolds() || mirrorWantsHold()) ->
+                        "Playing on Spotify as Web Player" to ConnectBadgeLevel.OK
                     activePlay?.lastPlaying == true -> "Playing on Spotify as $displayName" to ConnectBadgeLevel.OK
+                    !isDeviceActive && !mirrorHolds() && !mirrorWantsHold() ->
+                        "Connected · Ready for Connect playback" to ConnectBadgeLevel.OK
                     else -> "Paused on Spotify as $displayName" to ConnectBadgeLevel.OK
                 }
             }
@@ -1485,6 +1545,7 @@ class ConnectSessionCoordinator(
         const val IDLE_INACTIVE_DELAY_MS: Long = 10_000L
         const val DEALER_PING_INTERVAL_MS: Long = 30_000L
         const val ACTIVE_REFRESH_INTERVAL_MS: Long = 45_000L
+        const val LOST_STATE_REPEATS: Int = 3
         const val AUTH_RETRY_MS: Long = 15_000L
         private const val MAX_LOG_ENTRIES = 60
     }

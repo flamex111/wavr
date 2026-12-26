@@ -750,12 +750,17 @@ object SpotifyPlayMirror {
         stopProbe()
         landCheck?.let { mainHandler.removeCallbacks(it) }; landCheck = null
         refreshState()
-        val view = webView ?: return
+        if (webView == null) return
         // Spotishit release: pause, keep the page and its device. Blanking
         // here forced a full shell reload + registration race on the next
         // track (every id-less row in between cost the next song its
         // start). The page is only unloaded after a long idle.
-        runCatching { view.evaluateJavascript(PAUSE_SCRIPT, null) }
+        // Spotishit release: pause through the page player API only. The
+        // old script set element muted=true/volume=0 and clicked the
+        // pause button: through page.js's fake setters the page then
+        // believed itself muted at volume 0 for the next track, and the
+        // button acts on whichever device is active, not just the page.
+        runPageCommand("pause")
         idleUnload?.let { mainHandler.removeCallbacks(it) }
         val unload = Runnable {
             idleUnload = null
@@ -1528,27 +1533,6 @@ object SpotifyPlayMirror {
         }
     }
 
-    // Mute every media element and press the player's own play button.
-    // Retried a few times: the web player builds its controls after load.
-    private const val PLAY_SCRIPT = """
-        (function () {
-          var tries = 0;
-          var attempt = function () {
-            tries++;
-            document.querySelectorAll('audio,video').forEach(function (m) {
-              m.muted = true; m.volume = 0;
-            });
-            var btn = document.querySelector(
-              'button[data-testid="play-button"], button[aria-label="Play"], ' +
-              'button[aria-label^="Play "]'
-            );
-            if (btn) { btn.click(); return; }
-            if (tries < 12) setTimeout(attempt, 1000);
-          };
-          attempt();
-        })();
-    """
-
     /** The page device id from local storage, as one JSON object. Fallback
      *  for a registration the page script missed; nothing else is read from
      *  the DOM (see readPageState). */
@@ -1560,19 +1544,6 @@ object SpotifyPlayMirror {
               return raw || null;
             } catch(e){ return null; } })()
           });
-        })();
-    """
-
-    private const val PAUSE_SCRIPT = """
-        (function () {
-          document.querySelectorAll('audio,video').forEach(function (m) {
-            m.muted = true; m.volume = 0; try { m.pause(); } catch (e) {}
-          });
-          var btn = document.querySelector(
-            'button[data-testid="play-button"][aria-label="Pause"], ' +
-            'button[aria-label="Pause"]'
-          );
-          if (btn) btn.click();
         })();
     """
 
