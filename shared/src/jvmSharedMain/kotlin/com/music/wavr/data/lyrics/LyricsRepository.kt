@@ -440,15 +440,10 @@ object LyricsRepository {
         val cached = withContext(Dispatchers.IO) { cachedProviders(songKey, durationMs, sequence) }
         cached.values.forEach { flight.emitResult(it.source, it) }
         val cachedBest = bestOf(cached.values, sequence)
-        if (cachedBest != null && cachedBest.lines.any { it.timeMs > 0 } &&
-            (cachedBest.lines.any { it.isWordSynced } ||
-                !prioritizeSyllableSync ||
-                LyricsSource.LRC_RED !in sequence ||
-                LyricsSource.LRC_RED in cached)
-        ) {
-            // Synced lyrics already in hand and no better class left to
-            // hope for from the pinned first source: answer now, no race,
-            // no "Getting the lyrics" on a song already known.
+        val allCanonicalCached = sequence
+            .filter { it !in LAST_RESORT_SOURCES }
+            .all { it in cached }
+        if (cachedBest != null && cachedBest.lines.any { it.timeMs > 0 } && allCanonicalCached) {
             return cachedBest
         }
         // A lesser cached answer (plain, or line-synced with lrc.red still
@@ -486,6 +481,10 @@ object LyricsRepository {
         // timing, so enabling them adds no load to a song the series
         // already answered. See [pick].
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
+            val cachedHit = cached[source]
+            if (cachedHit != null) {
+                return@map source to kotlinx.coroutines.CompletableDeferred(cachedHit)
+            }
             val startMode = if (source in LAST_RESORT_SOURCES) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
             source to raceScope.async(start = startMode) {
                 flight.emitStarted(source)
@@ -582,24 +581,17 @@ object LyricsRepository {
             )
             merged
         } finally {
-            // A synced answer is already showing: cancel the losers now
-            // so their sheet rows settle at once instead of spinning
-            // "Fetching" behind lyrics the listener can already see.
-            // Only a plain/no answer keeps the short late-hit grace,
-            // where a late synced hit can still upgrade the panel.
-            val settledSynced = pickedResult?.lines?.any { it.timeMs > 0 } == true ||
-                cachedBest?.lines?.any { it.timeMs > 0 } == true
-            if (settledSynced) {
+            // Match BitChord: return the winning lyrics immediately, but let
+            // every already-started canonical provider finish in the background
+            // (each bounded by PROVIDER_BUDGET_MS) so the provider sheet shows
+            // "Lyrics found" / "Lyrics not found" on every row instead of
+            // cancelling them into "Tap to fetch".
+            raceScope.launch {
+                val waitMs = maxOf(LATE_HIT_GRACE_MS, PROVIDER_BUDGET_MS + 2_000L)
+                delay(waitMs)
                 racing.forEach { it.second.cancel() }
                 identifyJob?.cancel()
                 documents.cancel()
-            } else {
-                raceScope.launch {
-                    delay(LATE_HIT_GRACE_MS)
-                    racing.forEach { it.second.cancel() }
-                    identifyJob?.cancel()
-                    documents.cancel()
-                }
             }
         }
     }
