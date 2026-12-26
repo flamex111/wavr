@@ -1520,7 +1520,6 @@ object SpotifyCatalog {
             val operation = if (add) "addToLibrary" else "removeFromLibrary"
             val variables = buildJsonObject {
                 putJsonArray("libraryItemUris") { add(uri) }
-                if (add) put("interactionId", UUID.randomUUID().toString())
             }
             runCatching { gql(operation, variables) }
                 .onSuccess { Log.d(TAG, "$label $uri add=$add via $operation") }

@@ -3239,6 +3239,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     liked.await().map { it.asPendingSong() },
                 ).take(100)
                 likedSongs.forEach(::registerSpotifyId)
+                com.music.wavr.data.LikeState.seedLiked(
+                    likedSongs.flatMap { listOfNotNull(it.videoId, it.spotifyId, it.spotifyTrackId) }.toSet(),
+                )
                 LibraryPage(
                     likedSongs = likedSongs,
                     librarySongs = top.await().map { it.asPendingSong() }
@@ -4149,9 +4152,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             SearchFilter.ALL -> buildList {
                 tracks.firstOrNull()?.let { add(SearchResult.TopTrack(it)) }
-                addAll(tracks.drop(1).take(14).map { SearchResult.Track(it) })
+                addAll(tracks.drop(1).take(5).map { SearchResult.Track(it) })
                 addAll(
-                    results.artists.take(5).map { artist ->
+                    results.artists.take(4).map { artist ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                browseId = SPOTIFY_ARTIST_PREFIX + artist.id,
+                                title = artist.name,
+                                subtitle = "Artist",
+                                thumbnailUrl = artist.imageUrl,
+                                type = BrowseType.ARTIST,
+                            ),
+                        )
+                    },
+                )
+                addAll(tracks.drop(6).take(9).map { SearchResult.Track(it) })
+                addAll(
+                    results.artists.drop(4).take(1).map { artist ->
                         SearchResult.Browse(
                             BrowseItem(
                                 browseId = SPOTIFY_ARTIST_PREFIX + artist.id,
