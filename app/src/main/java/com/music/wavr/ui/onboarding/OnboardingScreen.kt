@@ -612,28 +612,38 @@ private fun ColumnScope.AlmostPage(onBack: () -> Unit, onNext: () -> Unit) {
         BackButton(onBack)
     }
     Spacer(Modifier.height(26.dp))
-    ToggleRow(
-        Icons.Rounded.Notifications, "Notifications",
-        "New releases, downloads and replies", notifications,
-    ) { notifications = it }
-    Spacer(Modifier.height(12.dp))
-    ToggleRow(
-        Icons.Rounded.PlayArrow, "Background play",
-        "Keeps playing with the screen off", backgroundPlay,
-    ) { backgroundPlay = it }
-    Spacer(Modifier.height(12.dp))
-    ToggleRow(
-        Icons.Rounded.Folder, "Music files on this device",
-        "Show local songs in your library", musicFiles,
-    ) { musicFiles = it }
+    // The sheet is a fixed share of the screen, so on short phones or
+    // large font scales the toggles alone are taller than it. They
+    // scroll in the space left over; Continue stays pinned below the
+    // scroll area, always visible above the navigation bar (the parent
+    // column already applies systemBarsPadding).
+    Column(
+        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+    ) {
+        ToggleRow(
+            Icons.Rounded.Notifications, "Notifications",
+            "New releases, downloads and replies", notifications,
+        ) { notifications = it }
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            Icons.Rounded.PlayArrow, "Background play",
+            "Keeps playing with the screen off", backgroundPlay,
+        ) { backgroundPlay = it }
+        Spacer(Modifier.height(12.dp))
+        ToggleRow(
+            Icons.Rounded.Folder, "Music files on this device",
+            "Show local songs in your library", musicFiles,
+        ) { musicFiles = it }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = "No background-run popup: wavr asks the system only when a feature needs it.",
+            fontFamily = SFProDisplay,
+            fontSize = 13.sp, lineHeight = 18.sp,
+            color = Color.White.copy(alpha = 0.45f),
+        )
+        Spacer(Modifier.height(16.dp))
+    }
     Spacer(Modifier.height(16.dp))
-    Text(
-        text = "No background-run popup: wavr asks the system only when a feature needs it.",
-        fontFamily = SFProDisplay,
-        fontSize = 13.sp, lineHeight = 18.sp,
-        color = Color.White.copy(alpha = 0.45f),
-    )
-    Spacer(Modifier.weight(1f))
     PillButton(label = "Continue", onClick = onNext, primary = true)
     Spacer(Modifier.height(22.dp))
 }
