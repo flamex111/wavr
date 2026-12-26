@@ -523,7 +523,8 @@ fun MiniPlayer(
                     val offsetMs by com.music.wavr.data.settings.AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
                     val activeLyric = if (showMiniLyrics && !svcLines.isNullOrEmpty() && progressFraction >= 0f) {
                         val totalMs = song.durationMillis().takeIf { it > 0L }
-                            ?: svcLines!!.last().sungUntilMs.coerceAtLeast(1L)
+                            ?: svcLines!!.last().sungUntilMs?.coerceAtLeast(1L)
+                            ?: svcLines!!.last().timeMs.coerceAtLeast(1L)
                         val approxMs = ((progressFraction.coerceIn(0f, 1f) * totalMs) - offsetMs).toLong().coerceAtLeast(0L)
                         val idx = svcLines!!.indexOfLast { it.timeMs <= approxMs }.takeIf { it >= 0 } ?: 0
                         svcLines!!.getOrNull(idx)?.text?.takeIf { it.isNotBlank() }
