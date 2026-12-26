@@ -1181,7 +1181,7 @@ object LyricsRepository {
      * the other one's copy down with it; [cancel] ends whatever is left.
      */
     private class SharedDocuments(private val scope: CoroutineScope) {
-        private val inFlight = ConcurrentHashMap<String, Deferred<Result<String?>>>()
+        private val inFlight = ConcurrentHashMap<String, Deferred<kotlin.Result<String?>>>()
 
         suspend fun get(url: String): String? =
             inFlight.computeIfAbsent(url) {
