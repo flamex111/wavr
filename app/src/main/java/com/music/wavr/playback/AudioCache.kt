@@ -180,17 +180,17 @@ object AudioCache {
      * early is worth it purely to keep a fast run of skips from ever landing
      * on a track that has to resolve cold.
      *
-     * One, not three, and the difference is not the round trips. While every
-     * player client is being refused, *every* warm-up falls through to NewPipe
-     * extraction — the one step in this app that does not share out when it is
-     * run concurrently, but collapses: 1.8s alone against 30.3s with three in
-     * flight. Warming three tracks ahead therefore did not cost three cheap
-     * resolves in the background, it cost the track the listener was waiting on
-     * a thirty-second start. See
-     * [StreamResolver][com.music.wavr.data.innertube.StreamResolver]'s
-     * extraction gate, which serialises what is left of that.
+     * Four past the next — five loaded ahead in all, as asked. Safe only
+     * because the warm-up loop below is strictly serial with a stagger:
+     * while every player client is being refused, concurrent warm-ups fall
+     * through to NewPipe extraction, which collapses in parallel (1.8s
+     * alone against 30.3s with three in flight). One at a time, after the
+     * playing track has had its opening seconds, costs round trips only.
      */
-    private const val QUEUE_LOOKAHEAD = 1
+    private const val QUEUE_LOOKAHEAD = 4
+
+    /** Opening bytes for tracks 2-5 ahead: enough to start, not whole songs. */
+    private const val LOOKAHEAD_HEAD_BYTES = 512L * 1024
 
     /** Spacing between queued resolves, so warming the queue never competes with the track actually playing. */
     private const val QUEUE_RESOLVE_STAGGER_MS = 500L
@@ -1608,13 +1608,8 @@ object AudioCache {
                 launch {
                     delay(PREFETCH_DELAY_MS)
                     for (id in videoIds.take(QUEUE_LOOKAHEAD + 1).let { if (cacheBytes) it.drop(1) else it }) {
-                        // A track already pinned to another source has no use
-                        // for a YouTube URL: nothing will ask for one, and
-                        // minting it spends a client walk to fill a cache entry
-                        // that is never read.
                         if (id == next && warmed != null) continue
-                        runCatching { StreamResolver.resolve(id) }
-                            .onFailure { TrackLog.d(TAG, "queue warm-up skipped $id: ${it.message}", about = id) }
+                        warmLookaheadTrack(id, upcoming.firstOrNull { it.mediaId == id }?.target, substitutable)
                         delay(QUEUE_RESOLVE_STAGGER_MS)
                     }
                 }
@@ -1623,6 +1618,71 @@ object AudioCache {
     }
 
     private var directJob: Job? = null
+    private var lookaheadJob: Job? = null
+    private var pendingLookahead: List<String> = emptyList()
+
+    /**
+     * One track 2-5 ahead: lossless substitute pinned when one answers,
+     * otherwise its YouTube URL resolved, then a small opening head cached
+     * only when the writer is unambiguous (pinned, or no substitution) —
+     * the same corruption guard as the next track's byte half. Serial
+     * callers only; see [QUEUE_LOOKAHEAD].
+     */
+    private suspend fun warmLookaheadTrack(id: String, target: TrackMatcher.Target?, substitutable: Boolean) {
+        if (OriginalVersion.isPinned(id) || id in Downloads.saved.value) {
+            runCatching { StreamResolver.resolve(id) }
+            return
+        }
+        var pinned = StreamChoice.of(id) != null
+        if (!pinned && substitutable && target != null &&
+            !heldByYouTube(cacheKeyOf(Uri.parse("wavr://watch?v=$id")))
+        ) {
+            val stream = runCatching { SourceResolver.prefetchSubstitute(target) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    TrackLog.d(TAG, "lookahead substitute failed for $id: ${it.message}", about = id)
+                }.getOrNull()
+            if (stream != null && StreamChoice.of(id) == null) {
+                StreamChoice.remember(id, stream, substituted = true)
+                pinned = true
+                TrackLog.d(TAG, "lookahead: $id warmed at ${stream.format.summary}", about = id)
+            }
+        }
+        if (!pinned) {
+            runCatching { StreamResolver.resolve(id) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    TrackLog.d(TAG, "queue warm-up skipped $id: ${it.message}", about = id)
+                }
+        }
+        if (pinned || !substitutable) fetch(id, 0, LOOKAHEAD_HEAD_BYTES)
+    }
+
+    /**
+     * Direct Source Stream still owns the immediate next track (its 25s
+     * window); this loads the four behind it so a run of skips never lands
+     * cold. Replaced outright when the queue moves, cancelled with
+     * [cancel]. Starts after [PREFETCH_DELAY_MS] so the playing track's
+     * opening keeps the bandwidth.
+     */
+    fun prefetchLookahead(upcoming: List<Upcoming>) {
+        val ahead = upcoming.drop(1).take(QUEUE_LOOKAHEAD)
+            .filter { SourceRegistry.parseTrackKey(it.mediaId) == null }
+        val ids = ahead.map { it.mediaId }
+        if (ids == pendingLookahead) return
+        pendingLookahead = ids
+        lookaheadJob?.cancel()
+        if (ahead.isEmpty()) return
+        val substitutable = SourceResolver.canSubstituteForYouTube()
+        lookaheadJob = scope.launch {
+            delay(PREFETCH_DELAY_MS)
+            for (track in ahead) {
+                warmLookaheadTrack(track.mediaId, track.target, substitutable)
+                delay(QUEUE_RESOLVE_STAGGER_MS)
+            }
+            TrackLog.d(TAG, "lookahead loaded ${ids.size} tracks ahead")
+        }
+    }
 
     /**
      * Direct Source Stream's read-ahead: one track, the next, started once the
@@ -1723,6 +1783,9 @@ object AudioCache {
         pendingQueue = emptyList()
         job?.cancel()
         job = null
+        pendingLookahead = emptyList()
+        lookaheadJob?.cancel()
+        lookaheadJob = null
     }
 
     /**

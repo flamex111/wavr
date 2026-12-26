@@ -8237,6 +8237,19 @@ class PlaybackService : MediaLibraryService() {
         if (DirectSourceGate.isActive()) {
             driveDirectWindow()
             if (preferredPrefetchRequest != null) cancelPrefetch()
+            // Direct owns the immediate next track; load the four behind
+            // it too, so Next/skip never lands on a cold resolve.
+            val directNext = player.nextMediaItemIndex
+            if (directNext != C.INDEX_UNSET) {
+                val end = (directNext + AudioCache.QUEUE_DEPTH - 1)
+                    .coerceAtMost(player.mediaItemCount - 1)
+                val songs = (directNext..end).map(player::getMediaItemAt)
+                    .filterNot(MusicOnlyPlayback::wants).map { it.toSong() }
+                AudioCache.noteSongs(songs)
+                AudioCache.prefetchLookahead(
+                    songs.map { AudioCache.Upcoming(it.videoId, TrackMatcher.targetOf(it)) },
+                )
+            }
             return
         }
         val nextIndex = player.nextMediaItemIndex
