@@ -177,24 +177,16 @@ object LyricsRepository {
         customLyricsProvider?.invoke(title, artist)
             ?.takeIf { it.isNotEmpty() }
             ?.let { return Result(LyricsSource.CUSTOM_FILE, it) }
-        // lrc.red first, YouTube last: YT answers fastest (it needs no
-        // search, just the playing video id), so in plain priority order
-        // its line timings kept winning the race and cancelling lrc.red
-        // before lrc.red had even finished searching — the player went
-        // straight to YouTube Music lyrics on song after song. YT sources
-        // are fallback only, ahead of nothing but the Genius scrape.
-        val youtubeFallback = listOf(
-            LyricsSource.YOUTUBE_TRANSCRIPT,
-            LyricsSource.YOUTUBE_MUSIC,
-        )
-        val sequence = (listOf(LyricsSource.LRC_RED) + order + LyricsSource.offered)
-            .distinct()
-            .filter { it in sources && !it.hidden }
-            .let { ordered ->
-                if (ordered.size <= 1) ordered
-                else ordered.filterNot { it in youtubeFallback } +
-                    youtubeFallback.filter { it in ordered }
-            }
+        // Canonical provider order, series-wise (BitChord v1.12 mechanism,
+        // adapted with credit): lrc.red main first, then BiniLyrics,
+        // BetterLyrics, BetterLyrics Portato, LyricsPlus, Unison,
+        // Official captions, Official lyrics, KuGou, LRCLIB, Genius.
+        // That is LyricsSource.offered declaration order; a stale saved
+        // order must not reshuffle it (Official sources were being moved
+        // behind KuGou/LRCLIB, and the sheet disagreed with the race).
+        // A source switched off is still never contacted, and a manual
+        // single-provider fetch still asks only that provider.
+        val sequence = LyricsSource.offered.filter { it in sources }
         if (sequence.isEmpty()) return null
 
         // One cache for every surface: the sheet, the panel and the lock
@@ -285,7 +277,7 @@ object LyricsRepository {
                     // mid-search must not be reported NOT_FOUND (the
                     // sheet lied on every slow song). It reports as
                     // cancelled -> NOT_FETCHED, tap retries it.
-                    val timedOut = found == null &&
+                    var timedOut = found == null &&
                         (System.nanoTime() - fetchStartedAt) / 1_000_000 >= PROVIDER_BUDGET_MS - 50
                     // lrc.red searched by name and missed: the recording
                     // identify found meanwhile names it exactly, and
@@ -302,12 +294,19 @@ object LyricsRepository {
                             // fetch used to run unbounded, so one hung
                             // lrc.red document left its sheet row on
                             // "Fetching" long after lyrics were showing.
+                            val secondStartedAt = System.nanoTime()
                             found = withTimeoutOrNull(PROVIDER_BUDGET_MS) {
                                 fetch(
                                     source, videoId, searchTitle, searchArtist,
                                     durationMs, album, identified, null, documents::get,
                                 )
                             }?.let { result(source, it) }
+                            if (found == null &&
+                                (System.nanoTime() - secondStartedAt) / 1_000_000 >=
+                                PROVIDER_BUDGET_MS - 50
+                            ) {
+                                timedOut = true
+                            }
                         }
                     }
                     if (found != null && found.lines.isNotEmpty()) {
@@ -320,7 +319,12 @@ object LyricsRepository {
                     onSourceCancelled?.invoke(source)
                     throw cancelled
                 } catch (_: Exception) {
-                    onSourceResult?.invoke(source, null)
+                    // A network/host failure is not a genuine miss.
+                    // BitChord reports only a completed null answer as
+                    // NOT_FOUND; an errored provider stays NOT_FETCHED
+                    // (tap retries) instead of the sheet claiming
+                    // "not found" on every provider after one bad minute.
+                    onSourceCancelled?.invoke(source)
                     null
                 }
             }

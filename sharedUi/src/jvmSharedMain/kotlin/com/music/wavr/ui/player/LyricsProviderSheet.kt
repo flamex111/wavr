@@ -35,7 +35,6 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.wavr.sharedui.resources.*
 import com.music.wavr.data.lyrics.LyricsSource
 import com.music.wavr.ui.LyricsProviderState
@@ -60,8 +59,10 @@ internal fun LyricsProviderSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val savedOrder by PlayerSettings.lyricsSourceOrder.collectAsStateWithLifecycle()
-    val sources = remember(savedOrder) { LyricsSource.ordered(savedOrder) }
+    // Canonical series order, same as the race: lrc.red, BiniLyrics,
+    // BetterLyrics, Portato, LyricsPlus, Unison, Official captions,
+    // Official lyrics, KuGou, LRCLIB, Genius.
+    val sources = LyricsSource.offered
     var requestedSource by remember { mutableStateOf<LyricsSource?>(null) }
     LaunchedEffect(currentSource, requestedSource) {
         if (requestedSource != null && currentSource == requestedSource) onDismiss()
@@ -104,7 +105,9 @@ private fun LyricsProviderRow(
     val haptics = rememberHaptics()
     // A running automatic request can still be selected: it is marked as the
     // requested source and applied when that same in-flight call completes.
-    val enabled = !current && state != LyricsProviderState.NOT_FOUND
+    // NOT_FOUND stays tappable: a miss is not a fact worth keeping,
+    // tapping retries just this provider.
+    val enabled = !current
     val status = when {
         current -> stringResource(Res.string.lyrics_provider_current)
         state == LyricsProviderState.FOUND -> stringResource(Res.string.lyrics_provider_found)
