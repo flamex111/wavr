@@ -445,7 +445,9 @@ object DiscordGatewayPresence {
     private fun flushPending() {
         val activity = pending ?: return
         if (!ready) return
-        val key = activity.toString().replace(Regex("\"(start|end)\":\\d+"), "\"$1\":0")
+        val key = activity.toString()
+            .replace(Regex("\"created_at\":\\d+"), "\"created_at\":0")
+            .replace(Regex("\"(start|end)\":\\d+"), "\"$1\":0")
         if (key == lastSentKey) {
             pending = null
             return
@@ -468,9 +470,6 @@ object DiscordGatewayPresence {
         val (resolved, unresolved) = resolveAssets(activity)
         sendPresence(resolved)
         if (unresolved) {
-            // Artwork could not be registered yet; the card went out
-            // without a blank sleeve. Re-send the same card once the
-            // asset resolves, at most twice per card.
             if (assetRetryKey != key) {
                 assetRetryKey = key
                 assetRetryCount = 0
@@ -518,6 +517,7 @@ object DiscordGatewayPresence {
                     Request.Builder()
                         .url("https://discord.com/api/v10/applications/${DiscordApplication.ID}/external-assets")
                         .header("Authorization", "Bearer $token")
+                        .header("User-Agent", "DiscordBot (https://github.com/flamex111/wavr, 1.0)")
                         .post(body)
                         .build(),
                 ).execute().use { response ->
@@ -540,8 +540,6 @@ object DiscordGatewayPresence {
                 val mapped = assetCache[raw]
                 when {
                     mapped != null -> put(k, mapped)
-                    // A raw https url in assets draws nothing on Discord;
-                    // leave the image out until it is registered.
                     (k == "large_image" || k == "small_image") &&
                         raw.startsWith("https://") -> unresolved = true
                     else -> put(k, raw)
@@ -549,7 +547,13 @@ object DiscordGatewayPresence {
             }
         }
         val out = buildJsonObject {
-            activity.forEach { (k, v) -> if (k == "assets") put(k, resolved) else put(k, v) }
+            activity.forEach { (k, v) ->
+                if (k == "assets") {
+                    if (resolved.isNotEmpty()) put(k, resolved)
+                } else {
+                    put(k, v)
+                }
+            }
         }
         return out to unresolved
     }
