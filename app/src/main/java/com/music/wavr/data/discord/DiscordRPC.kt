@@ -102,10 +102,12 @@ class DiscordRPC(private val context: Context) {
             val remainingDuration = (effectiveDurationMillis - currentPlaybackTimeMillis).coerceAtLeast(0)
             val adjustedRemainingDuration = (remainingDuration / speed).toLong()
 
-            // The real Spotify card by default: "Listening to Spotify", the
-            // Spotify logo on the art and only the Play on Spotify button,
-            // exactly as Spotify's own card reads. The wavr card (badge,
-            // Visit wavr) is one setting away in Discord settings.
+            // Spotify-card styling by default: "Listening to Spotify", the
+            // Spotify logo on the art and only the Play on Spotify button.
+            // This push is only the fallback before the mirror page lands
+            // (or if it never does): once the real Spotify card is active,
+            // PlaybackService suppresses this card so both never show.
+            // The wavr card (badge, Visit wavr) is one setting away.
             val spotifyCard = AppSettings.discordSpotifyCard.value
             // The Spotify card always carries the Spotify mark; the wavr
             // card carries the badge unless the small-logo toggle asks

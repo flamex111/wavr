@@ -967,6 +967,12 @@ object AppSettings {
     val discordName = MutableStateFlow("")
     val discordAvatar = MutableStateFlow("")
 
+    /**
+     * The wavr Discord card on/off. This controls that card only: off
+     * still leaves the real Spotify card showing, because that card is
+     * the play-count mirror playing as the active Spotify device and is
+     * not gated on Discord settings at all.
+     */
     val discordRpcEnabled = MutableStateFlow(false)
 
     /** Put the track title on the bold profile line, in place of the artist. */
@@ -979,9 +985,15 @@ object AppSettings {
     val discordSmallLogoSpotify = MutableStateFlow(false)
 
     /**
-     * The real Spotify card on Discord ("Listening to Spotify", Spotify logo
-     * on the art, only the Play on Spotify button). On by default; off brings
-     * the wavr card back.
+     * Which one card Discord shows. On (default): only the real Spotify
+     * card — while the mirror page plays as the active Spotify device,
+     * the wavr card is cleared and suppressed, never both. Before the
+     * page lands the wavr card is the fallback, styled as the Spotify
+     * card. Off: only the wavr card; the mirror stands down while the
+     * wavr card is on, because its playing is what puts the Spotify
+     * card up (counting pauses, missed plays queue for Catchup). With
+     * the wavr card itself off this choice does not gate the mirror:
+     * the Spotify card shows independently.
      */
     val discordSpotifyCard = MutableStateFlow(true)
 

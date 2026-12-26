@@ -295,6 +295,7 @@ object SpotifyPlayMirror {
         reassertsForTrack++
         lastReassertAtMs = now
         landed = false
+        updateSpotifyCardActive()
         landedAtMs = 0L
         startsForTrack = 0
         Log.d(TAG, "mirror re-asserting Web Player for spotify:track:$trackId (try $reassertsForTrack)")
@@ -304,6 +305,35 @@ object SpotifyPlayMirror {
 
     private val _state = MutableStateFlow(State.OFF)
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /**
+     * True only while the page is really playing wavr's track as the
+     * active device — the moments Discord's own "Listening to Spotify"
+     * card is up. PlaybackService reads this to take the wavr card down
+     * so the profile never shows both cards at once. Buffering does not
+     * clear it: Discord keeps the Spotify card through a stall.
+     */
+    private val _spotifyCardActive = MutableStateFlow(false)
+    val spotifyCardActive: StateFlow<Boolean> = _spotifyCardActive.asStateFlow()
+
+    private fun updateSpotifyCardActive() {
+        _spotifyCardActive.value = landed && wantPlaying && !pagePaused &&
+            !pageAdShowing && pageActive != false &&
+            mirroredTrackId != null && pageUri == "spotify:track:$mirroredTrackId"
+    }
+
+    /**
+     * The listener chose the wavr card instead of the Spotify card
+     * (Discord settings, Spotify card off) while the wavr card itself is
+     * on. The only way to show wavr only is for the page not to play:
+     * Discord's Spotify card follows the active Spotify device, and wavr
+     * cannot hide it from here. So the mirror stands down in that mode
+     * (counting pauses; missed plays still queue for Catchup). The wavr
+     * card toggle alone never does this: with it off, the mirror and the
+     * Spotify card carry on independently.
+     */
+    private fun wavrCardOnly(): Boolean =
+        AppSettings.discordRpcEnabled.value && !AppSettings.discordSpotifyCard.value
 
     fun init(context: Context) {
         appContext = context.applicationContext
@@ -321,7 +351,19 @@ object SpotifyPlayMirror {
                 combine(
                     AppSettings.spotifySpdcToken,
                     AppSettings.spotifyPlayCountMirror,
-                ) { _, _ -> Unit }.collect { refreshState() }
+                    // Card choice flips stand the mirror down / let it
+                    // back at once, not on the next track: choosing the
+                    // wavr card mid-song must take the Spotify card down,
+                    // and turning the wavr card off must free it again.
+                    AppSettings.discordRpcEnabled,
+                    AppSettings.discordSpotifyCard,
+                ) { _, _, _, _ -> Unit }.collect {
+                    if (wavrCardOnly()) {
+                        if (catchupEntry != null) cancelCatchup(refused = false)
+                        else if (mirroredTrackId != null) stop()
+                    }
+                    refreshState()
+                }
             }
             // A speed change mid-track moves the page with the listener:
             // at 2x a 1x page falls behind and alignment seeks would cut
@@ -354,7 +396,9 @@ object SpotifyPlayMirror {
     @Volatile private var watchingSettings = false
 
     private fun refreshState() {
+        updateSpotifyCardActive()
         _state.value = when {
+            wavrCardOnly() -> State.OFF
             !AppSettings.spotifyPlayCountMirror.value -> State.OFF
             AppSettings.spotifySpdcToken.value.isBlank() -> State.NEEDS_LOGIN
             mirroredTrackId != null && wantPlaying -> State.COUNTING
@@ -473,6 +517,10 @@ object SpotifyPlayMirror {
             return
         }
         if (catchupEntry != null || localPlaying) return
+        // A Catchup replay plays on the page, so it would put the
+        // Spotify card up in wavr-card-only mode. It waits in the queue
+        // until the Spotify card is chosen again (or the wavr card off).
+        if (wavrCardOnly()) return
         // Idle grace: never steal the page during a track transition.
         // A fresh process with no local session yet (idleSince still 0)
         // may replay at once — that is the previous process's queue.
@@ -589,7 +637,7 @@ object SpotifyPlayMirror {
         }
         accountTick(spotifyId, isPlaying, positionMs)
         val skip = PlayCountRules.skipReason(
-            enabled = AppSettings.spotifyPlayCountMirror.value,
+            enabled = AppSettings.spotifyPlayCountMirror.value && !wavrCardOnly(),
             signedIn = AppSettings.spotifySpdcToken.value.isNotBlank(),
             trackId = spotifyId,
             supported = appContext != null,
@@ -598,8 +646,9 @@ object SpotifyPlayMirror {
             // Named, not a bare false: a toggle that is on while the mirror
             // cannot run was the state Kris was left in. Once per reason:
             // the Connect tick calls this every second (Spotishit onLocal).
-            if (skip != lastSkipReason) Log.d(TAG, "mirror skipped: $skip")
-            lastSkipReason = skip
+            val reason = if (wavrCardOnly()) "the wavr card is chosen over the Spotify card" else skip
+            if (reason != lastSkipReason) Log.d(TAG, "mirror skipped: $reason")
+            lastSkipReason = reason
             setWantsHold(false)
             if (mirroredTrackId != null) stop()
             if (!isPlaying) maybeStartCatchup()
@@ -787,7 +836,7 @@ object SpotifyPlayMirror {
     }
 
     private fun enabled(): Boolean =
-        AppSettings.spotifyPlayCountMirror.value &&
+        AppSettings.spotifyPlayCountMirror.value && !wavrCardOnly() &&
             AppSettings.spotifySpdcToken.value.isNotBlank()
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -1390,6 +1439,7 @@ object SpotifyPlayMirror {
             stoppedCheck = null
         }
         applyPageRules(now)
+        updateSpotifyCardActive()
     }
 
     /** Spotishit resumeStopped: still paused, still active, wavr still

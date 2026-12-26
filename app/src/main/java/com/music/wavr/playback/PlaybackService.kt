@@ -9510,7 +9510,18 @@ class PlaybackService : MediaLibraryService() {
 
     // ---- Discord Rich Presence -------------------------------------------------
 
-    /** Publish from the playback service alone, only after the listener opts in. */
+    /**
+     * Publish from the playback service alone, only after the listener opts in.
+     *
+     * This toggle controls the wavr card only. The Spotify card is the
+     * mirror page playing as the active Spotify device, and it is not
+     * gated on anything here: turning the wavr card off leaves the
+     * Spotify card showing on its own. With the Spotify card chosen
+     * (the default) the wavr card is suppressed while that real card is
+     * up, so the profile never shows both; before the page lands, or if
+     * it never does, the wavr card is the fallback and is cleared the
+     * moment the Spotify card takes over.
+     */
     private fun observeDiscord() {
         scope.launch {
             AppSettings.discordRpcEnabled.collectLatest { enabled ->
@@ -9522,6 +9533,24 @@ class PlaybackService : MediaLibraryService() {
                 discordRpc = DiscordRPC(applicationContext)
                 player?.takeIf { it.isPlaying }?.let(::pushDiscordPresence)
             }
+        }
+
+        scope.launch {
+            combine(
+                AppSettings.discordSpotifyCard,
+                SpotifyPlayMirror.spotifyCardActive,
+            ) { spotifyCard, spotifyActive -> spotifyCard && spotifyActive }
+                .distinctUntilChanged()
+                .collect { suppressed ->
+                    if (suppressed) {
+                        TrackLog.d("Wavr", "Discord wavr card suppressed: Spotify card is active")
+                        clearDiscordPresence(reason = "spotify-card", immediate = true)
+                    } else {
+                        // The Spotify card went down (takeover, pause,
+                        // wavr card chosen): the wavr card may show again.
+                        player?.takeIf { p -> p.isPlaying }?.let(::pushDiscordPresence)
+                    }
+                }
         }
 
         // The card's own contents, plus the playback rate — which is not
@@ -9591,6 +9620,14 @@ class PlaybackService : MediaLibraryService() {
         discordClearJob?.cancel()
         discordClearJob = null
         val rpc = discordRpc ?: return
+        // Never both cards: while the real Spotify card is up and chosen,
+        // the wavr card stays down (and comes down if it was the fallback).
+        if (AppSettings.discordSpotifyCard.value &&
+            SpotifyPlayMirror.spotifyCardActive.value
+        ) {
+            clearDiscordPresence(reason = "spotify-card", immediate = true)
+            return
+        }
         val song = exoPlayer.currentMediaItem?.toSong() ?: return
         // Read on the main thread, before the push is handed to IO: by the time
         // a coroutine gets to run, the queue may have moved on, and ExoPlayer's
@@ -9660,21 +9697,31 @@ class PlaybackService : MediaLibraryService() {
         discordUpdateJob?.cancel()
         discordPresenceUp = true
         discordUpdateJob = scope.launch(Dispatchers.IO) {
-            suspend fun pushOnce() = rpc.updateSong(
-                song = song,
-                currentPlaybackTimeMillis = positionMs,
-                durationMillis = durationMs,
-                playbackSpeed = speed,
-                useDetails = AppSettings.discordUseDetails.value,
-                button1Text = AppSettings.discordButton1Text.value,
-                button1Visible = AppSettings.discordButton1Visible.value,
-                button2Text = AppSettings.discordButton2Text.value,
-                button2Visible = AppSettings.discordButton2Visible.value,
-                activityType = AppSettings.discordActivityType.value,
-                activityName = AppSettings.discordActivityName.value,
-                audioQuality = audioQuality,
-                animatedArtworkUrl = animatedArtworkUrl,
-            )
+            suspend fun pushOnce(): Result<Unit> {
+                // The Spotify card may have landed while this push was
+                // queued or retrying: a late wavr push would put both
+                // cards back up after the clear.
+                if (AppSettings.discordSpotifyCard.value &&
+                    SpotifyPlayMirror.spotifyCardActive.value
+                ) {
+                    return Result.success(Unit)
+                }
+                return rpc.updateSong(
+                    song = song,
+                    currentPlaybackTimeMillis = positionMs,
+                    durationMillis = durationMs,
+                    playbackSpeed = speed,
+                    useDetails = AppSettings.discordUseDetails.value,
+                    button1Text = AppSettings.discordButton1Text.value,
+                    button1Visible = AppSettings.discordButton1Visible.value,
+                    button2Text = AppSettings.discordButton2Text.value,
+                    button2Visible = AppSettings.discordButton2Visible.value,
+                    activityType = AppSettings.discordActivityType.value,
+                    activityName = AppSettings.discordActivityName.value,
+                    audioQuality = audioQuality,
+                    animatedArtworkUrl = animatedArtworkUrl,
+                )
+            }
             pushOnce().onFailure { first ->
                 TrackLog.d("Wavr", "Discord presence failed: ${first.message}", about = song.videoId)
                 // One retry, shortly after: a Discord app mid-restart or

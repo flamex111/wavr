@@ -280,13 +280,15 @@ fun DiscordScreen(
             SettingsRow(
                 icon = SfIcons.Label,
                 title = "Spotify card",
-                subtitle = "Listening to Spotify, like the real Spotify card. Off shows the wavr card",
-                enabled = connected && rpcEnabled,
+                subtitle = "Only the real Spotify card; the wavr card hides while it plays. " +
+                    "Off shows only the wavr card and pauses Spotify counting. " +
+                    "Turning the wavr card off above still shows the Spotify card",
+                enabled = connected,
                 trailing = {
                     IosSwitch(
                         checked = spotifyCard,
                         onCheckedChange = AppSettings::setDiscordSpotifyCard,
-                        enabled = connected && rpcEnabled,
+                        enabled = connected,
                     )
                 },
                 onClick = { AppSettings.setDiscordSpotifyCard(!spotifyCard) },
