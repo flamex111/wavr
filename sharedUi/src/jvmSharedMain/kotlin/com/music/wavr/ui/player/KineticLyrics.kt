@@ -144,6 +144,9 @@ internal fun KineticLyricsView(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
+            style == LyricStyle.BROADCAST && currentLine != null -> {
+                BroadcastSceneView(currentLine, currentWords, currentWordIdx, nowMs(), highlightColor, clampedScale, onSeekToLine)
+            }
             style == LyricStyle.CODESTYLE || style == LyricStyle.CODESTYLE_VISUAL -> {
                 CodestyleSceneView(
                     lines = lines,

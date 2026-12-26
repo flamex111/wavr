@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -271,7 +272,7 @@ internal fun WebSceneView(
     }
 }
 
-/** Constellation: star-by-star constellation tracing words across the sky. */
+/** Constellation (Video 2 exact look): 4-point sparkle stars, thin straight connecting vectors, glowing halo ring around active star, big bold active word vs tiny dim surrounding words. */
 @Composable
 internal fun ConstellationSceneView(
     line: LyricLine,
@@ -282,62 +283,237 @@ internal fun ConstellationSceneView(
     scale: Float,
     onSeekToLine: (Long) -> Unit,
 ) {
-    val shown = remember(words) { words.take(8) }
+    val shown = remember(words) { words.take(9) }
     val positions = remember(activeIndex, shown.size) {
         shown.indices.map { i ->
-            val xFrac = if (shown.size <= 1) 0.5f else 0.14f + (i.toFloat() / (shown.size - 1)) * 0.72f
-            val yFrac = 0.30f + ((sin((activeIndex + 1) * 31.0 + i * 17.0) * 0.5 + 0.5).toFloat() * 0.40f)
+            val xFrac = if (shown.size <= 1) 0.5f else 0.12f + (i.toFloat() / (shown.size - 1)) * 0.76f
+            val yFrac = 0.24f + ((sin((activeIndex + 1) * 37.0 + i * 23.0) * 0.5 + 0.5).toFloat() * 0.50f)
             xFrac to yFrac
         }
     }
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.56f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) { onSeekToLine(line.timeMs) },
     ) {
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
         Canvas(Modifier.fillMaxSize()) {
-            val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
             for (i in 1 until positions.size) {
                 val (ax, ay) = positions[i - 1]
                 val (bx, by) = positions[i]
                 val lit = i <= currentWordIdx
                 drawLine(
-                    color = if (lit) highlightColor else Color.White.copy(alpha = 0.18f),
+                    color = highlightColor.copy(alpha = if (lit) 0.62f else 0.22f),
                     start = Offset(ax * size.width, ay * size.height),
                     end = Offset(bx * size.width, by * size.height),
-                    strokeWidth = if (lit) 3f else 1.5f,
-                    pathEffect = if (lit) null else dash,
+                    strokeWidth = if (lit) 2.2f else 1.2f,
                 )
             }
             positions.forEachIndexed { i, (px, py) ->
                 val isCurrent = i == currentWordIdx
                 val c = Offset(px * size.width, py * size.height)
-                drawCircle(
-                    color = if (isCurrent || i < currentWordIdx) highlightColor else Color.White.copy(alpha = 0.35f),
-                    radius = if (isCurrent) 11f else if (i < currentWordIdx) 6f else 4f,
-                    center = c,
+                if (isCurrent) {
+                    drawCircle(
+                        color = highlightColor.copy(alpha = 0.72f),
+                        radius = 22f,
+                        center = c,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.2f),
+                    )
+                }
+                val rOuter = if (isCurrent) 14f else 8f
+                val rInner = rOuter * 0.28f
+                val starPath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(c.x, c.y - rOuter)
+                    lineTo(c.x + rInner, c.y - rInner)
+                    lineTo(c.x + rOuter, c.y)
+                    lineTo(c.x + rInner, c.y + rInner)
+                    lineTo(c.x, c.y + rOuter)
+                    lineTo(c.x - rInner, c.y + rInner)
+                    lineTo(c.x - rOuter, c.y)
+                    lineTo(c.x - rInner, c.y - rInner)
+                    close()
+                }
+                drawPath(
+                    path = starPath,
+                    color = highlightColor.copy(alpha = if (isCurrent) 1f else if (i < currentWordIdx) 0.78f else 0.42f),
                 )
             }
         }
-        Column(
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 52.dp, start = 20.dp, end = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        shown.forEachIndexed { i, w ->
+            val (px, py) = positions[i]
+            val isCurrent = i == currentWordIdx
+            val isSung = i < currentWordIdx
             Text(
-                text = line.text,
-                color = highlightColor,
-                fontSize = (24f * scale).sp,
-                lineHeight = (34f * scale).sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                style = MaterialTheme.typography.titleLarge.copy(
+                text = w.text,
+                color = highlightColor.copy(alpha = if (isCurrent) 1f else if (isSung) 0.72f else 0.46f),
+                fontSize = (if (isCurrent) 24f else 11.5f).times(scale).sp,
+                lineHeight = (if (isCurrent) 34f else 18f).times(scale).sp,
+                fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Normal,
+                style = MaterialTheme.typography.titleMedium.copy(
                     lineHeightStyle = safeLineHeightStyle(),
-                    shadow = Shadow(highlightColor.copy(alpha = 0.5f), Offset.Zero, 18f),
+                    shadow = if (isCurrent) Shadow(highlightColor.copy(alpha = 0.68f), Offset.Zero, 22f) else null,
                 ),
+                modifier = Modifier.offset {
+                    IntOffset(
+                        ((px * wPx) - (if (isCurrent) 42f else 22f)).roundToInt().coerceAtLeast(8),
+                        ((py * hPx) + (if (isCurrent) 26f else 14f)).roundToInt(),
+                    )
+                },
             )
+        }
+    }
+}
+
+/** Broadcast (Video 1 exact look): centered bold album-colored text, active word inside a solid highlight rectangle with dark knocked-out text, and monochrome inline vector icons. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun BroadcastSceneView(
+    line: LyricLine,
+    words: List<LyricWord>,
+    currentWordIdx: Int,
+    positionMs: Long,
+    highlightColor: Color,
+    scale: Float,
+    onSeekToLine: (Long) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.56f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { onSeekToLine(line.timeMs) }
+            .padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        ) {
+            words.forEachIndexed { idx, w ->
+                val isCurrent = idx == currentWordIdx
+                val entered = positionMs >= w.startMs - 80L
+                val iconKind = remember(w.text) { broadcastGlyphKind(w.text) }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.alpha(if (entered) 1f else 0.52f),
+                ) {
+                    if (iconKind != null) {
+                        BroadcastVectorGlyph(
+                            kind = iconKind,
+                            color = highlightColor,
+                            modifier = Modifier.size((24f * scale).dp),
+                        )
+                    }
+                    Box(
+                        modifier = if (isCurrent) {
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(highlightColor)
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        } else {
+                            Modifier
+                        },
+                    ) {
+                        Text(
+                            text = w.text,
+                            color = if (isCurrent) Color(0xFF0A0A0C) else highlightColor,
+                            fontSize = (32f * scale).sp,
+                            lineHeight = (42f * scale).sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.6).sp,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                lineHeightStyle = safeLineHeightStyle(),
+                                shadow = if (!isCurrent) Shadow(highlightColor.copy(alpha = 0.35f), Offset.Zero, 16f) else null,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun broadcastGlyphKind(raw: String): String? {
+    val clean = raw.trim().trim { !it.isLetter() && Character.getType(it) != Character.NON_SPACING_MARK.toInt() }.lowercase()
+    return when (clean) {
+        "love", "heart", "hearts", "pyaar", "pyar", "ishq", "dil", "jaan", "प्यार", "दिल" -> "heart"
+        "you", "your", "yours", "she", "her", "he", "him", "me", "my", "tu", "tera", "teri", "tum", "main" -> "person"
+        "earrings", "earring", "diamond", "gold", "ring" -> "diamond"
+        "bed", "sleep", "sleeping", "neend", "dream", "dreams" -> "bed"
+        "night", "moon", "raat", "chaand", "chand", "रात", "चाँद" -> "moon"
+        "star", "stars", "sky", "taara", "sitare", "तारे", "सितारे" -> "star"
+        "fire", "burn", "aag", "आग" -> "fire"
+        else -> null
+    }
+}
+
+@Composable
+private fun BroadcastVectorGlyph(kind: String, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        when (kind) {
+            "heart" -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.88f)
+                    cubicTo(w * 0.1f, h * 0.62f, w * 0.05f, h * 0.24f, w * 0.30f, h * 0.22f)
+                    cubicTo(w * 0.42f, h * 0.21f, w * 0.48f, h * 0.31f, w * 0.5f, h * 0.38f)
+                    cubicTo(w * 0.52f, h * 0.31f, w * 0.58f, h * 0.21f, w * 0.70f, h * 0.22f)
+                    cubicTo(w * 0.95f, h * 0.24f, w * 0.9f, h * 0.62f, w * 0.5f, h * 0.88f)
+                    close()
+                }
+                drawPath(p, color)
+            }
+            "person" -> {
+                drawCircle(color, radius = w * 0.20f, center = Offset(w * 0.5f, h * 0.30f))
+                val body = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.16f, h * 0.88f)
+                    cubicTo(w * 0.16f, h * 0.58f, w * 0.84f, h * 0.58f, w * 0.84f, h * 0.88f)
+                    close()
+                }
+                drawPath(body, color)
+            }
+            "diamond" -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.08f)
+                    lineTo(w * 0.92f, h * 0.5f)
+                    lineTo(w * 0.5f, h * 0.92f)
+                    lineTo(w * 0.08f, h * 0.5f)
+                    close()
+                }
+                drawPath(p, color)
+            }
+            "bed" -> {
+                drawRect(color, topLeft = Offset(w * 0.08f, h * 0.50f), size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.24f))
+                drawRect(color, topLeft = Offset(w * 0.08f, h * 0.34f), size = androidx.compose.ui.geometry.Size(w * 0.10f, h * 0.50f))
+                drawRect(color, topLeft = Offset(w * 0.82f, h * 0.44f), size = androidx.compose.ui.geometry.Size(w * 0.10f, h * 0.40f))
+                drawCircle(color, radius = w * 0.11f, center = Offset(w * 0.31f, h * 0.41f))
+            }
+            "star" -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * 0.5f, h * 0.06f)
+                    lineTo(w * 0.62f, h * 0.38f)
+                    lineTo(w * 0.94f, h * 0.5f)
+                    lineTo(w * 0.62f, h * 0.62f)
+                    lineTo(w * 0.5f, h * 0.94f)
+                    lineTo(w * 0.38f, h * 0.62f)
+                    lineTo(w * 0.06f, h * 0.5f)
+                    lineTo(w * 0.38f, h * 0.38f)
+                    close()
+                }
+                drawPath(p, color)
+            }
+            else -> {
+                drawCircle(color, radius = w * 0.32f, center = Offset(w * 0.5f, h * 0.5f))
+            }
         }
     }
 }

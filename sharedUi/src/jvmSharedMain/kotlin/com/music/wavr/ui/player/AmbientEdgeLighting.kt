@@ -170,30 +170,31 @@ fun AmbientEdgeLighting(
             blendMode = BlendMode.Screen,
         )
 
-        // Razor-thin specular inner rim matching wavr's silver glass language.
-        val rimAlpha = (strength * 0.42f).coerceIn(0.06f, 0.40f)
-        val rimStroke = 2.5f
+        // Crisp Lumn-style neon perimeter rim hugging all four screen edges.
+        val rimGlowAlpha = (strength * 0.92f).coerceIn(0.18f, 0.96f)
         drawRect(
             brush = Brush.linearGradient(
-                0f to primaryColor.copy(alpha = rimAlpha),
-                0.5f to lerp(primaryColor, Color.White, 0.25f).copy(alpha = rimAlpha * 0.65f),
-                1f to secondaryColor.copy(alpha = rimAlpha),
+                0f to primaryColor.copy(alpha = rimGlowAlpha),
+                0.5f to lerp(primaryColor, Color.White, 0.18f).copy(alpha = rimGlowAlpha * 0.88f),
+                1f to secondaryColor.copy(alpha = rimGlowAlpha),
                 start = Offset.Zero,
                 end = Offset(w, h),
             ),
-            topLeft = Offset(0f, 0f),
-            size = Size(w, rimStroke),
+            topLeft = Offset(1.5f, 1.5f),
+            size = Size((w - 3f).coerceAtLeast(1f), (h - 3f).coerceAtLeast(1f)),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = (3.5f + clampedIntensity * 3.5f)),
             blendMode = BlendMode.Screen,
         )
         drawRect(
             brush = Brush.linearGradient(
-                0f to secondaryColor.copy(alpha = rimAlpha),
-                1f to primaryColor.copy(alpha = rimAlpha),
-                start = Offset(0f, h),
+                0f to primaryColor.copy(alpha = rimGlowAlpha * 0.55f),
+                1f to secondaryColor.copy(alpha = rimGlowAlpha * 0.55f),
+                start = Offset.Zero,
                 end = Offset(w, h),
             ),
-            topLeft = Offset(0f, h - rimStroke),
-            size = Size(w, rimStroke),
+            topLeft = Offset(5f, 5f),
+            size = Size((w - 10f).coerceAtLeast(1f), (h - 10f).coerceAtLeast(1f)),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = (10f + clampedIntensity * 12f)),
             blendMode = BlendMode.Screen,
         )
     }

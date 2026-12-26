@@ -74,6 +74,7 @@ enum class LastPlayerScreen {
 enum class LyricStyle(val label: String, val family: String, val detail: String) {
     CLASSIC("Classic", "Default", "Standard word-synced scrolling lyrics"),
     // Kinetic Type
+    BROADCAST("Broadcast", "Kinetic Type", "Boxed active word highlight with monochrome inline icons"),
     KINETIC_GLOW("Kinetic Glow", "Kinetic Type", "Big bold words with spring motion and glowing active word"),
     SHIP("Ship", "Kinetic Type", "Words land one by one on a wall drifting in 3D"),
     FISHEYE("Fisheye", "Kinetic Type", "Tight centered stack bulging through a lens"),
