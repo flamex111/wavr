@@ -299,7 +299,7 @@ object SpotifyCatalog {
                     (fresh as? SpotifySearchResults)?.total() == 0
                 val staleEmpty = ((stale as? List<*>)?.isEmpty() != false) &&
                     (stale as? SpotifyArtistPage)?.allTracks?.isEmpty() != false &&
-                    (stale as? SpotifySearchResults)?.total() != 0
+                    ((stale as? SpotifySearchResults)?.total()?.let { it == 0 } != false)
                 if (freshEmpty && !staleEmpty) {
                     Log.w(TAG, "shelf '$key' refreshed empty; serving stale cache")
                     stale!!
@@ -1520,7 +1520,6 @@ object SpotifyCatalog {
             val operation = if (add) "addToLibrary" else "removeFromLibrary"
             val variables = buildJsonObject {
                 putJsonArray("libraryItemUris") { add(uri) }
-                if (add) put("interactionId", UUID.randomUUID().toString())
             }
             runCatching { gql(operation, variables) }
                 .onSuccess { Log.d(TAG, "$label $uri add=$add via $operation") }

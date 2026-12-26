@@ -189,13 +189,30 @@ fun CatchupScreen(
             }
         } else {
             item {
-                Text(
-                    text = "Waiting to send · ${missedPlays.size}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Waiting to send · ${missedPlays.size}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = { SpotifyPlayMirror.catchupNow() },
+                        enabled = enabled && catchupState != SpotifyCatchup.State.CATCHING_UP,
+                    ) {
+                        Text(
+                            text = "Catch up now",
+                            color = gold,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
             items(missedPlays, key = { it.title + it.artist + it.listenedSeconds }) { play ->
                 Row(

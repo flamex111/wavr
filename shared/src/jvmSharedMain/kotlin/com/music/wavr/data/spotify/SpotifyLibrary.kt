@@ -492,6 +492,7 @@ object SpotifyLibrary {
                 )
             }
             if (!response.isSuccessful) {
+                if (response.code == 401) anonymousCache = null
                 // Never silent: a rotated persisted-query hash, an expired
                 // session and a rate limit all used to read as "empty".
                 Log.w(

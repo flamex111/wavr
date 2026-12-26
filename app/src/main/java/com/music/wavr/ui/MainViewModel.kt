@@ -33,6 +33,7 @@ import com.music.wavr.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.wavr.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.wavr.data.model.isMatchPending
 import com.music.wavr.data.model.isUnresolvedSpotify
+import com.music.wavr.data.model.spotifyTrackId
 import com.music.wavr.data.spotify.SPOTIFY_ALBUM_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_ARTIST_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_CATEGORY_PREFIX
@@ -505,9 +506,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
 
-    private fun lyricsSongKey(title: String, artist: String): String =
-        (title.forLyricsSearch().lowercase() + "|" +
-            artist.artistForLyricsSearch().lowercase())
+    private fun lyricsSongKey(title: String, artist: String): String {
+        val fold = Regex("[^\\p{L}\\p{N}]+")
+        val t = title.forLyricsSearch().lowercase().replace(fold, " ").trim()
+        val a = artist.artistForLyricsSearch().lowercase().replace(fold, " ").trim()
+        return "$t|$a"
+    }
 
     private data class LyricsRequest(
         val videoId: String,
@@ -3236,6 +3240,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     liked.await().map { it.asPendingSong() },
                 ).take(100)
                 likedSongs.forEach(::registerSpotifyId)
+                com.music.wavr.data.LikeState.seedLiked(
+                    likedSongs.flatMap { listOfNotNull(it.videoId, it.spotifyId, it.spotifyTrackId) }.toSet(),
+                )
                 LibraryPage(
                     likedSongs = likedSongs,
                     librarySongs = top.await().map { it.asPendingSong() }
@@ -4095,10 +4102,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val titleWords = title.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
             val queryWords = q.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
             if (queryWords.isNotEmpty() && titleWords.isNotEmpty() &&
-                queryWords.all { qw -> titleWords.any { it.startsWith(qw) || qw.startsWith(it) } }
+                queryWords.all { qw -> titleWords.any { it.startsWith(qw) || (it.length >= 2 && qw.startsWith(it)) } }
             ) {
                 score += 55
             }
+            val artistLower = track.artist.lowercase()
+            if (artistLower.isNotEmpty() && (artistLower == q || q in artistLower)) score += 20
             if (derivatives.any { it in title }) score -= 50
             score
         }
@@ -4143,9 +4152,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             SearchFilter.ALL -> buildList {
                 tracks.firstOrNull()?.let { add(SearchResult.TopTrack(it)) }
-                addAll(tracks.drop(1).take(14).map { SearchResult.Track(it) })
+                addAll(tracks.drop(1).take(5).map { SearchResult.Track(it) })
                 addAll(
-                    results.artists.take(5).map { artist ->
+                    results.artists.take(4).map { artist ->
+                        SearchResult.Browse(
+                            BrowseItem(
+                                browseId = SPOTIFY_ARTIST_PREFIX + artist.id,
+                                title = artist.name,
+                                subtitle = "Artist",
+                                thumbnailUrl = artist.imageUrl,
+                                type = BrowseType.ARTIST,
+                            ),
+                        )
+                    },
+                )
+                addAll(tracks.drop(6).take(9).map { SearchResult.Track(it) })
+                addAll(
+                    results.artists.drop(4).take(1).map { artist ->
                         SearchResult.Browse(
                             BrowseItem(
                                 browseId = SPOTIFY_ARTIST_PREFIX + artist.id,

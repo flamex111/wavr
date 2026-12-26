@@ -490,14 +490,23 @@ object AppleMusicCanvas {
         cachedToken?.let { if (now < tokenExpiresAtMs - 60_000) return it }
         if (now < retryTokenAfterMs) return null
 
-        val html = canvasGet(WEB_PLAYER, mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000)
-        val scripts = html?.let {
-            Regex("""/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js""")
-                .findAll(it).map(MatchResult::value).distinct().toList()
-        }.orEmpty()
+        val browseUrls = listOf(WEB_PLAYER, "https://beta.music.apple.com/us/browse")
+        var scripts: List<String> = emptyList()
+        var origin = "https://music.apple.com"
+        for (browseUrl in browseUrls) {
+            val html = canvasGet(browseUrl, mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000) ?: continue
+            val found = Regex("""/assets/index[^"'\s]*\.js""")
+                .findAll(html).map(MatchResult::value).distinct().toList()
+            if (found.isNotEmpty()) {
+                scripts = found
+                origin = if (browseUrl.contains("beta.")) "https://beta.music.apple.com" else "https://music.apple.com"
+                break
+            }
+        }
 
         for (path in scripts) {
-            val script = canvasGet("https://music.apple.com$path", mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000)
+            val scriptUrl = if (path.startsWith("http")) path else "$origin$path"
+            val script = canvasGet(scriptUrl, mapOf("User-Agent" to CANVAS_UA), timeoutMs = 8_000)
                 ?: continue
             val candidates = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
                 .findAll(script)

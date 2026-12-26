@@ -61,8 +61,8 @@ class ConnectSessionCoordinator(
      * the Web Player page counts.
      */
     private val siblingName: String = displayName,
-    private val manufacturer: String = Build.MANUFACTURER.orEmpty(),
-    private val model: String = Build.MODEL.orEmpty(),
+    private val manufacturer: String = "",
+    private val model: String = "",
     private val isModeEnabled: () -> Boolean = { true },
     private val socketFactory: (String, String, DealerTransport.Listener) -> DealerTransport = { host, token, listener ->
         DealerWebSocket(host = host, accessToken = token, listener = listener, userAgent = "wavr/$softwareVersion")
@@ -465,16 +465,7 @@ class ConnectSessionCoordinator(
         val token = tokenProvider.currentToken()
             ?: return ConnectResult.failure("Spotify authentication required")
         val spclient = sendSpclientPlayCommand(token, pageDeviceId, trackId, positionMs)
-        if (spclient.isSuccess) return spclient
-        // Rate limited: a Web API transfer on top only deepens the 429.
-        // The mirror waits out retryAfterMs and starts again.
-        if (spclient.retryAfterMs > 0L) return spclient
-        val webApi = sendWebApiTransfer(token, pageDeviceId, trackId, positionMs)
-        return if (webApi.isSuccess) {
-            webApi
-        } else {
-            webApi.copy(message = "command: ${spclient.message}; Web API: ${webApi.message}")
-        }
+        return spclient
     }
 
     fun setConnectEnabled(value: Boolean) {

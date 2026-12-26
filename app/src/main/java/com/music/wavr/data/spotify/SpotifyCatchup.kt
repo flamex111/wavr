@@ -298,7 +298,7 @@ object SpotifyCatchup {
     fun refreshState() = publish()
 
     private fun backoffMs(attempts: Int): Long =
-        (15 * 60_000L shl (attempts - 1).coerceIn(0, 3)).coerceAtMost(2 * 60 * 60_000L)
+        (2 * 60_000L shl (attempts - 1).coerceIn(0, 3)).coerceAtMost(30 * 60_000L)
 
     private fun publish() {
         _pending.value = queue.toList()

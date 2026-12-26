@@ -15,6 +15,7 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheKeyFactory
 import androidx.media3.datasource.cache.CacheWriter
@@ -2595,8 +2596,10 @@ object AudioCache {
         // the cost, and only a probe that actually lands is worth following
         // with the rest of the range.
         if (length > LOCK_PROBE_BYTES) {
-            pull(cacheKey, uri, position, LOCK_PROBE_BYTES, pinKey)
-            if (cache.getCachedBytes(cacheKey, position, LOCK_PROBE_BYTES) < LOCK_PROBE_BYTES) return
+            if (cache.getCachedBytes(cacheKey, position, LOCK_PROBE_BYTES) < LOCK_PROBE_BYTES) {
+                pull(cacheKey, uri, position, LOCK_PROBE_BYTES, pinKey)
+                if (cache.getCachedBytes(cacheKey, position, LOCK_PROBE_BYTES) < LOCK_PROBE_BYTES) return
+            }
         }
         pull(cacheKey, uri, position, length, pinKey)
     }
@@ -2634,7 +2637,7 @@ object AudioCache {
                 // reads; cancelling the coroutine alone would leave it running.
                 val handle = coroutineContext.job.invokeOnCompletion { writer.cancel() }
                 try {
-                    writer.cache()
+                    DirectSourceGate.ungated { writer.cache() }
                 } finally {
                     handle.dispose()
                 }

@@ -209,7 +209,7 @@ class LosslessSource(
             if (provider.session.verified.value) return
             synchronized(verificationBackoffUntil) {
                 verificationBackoffUntil[provider.id] =
-                    System.currentTimeMillis() + 60 * 60_000L
+                    System.currentTimeMillis() + 10 * 60_000L
             }
         }
 

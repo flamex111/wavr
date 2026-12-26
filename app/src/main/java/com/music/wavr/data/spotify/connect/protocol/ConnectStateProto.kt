@@ -31,10 +31,10 @@ enum class ConnectDeviceType(val wireValue: Int, val label: String) {
 
     companion object {
         fun fromPreference(raw: String?): ConnectDeviceType = when (raw?.lowercase()) {
-            "computer" -> COMPUTER
+            "smartphone" -> SMARTPHONE
             "speaker" -> SPEAKER
             "tv" -> TV
-            else -> SMARTPHONE
+            else -> COMPUTER
         }
     }
 }
@@ -51,7 +51,7 @@ object ConnectStateProto {
         val displayName: String,
         val clientId: String,
         val softwareVersion: String,
-        val deviceType: ConnectDeviceType = ConnectDeviceType.SMARTPHONE,
+        val deviceType: ConnectDeviceType = ConnectDeviceType.COMPUTER,
         val manufacturer: String = "",
         val model: String = "",
     )

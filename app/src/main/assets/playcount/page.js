@@ -46,6 +46,71 @@
     document.addEventListener("visibilitychange", function (e) { e.stopImmediatePropagation(); }, true);
   } catch (e) {}
 
+  // Spotishit: disable Web Player service worker so it doesn't download ~260 cached files.
+  try {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.getRegistrations().then(function (list) {
+        list.forEach(function (registration) { registration.unregister(); });
+      }).catch(function () {});
+      if (window.caches) {
+        caches.keys().then(function (names) { names.forEach(function (name) { caches.delete(name); }); }).catch(function () {});
+      }
+      delete Navigator.prototype.serviceWorker;
+    }
+  } catch (e) { log("service worker kept: " + e); }
+
+  // Spotishit: capture the PlayerAPI registry directly and hold React's empty
+  // MessageChannel ticks once signed in so the full UI is never built.
+  var PLAYER_SYM = Symbol.for("PlayerAPI");
+  var directRegistry = null;
+  var interfaceHeld = false;
+  var booted = false;
+  var directService = function (name) {
+    var entry = directRegistry && directRegistry.get(Symbol.for(name));
+    return (entry && entry.instance) || null;
+  };
+  var directPlayerReady = function () {
+    var player = directService("PlayerAPI");
+    return !!player && typeof player.getState === "function";
+  };
+  var pageSignedIn = function () {
+    try {
+      return JSON.parse(atob(document.getElementById("appServerConfig").textContent)).isAnonymous === false;
+    } catch (e) { return false; }
+  };
+  try {
+    var ownMapSet = Map.prototype.set;
+    Map.prototype.set = function (key, value) {
+      if (key === PLAYER_SYM) {
+        directRegistry = this;
+        Map.prototype.set = ownMapSet;
+      }
+      return ownMapSet.call(this, key, value);
+    };
+    var OwnChannel = window.MessageChannel;
+    var onMsgDesc = Object.getOwnPropertyDescriptor(MessagePort.prototype, "onmessage");
+    if (OwnChannel && onMsgDesc) {
+      window.MessageChannel = function () {
+        var channel = new OwnChannel();
+        Object.defineProperty(channel.port1, "onmessage", {
+          configurable: true,
+          get: function () { return onMsgDesc.get.call(this); },
+          set: function (work) {
+            onMsgDesc.set.call(this, function (event) {
+              if (event.data !== null || !(interfaceHeld || (directPlayerReady() && pageSignedIn()))) {
+                work.call(this, event);
+              } else if (!interfaceHeld) {
+                interfaceHeld = true;
+                boot();
+              }
+            });
+          }
+        });
+        return channel;
+      };
+    }
+  } catch (e) { log("ui hold not installed: " + e); }
+
   // Adapted from Spotishit 2.2.1's play-count page (lighter hidden page):
   // because the page reports itself visible, Chromium would lay out and
   // animate the Web Player interface at refresh rate on wavr's main
@@ -179,12 +244,73 @@
     } catch (e) {}
     return body;
   }
+  // Spotishit withoutAds: rewrite track-playback state_machine transitions
+  // so song -> ad -> song becomes song -> song directly (adapted from Revera/Spotishit).
+  var AD_HINT = /"AD"|spotify:ad:|"is_advertisement"\s*:\s*"?true|"ad_id"\s*:\s*"[^"]/;
+  var isAdTrack = function (track) {
+    if (!track || typeof track !== "object") return false;
+    if (track.content_type === "AD") return true;
+    var meta = track.metadata;
+    if (!meta || typeof meta !== "object") return false;
+    if (String(meta.is_advertisement).toLowerCase() === "true") return true;
+    if (typeof meta.uri === "string" && meta.uri.indexOf("spotify:ad:") === 0) return true;
+    return typeof meta.ad_id === "string" && meta.ad_id.trim() !== "";
+  };
+  var withoutAds = function (text) {
+    if (!shortAds || typeof text !== "string" || text.indexOf('"state_machine"') < 0 || !AD_HINT.test(text)) return text;
+    try {
+      var root = JSON.parse(text);
+      var machine = root && root.state_machine;
+      var tracks = machine && machine.tracks;
+      var states = machine && machine.states;
+      if (!Array.isArray(tracks) || !Array.isArray(states)) return text;
+      var num = function (v) { var n = typeof v === "number" ? v : parseInt(v, 10); return isNaN(n) ? null : n; };
+      var isAdState = function (i) {
+        var st = i === null ? null : states[i];
+        var t = st && num(st.track);
+        return t !== null && t !== undefined && isAdTrack(tracks[t]);
+      };
+      var changed = 0;
+      for (var i = 0; i < states.length; i++) {
+        var st = states[i];
+        if (!st || typeof st !== "object" || isAdState(i)) continue;
+        var ways = st.transitions;
+        if (!ways || !ways.advance || !ways.skip_next) continue;
+        var adv = num(ways.advance.state_index);
+        var skip = num(ways.skip_next.state_index);
+        if (adv === null || skip === null || !isAdState(adv) || isAdState(skip)) continue;
+        ways.advance = ways.skip_next;
+        changed++;
+      }
+      if (!changed) return text;
+      log("advertisement item left out of the player's queue (" + changed + ")");
+      return JSON.stringify(root);
+    } catch (e) {
+      return text;
+    }
+  };
+  var replyWithoutAds = function (result) {
+    return result.then(function (response) {
+      if (!shortAds || !response || !response.ok) return response;
+      return response.clone().text().then(function (text) {
+        var changed = withoutAds(text);
+        if (changed === text) return response;
+        var headers = new Headers();
+        response.headers.forEach(function (value, name) {
+          var key = name.toLowerCase();
+          if (key !== "content-length" && key !== "content-encoding") headers.append(name, value);
+        });
+        return new Response(changed, { status: response.status, statusText: response.statusText, headers: headers });
+      }).catch(function () { return response; });
+    });
+  };
   try {
     var ownFetch = window.fetch;
     window.fetch = function (input, init) {
       var registration = false;
+      var url = "";
       try {
-        var url = typeof input === "string" ? input : (input && input.url) || "";
+        url = typeof input === "string" ? input : (input && input.url) || "";
         var method = (init && init.method) || (input && input.method) || "GET";
         if (init && String(method).toUpperCase() === "POST" && init.body) {
           registering = "";
@@ -194,6 +320,7 @@
         }
       } catch (e) {}
       var result = ownFetch.call(this, input, init);
+      if (/\/track-playback\//.test(String(url))) result = replyWithoutAds(result);
       if (registration) {
         var id = registering;
         result.then(function (r) { if (r && r.ok) reportDevice(id); }).catch(function () {});
@@ -202,7 +329,28 @@
     };
   } catch (e) { log("fetch wrapper not installed: " + e); }
 
-  // Page player services via React registry.
+  // Spotishit: observe dealer WebSocket Connect commands without modifying them.
+  try {
+    var OwnSocket = window.WebSocket;
+    var Watched = function (url, protocols) {
+      var socket = protocols === undefined ? new OwnSocket(url) : new OwnSocket(url, protocols);
+      if (/dealer/.test(String(url))) {
+        socket.addEventListener("message", function (event) {
+          var text = event.data;
+          if (typeof text === "string" && (text.indexOf("hm://connect-state/v1/player/command") >= 0 ||
+              text.indexOf("hm://track-playback/v1/command") >= 0)) {
+            post({ t: "command", text: text });
+          }
+        });
+      }
+      return socket;
+    };
+    Watched.prototype = OwnSocket.prototype;
+    ["CONNECTING", "OPEN", "CLOSING", "CLOSED"].forEach(function (k) { Watched[k] = OwnSocket[k]; });
+    window.WebSocket = Watched;
+  } catch (e) { log("socket observer not installed: " + e); }
+
+  // Page player services: prefer direct registry capture (UI-less), fallback to React tree walk.
   var services = null;
   function findRegistry() {
     var root = document.getElementById("main") || document.body;
@@ -223,6 +371,13 @@
     return null;
   }
   function resolve() {
+    if (directPlayerReady()) {
+      return {
+        player: directService("PlayerAPI"),
+        devices: directService("ConnectDevicesAPI"),
+        sdk: directService("PlayerSDK")
+      };
+    }
     var registry = findRegistry();
     if (!registry || !registry._map) return null;
     var keys = {};
@@ -325,6 +480,7 @@
     }
   };
   function boot() {
+    if (booted) return;
     if (!document.body) { setTimeout(boot, 250); return; }
     services = resolve();
     if (!services) {
@@ -332,6 +488,7 @@
       else post({ t: "error", m: "player services not found" });
       return;
     }
+    booted = true;
     try {
       var events = services.player.getEvents && services.player.getEvents();
       if (events && typeof events.addListener === "function") events.addListener("update", function () { refresh(false); });

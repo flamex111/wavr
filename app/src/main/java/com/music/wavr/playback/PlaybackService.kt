@@ -142,6 +142,7 @@ import com.music.wavr.data.innertube.StreamResolver
 import com.music.wavr.data.model.LikeStatus
 import com.music.wavr.data.model.Song
 import com.music.wavr.data.model.isUnresolvedSpotify
+import com.music.wavr.data.model.spotifyTrackId
 import com.music.wavr.data.remote.RemoteArtworkStore
 import com.music.wavr.data.scrobbling.LastFM
 import com.music.wavr.data.scrobbling.ListenBrainzManager
@@ -1086,7 +1087,7 @@ class PlaybackService : MediaLibraryService() {
             // WavrApplication) was missing on this branch, so the mirror
             // never started at all in 1.11.70 - no "mirror landed" log.
             if (isPlaying) {
-                SpotifyPlayMirror.onTrackCurrent(song?.spotifyId, isPlaying = true, positionMs = exoPlayer.currentPosition.coerceAtLeast(0L))
+                SpotifyPlayMirror.onTrackCurrent(song?.spotifyTrackId, isPlaying = true, positionMs = exoPlayer.currentPosition.coerceAtLeast(0L))
             } else {
                 SpotifyPlayMirror.onPlayingChanged(isPlaying = false)
             }
@@ -6075,6 +6076,7 @@ class PlaybackService : MediaLibraryService() {
      * of the session.
      */
     private var audioFormatFor: String? = null
+    private var lastNoUpgradeLoggedFor: String? = null
 
     /**
      * Starts the second look for the playing track, if it settled for less
@@ -6106,7 +6108,10 @@ class PlaybackService : MediaLibraryService() {
         val alreadyPending = QualityUpgrade.isPending(mediaId)
         val shelved = QualityUpgrade.shelvedFor(mediaId)
         if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) {
-            TrackLog.d("Wavr", "no upgrade look for $mediaId: couldStillUpgrade=false", about = mediaId)
+            if (lastNoUpgradeLoggedFor != mediaId) {
+                lastNoUpgradeLoggedFor = mediaId
+                TrackLog.d("Wavr", "no upgrade look for $mediaId: couldStillUpgrade=false", about = mediaId)
+            }
             return
         }
         if (upgradeJob?.isActive == true && upgradeJob?.isCancelled != true) {
@@ -9538,13 +9543,12 @@ class PlaybackService : MediaLibraryService() {
 
         scope.launch {
             SpotifyPlayMirror.spotifyCardActive
-                .distinctUntilChanged()
                 .collect { suppressed ->
                     if (suppressed) {
                         TrackLog.d("Wavr", "Discord wavr card suppressed: Spotify card is active")
                         clearDiscordPresence(reason = "spotify-card", immediate = true)
-                    } else {
-                        // The Spotify card went down (takeover, pause):
+                    } else if (!SpotifyPlayMirror.wantsHold && !SpotifyPlayMirror.holds) {
+                        // The Spotify card went down and mirror no longer wants hold:
                         // the wavr card may show again.
                         player?.takeIf { p -> p.isPlaying }?.let(::pushDiscordPresence)
                     }
@@ -9621,7 +9625,7 @@ class PlaybackService : MediaLibraryService() {
         // Never both cards: while the real Spotify card is up, the
         // wavr card stays down (and comes down if it was the fallback),
         // whatever card preference was picked - counting comes first.
-        if (SpotifyPlayMirror.spotifyCardActive.value) {
+        if (SpotifyPlayMirror.spotifyCardActive.value || SpotifyPlayMirror.wantsHold || SpotifyPlayMirror.holds) {
             clearDiscordPresence(reason = "spotify-card", immediate = true)
             return
         }
