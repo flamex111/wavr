@@ -333,6 +333,20 @@ interface PlayerSettingsSource {
     val translationLanguage: StateFlow<String>
     /** Lyrics Romanizer extension: romanize each track by itself. Defaulted off for hosts without it. */
     val lyricsRomanizer: StateFlow<Boolean> get() = EmptyLyricsRomanizer
+    /** Selected lyrics style; defaults to CLASSIC (existing word-synced scrolling panel). */
+    val lyricStyle: StateFlow<com.music.wavr.data.settings.LyricStyle> get() = DefaultLyricStyle
+    val lyricScale: StateFlow<Float> get() = DefaultLyricScale
+    val lyricColorMode: StateFlow<com.music.wavr.data.settings.LyricColorMode> get() = DefaultLyricColorMode
+    val lyricCustomColor: StateFlow<Int> get() = DefaultLyricCustomColor
+    val lyricPosition: StateFlow<com.music.wavr.data.settings.LyricPosition> get() = DefaultLyricPosition
+    /** Ambient edge lighting (Lumn-style). */
+    val ambientLightingEnabled: StateFlow<Boolean> get() = DefaultAmbientEnabled
+    val ambientLightIntensity: StateFlow<Float> get() = DefaultAmbientIntensity
+    val ambientLightMode: StateFlow<com.music.wavr.data.settings.AmbientLightMode> get() = DefaultAmbientLightMode
+    val ambientColorMode: StateFlow<com.music.wavr.data.settings.AmbientColorMode> get() = DefaultAmbientColorMode
+    val ambientMotionArtwork: StateFlow<Boolean> get() = DefaultAmbientMotionArtwork
+    val lockScreenAmbientLight: StateFlow<Boolean> get() = DefaultLockScreenAmbientLight
+    fun setLyricStyle(value: com.music.wavr.data.settings.LyricStyle) {}
     val versionAlignmentInProgress: StateFlow<Boolean>
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
@@ -359,6 +373,18 @@ private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> = Mutabl
 private val EmptyLyricsOffsetBySong: StateFlow<Map<String, Int>> = MutableStateFlow(emptyMap())
 
 private val EmptyLyricsRomanizer: StateFlow<Boolean> = MutableStateFlow(false)
+
+private val DefaultLyricStyle = MutableStateFlow(com.music.wavr.data.settings.LyricStyle.CLASSIC)
+private val DefaultLyricScale = MutableStateFlow(1.0f)
+private val DefaultLyricColorMode = MutableStateFlow(com.music.wavr.data.settings.LyricColorMode.SILVER)
+private val DefaultLyricCustomColor = MutableStateFlow(0xFFC9D6E2.toInt())
+private val DefaultLyricPosition = MutableStateFlow(com.music.wavr.data.settings.LyricPosition.CENTER)
+private val DefaultAmbientEnabled = MutableStateFlow(true)
+private val DefaultAmbientIntensity = MutableStateFlow(0.45f)
+private val DefaultAmbientLightMode = MutableStateFlow(com.music.wavr.data.settings.AmbientLightMode.BEAT_SYNC)
+private val DefaultAmbientColorMode = MutableStateFlow(com.music.wavr.data.settings.AmbientColorMode.DUAL)
+private val DefaultAmbientMotionArtwork = MutableStateFlow(true)
+private val DefaultLockScreenAmbientLight = MutableStateFlow(true)
 
 /** The lyric offset sheet's range, in milliseconds either way. */
 const val MIN_LYRICS_OFFSET_MS = -5_000

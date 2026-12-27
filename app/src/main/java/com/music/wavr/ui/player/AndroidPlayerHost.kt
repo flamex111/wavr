@@ -90,6 +90,19 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val lastPlayerScreen get() = AppSettings.lastPlayerScreen
         override val playerTheme get() = AppSettings.playerTheme
         override val lyricsBlur get() = AppSettings.lyricsBlur
+        override val lyricStyle get() = AppSettings.lyricStyle
+        override val lyricScale get() = AppSettings.lyricScale
+        override val lyricColorMode get() = AppSettings.lyricColorMode
+        override val lyricCustomColor get() = AppSettings.lyricCustomColor
+        override val lyricPosition get() = AppSettings.lyricPosition
+        override val ambientLightingEnabled get() = AppSettings.ambientLightingEnabled
+        override val ambientLightIntensity get() = AppSettings.ambientLightIntensity
+        override val ambientLightMode get() = AppSettings.ambientLightMode
+        override val ambientColorMode get() = AppSettings.ambientColorMode
+        override val ambientMotionArtwork get() = AppSettings.ambientMotionArtwork
+        override val lockScreenAmbientLight get() = AppSettings.lockScreenAmbientLight
+        override fun setLyricStyle(value: com.music.wavr.data.settings.LyricStyle) =
+            AppSettings.setLyricStyle(value)
         override val lyricsOffsetMs get() = AppSettings.lyricsOffsetMs
         override val lyricsOffsetBySong get() = AppSettings.lyricsOffsetBySong
         override fun setLyricsOffsetForSong(songId: String, value: Int?) =

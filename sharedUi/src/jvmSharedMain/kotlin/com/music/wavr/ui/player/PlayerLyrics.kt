@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -765,7 +766,7 @@ private fun nanosToMs(nanos: Long): Double = nanos / 1_000_000.0
  * whole line would recompose sixty times a second.
  */
 @Composable
-private fun rememberLyricClock(
+internal fun rememberLyricClock(
     trackKey: Any,
     playhead: LyricPlayhead,
     isPlaying: Boolean,
@@ -1879,6 +1880,41 @@ internal fun LyricsPanel(
     modifier: Modifier = Modifier,
 ) {
     val panelPlaying = isPlaying && active
+    val selectedLyricStyle by PlayerSettings.lyricStyle.collectAsStateWithLifecycle()
+    val lyricScale by PlayerSettings.lyricScale.collectAsStateWithLifecycle()
+    val lyricColorMode by PlayerSettings.lyricColorMode.collectAsStateWithLifecycle()
+    val lyricCustomColor by PlayerSettings.lyricCustomColor.collectAsStateWithLifecycle()
+    val lyricPosition by PlayerSettings.lyricPosition.collectAsStateWithLifecycle()
+    val blurEnabled by PlayerSettings.lyricsBlur.collectAsStateWithLifecycle()
+    val reduceMotion by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
+    if (!picking && selectedLyricStyle != com.music.wavr.data.settings.LyricStyle.CLASSIC) {
+        Box(modifier = modifier.fillMaxSize()) {
+            KineticLyricsView(
+                lines = lines,
+                subLines = subLines,
+                trackKey = trackKey,
+                playhead = playhead,
+                looking = looking,
+                isPlaying = isPlaying,
+                active = active,
+                style = selectedLyricStyle,
+                scale = lyricScale,
+                colorMode = lyricColorMode,
+                customColor = lyricCustomColor,
+                position = lyricPosition,
+                blurEnabled = blurEnabled,
+                reduceMotion = reduceMotion,
+                onSeekToLine = onSeekToLine,
+                modifier = Modifier.fillMaxSize(),
+            )
+            InPlayerLyricStylePill(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 12.dp, end = 16.dp),
+            )
+        }
+        return
+    }
     val clock = rememberLyricClock(trackKey, playhead, isPlaying, active)
     val subReveal = rememberSubLyricsReveal(subLines, trackKey)
 
@@ -2120,9 +2156,11 @@ internal fun LyricsPanel(
         return
     }
 
+    Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .bleedHorizontally(PLAYER_GUTTER)
             .nestedScroll(controlsOnScroll)
             .nestedScroll(keepScroll)
@@ -2617,6 +2655,14 @@ internal fun LyricsPanel(
             }
         }
     }
+    if (!picking) {
+        InPlayerLyricStylePill(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 16.dp),
+        )
+    }
+}
 }
 
 /**

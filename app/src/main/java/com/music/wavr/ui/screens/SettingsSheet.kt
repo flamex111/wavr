@@ -1575,6 +1575,10 @@ fun SettingsScreen(
             }
         }
 
+        if (shows(SettingsCategory.APPEARANCE)) {
+            LyricsAndLightingSettingsSection()
+        }
+
         if (shows(SettingsCategory.LOCK_SCREEN)) SearchableSettingsGroup(
             search,
             header = stringResource(R.string.lock_screen),

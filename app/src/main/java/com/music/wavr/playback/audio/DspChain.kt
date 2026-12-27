@@ -36,6 +36,7 @@ class DspChain(
     val equalizer: EqualizerProcessor = EqualizerProcessor(),
     val transition: TransitionFilterProcessor = TransitionFilterProcessor(),
     val loudness: LoudnessProcessor = LoudnessProcessor(),
+    val ambientMeter: AmbientAudioMeter = AmbientAudioMeter(),
 ) : FloatAudioProcessor {
 
     private var currentSampleRate: Int = 0
@@ -47,6 +48,7 @@ class DspChain(
         equalizer.configure(sampleRate, channelCount)
         transition.configure(sampleRate, channelCount)
         loudness.configure(sampleRate, channelCount)
+        ambientMeter.configure(sampleRate)
     }
 
     /** A new track has begun gaplessly on this sink; see [LoudnessProcessor.onStreamBoundary]. */
@@ -92,6 +94,8 @@ class DspChain(
         )
 
         loudness.process(block)
+        // Read-only tap: never modifies block.samples, no-op when lighting meter is idle.
+        ambientMeter.observe(block)
     }
 
     @Suppress("DEPRECATION")
@@ -100,6 +104,7 @@ class DspChain(
         equalizer.flush()
         transition.flush()
         loudness.flush()
+        ambientMeter.reset()
     }
 
     override fun reset() {
@@ -108,6 +113,7 @@ class DspChain(
         equalizer.reset()
         transition.reset()
         loudness.reset()
+        ambientMeter.reset()
     }
 
     companion object {

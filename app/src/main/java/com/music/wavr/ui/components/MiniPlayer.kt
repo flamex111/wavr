@@ -1,6 +1,7 @@
 package com.music.wavr.ui.components
 
 import com.music.wavr.R
+import com.music.wavr.data.model.durationMillis
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -517,11 +518,36 @@ fun MiniPlayer(
                         badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         fadeOverflow = true,
                     )
-                    FadingLine(
-                        text = song.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    val showMiniLyrics by com.music.wavr.data.settings.AppSettings.miniPlayerLyrics.collectAsStateWithLifecycle()
+                    val svcLines by com.music.wavr.playback.ServiceLyrics.lines.collectAsStateWithLifecycle()
+                    val offsetMs by com.music.wavr.data.settings.AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+                    val activeLyric = if (showMiniLyrics && !svcLines.isNullOrEmpty() && progressFraction >= 0f) {
+                        val totalMs = song.durationMillis().takeIf { it > 0L }
+                            ?: svcLines!!.last().sungUntilMs?.coerceAtLeast(1L)
+                            ?: svcLines!!.last().timeMs.coerceAtLeast(1L)
+                        val approxMs = ((progressFraction.coerceIn(0f, 1f) * totalMs) - offsetMs).toLong().coerceAtLeast(0L)
+                        val idx = svcLines!!.indexOfLast { it.timeMs <= approxMs }.takeIf { it >= 0 } ?: 0
+                        svcLines!!.getOrNull(idx)?.text?.takeIf { it.isNotBlank() }
+                    } else null
+                    if (activeLyric != null) {
+                        FadingLine(
+                            text = activeLyric,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                lineHeight = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                                    alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                                    trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+                                ),
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        FadingLine(
+                            text = song.artist,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             if (onToggleLike != null) {

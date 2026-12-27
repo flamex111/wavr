@@ -21,15 +21,15 @@ if "WavrFxProcessor" in s:
     print("dspchain already")
 else:
     o = s
-    s = s.replace("    val loudness: LoudnessProcessor = LoudnessProcessor(),\n) :",
-                  "    val loudness: LoudnessProcessor = LoudnessProcessor(),\n    val fx: WavrFxProcessor = WavrFxProcessor(),\n) :", 1)
-    s = s.replace("        loudness.configure(sampleRate, channelCount)\n    }",
-                  "        loudness.configure(sampleRate, channelCount)\n        fx.configure(sampleRate, channelCount)\n    }", 1)
+    s = s.replace("    val loudness: LoudnessProcessor = LoudnessProcessor(),\n",
+                  "    val loudness: LoudnessProcessor = LoudnessProcessor(),\n    val fx: WavrFxProcessor = WavrFxProcessor(),\n", 1)
+    s = s.replace("        loudness.configure(sampleRate, channelCount)\n",
+                  "        loudness.configure(sampleRate, channelCount)\n        fx.configure(sampleRate, channelCount)\n", 1)
     s = s.replace("        transition.process(block)\n",
                   "        transition.process(block)\n        fx.process(block)\n", 1)
     s = s.replace("loudness.holdLimiter = dspNeedsLimiter(", "loudness.holdLimiter = fx.isActive || dspNeedsLimiter(", 1)
-    s = s.replace("        loudness.flush()\n    }", "        loudness.flush()\n        fx.flush()\n    }", 1)
-    s = s.replace("        loudness.reset()\n    }", "        loudness.reset()\n        fx.reset()\n    }", 1)
+    s = s.replace("        loudness.flush()\n", "        loudness.flush()\n        fx.flush()\n", 1)
+    s = s.replace("        loudness.reset()\n", "        loudness.reset()\n        fx.reset()\n", 1)
     print("dspchain", "ok" if s != o and s.count("fx.") >= 5 else "PARTIAL/MISS", s.count("fx."))
     open(F, "w").write(s); n += 1
 
