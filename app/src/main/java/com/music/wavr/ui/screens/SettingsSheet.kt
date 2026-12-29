@@ -2652,6 +2652,7 @@ private fun PlayerTheme.localizedLabel(): String = stringResource(
         PlayerTheme.POSTER -> R.string.player_theme_poster
         PlayerTheme.DOT_MATRIX -> R.string.player_theme_dot_matrix
         PlayerTheme.SIMPLE -> R.string.player_theme_simple
+        PlayerTheme.DIAL -> R.string.player_theme_dial
     },
 )
 
@@ -2663,6 +2664,7 @@ private fun PlayerTheme.description(): String = stringResource(
         PlayerTheme.POSTER -> R.string.player_theme_poster_subtitle
         PlayerTheme.DOT_MATRIX -> R.string.player_theme_dot_matrix_subtitle
         PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle
+        PlayerTheme.DIAL -> R.string.player_theme_dial_subtitle
     },
 )
 
@@ -2837,7 +2839,7 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 
 // ---- Building blocks --------------------------------------------------------
 
-internal val GroupShape = RoundedCornerShape(14.dp)
+internal val GroupShape = RoundedCornerShape(22.dp)
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
 internal val ICON_SIZE = 22.dp

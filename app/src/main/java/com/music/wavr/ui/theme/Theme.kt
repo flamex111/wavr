@@ -5,7 +5,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
@@ -26,6 +29,16 @@ import androidx.compose.runtime.getValue
 // Apple Music's signature red. No longer the primary accent, but kept for the
 // spots (Replay's rank badge) that want that specific red regardless of theme.
 val AccentRed = Color(0xFFFA2D48)
+
+/** wavr's own radii — without this every card/sheet fell back to stock
+ *  Material 3 shapes, the main generic/BitChord-like read. */
+val WavrShapes = Shapes(
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
+)
 
 /**
  * wavr palette (1.11.76, Krishna's opening animation): black fabric ground,
@@ -236,6 +249,7 @@ fun WavrTheme(
     }
     MaterialTheme(
         colorScheme = if (dotMatrix) DotColors else if (darkTheme) DarkColors else LightColors,
+        shapes = WavrShapes,
         typography = when (font) {
             AppFont.DEFAULT -> WavrTypography
             AppFont.LEGACY -> LegacyTypography

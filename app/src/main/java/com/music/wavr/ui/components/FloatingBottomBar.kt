@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -445,9 +446,13 @@ private fun BottomBarItem(
 ) {
     // The same spring the indicator rides, so the glyph arriving and the glass
     // arriving are one movement rather than two that nearly agree.
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    // Instant finger-down feedback: click fires on up, so without this the
+    // bar felt dead/slow until the pill spring arrived.
     val scale by animateFloatAsState(
-        targetValue = if (selected) 1.08f else 1f,
-        animationSpec = glassSpec,
+        targetValue = if (pressed) 0.88f else if (selected) 1.08f else 1f,
+        animationSpec = if (pressed) tween(60) else glassSpec,
         label = "tabScale",
     )
     val haptics = rememberHaptics()
@@ -457,7 +462,7 @@ private fun BottomBarItem(
         } else {
             unselectedTint ?: MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(200),
+        animationSpec = if (pressed) snap() else tween(200),
         label = "tabTint",
     )
 
@@ -466,7 +471,7 @@ private fun BottomBarItem(
         modifier = modifier
             .clip(RoundedCornerShape(percent = 50))
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null,
             ) {
                 if (selected) {

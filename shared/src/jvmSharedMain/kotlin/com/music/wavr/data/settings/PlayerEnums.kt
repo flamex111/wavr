@@ -55,6 +55,9 @@ enum class PlayerTheme {
 
     /** The cover blurred across the whole screen, as the lyrics and queue are. */
     SIMPLE,
+
+    /** Dial style: black premium, square cover, circular control dial. */
+    DIAL,
 }
 
 /** The surface that was last open inside the expanded player. */

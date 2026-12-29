@@ -2185,8 +2185,8 @@ private fun WavrApp(
                 .filterNot { it.isUnresolvedSpotify }
             val start = queue.indexOfFirst { it.videoId == resolved.videoId }
                 .takeIf { it >= 0 } ?: 0
+            startingSong = null
             playFrom(queue, start, source)
-            if (request == playRequestGeneration) startingSong = null
         }
     }
 
@@ -4161,13 +4161,55 @@ private fun WavrApp(
                                 val queueIndex = selected?.let { tapped ->
                                     queue.indexOfFirst { it.contextEntryKey() == tapped.contextEntryKey() }
                                 }?.takeIf { it >= 0 } ?: index
-                                playFrom(
-                                    queue,
-                                    queueIndex.coerceIn(queue.indices),
-                                    source,
-                                    boundedContext = useBounded,
-                                    continuationToken = latestPage?.continuation ?: page.continuation,
-                                )
+                                val tapped = queue.getOrNull(queueIndex)
+                                if (tapped?.isUnresolvedSpotify != true) {
+                                    playFrom(
+                                        queue,
+                                        queueIndex.coerceIn(queue.indices),
+                                        source,
+                                        boundedContext = useBounded,
+                                        continuationToken = latestPage?.continuation ?: page.continuation,
+                                    )
+                                    return
+                                }
+                                // Spotify row: resolve tapped first, as playListRow does;
+                                // playFrom refuses unresolved rows, album taps played nothing.
+                                val request = ++playRequestGeneration
+                                startingSong = tapped
+                                activeRadioSeed = null
+                                scope.launch {
+                                    if (refusedByHost()) {
+                                        if (request == playRequestGeneration) startingSong = null
+                                        return@launch
+                                    }
+                                    val resolved = resolveSpotifyRow(tapped)?.copy(
+                                        albumName = tapped.albumName,
+                                        spotifyId = tapped.spotifyId,
+                                        thumbnailUrl = tapped.thumbnailUrl,
+                                    ) ?: run {
+                                        if (request == playRequestGeneration) {
+                                            startingSong = null
+                                            if (lastNoTracksToastFor != tapped.videoId) {
+                                                lastNoTracksToastFor = tapped.videoId
+                                                Toast.makeText(context, context.getString(R.string.no_tracks_here), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        return@launch
+                                    }
+                                    if (request != playRequestGeneration) return@launch
+                                    val fresh = viewModel.detailStack.value
+                                        .lastOrNull { it.browseId == page.browseId }
+                                        ?.let { (it.songs as? UiState.Success)?.data }
+                                        ?.map(withAlbum)
+                                        ?.takeIf { it.size == queue.size }
+                                    val base = fresh ?: queue
+                                    val playable = base.mapIndexed { i, row -> if (i == queueIndex) resolved else row }
+                                        .filterNot { it.isUnresolvedSpotify }
+                                    val start = base.withIndex().count { (i, row) -> i < queueIndex && !row.isUnresolvedSpotify }
+                                    startingSong = null
+                                    playFrom(playable, start, source, boundedContext = useBounded,
+                                        continuationToken = latestPage?.continuation ?: page.continuation)
+                                }
                             }
                             // This page's songs being rearranged, drawn in place of its list.
                             val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }

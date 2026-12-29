@@ -2169,6 +2169,10 @@ fun NowPlayingScreen(
     val dotMatrixActive = playerTheme == PlayerTheme.DOT_MATRIX && !landscape &&
         !tabletArtworkBackdrop && !videoMode &&
         !fullscreenInPlace
+    // Dial style (see DialPlayer): same fallback rule as Poster.
+    val dialActive = playerTheme == PlayerTheme.DIAL && !landscape &&
+        !tabletArtworkBackdrop && !videoMode && !lyricsOpen && !queueOpen &&
+        !fullscreenInPlace
     // Owned by the song-level player composition, not by any one screen state.
     // Opening lyrics/queue, and rotating into or out of landscape, therefore
     // reuse the same tiny pre-blurred bitmap instead of running a screen-sized
@@ -2936,6 +2940,36 @@ fun NowPlayingScreen(
                     if (queueOpen) toggleQueue()
                 },
                 actions = playerActions,
+                modifier = Modifier.then(dockHost),
+            )
+        } else if (dialActive) {
+            DialPlayer(
+                song = song,
+                artworkUrl = remoteArt,
+                isPlaying = isPlaying,
+                isLoading = isLoading || audioVersionSwitching,
+                likeStatus = likeStatus,
+                signedIn = signedIn,
+                previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
+                nextEnabled = !controlsLocked && hasNext,
+                onToggleLike = onToggleLike,
+                onOpenMenu = onOpenMenu,
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onOpenLyrics = openLyrics,
+                actions = playerActions,
+                scrubber = {
+                    PlayerScrubber(
+                        shown = shown,
+                        durationMs = durationMs,
+                        loading = audioVersionSwitching,
+                        mixing = mixing && !scrub.scrubbing,
+                        transitionWindow = null,
+                        onScrub = onScrub,
+                        onScrubFinished = onScrubFinished,
+                    )
+                },
                 modifier = Modifier.then(dockHost),
             )
         } else if (posterActive) {

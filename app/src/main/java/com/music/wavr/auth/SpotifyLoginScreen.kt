@@ -202,7 +202,7 @@ fun SpotifyLoginScreen(
     )
     if (pageLoading) {
         Box(
-            Modifier.fillMaxSize().background(Color(0xFF0A0906)),
+            Modifier.fillMaxSize().background(Color(0xFF050607)),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -213,9 +213,9 @@ fun SpotifyLoginScreen(
                     modifier = Modifier.size(96.dp).clip(CircleShape),
                 )
                 Spacer(Modifier.height(20.dp))
-                CircularProgressIndicator(color = Color(0xFFD8C39A))
+                CircularProgressIndicator(color = Color(0xFFC9D6E2))
                 Spacer(Modifier.height(16.dp))
-                Text("Connecting to Spotify…", color = Color(0xFFF1E3C2))
+                Text("Connecting to Spotify…", color = Color(0xFFF2F5F9))
             }
         }
     }

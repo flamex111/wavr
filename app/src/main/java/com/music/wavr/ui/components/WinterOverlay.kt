@@ -286,6 +286,12 @@ fun SnowCap(modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         var lastFrameMs = 0L
         while (true) {
+            // Park when settled: an infinite frame loop over the bars
+            // competed with tap recomposition and made touch feel slow.
+            val settled = particles.isEmpty() && depth.indices.all {
+                depth[it] == resting[it] && brushTarget[it] == resting[it]
+            }
+            if (settled) { lastFrameMs = 0L; kotlinx.coroutines.delay(200); continue }
             withFrameMillis { frameMs ->
                 if (lastFrameMs != 0L) {
                     val dtSec = (frameMs - lastFrameMs) / 1000f
