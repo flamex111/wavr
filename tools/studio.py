@@ -266,3 +266,24 @@ s=s.replace('0xFFD6C39A','0xFFD7E1EC').replace('0xFF1B1812','0xFF191C22').replac
 s=s.replace('if (t.art == null) Box(', 'Box(').replace('if (t.art == null) Text(', 'Text(').replace('startY = 120f,','startY = 0f,')
 assert 'val studioList =' in s
 p.write_text(s)
+
+# A public build can never be installed over this test package. Keep manual
+# checks and the notice icon, but don't interrupt onboarding with a release.
+p=app/'MainActivity.kt'
+s=p.read_text().replace('if (updateNotice != null && !updateDialogShown) {','if (updateNotice != null && !updateDialogShown && !previewPackage) {')
+s=s.replace('    LaunchedEffect(updateNotice) {','''    val previewPackage = androidx.compose.ui.platform.LocalContext.current.packageName == "com.music.wavr.glasspreview"
+    LaunchedEffect(updateNotice) {''',1)
+s=s.replace('''if (index == TAB_SEARCH) {
+                        viewModel.onQueryChange("")
+                        searchFocusRequested = true''','''if (index == TAB_SEARCH) {
+                        searchFocusRequested = query.isBlank()''')
+s=s.replace('title = { Text("New") },','''shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        title = { Text("Create", style = MaterialTheme.typography.headlineSmall) },''')
+p.write_text(s)
+p=ui/'screens/SettingsSheet.kt'
+s=p.read_text().replace('SettingsPageTitle(stringResource(section?.title ?: R.string.settings))','''if (section == null && !searching) {
+            com.music.wavr.ui.DesktopBrand(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+        SettingsPageTitle(stringResource(section?.title ?: R.string.settings))''')
+p.write_text(s)
