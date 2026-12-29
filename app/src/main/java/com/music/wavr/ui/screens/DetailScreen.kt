@@ -63,8 +63,9 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.HowToReg
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -180,7 +181,6 @@ import com.music.wavr.ui.components.lightweightLiquidGlass
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.components.detailSkeleton
 import com.music.wavr.ui.components.topBarContentPadding
-import com.music.wavr.ui.components.trackColumnWidth
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.ui.icons.WavrIcons
@@ -192,12 +192,10 @@ import com.music.wavr.ui.theme.rememberArtworkPalette
 import kotlin.math.roundToInt
 import java.util.Locale
 
-private const val MAX_ARTIST_SONGS = 20
-private const val SONGS_PER_COLUMN = 4
 private const val ARTIST_ROW_MAX_ITEMS = 5
 
 /** The artist photo, very slightly taller than it is wide. */
-private const val ARTIST_PHOTO_RATIO = 0.95f
+private const val ARTIST_PHOTO_RATIO = 0.88f
 
 /** The framed sleeve on a release page, as a fraction of the page width. */
 private const val SLEEVE_FRACTION = 0.76f
@@ -246,36 +244,20 @@ private val ABOUT_GUTTER = PAGE_GUTTER + 6.dp
 /** The artist bio and everything below it: the page edge every page shares. */
 private val ARTIST_CONTENT_GUTTER = PAGE_GUTTER
 
-/**
- * How far past the foot of the artist photo the name is allowed to hang.
- *
- * Sat flush to the bottom of the picture it lands wherever the picture happens
- * to be busy, and on a photo with anything going on down there the name reads
- * as part of it rather than as a caption to it. Dropped clear, it sits on the
- * blurred colour instead, which has nothing in it to compete.
- */
-private val HEADER_DROP = 44.dp
-
-/** How far the artist name/logo and everything under it sit above the usual [HEADER_DROP]. */
-private val ARTIST_HEADER_LIFT = 64.dp
-
-/** The artist action row: a large Play flanked by two smaller glass circles. */
-private val ARTIST_PLAY_BUTTON = 70.dp
-
-/** A larger share of a smaller circle than the release headers' 0.44. */
-private const val ARTIST_PLAY_ICON_SCALE = 0.56f
-private val ARTIST_SIDE_BUTTON = 52.dp
-private val ARTIST_ACTION_GAP = 24.dp
+private val ARTIST_PLAY_BUTTON = 58.dp
+private const val ARTIST_PLAY_ICON_SCALE = 0.48f
+private val ARTIST_SIDE_BUTTON = 42.dp
+private val ARTIST_ACTION_GAP = 17.dp
 
 /** The title logo's widest share of the page, and tallest share of the photo. */
-private const val ARTIST_LOGO_WIDTH = 0.82f
+private const val ARTIST_LOGO_WIDTH = 0.59f
 
 /** The signature closing the About section. */
 private val ABOUT_LOGO_HEIGHT = 56.dp
 
 /** A signature is drawn at this share of a title logo's size. */
 private const val SIGNATURE_SCALE = 0.7f
-private const val ARTIST_LOGO_MAX_HEIGHT = 0.30f
+private const val ARTIST_LOGO_MAX_HEIGHT = 0.235f
 
 private const val LOGO_RETRIES = 2
 private const val LOGO_RETRY_DELAY_MS = 800L
@@ -382,8 +364,12 @@ fun DetailScreen(
      * Edit's Done (and Select's Remove): the page's songs as they were and
      * as the edit left them. Null hides Edit — the playlist is not editable.
      */
+    artistLiked: (Song) -> Boolean = { false },
     onCommitPlaylistEdit: ((original: List<Song>, edited: List<Song>) -> Unit)? = null,
 ) {
+    var artistInfo by rememberSaveable(page.browseId) { mutableStateOf(false) }
+    var likedOnly by rememberSaveable(page.browseId) { mutableStateOf(false) }
+    var expandedRanks by rememberSaveable(page.browseId) { mutableStateOf(false) }
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
     // than the per-page one a release takes.
@@ -499,7 +485,8 @@ fun DetailScreen(
     val palette = rememberArtworkPalette(
         imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
         keyColors = appleArt?.keyColors(),
-    )
+    ).let { if (isArtist) it.forArtist(appleArt) else it }
+    if (artistInfo && isArtist) ArtistInfoSheet(page, songs.size, palette, shuffle = { onShuffle(songs) }) { artistInfo = false }
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -686,6 +673,14 @@ fun DetailScreen(
             item(key = "header") {
                 if (isArtist) {
                     ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
+                    val audience = page.monthlyListenerCount?.takeIf { it.isNotBlank() }
+                        ?: page.subscriberCountText?.takeIf { it.isNotBlank() }
+                    if (audience != null) Text(
+                        audience, color = palette.onBackgroundVariant, fontWeight = FontWeight.Medium,
+                        fontSize = 13.sp, lineHeight = 17.sp, textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    )
+                    Spacer(Modifier.height(13.dp))
                 } else {
                     ReleaseHeader(
                         page = page,
@@ -838,28 +833,21 @@ fun DetailScreen(
                 item(key = "actions") {
                     ActionRow(
                         onPlay = { onPlay(songs) },
+                        onInfo = { artistInfo = true },
                         onShuffle = { onShuffle(songs) },
                         subscription = page.subscription?.takeIf { onToggleSubscription != null },
                         onToggleSubscription = onToggleSubscription,
-                        bottomSpace = 22.dp,
-                        playColor = appleArt?.keyColor?.let { Color(it) },
+                        playColor = palette.accent,
                     )
                 }
             }
 
-            // The first release on the shelves below, pulled out as a card of its own.
-            val topRelease = if (isArtist) page.sections.topRelease() else null
-            if (topRelease != null) {
-                item(key = "top-release") {
-                    TopReleaseCard(
-                        item = topRelease,
-                        palette = palette,
-                        onClick = { onSectionItemClick(topRelease) },
-                        onLongPress = onSectionItemLongPress?.let { { it(topRelease) } },
-                        saved = topRelease.browseId?.let { releaseLibrary[it]?.saved },
-                        onToggleSaved = onToggleReleaseLibrary?.let { toggle ->
-                            topRelease.browseId?.let { id -> { toggle(id) } }
-                        },
+            if (isArtist) page.highlights.pick?.let { pick ->
+                item(key = "artist-pick") {
+                    ArtistPickCard(
+                        pick, page.highlights.pickMessage, palette,
+                        onClick = { onSectionItemClick(pick) },
+                        onHold = onSectionItemLongPress?.let { { it(pick) } },
                     )
                 }
             }
@@ -936,43 +924,12 @@ fun DetailScreen(
                         onSongSwipe = onSongSwipe,
                     )
                 } else if (isArtist) {
-                    // An artist's full song list would bury the album shelves, so
-                    // it pages sideways four at a time and stops at twenty.
-                    item {
-                        val top = state.data.take(MAX_ARTIST_SONGS)
-                        val isCurrentRow = playingRowMatcher(top, currentSong)
-                        SectionHeading(
-                            title = stringResource(R.string.top_songs),
-                            palette = palette,
-                            horizontalPadding = ARTIST_CONTENT_GUTTER,
-                        )
-                        BoxWithConstraints {
-                            val columnWidth = trackColumnWidth(maxWidth)
-                            val topSongsState = rememberLazyListState()
-                            LazyRow(
-                                state = topSongsState,
-                                contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                flingBehavior = rememberSnapFlingBehavior(lazyListState = topSongsState),
-                            ) {
-                                items(top.chunked(SONGS_PER_COLUMN)) { column ->
-                                    Column(Modifier.width(columnWidth)) {
-                                        column.forEach { song ->
-                                            CompactSongRow(
-                                                song = song,
-                                                palette = palette,
-                                                onClick = { onSongClick(top, top.indexOf(song)) },
-                                                onLongPress = { onSongLongPress(song) },
-                                                downloadedTint = downloadedTint,
-                                                isCurrent = isCurrentRow(song),
-                                                isPlaying = isCurrentRow(song) && isPlaying,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    artistPopular(
+                        page, state.data, currentSong, isPlaying, artistLiked, likedOnly, expandedRanks,
+                        changeFilter = { likedOnly = !likedOnly; expandedRanks = false },
+                        toggleExpanded = { expandedRanks = !expandedRanks },
+                        palette = palette, onSong = onSongClick, onHold = onSongLongPress,
+                    )
                 } else {
                     // Every row on an album carries the same sleeve, which is
                     // already the largest thing on the page — Apple Music
@@ -1090,6 +1047,23 @@ fun DetailScreen(
                             color = palette.divider,
                         )
                     }
+                }
+            }
+
+            // The first release on the shelves below, pulled out as a card of its own.
+            val topRelease = if (isArtist) page.sections.topRelease() else null
+            if (topRelease != null && page.highlights.pick == null) {
+                item(key = "top-release") {
+                    TopReleaseCard(
+                        item = topRelease,
+                        palette = palette,
+                        onClick = { onSectionItemClick(topRelease) },
+                        onLongPress = onSectionItemLongPress?.let { { it(topRelease) } },
+                        saved = topRelease.browseId?.let { releaseLibrary[it]?.saved },
+                        onToggleSaved = onToggleReleaseLibrary?.let { toggle ->
+                            topRelease.browseId?.let { id -> { toggle(id) } }
+                        },
+                    )
                 }
             }
 
@@ -1616,7 +1590,7 @@ private fun ArtistHeader(
     signature: ArtistSignature?,
 ) {
     Box(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.fillMaxWidth().height(artHeight + HEADER_DROP - ARTIST_HEADER_LIFT))
+        Spacer(Modifier.fillMaxWidth().height(artHeight * 0.9f))
         val logoUrl = appleArt?.logoUrl
         // Secondary provider: drawn only when Apple has no title logo.
         val signatureUrl = signature?.imageUrl.takeIf { logoUrl == null }
@@ -1625,7 +1599,7 @@ private fun ArtistHeader(
         // photo they vanish, so they are tinted white like the web UI's
         // inverted plate. Scanned photos (jpeg/png) keep their own pixels:
         // tinting an opaque light scan would flatten it into a white blob.
-        val tint = if (logoUrl == null && signature?.format == "svg") {
+        val tint = if (logoUrl != null || signature?.format == "svg") {
             ColorFilter.tint(Color.White)
         } else {
             null
@@ -1699,7 +1673,7 @@ private fun ArtistHeader(
                     }
                 },
                 modifier = Modifier
-                    .padding(top = 14.dp, bottom = if (isSignature) 6.dp else 20.dp)
+                    .padding(top = 14.dp, bottom = 5.dp)
                     // Sized from the incoming width in layout rather than through a
                     // BoxWithConstraints, which would subcompose the image.
                     .layout { measurable, constraints ->
@@ -1721,7 +1695,11 @@ private fun ArtistHeader(
         }
         if (!logoShown) Text(
             text = page.title,
-            style = MaterialTheme.typography.displayLarge,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp,
+                fontSize = if (page.title.length <= 8) 56.sp else 38.sp,
+                lineHeight = if (page.title.length <= 8) 58.sp else 40.sp,
+            ),
             color = palette.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -1830,8 +1808,10 @@ private fun PageBackground(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.65f to palette.wash.copy(alpha = 0.30f),
+                            0f to Color.Black.copy(alpha = 0.2f),
+                            0.19f to Color.Transparent,
+                            0.54f to Color.Transparent,
+                            0.70f to palette.wash.copy(alpha = 0.29f),
                             0.82f to palette.wash.copy(alpha = 0.72f),
                             0.94f to palette.wash.copy(alpha = 0.95f),
                             1.00f to palette.wash,
@@ -1867,67 +1847,36 @@ private val SOFT_FOOT_MASK = Brush.verticalGradient(
  */
 private val SOFT_FOOT_BLUR = 48.dp
 
-/**
- * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
- * it out: a large Play circle with a small glass circle either side.
- *
- * The star is the page's existing subscribe toggle. Where the page offers none
- * (a guest) it stays, greyed out and untappable, so Play keeps the middle.
- */
 @Composable
 private fun ActionRow(
     onPlay: () -> Unit,
+    onInfo: () -> Unit,
     onShuffle: () -> Unit,
-    bottomSpace: Dp = 22.dp,
-    /** The artist header's subscribe state, or null where it isn't offered. */
-    subscription: SubscriptionState? = null,
-    onToggleSubscription: (() -> Unit)? = null,
-    /** Apple's fill for the Play circle; null leaves it white. */
-    playColor: Color? = null,
+    subscription: SubscriptionState?,
+    onToggleSubscription: (() -> Unit)?,
+    playColor: Color,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HEADER_GUTTER),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 17.dp),
         horizontalArrangement = Arrangement.spacedBy(ARTIST_ACTION_GAP, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
-            icon = WavrIcons.Shuffle,
-            contentDescription = stringResource(R.string.shuffle),
-            onClick = onShuffle,
-            haptic = Haptic.Resume,
-            size = ARTIST_SIDE_BUTTON,
+            Icons.Rounded.Info, stringResource(R.string.about_artist), onInfo,
+            size = ARTIST_SIDE_BUTTON, iconTint = Color.White,
         )
-
-        PlayCircle(
-            onClick = onPlay,
-            size = ARTIST_PLAY_BUTTON,
-            iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
-        )
-
-        if (subscription != null) {
+        PlayCircle(onPlay, ARTIST_PLAY_BUTTON, ARTIST_PLAY_ICON_SCALE, playColor)
+        if (subscription != null && onToggleSubscription != null) {
             CircleIconButton(
-                icon = if (subscription.subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                contentDescription = stringResource(
-                    if (subscription.subscribed) R.string.unsubscribe else R.string.subscribe,
-                ),
-                onClick = { onToggleSubscription?.invoke() },
-                haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
-                size = ARTIST_SIDE_BUTTON,
+                if (subscription.subscribed) Icons.Rounded.HowToReg else Icons.Rounded.PersonAdd,
+                stringResource(if (subscription.subscribed) R.string.artist_unfollow else R.string.artist_follow),
+                onToggleSubscription, size = ARTIST_SIDE_BUTTON, iconTint = playColor,
             )
         } else {
-            CircleIconButton(
-                icon = Icons.Rounded.StarBorder,
-                contentDescription = stringResource(R.string.subscribe),
-                onClick = {},
-                size = ARTIST_SIDE_BUTTON,
-                enabled = false,
-            )
+            CircleIconButton(WavrIcons.Shuffle, stringResource(R.string.shuffle), onShuffle,
+                size = ARTIST_SIDE_BUTTON, iconTint = playColor)
         }
     }
-    Spacer(Modifier.height(bottomSpace))
 }
 
 /**
@@ -2057,6 +2006,7 @@ private fun CircleIconButton(
      * Dimmed rather than dropped, so the row keeps its shape.
      */
     enabled: Boolean = true,
+    iconTint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     val haptics = rememberHaptics()
     Box(
@@ -2078,7 +2028,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = iconTint,
             modifier = Modifier.size(size * 0.44f),
         )
     }
@@ -2320,61 +2270,6 @@ private fun SectionHeading(
                     .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
             )
         }
-    }
-}
-
-/** Compact row used inside the artist song grid; no swipe, to keep the
- *  horizontal pager's gestures unambiguous. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CompactSongRow(
-    song: Song,
-    palette: ArtworkPalette,
-    onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    downloadedTint: Color? = null,
-    isCurrent: Boolean = false,
-    isPlaying: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.trackArtSize(48.dp, song.isVideo)) {
-            DotArtworkImage(
-                model = song.artworkAt(ROW_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(7.dp))
-                    .thumbnailBorder(RoundedCornerShape(7.dp))
-                    .background(palette.elevated),
-            )
-            if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            ExplicitSongTitle(
-                song = song,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) palette.accent else palette.onBackground,
-            )
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (downloadedTint != null) {
-            DownloadedBadge(song.videoId, downloadedTint)
-        }
-        RowMoreButton(onClick = onLongPress, tint = palette.onBackgroundVariant)
     }
 }
 

@@ -62,36 +62,64 @@ jobs:
           sha256sum WAVR-Test.apk
           cat > recipient.crt <<'ENDCERT'
           -----BEGIN CERTIFICATE-----
-          MIIEMTCCApmgAwIBAgIUSyX0wlBKMXvoMd6UUpJb17+99uUwDQYJKoZIhvcNAQEL
-          BQAwKDEmMCQGA1UEAwwdV0FWUiBwcml2YXRlIHByZXZpZXcgZGVsaXZlcnkwHhcN
-          MjYxMjI5MTYzODIzWhcNMjcwMTA1MTYzODIzWjAoMSYwJAYDVQQDDB1XQVZSIHBy
-          aXZhdGUgcHJldmlldyBkZWxpdmVyeTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCC
-          AYoCggGBAM4iKCIWGTQRlsfFvCiV02M51uOCYQtStK6nAfxRJ8IXfyhzURZUae+v
-          kIeDjGDOlGRqr8YCcsK5xApP5gj5xkqaadX3ulwPqP/GXEhd3TdMfbWOUBS0OvgC
-          CLKYohufsEy+RXM0WNEBGb3JJozREhbNTeYAUxCBCxAnunbyoSU4cOgp7UXzI3xu
-          yX9EajqMZwVO6HjExiH6pem0WAgyUvu95wUp/phMnNmrwL7kj6PAjm4iLRYT+R4/
-          mX9Ar+Y/IjzBLPFJBVehtFQZeD33j15AGQ+GUICIX8cBnypTerEwl8D5PmmswHqH
-          +7gLgjnxg5bhTFe64f6fYWVxJNOIaskcVd8yIDNhoMWSj6gB6tQoeB1GBL8ZkDIs
-          pYzCoHaGnFWWvJ904vfMYsKlPtwaB4jXfa5tvRrRh+BhhRbfPTxlwn2j4nOnXSUY
-          /te3tKS8lUYkxi2emqQapZFQjUPmTk8Mew0yHHadv6XFRv+jzHRsApEGjrXkm7cA
-          90a5quylkwIDAQABo1MwUTAdBgNVHQ4EFgQU8CIBSD4JM/flbuXDLyde6PFBDsMw
-          HwYDVR0jBBgwFoAU8CIBSD4JM/flbuXDLyde6PFBDsMwDwYDVR0TAQH/BAUwAwEB
-          /zANBgkqhkiG9w0BAQsFAAOCAYEAam5GtK+h2gl4IKpV2muCmkRB1JsgWPR4wJ3h
-          OZuO7/Peq/GmRzl6ocZAww5MUb1rMMc3nmLNKQ9XNatP75Wxb41I1zSKb3Pks1qY
-          fgU6fc5umh8OY6KKFij/vD+kZ2r84roV/6eibw/H3dXOAGPtV3Svmr+c/RjDac7I
-          ajoJiFby9WGRAGGlYe4DbQug7//XQi6amsuiIw6hyIvhzI9P1hYJqR/3PwX2I2qz
-          fzX2UnQda5s1iK9ydSi11VXJczhSkEeppngmjelPUThtg2IQKVlrmaK/yHK1YEm0
-          hXIDlSMzasWeddNI3m28U02kWaqkLLMmL0GVeJfIUqDlrQyEfqXFzn7CY+6sLztN
-          NWbkgTMxRbCzfy7BceaZm6DBff+o/yf4oFIfF83e5MIyJ25j106IOdThCQbHARXQ
-          Q9VhVUVgOA2kLhp/I3MeA0ukApX83aAVz1L9Z/pMoDlPxXmBIxLTF2FDCA5Ju+FA
-          MihTEQ0XjGKuPGd7UBkogJEoUaOX
+          MIIEGTCCAoGgAwIBAgIUfYaizzJl7NYvZNYI4sDePsCZYWUwDQYJKoZIhvcNAQEL
+          BQAwHDEaMBgGA1UEAwwRV0FWUiBBbmRyb2lkIHRlc3QwHhcNMjYxMjI5MTYwNzA4
+          WhcNMjcwMTAxMTYwNzA4WjAcMRowGAYDVQQDDBFXQVZSIEFuZHJvaWQgdGVzdDCC
+          AaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAJxd3xuMEauQf3jyrlp4Wy2i
+          nx4ggD301jMOE+vbxIS2vNI9htU+L4DnVElEtmRwOqeSqEd1G6OEop5KGpbhlC+Q
+          vj8fKKOM7VhpKpaYhoZKFK79rsVfhYhMtXkokFEcMP6Nwaal/tFljLcdJzAxXBry
+          JghjmrnHNwcwbQ1f6fvJCi87eSNTe0cXGi/CkxpZEDYofK6eroMtmNAh8Qx0zjem
+          Yk5s6ofVtSlYTO6nq/gV+/k0U0glGjXFocV22lZQ+sHFH2ZEul1KGWLZkP7ZdjTQ
+          bnCSNiwL2YC1jVZmFgKiyZe4rACkemkVY2oRqSBe9LxxWCBjTKi44CVsiNZyGwWC
+          tiqrke5NvjDH1sdpuoe7cb0O645wdQkux0o5NQVvvisiuoitckD0j5Z/3oqb1vx2
+          0t1WfysI5g518O6rDc5et6Qe4REdHZlFkF/zeb7FOp2STka3qAdYP5PYVdtu/OhO
+          LtR/zi/NYqOldUC5iDfNEBDbjoYOkAlWCekeUD1UiQIDAQABo1MwUTAdBgNVHQ4E
+          FgQUKXbziZiLEqgvJqfKCkuLVRrnZK4wHwYDVR0jBBgwFoAUKXbziZiLEqgvJqfK
+          CkuLVRrnZK4wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEABYWp
+          XA7FanlePQUqTBWzsX+QV9ArR1ZfxaTzJLQVb64eK32bzxjAZFDAeXrcESbbR6Br
+          8gUVt6pfX0Upflxq8Ds0uOWOgwJ3kyzhxEdqC2kORoLBDVIhUTlkN8UMAyyjJ7FA
+          QOx0qv3NKa4d2uBMWDUUdYzHXfkAyfubUwwQp28FCA+OPAgTCKMe5s6P5GBV/ZVr
+          cj6/Fs9nre/W+qL/UFI0U1FD2q8m+bYKgE1oRpqcX5lzhwNUFpElSNhJ5anAYd4p
+          n7G0NpglObRtQh1/Bxowm2hhJ6C+xyWHOxNl7e4RZUaOpFxKoPrlISq7qBGj1nfq
+          FHd1/8jF10yDJ2VpWxunwaXozp+lA97xw4iyMjznzZ8NiNxUAU91ayuf3eGR5n+l
+          c+WeTwR++omuH26tfQq0cDuHnx3Bi68fT1XdVld9wMgbVH4FTb5FYC1zVtj1wH0n
+          Y/VViS4ahrQPph1Geob08l1N2lmirmxZsh1Q9pgkL5E2TgCPtit9JpcdO3LO
           -----END CERTIFICATE-----
           ENDCERT
           openssl cms -encrypt -binary -aes-256-cbc -outform DER -in WAVR-Test.apk -out artist-test.cms recipient.crt
+          split -n 5 -d artist-test.cms preview-part-
       - uses: actions/upload-artifact@v4
         with:
-          name: encrypted-phone-test
-          path: artist-test.cms
+          name: encrypted-part-0
+          path: preview-part-00
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-1
+          path: preview-part-01
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-2
+          path: preview-part-02
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-3
+          path: preview-part-03
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-4
+          path: preview-part-04
           if-no-files-found: error
           retention-days: 1
           compression-level: 0

@@ -4176,6 +4176,11 @@ private fun WavrApp(
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 listState = pageDetailListState,
+                                artistLiked = { track ->
+                                    (likeStatuses[track.videoId] ?: track.spotifyId?.let { id ->
+                                        likeStatuses[com.music.wavr.data.model.SPOTIFY_PENDING_PREFIX + id]
+                                    }) == LikeStatus.LIKE
+                                },
                                 activeShelf = detailActiveShelf,
                                 onActiveShelfChange = { shelf ->
                                     if (shelf != null) navigator.push(AppRoute.ArtistShelf(page.browseId, shelf))
@@ -4240,7 +4245,7 @@ private fun WavrApp(
                                 // Same rule for the artist page's subscribe circle:
                                 // a channel subscription is the account's, so a
                                 // guest is never shown the button.
-                                onToggleSubscription = if (signedIn) {
+                                onToggleSubscription = if (if (page.browseId.startsWith(SPOTIFY_ARTIST_PREFIX)) spotifyConnected else signedIn) {
                                     { viewModel.toggleSubscription(page.browseId) }
                                 } else {
                                     null

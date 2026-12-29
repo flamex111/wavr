@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artist_popular">Popular</string>
+    <string name="artist_pick">Artist Pick</string>
+    <string name="artist_show_more">Show more</string>
+    <string name="artist_show_less">Show less</string>
+    <string name="artist_like_filter">Liked songs by this artist, %1$d. Tap to filter.</string>
+    <string name="artist_clear_filter">Show all songs by this artist</string>
+    <string name="artist_follow">Follow</string>
+    <string name="artist_unfollow">Unfollow</string>
+    <string name="artist_pick_note">“%1$s”</string>
+</resources>
