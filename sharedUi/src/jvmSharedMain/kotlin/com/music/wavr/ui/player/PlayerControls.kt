@@ -231,7 +231,7 @@ fun PlayerScrubber(
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
     /** Bar thickness: the player's own bar rests at 7 dp; the lock screen asks for a heavier capsule. */
-    idleHeight: Dp = 7.dp,
+    idleHeight: Dp = 5.dp,
     activeHeight: Dp = 12.dp,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
@@ -658,7 +658,7 @@ fun TransportRow(
     compact: Boolean = false,
     animationsActive: Boolean = true,
 ) {
-    val playSize = if (compact) 58.dp else 74.dp
+    val playSize = if (compact) 42.dp else 52.dp
     val playTouch = if (compact) 76.dp else 92.dp
     val skipSize = if (compact) 44.dp else PLAYER_SKIP_ICON_SIZE
     val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
@@ -691,6 +691,9 @@ fun TransportRow(
             skipMotion = previousMotion,
             skipPrevious = true,
         )
+        Box(Modifier.size(playTouch).clip(CircleShape)
+            .background(Color.White.copy(alpha = .14f))
+            .border(1.dp, Color.White.copy(alpha = .22f), CircleShape), contentAlignment = Alignment.Center) {
         if (isLoading) {
             // Same footprint as the play/pause target — a smaller box here
             // would shunt everything below it on every load.
@@ -711,6 +714,7 @@ fun TransportRow(
                 haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
                 playPauseMotion = playPauseMotion,
             )
+        }
         }
         TransportGlyph(
             icon = Res.drawable.ic_player_next,

@@ -362,16 +362,16 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
             // Local badge resource, first frame (1.11.55): the raw
             // GitHub URL left a plain ring whenever it had not loaded.
             Image(
-                painter = painterResource(R.drawable.wavr_icon_round),
+                painter = painterResource(R.drawable.ic_launcher_silver_foreground),
                 contentDescription = "wavr",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
                     .graphicsLayer { alpha = ringDraw },
             )
             Text(
-                text = "wavr",
+                text = "WAVR",
                 fontFamily = SFProDisplay,
-                fontStyle = FontStyle.Italic,
+                fontStyle = FontStyle.Normal,
                 fontWeight = FontWeight.W600,
                 fontSize = if (intro || outro) 32.sp else 22.sp,
                 letterSpacing = (-0.5).sp,
@@ -873,7 +873,7 @@ private const val PAGE_READY = 2
 @Composable
 private fun WavrBadge(size: Dp) {
     Image(
-        painter = painterResource(R.drawable.wavr_icon_round),
+        painter = painterResource(R.drawable.ic_launcher_silver_foreground),
         contentDescription = "wavr",
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(size).clip(CircleShape)
@@ -900,9 +900,9 @@ fun WavrLoginHeader(onClose: () -> Unit) {
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "wavr",
+                    text = "WAVR",
                     fontFamily = SFProDisplay,
-                    fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp,
+                    fontStyle = FontStyle.Normal, letterSpacing = (-0.5).sp,
                     fontSize = 30.sp,
                     fontWeight = FontWeight.W600, color = Silver,
                 )

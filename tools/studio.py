@@ -151,3 +151,74 @@ mark = """<vector xmlns:android="http://schemas.android.com/apk/res/android" xml
 (res/'ic_launcher_foreground.xml').write_text(mark)
 (res/'ic_launcher_silver_foreground.xml').write_text(mark)
 (res/'ic_wavr_wordmark.xml').write_text(mark)
+
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('HomeTitle(title, replayYear,', 'HomeTitle(listenerName.orEmpty(), replayYear,')
+s=s.replace('''        if (rememberDotMatrixTheme()) {
+            DotHeading("Music",''','''        if (title.isNotBlank()) {
+            val hour = java.time.LocalTime.now().hour
+            val greeting = when (hour) {
+                in 5..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            Text("$greeting, ${title.trim().substringBefore(' ')}", style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 12.dp))
+        }
+        if (rememberDotMatrixTheme()) {
+            DotHeading("Music",''')
+s=s.replace('private val HOME_TITLE_LIFT = 20.dp','private val HOME_TITLE_LIFT = 0.dp')
+s=s.replace('.background(MaterialTheme.colorScheme.background),\n            // The heading', '''.background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = .11f),
+                    Color.Transparent), endY = with(LocalDensity.current) { 360.dp.toPx() })),
+            // The heading''')
+p.write_text(s)
+p=ui/'components/GlassNavBar.kt'
+s=p.read_text().replace('ACCESSORY_ART_SIZE = 30.4.dp','ACCESSORY_ART_SIZE = 36.dp').replace('ACCESSORY_TITLE_SIZE = 13.sp','ACCESSORY_TITLE_SIZE = 14.sp')
+p.write_text(s)
+p=ui/'screens/SettingsSheet.kt'
+s=p.read_text().replace('internal val ICON_SIZE = 22.dp','internal val ICON_SIZE = 34.dp')
+s=s.replace('''internal fun SettingsPageTitle(text: String) {
+    Text(''','''internal fun SettingsPageTitle(text: String) {
+    Text(''').replace('''style = MaterialTheme.typography.displayLarge,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 20.dp''','''style = MaterialTheme.typography.headlineLarge,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 20.dp''')
+p.write_text(s)
+# Avoid using a collaborator's name, stats or verified flag in an artist header.
+p=Path('shared/src/jvmSharedMain/kotlin/com/music/wavr/data/spotify/SpotifyCatalog.kt')
+s=p.read_text().replace('val monthlyListeners: Long? = null,','''val related: List<SpotifyArtist> = emptyList(),
+    val verifiedProfile: Boolean = false,
+    val monthlyListeners: Long? = null,''',1)
+s=s.replace('monthlyListeners = artist?.obj("stats")','''verifiedProfile = artist?.obj("profile")?.bool("verified") == true,
+                    related = collect(artist?.obj("relatedContent")?.obj("relatedArtists") ?: artist?.obj("relatedArtists"))
+                        .artists.values.filter { it.id != artistId }.take(12),
+                    monthlyListeners = artist?.obj("stats")''',1)
+p.write_text(s)
+p=ui/'MainViewModel.kt'
+s=p.read_text().replace('playlistShelf("Featuring $title", page.featuring),','''playlistShelf("Featuring $title", page.featuring),
+                            page.related.takeIf { it.isNotEmpty() }?.let { artists ->
+                                HomeShelf("Similar artists", artists.map { related ->
+                                    ShelfItem(related.name, "Artist", related.imageUrl, null, SPOTIFY_ARTIST_PREFIX + related.id)
+                                })
+                            },''')
+s=s.replace('monthlyListenerCount = audience,','monthlyListenerCount = if (page.verifiedProfile) listOfNotNull("Verified artist", audience).joinToString(" · ") else audience,',1)
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text()
+i=s.index('onSectionItemClick = { item ->')
+s=s[:i]+s[i:].replace('type = BrowseType.ALBUM,','''type = when {
+                                                    id.startsWith("UC") || id.startsWith("spotify:artist:") -> BrowseType.ARTIST
+                                                    id.startsWith("spotify:playlist:") -> BrowseType.PLAYLIST
+                                                    else -> BrowseType.ALBUM
+                                                },''',1)
+p.write_text(s)
+p=ui/'screens/DetailScreen.kt'
+s=p.read_text().replace('SLEEVE_SHAPE = RoundedCornerShape(12.dp)','SLEEVE_SHAPE = RoundedCornerShape(22.dp)')
+s=s.replace('0.54f to Color.Transparent','0.59f to Color.Transparent')
+p.write_text(s)
+for p in res.parent.glob('layout/widget_media*.xml'):
+    s=p.read_text().replace('@drawable/wavr_widget_logo','@drawable/ic_launcher_silver_foreground')
+    s=re.sub(r'(@\+id/widget_logo"\s+android:layout_width=")[^"]+("\s+android:layout_height=")[^"]+',r'\g<1>26dp\g<2>20dp',s)
+    p.write_text(s)

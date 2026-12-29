@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <application
-        android:label="Wavr Dev"
-        android:usesCleartextTraffic="true"
+        android:label="WAVR Glass"
+        android:usesCleartextTraffic="false"
         tools:replace="android:label,android:usesCleartextTraffic" />
 </manifest>

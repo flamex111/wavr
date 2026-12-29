@@ -8,6 +8,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
+import com.music.wavr.ui.components.longPressMenuClickable
+import com.music.wavr.ui.player.DotArtworkImage
+import com.music.wavr.data.model.artworkAt
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
@@ -442,17 +448,30 @@ fun LibraryGridPage(
     val sortedShelf = shelf.pinnedFirst(pinnedPlaylists).sortedForLibrary(librarySort)
     BoxWithConstraints(modifier.fillMaxSize()) {
         val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val list = rememberSaveable { mutableStateOf(false) }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(grid.columns),
+            columns = GridCells.Fixed(if (list.value) 1 else grid.columns),
             state = gridState,
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
         ) {
+            item(key = "studio-view", span = { GridItemSpan(maxLineSpan) }) {
+                Row(Modifier.fillMaxWidth().studioPanel(24.dp).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(sortedShelf.items.size.toString(), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    androidx.compose.material3.TextButton(onClick = { list.value = false }, enabled = list.value) { Text("Grid") }
+                    androidx.compose.material3.TextButton(onClick = { list.value = true }, enabled = !list.value) { Text("List") }
+                }
+            }
             if (onNewPlaylist != null) {
                 item(key = "leading") {
-                    NewShelfCard(
+                    if (list.value) {
+                        androidx.compose.material3.OutlinedButton(onClick = onNewPlaylist, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(Res.string.new_playlist))
+                        }
+                    } else NewShelfCard(
                         icon = WavrIcons.Plus,
                         label = stringResource(Res.string.new_playlist),
                         subtitle = stringResource(Res.string.saved_to_youtube_music),
@@ -462,7 +481,19 @@ fun LibraryGridPage(
                 }
             }
             items(sortedShelf.items, key = { it.browseId ?: it.title }) { item ->
-                ShelfCard(
+                if (list.value) Row(
+                    Modifier.fillMaxWidth().studioPanel(18.dp)
+                        .longPressMenuClickable(onClick = { onItemClick(item) }, onLongClick = { onItemLongPress(item) }).padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DotArtworkImage(model = item.thumbnailUrl.artworkAt(240), contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.size(56.dp).studioPanel(12.dp))
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (item.subtitle.isNotBlank()) Text(item.subtitle, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                } else ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },
                     onLongPress = { onItemLongPress(item) },

@@ -5,6 +5,10 @@ adb shell am start -W -n "$pkg/com.music.wavr.MainActivity"
 sleep 15
 adb shell pidof "$pkg"
 adb shell am force-stop "$pkg"
+echo "<map/>" > /tmp/wavr-settings.xml
+adb shell run-as "$pkg" mkdir -p shared_prefs
+python3 -c 'import xml.etree.ElementTree as ET; p="/tmp/wavr-settings.xml"; tree=ET.parse(p); r=tree.getroot(); [r.remove(n) for n in r if n.get("name")=="onboarding_complete"]; ET.SubElement(r,"boolean",name="onboarding_complete",value="true"); tree.write(p)'
+adb shell -T run-as "$pkg" sh -c "'cat > shared_prefs/wavr_settings.xml'" < /tmp/wavr-settings.xml
 adb shell am start -W -n "$pkg/com.music.wavr.MainActivity" --ez wavr_demo true
 sleep 12
 for t in Start Search Library Create Home; do
