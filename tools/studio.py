@@ -222,3 +222,47 @@ for p in res.parent.glob('layout/widget_media*.xml'):
     s=p.read_text().replace('@drawable/wavr_widget_logo','@drawable/ic_launcher_silver_foreground')
     s=re.sub(r'(@\+id/widget_logo"\s+android:layout_width=")[^"]+("\s+android:layout_height=")[^"]+',r'\g<1>26dp\g<2>20dp',s)
     p.write_text(s)
+
+# Restore live personalised shelves suppressed by an older distribution patch.
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('onTopPickClick != null && false &&', 'onTopPickClick != null &&')
+s=s.replace('index == 1 && onMoodClick != null && false', 'index == 1 && onMoodClick != null')
+s=s.replace('displayTitle.uppercase()', 'displayTitle').replace('MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp)', 'MaterialTheme.typography.titleLarge')
+s=s.replace('0xFFD6C39A','0xFFD7E1EC').replace('0xFF1B1812','0xFF191C22')
+p.write_text(s)
+p=shared/'screens/LibraryScreen.kt'
+s=p.read_text()
+i=s.index('item(key = "wavr-grid") { WavrTileGrid(shown, wavrCols) }')
+s=s[:i]+'''item(key = "studio-layout") {
+                    Row(Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Your library", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { studioList.value = !studioList.value }) {
+                            Text(if (studioList.value) "Show grid" else "Show list")
+                        }
+                    }
+                }
+                if (studioList.value) {
+                    items(shown) { tile ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 4.dp)
+                            .studioPanel(18.dp).clickable { tile.onClick() }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(54.dp).studioPanel(12.dp), contentAlignment = Alignment.Center) {
+                                if (tile.art != null) coil3.compose.AsyncImage(model = tile.art, contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                else if (tile.icon != null) androidx.compose.material3.Icon(tile.icon, null, tint = MaterialTheme.colorScheme.primary)
+                                else Text(tile.glyph ?: tile.title.take(1))
+                            }
+                            Text(tile.title, modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
+                                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    items(shown.chunked(wavrCols)) { chunk -> WavrTileGrid(chunk, wavrCols) }
+                }
+                '''+s[i+len('item(key = "wavr-grid") { WavrTileGrid(shown, wavrCols) }'):]
+s=s.replace('    var wavrSort by','    val studioList = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }\n    var wavrSort by',1)
+s=s.replace('0xFFD6C39A','0xFFD7E1EC').replace('0xFF1B1812','0xFF191C22').replace('RoundedCornerShape(6.dp)','RoundedCornerShape(16.dp)')
+s=s.replace('if (t.art == null) Box(', 'Box(').replace('if (t.art == null) Text(', 'Text(').replace('startY = 120f,','startY = 0f,')
+assert 'val studioList =' in s
+p.write_text(s)
