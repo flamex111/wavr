@@ -207,7 +207,7 @@ fun SpotifyLoginScreen(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Image(
-                    painter = painterResource(R.drawable.wavr_icon_round),
+                    painter = painterResource(R.drawable.wavr_logo_round),
                     contentDescription = "wavr",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(96.dp).clip(CircleShape),

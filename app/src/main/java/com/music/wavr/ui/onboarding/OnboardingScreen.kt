@@ -435,7 +435,7 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
             // Local badge resource, first frame (1.11.55): the raw
             // GitHub URL left a plain ring whenever it had not loaded.
             Image(
-                painter = painterResource(R.drawable.wavr_icon_round),
+                painter = painterResource(R.drawable.wavr_logo_round),
                 contentDescription = "wavr",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
@@ -949,7 +949,7 @@ private const val PAGE_READY = 2
 @Composable
 private fun WavrBadge(size: Dp) {
     Image(
-        painter = painterResource(R.drawable.wavr_icon_round),
+        painter = painterResource(R.drawable.wavr_logo_round),
         contentDescription = "wavr",
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(size).clip(CircleShape)
