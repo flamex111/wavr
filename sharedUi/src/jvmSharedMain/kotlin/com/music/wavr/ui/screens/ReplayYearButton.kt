@@ -139,7 +139,7 @@ fun ReplayYearButton(
                     if (newYear && remember { isNewYearWindow() }) {
                         // New Year: deep gold instead of the Christmas red.
                         Brush.horizontalGradient(
-                            listOf(Color(0xFF8A6408), Color(0xFFB8860B), Color(0xFFD4AF37)),
+                            listOf(Color(0xFF54687C), Color(0xFF8FA8BC), Color(0xFFE8F1F8)),
                         )
                     } else {
                         Brush.horizontalGradient(
@@ -152,7 +152,7 @@ fun ReplayYearButton(
             )
             .then(
                 if (festive && remember { isHolidaySeason() }) {
-                    Modifier.border(1.dp, Color(0xFFD4AF37).copy(alpha = 0.8f), RoundedCornerShape(height / 2))
+                    Modifier.border(1.dp, Color(0xFFC9D6E2).copy(alpha = 0.8f), RoundedCornerShape(height / 2))
                 } else {
                     Modifier
                 },

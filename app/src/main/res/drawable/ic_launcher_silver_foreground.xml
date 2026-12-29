@@ -1,4 +1,3 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@drawable/ic_launcher_silver" />
-    <item android:drawable="@drawable/ic_launcher_winter" />
 </layer-list>

@@ -300,7 +300,7 @@ private fun TopPickCard(
                         1.dp,
                         Brush.linearGradient(
                             listOf(
-                                Color(0xFFD4AF37).copy(alpha = 0.55f),
+                                Color(0xFFC9D6E2).copy(alpha = 0.55f),
                                 Color(0xFFC62828).copy(alpha = 0.28f),
                                 Color.White.copy(alpha = 0.10f),
                             ),

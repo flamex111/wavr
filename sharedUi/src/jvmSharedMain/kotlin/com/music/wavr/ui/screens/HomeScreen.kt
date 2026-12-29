@@ -263,7 +263,7 @@ fun HomeScreen(
             },
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear, onSantaCapTap = capTap, newYear = newYear, festive = holiday) }
+                item { HomeTitle(title, replayYear, onSantaCapTap = null, newYear = false, festive = false) }
             }
             item(key = "home-sections") {
                 Row(
@@ -275,7 +275,7 @@ fun HomeScreen(
                 ) {
                     listOf("All", "Music", "Podcasts", "Audiobooks").forEach { section ->
                         val active = homeSection == section
-                        val gold = Color(0xFFD4AF37)
+                        val gold = Color(0xFFE8F1F8)
                         Text(
                             text = section,
                             style = MaterialTheme.typography.labelLarge,
@@ -320,12 +320,12 @@ fun HomeScreen(
                             if (!newYear) add("Party" to "party hits")
                         }
                         topics.forEach { (label, query) ->
-                            // Premium glass pills in wavr black-gold: a soft
-                            // top-light gradient, a hairline gold rim in
-                            // season, and the tapped topic stays lit gold so
+                            // Premium glass pills in wavr obsidian ice-silver: a soft
+                            // top-light gradient, a hairline ice rim in
+                            // season, and the tapped topic stays lit ice-white so
                             // it is clear what is playing. Christmas wears a
-                            // deep-red-to-gold gradient, never flat red.
-                            val gold = Color(0xFFD4AF37)
+                            // deep ice-blue gradient, never flat red.
+                            val gold = Color(0xFFE8F1F8)
                             val christmas = label == "Christmas"
                             val partyGold = newYear && label == "Party"
                             val selected = selectedTopic == label
@@ -338,7 +338,7 @@ fun HomeScreen(
                                 text = if (christmas || partyGold) "✦  $label" else label,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = when {
-                                    christmas -> Color(0xFFFFF6E0)
+                                    christmas -> Color(0xFFF4FAFF)
                                     partyGold -> Color.Black
                                     selected -> Color.Black
                                     else -> MaterialTheme.colorScheme.onBackground
@@ -349,13 +349,13 @@ fun HomeScreen(
                                     .background(
                                         brush = when {
                                             christmas -> Brush.horizontalGradient(
-                                                listOf(Color(0xFF8E1414), Color(0xFFC62828), Color(0xFFB8860B)),
+                                                listOf(Color(0xFF0E2A3F), Color(0xFF1D4E6B), Color(0xFF8FA8BC)),
                                             )
                                             partyGold -> Brush.horizontalGradient(
-                                                listOf(Color(0xFFF3D98B), gold, Color(0xFFB8860B)),
+                                                listOf(Color(0xFFFFFFFF), gold, Color(0xFF8FA8BC)),
                                             )
                                             selected -> Brush.horizontalGradient(
-                                                listOf(Color(0xFFF3D98B), gold, Color(0xFFB8860B)),
+                                                listOf(Color(0xFFFFFFFF), gold, Color(0xFF8FA8BC)),
                                             )
                                             else -> Brush.verticalGradient(
                                                 listOf(
@@ -736,15 +736,15 @@ private fun HomeTitle(
                 modifier = Modifier
                     .then(
                         if (capTap != null) {
-                            // A warm candle-gold halo behind the wordmark in
+                            // A cool ice halo behind the wordmark in
                             // season, so the cap sits in light, not on flat
                             // black the way BitChord's does.
                             Modifier.drawBehind {
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color(0xFFD4AF37).copy(alpha = 0.30f),
-                                            if (newYear) Color(0xFFD4AF37).copy(alpha = 0.12f) else Color(0xFFC62828).copy(alpha = 0.10f),
+                                            Color(0xFFC9D6E2).copy(alpha = 0.30f),
+                                            if (newYear) Color(0xFFC9D6E2).copy(alpha = 0.12f) else Color(0xFF1D4E6B).copy(alpha = 0.14f),
                                             Color.Transparent,
                                         ),
                                         center = Offset(size.width * 0.42f, size.height * 0.55f),
@@ -775,7 +775,7 @@ private fun HomeTitle(
                 Icon(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = if (capTap != null) Color(0xFFF6E3AC) else MaterialTheme.colorScheme.onBackground,
+                    tint = Color(0xFFE8F1F8),
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (capTap != null) {
@@ -804,6 +804,18 @@ private fun HomeTitle(
                 ReplayYearButton(replayYear, height = logoHeight * 0.68f, festive = festive, newYear = newYear)
             }
         }
+        Text(
+            text = "Your sound. Your universe.",
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF4FAFF),
+            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+        )
+        Text(
+            text = "FEEL EVERY FREQUENCY",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFC9D6E2).copy(alpha = 0.75f),
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
         }

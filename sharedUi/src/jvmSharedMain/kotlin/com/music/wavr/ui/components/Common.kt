@@ -170,16 +170,16 @@ val FLOATING_BAR_MAX_WIDTH = 440.dp
  */
 val SHELF_CARD_WIDTH = 168.dp
 
-/** Champagne, the accent the premium black-and-gold surfaces are rimmed in. */
-val WavrChampagne = Color(0xFFD6C39A)
+/** Ice silver, the accent the premium obsidian-glass surfaces are rimmed in. */
+val WavrChampagne = Color(0xFFC9D6E2)
 
-/** The deeper gold of the wordmark's festive trim, for filled accents. */
-val WavrGold = Color(0xFFD4AF37)
+/** Bright ice white for filled accents. */
+val WavrGold = Color(0xFFE8F1F8)
 
 /**
  * Premium glass for a card or field that sits on the page: a soft cinematic
  * shadow, a top-lit translucent wash (white on dark, ink on light so it
- * still reads), and a hairline rim that fades from white through champagne.
+ * still reads), and a hairline rim that fades from white through ice silver.
  * Visual only — the caller keeps its own size, content and clicks.
  */
 @Composable
