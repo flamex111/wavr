@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,6 +60,7 @@ import com.music.wavr.data.settings.AppSettings
 import com.music.wavr.data.settings.PlayerTheme
 import com.music.wavr.ui.icons.WavrIcons
 import com.music.wavr.ui.player.DotLabel
+import com.music.wavr.ui.theme.WavrGlass
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.haptics.rememberHaptics
 import dev.chrisbanes.haze.HazeState
@@ -135,7 +137,7 @@ internal val TAB_ICON_SIZE = 28.dp
 /** A tab's label: Apple's 10pt, letter-spaced as SF Pro Text sets it. */
 @Composable
 internal fun tabLabelStyle(): TextStyle =
-    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.5.sp)
+    MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 0.6.sp)
 
 /**
  * The spring the selection indicator and the tab glyphs both travel on.
@@ -225,7 +227,11 @@ fun FloatingBottomBar(
                             .clip(CircleShape)
                             .then(
                                 when {
-                                    isPlus -> Modifier.background(Color(0xFFF3E9D2))
+                                    isPlus -> Modifier.background(
+                                        Brush.linearGradient(
+                                            listOf(Color(0xFFEEF3F8), Color(0xFFC9D6E2), Color(0xFF8FA5B8)),
+                                        ),
+                                    )
                                     useGlass && !reduceDynamicBlur ->
                                         Modifier.liquidGlass(shape = CircleShape)
                                     else -> Modifier.background(
@@ -233,7 +239,7 @@ fun FloatingBottomBar(
                                     )
                                 },
                             )
-                            .border(0.5.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .border(WavrGlass.edgeWidth, WavrGlass.edge, CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -357,7 +363,19 @@ fun FloatingBottomBar(
                         scaleY = 1f - lag * STRETCH * SQUASH
                     }
                     .clip(pillShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    // Ice lift with a lit rim, not a flat primary wash:
+                    // the travelling pill is a smaller slab of the same
+                    // glass, brightest along its top edge.
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xFFDCE9F4).copy(alpha = 0.26f),
+                                Color(0xFF8FA5B8).copy(alpha = 0.14f),
+                            ),
+                        ),
+                        pillShape,
+                    )
+                    .border(WavrGlass.edgeWidth, WavrGlass.edge, pillShape),
             )
         }
 
@@ -422,7 +440,7 @@ fun FloatingBottomBar(
                     selected = index == selectedIndex,
                     glassSpec = glassSpec,
                     selectedTint = adaptiveTint,
-                    unselectedTint = adaptiveTint?.copy(alpha = 0.65f),
+                    unselectedTint = adaptiveTint?.copy(alpha = 0.58f),
                     onClick = { onTabSelected(index) },
                     onActiveTabTap = onActiveTabTap,
                     modifier = Modifier.weight(1f),

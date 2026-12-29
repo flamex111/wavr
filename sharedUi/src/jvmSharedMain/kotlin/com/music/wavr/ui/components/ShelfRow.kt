@@ -11,7 +11,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * What a sideways shelf is wrapped in, on top of the row itself.
@@ -49,7 +51,9 @@ fun ShelfRow(
 ) {
     LocalShelfRowChrome.current.Wrap(state) {
         LazyRow(
-            modifier = modifier,
+            // A little vertical room, so a card's shadow and glass rim
+            // are not sheared off by the row's own bounds.
+            modifier = modifier.padding(vertical = 4.dp),
             state = state,
             contentPadding = contentPadding,
             horizontalArrangement = horizontalArrangement,

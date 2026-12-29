@@ -114,6 +114,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 
 /**
  * The left and right inset every page's content sits at — the artist page's
@@ -129,8 +131,8 @@ val PAGE_GUTTER = 16.dp
  */
 val BAR_GUTTER = PAGE_GUTTER
 
-/** Where a divider under a track row starts: clear of the 52dp of artwork. */
-val ROW_DIVIDER_INSET = PAGE_GUTTER + 68.dp
+/** Where a divider under a track row starts: clear of the 56dp of artwork. */
+val ROW_DIVIDER_INSET = PAGE_GUTTER + 70.dp
 
 /**
  * A numbered row's track-number column, the number centred in it: room for
@@ -166,7 +168,49 @@ val FLOATING_BAR_MAX_WIDTH = 440.dp
  * Sized so a phone-width row shows two cards whole with the edge of a third
  * showing: enough to say the row scrolls without a card being half a card.
  */
-val SHELF_CARD_WIDTH = 150.dp
+val SHELF_CARD_WIDTH = 168.dp
+
+/** Champagne, the accent the premium black-and-gold surfaces are rimmed in. */
+val WavrChampagne = Color(0xFFD6C39A)
+
+/** The deeper gold of the wordmark's festive trim, for filled accents. */
+val WavrGold = Color(0xFFD4AF37)
+
+/**
+ * Premium glass for a card or field that sits on the page: a soft cinematic
+ * shadow, a top-lit translucent wash (white on dark, ink on light so it
+ * still reads), and a hairline rim that fades from white through champagne.
+ * Visual only — the caller keeps its own size, content and clicks.
+ */
+@Composable
+fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
+    val tint = if (isSystemInDarkTheme()) Color.White else Color.Black
+    return this
+        .shadow(
+            elevation = 18.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.35f),
+            spotColor = Color.Black.copy(alpha = 0.35f),
+        )
+        .clip(shape)
+        .background(
+            Brush.verticalGradient(
+                listOf(tint.copy(alpha = 0.14f), tint.copy(alpha = 0.05f)),
+            ),
+        )
+        .border(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.28f),
+                    WavrChampagne.copy(alpha = 0.20f),
+                    Color.White.copy(alpha = 0.06f),
+                ),
+            ),
+            shape = shape,
+        )
+}
 
 /**
  * A track's thumbnail box at [height]: square for a song, 16:9 at the same
@@ -224,10 +268,10 @@ data class LibraryGridSpec(val columns: Int, val cardWidth: Dp)
  * to `GridCells.Adaptive`, so a cover on a "Show all" page is the same size as
  * the same cover on those pages rather than noticeably smaller.
  */
-private val LIBRARY_GRID_MIN_CARD_WIDTH = 140.dp
+private val LIBRARY_GRID_MIN_CARD_WIDTH = 152.dp
 
 /** Gap between cards in a library grid, in both directions. */
-val LIBRARY_GRID_SPACING = 12.dp
+val LIBRARY_GRID_SPACING = 14.dp
 
 private const val LIBRARY_GRID_MIN_COLUMNS = 2
 
@@ -530,7 +574,7 @@ private fun SongRowContent(
                 liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
             )
             .contextClick(onMore ?: onLongPress)
-            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (trackNumber != null) {
@@ -538,7 +582,7 @@ private fun SongRowContent(
             // [TRACK_NUMBER_WIDTH]). Same height as the artwork, so rows stay
             // level.
             Box(
-                Modifier.width(TRACK_NUMBER_WIDTH).height(52.dp),
+                Modifier.width(TRACK_NUMBER_WIDTH).height(56.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (searchPlayingStyle && isCurrent && isPlaying) {
@@ -560,15 +604,15 @@ private fun SongRowContent(
                 }
             }
         } else {
-            Box(Modifier.trackArtSize(52.dp, song.isVideo)) {
+            Box(Modifier.trackArtSize(56.dp, song.isVideo)) {
                 DotArtworkImage(
                     model = com.music.wavr.ui.player.rememberRemoteArtworkUrl(song)?.artworkAt(ROW_ART_PX),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .matchParentSize()
-                        .clip(RoundedCornerShape(8.dp))
-                        .thumbnailBorder(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .thumbnailBorder(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 )
                 if (starting) {

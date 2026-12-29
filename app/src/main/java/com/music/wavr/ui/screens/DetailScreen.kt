@@ -180,7 +180,6 @@ import com.music.wavr.ui.components.lightweightLiquidGlass
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.components.detailSkeleton
 import com.music.wavr.ui.components.topBarContentPadding
-import com.music.wavr.ui.components.trackColumnWidth
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.ui.icons.WavrIcons
@@ -193,11 +192,10 @@ import kotlin.math.roundToInt
 import java.util.Locale
 
 private const val MAX_ARTIST_SONGS = 20
-private const val SONGS_PER_COLUMN = 4
 private const val ARTIST_ROW_MAX_ITEMS = 5
 
 /** The artist photo, very slightly taller than it is wide. */
-private const val ARTIST_PHOTO_RATIO = 0.95f
+private const val ARTIST_PHOTO_RATIO = 0.80f
 
 /** The framed sleeve on a release page, as a fraction of the page width. */
 private const val SLEEVE_FRACTION = 0.76f
@@ -205,7 +203,7 @@ private const val SLEEVE_FRACTION = 0.76f
 /** ...and of its height, so a landscape window still shows the title under it. */
 private const val SLEEVE_MAX_HEIGHT = 0.5f
 
-private val SLEEVE_SHAPE = RoundedCornerShape(12.dp)
+private val SLEEVE_SHAPE = RoundedCornerShape(16.dp)
 private val SLEEVE_SHADOW = 18.dp
 
 /**
@@ -265,10 +263,10 @@ private val ARTIST_PLAY_BUTTON = 70.dp
 /** A larger share of a smaller circle than the release headers' 0.44. */
 private const val ARTIST_PLAY_ICON_SCALE = 0.56f
 private val ARTIST_SIDE_BUTTON = 52.dp
-private val ARTIST_ACTION_GAP = 24.dp
+private val ARTIST_ACTION_GAP = 14.dp
 
 /** The title logo's widest share of the page, and tallest share of the photo. */
-private const val ARTIST_LOGO_WIDTH = 0.82f
+private const val ARTIST_LOGO_WIDTH = 0.72f
 
 /** The signature closing the About section. */
 private val ABOUT_LOGO_HEIGHT = 56.dp
@@ -651,7 +649,7 @@ fun DetailScreen(
                 // Capping against the window's own height is what keeps the ratio's
                 // math honest once the width it's fed is no longer guaranteed to be
                 // the narrow one it was written for.
-                val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.6f)
+                val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.66f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 // A folder's grid view: the same column count the Library's
@@ -851,6 +849,11 @@ fun DetailScreen(
             val topRelease = if (isArtist) page.sections.topRelease() else null
             if (topRelease != null) {
                 item(key = "top-release") {
+                    SectionHeading(
+                        title = "Artist Pick",
+                        palette = palette,
+                        horizontalPadding = ARTIST_CONTENT_GUTTER,
+                    )
                     TopReleaseCard(
                         item = topRelease,
                         palette = palette,
@@ -872,8 +875,7 @@ fun DetailScreen(
             // than sitting between the action row and the songs.
             // The artist's counts close it, under the text, so a page whose blurb is
             // empty still gets the section for them.
-            val hasStats = isArtist &&
-                (page.subscriberCountText != null || page.monthlyListenerCount != null)
+            val hasStats = isArtist && page.subscriberCountText != null
             // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
             val aboutSignature = if (isArtist && appleArt?.logoUrl != null) signature else null
             val showAbout = (!description.isNullOrBlank() &&
@@ -894,7 +896,7 @@ fun DetailScreen(
                             {
                                 ArtistStatsRow(
                                     subscriberCountText = page.subscriberCountText,
-                                    monthlyListenerCount = page.monthlyListenerCount,
+                                    monthlyListenerCount = null,
                                     palette = palette,
                                 )
                             }
@@ -936,42 +938,45 @@ fun DetailScreen(
                         onSongSwipe = onSongSwipe,
                     )
                 } else if (isArtist) {
-                    // An artist's full song list would bury the album shelves, so
-                    // it pages sideways four at a time and stops at twenty.
+                    // Popular: the artist's best-known tracks as one numbered
+                    // list, five standing and the rest behind See more — the
+                    // full list would bury the album shelves below it.
                     item {
                         val top = state.data.take(MAX_ARTIST_SONGS)
                         val isCurrentRow = playingRowMatcher(top, currentSong)
+                        var popularExpanded by remember(page.browseId) { mutableStateOf(false) }
+                        val shown = if (popularExpanded) top else top.take(5)
                         SectionHeading(
-                            title = stringResource(R.string.top_songs),
+                            title = "Popular",
                             palette = palette,
                             horizontalPadding = ARTIST_CONTENT_GUTTER,
                         )
-                        BoxWithConstraints {
-                            val columnWidth = trackColumnWidth(maxWidth)
-                            val topSongsState = rememberLazyListState()
-                            LazyRow(
-                                state = topSongsState,
-                                contentPadding = PaddingValues(horizontal = ARTIST_CONTENT_GUTTER),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                flingBehavior = rememberSnapFlingBehavior(lazyListState = topSongsState),
-                            ) {
-                                items(top.chunked(SONGS_PER_COLUMN)) { column ->
-                                    Column(Modifier.width(columnWidth)) {
-                                        column.forEach { song ->
-                                            CompactSongRow(
-                                                song = song,
-                                                palette = palette,
-                                                onClick = { onSongClick(top, top.indexOf(song)) },
-                                                onLongPress = { onSongLongPress(song) },
-                                                downloadedTint = downloadedTint,
-                                                isCurrent = isCurrentRow(song),
-                                                isPlaying = isCurrentRow(song) && isPlaying,
-                                            )
-                                        }
-                                    }
-                                }
+                        Column(Modifier.padding(horizontal = ARTIST_CONTENT_GUTTER)) {
+                            shown.forEachIndexed { position, song ->
+                                CompactSongRow(
+                                    song = song,
+                                    palette = palette,
+                                    rank = position + 1,
+                                    onClick = { onSongClick(top, position) },
+                                    onLongPress = { onSongLongPress(song) },
+                                    downloadedTint = downloadedTint,
+                                    isCurrent = isCurrentRow(song),
+                                    isPlaying = isCurrentRow(song) && isPlaying,
+                                )
+                            }
+                            if (top.size > 5) {
+                                Text(
+                                    text = if (popularExpanded) "See less" else "See more",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.onBackgroundVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { popularExpanded = !popularExpanded }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                )
                             }
                         }
+                        Spacer(Modifier.height(10.dp))
                     }
                 } else {
                     // Every row on an album carries the same sleeve, which is
@@ -1319,7 +1324,10 @@ private fun ReleaseHeader(
         Spacer(Modifier.height(20.dp))
         Text(
             text = titleOverride ?: page.title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.5).sp,
+            ),
             color = palette.onBackground,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -1331,10 +1339,10 @@ private fun ReleaseHeader(
             Text(
                 text = credit,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Normal,
+                    fontWeight = FontWeight.SemiBold,
                     fontSize = 19.sp,
                 ),
-                color = palette.onBackgroundVariant,
+                color = palette.accent,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1355,7 +1363,7 @@ private fun ReleaseHeader(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = meta,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
                 color = palette.onBackgroundVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -1678,8 +1686,10 @@ private fun ArtistHeader(
             val sizeFactor = if (isSignature) SIGNATURE_SCALE else 1f
             val maxLogoHeight = artHeight * ARTIST_LOGO_MAX_HEIGHT * sizeFactor
             Column(
-                modifier = Modifier.align(Alignment.BottomCenter),
-                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = HEADER_GUTTER, end = HEADER_GUTTER),
+                horizontalAlignment = Alignment.Start,
             ) {
             AsyncImage(
                 model = request,
@@ -1714,26 +1724,51 @@ private fun ArtistHeader(
                 SignedByCaption(
                     name = page.title,
                     palette = palette,
-                    modifier = Modifier.padding(horizontal = HEADER_GUTTER).padding(bottom = 20.dp),
+                    textAlign = TextAlign.Start,
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
+            if (logoShown) ArtistListenersLine(page = page, palette = palette)
             }
         }
-        if (!logoShown) Text(
-            text = page.title,
-            style = MaterialTheme.typography.displayLarge,
-            color = palette.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                // Bottom is half the top inset — the stats pills (or, absent
-                // those, the action row) sit closer under the name than the
-                // name sits under the artwork.
-                .padding(start = HEADER_GUTTER, end = HEADER_GUTTER, top = 14.dp, bottom = 7.dp),
-        )
+        if (!logoShown) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = HEADER_GUTTER, end = HEADER_GUTTER, top = 14.dp),
+                horizontalAlignment = Alignment.Start,
+            ) {
+                Text(
+                    text = page.title,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontSize = 54.sp,
+                        lineHeight = 56.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-1).sp,
+                    ),
+                    color = palette.onBackground,
+                    textAlign = TextAlign.Start,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                ArtistListenersLine(page = page, palette = palette)
+            }
+        }
     }
+}
+
+/** "1.2M monthly listeners" under the artist's name, where the page knows it. */
+@Composable
+private fun ArtistListenersLine(page: DetailPage, palette: ArtworkPalette) {
+    val listeners = page.monthlyListenerCount ?: return
+    Text(
+        text = stringResource(R.string.monthly_listeners, listeners.substringBefore(' ')),
+        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+        color = palette.onBackground.copy(alpha = 0.85f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+    )
 }
 
 /**
@@ -1830,11 +1865,24 @@ private fun PageBackground(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            0.45f to Color.Transparent,
-                            0.65f to palette.wash.copy(alpha = 0.30f),
-                            0.82f to palette.wash.copy(alpha = 0.72f),
-                            0.94f to palette.wash.copy(alpha = 0.95f),
+                            0.00f to Color.Black.copy(alpha = 0.28f),
+                            0.18f to Color.Transparent,
+                            0.42f to Color.Transparent,
+                            0.62f to palette.wash.copy(alpha = 0.38f),
+                            0.80f to palette.wash.copy(alpha = 0.78f),
+                            0.93f to palette.wash.copy(alpha = 0.96f),
                             1.00f to palette.wash,
+                        ),
+                    ),
+            )
+            // A left vignette under the name, so pale artwork still carries it.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.horizontalGradient(
+                            0.00f to Color.Black.copy(alpha = 0.32f),
+                            0.55f to Color.Transparent,
                         ),
                     ),
             )
@@ -1889,9 +1937,44 @@ private fun ActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HEADER_GUTTER),
-        horizontalArrangement = Arrangement.spacedBy(ARTIST_ACTION_GAP, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(ARTIST_ACTION_GAP),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Follow is the subscribe toggle, named as listeners expect it here.
+        val followHaptics = rememberHaptics()
+        val following = subscription?.subscribed == true
+        Row(
+            modifier = Modifier
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+                .liquidGlassRim(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                .alpha(if (subscription != null) 1f else DISABLED_ACTION_ALPHA)
+                .clickable(enabled = subscription != null) {
+                    followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
+                    onToggleSubscription?.invoke()
+                }
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (following) "Following" else "Follow",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
         CircleIconButton(
             icon = WavrIcons.Shuffle,
             contentDescription = stringResource(R.string.shuffle),
@@ -1906,26 +1989,6 @@ private fun ActionRow(
             iconScale = ARTIST_PLAY_ICON_SCALE,
             containerColor = playColor ?: Color.White,
         )
-
-        if (subscription != null) {
-            CircleIconButton(
-                icon = if (subscription.subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                contentDescription = stringResource(
-                    if (subscription.subscribed) R.string.unsubscribe else R.string.subscribe,
-                ),
-                onClick = { onToggleSubscription?.invoke() },
-                haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
-                size = ARTIST_SIDE_BUTTON,
-            )
-        } else {
-            CircleIconButton(
-                icon = Icons.Rounded.StarBorder,
-                contentDescription = stringResource(R.string.subscribe),
-                onClick = {},
-                size = ARTIST_SIDE_BUTTON,
-                enabled = false,
-            )
-        }
     }
     Spacer(Modifier.height(bottomSpace))
 }
@@ -2244,7 +2307,7 @@ private fun AboutSection(
     Column {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
             color = palette.onBackground,
             modifier = Modifier.padding(
                 start = horizontalPadding,
@@ -2306,7 +2369,10 @@ private fun SectionHeading(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = (-0.4).sp,
+            ),
             color = palette.onBackground,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -2332,6 +2398,8 @@ private fun CompactSongRow(
     palette: ArtworkPalette,
     onClick: () -> Unit,
     onLongPress: () -> Unit,
+    /** The Popular list's number; null draws no number. */
+    rank: Int? = null,
     downloadedTint: Color? = null,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
@@ -2343,6 +2411,16 @@ private fun CompactSongRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (rank != null) {
+            Text(
+                text = rank.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isCurrent) palette.accent else palette.onBackgroundVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(28.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
         Box(Modifier.trackArtSize(48.dp, song.isVideo)) {
             DotArtworkImage(
                 model = song.artworkAt(ROW_ART_PX),
@@ -2657,14 +2735,14 @@ private fun SectionCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .thumbnailBorder(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .thumbnailBorder(RoundedCornerShape(12.dp))
                 .background(palette.elevated),
         )
         Spacer(Modifier.height(8.dp))
         Text(
             text = item.title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = palette.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

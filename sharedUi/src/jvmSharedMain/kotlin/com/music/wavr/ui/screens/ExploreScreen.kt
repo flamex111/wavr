@@ -3,6 +3,8 @@ package com.music.wavr.ui.screens
 import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,7 +88,10 @@ fun ExploreScreen(
                     item {
                         Text(
                             text = stringResource(Res.string.explore),
-                            style = MaterialTheme.typography.displayLarge,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                            ),
                             color = MaterialTheme.colorScheme.onBackground,
                             // 14dp under the title, the same gap Library leaves
                             // above its first card (8dp title + 6dp Replay row).
@@ -94,7 +99,7 @@ fun ExploreScreen(
                                 start = PAGE_GUTTER,
                                 end = PAGE_GUTTER,
                                 top = 8.dp,
-                                bottom = 14.dp,
+                                bottom = 18.dp,
                             ),
                         )
                     }
@@ -155,6 +160,7 @@ private fun MoodGenreCard(
         modifier = modifier
             .aspectRatio(MOOD_CARD_ASPECT)
             .clip(MOOD_CARD_SHAPE)
+            .border(1.dp, Color.White.copy(alpha = 0.14f), MOOD_CARD_SHAPE)
             .clickable(onClick = onClick),
     )
 }
@@ -171,7 +177,7 @@ private fun MoodGenreCard(
 fun MoodGenreSleeve(
     item: MoodGenre,
     modifier: Modifier = Modifier,
-    titleStyle: TextStyle = MaterialTheme.typography.titleMedium,
+    titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
 ) {
     val tone = remember(item.stripeColor, item.title) { moodTone(item) }
     Box(modifier = modifier.background(tone.stripe)) {
@@ -197,7 +203,13 @@ fun MoodGenreSleeve(
         Box(
             Modifier
                 .matchParentSize()
-                .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = .24f), .62f to Color.Transparent)),
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = .42f),
+                        .55f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = .30f),
+                    ),
+                ),
         )
         Text(
             text = item.title,
@@ -210,7 +222,7 @@ fun MoodGenreSleeve(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
 }
@@ -263,15 +275,15 @@ private fun fallbackMoodColor(title: String): Color = when ((title.hashCode() an
 }
 
 /** Gap between mood cards, in both directions. */
-private val MOOD_SPACING = 12.dp
+private val MOOD_SPACING = 14.dp
 
-private val MOOD_CARD_SHAPE = RoundedCornerShape(18.dp)
+private val MOOD_CARD_SHAPE = RoundedCornerShape(24.dp)
 
 /** Width over height; a two-column phone row lands at about 100dp tall. */
-const val MOOD_CARD_ASPECT = 1.72f
+const val MOOD_CARD_ASPECT = 1.58f
 
 /** How much of the card the solid stripe covers before the artwork starts. */
-private const val MOOD_STRIPE_FRACTION = .28f
+private const val MOOD_STRIPE_FRACTION = .22f
 
 /**
  * The narrowest a mood card is let get before the row drops a column.
@@ -324,11 +336,19 @@ fun MoodGenrePlaylistsScreen(
         item {
             Text(
                 text = title,
-                style = MaterialTheme.typography.displayLarge,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                ),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+                modifier = Modifier.padding(
+                    start = PAGE_GUTTER,
+                    end = PAGE_GUTTER,
+                    top = 8.dp,
+                    bottom = 18.dp,
+                ),
             )
         }
         when (state) {

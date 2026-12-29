@@ -35,9 +35,9 @@ val AccentRed = Color(0xFFFA2D48)
 val WavrShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(36.dp),
 )
 
 /**
@@ -62,6 +62,32 @@ val WavrIvory = WavrSilverWhite
 val WavrRoyalGold = WavrIce
 val WavrRoyalGoldBright = WavrIceBright
 
+// Premium glass tokens: one ice-silver material for the floating mini
+// player, the nav pills and the onboarding sheet, so the three read as
+// cut from the same sheet. Kept outside the colour schemes below —
+// glass sits over artwork, not over the theme surface, so its tint and
+// rim are fixed values rather than scheme roles.
+object WavrGlass {
+    /** Frost ink for glyphs and labels sitting on dark glass. */
+    val contentDark = Color(0xFFF2F7FC)
+    /** Ink for glyphs and labels sitting on light glass. */
+    val contentLight = Color(0xFF0B1118)
+    /** Dark glass body: blue-black, never neutral grey. */
+    val tintDark = Color(0xFF0B1118)
+    /** Light glass body: cold mist white. */
+    val tintLight = Color(0xFFF4F8FC)
+    /** The lit rim along a glass edge. */
+    val edge = Color(0xFFDCE9F4).copy(alpha = 0.22f)
+    val edgeWidth = 0.75.dp
+    /** Selected-tab lift inside dark glass: ice, a step brighter than the bar. */
+    val indicatorDark = Color(0xFFC9D6E2).copy(alpha = 0.20f)
+    /** Selected-tab lift inside light glass. */
+    val indicatorLight = Color.White.copy(alpha = 0.55f)
+    /** Onboarding / login sheet body, translucent over the scene behind it. */
+    val sheet = Color(0xFF0D131B)
+    val sheetEdge = Color(0xFFC9D6E2).copy(alpha = 0.24f)
+}
+
 private val DarkColors = darkColorScheme(
     primary = WavrIceBright,
     onPrimary = WavrObsidian,
@@ -81,12 +107,12 @@ private val DarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFD9D2),
     background = WavrObsidian,
     onBackground = WavrDoomWhite,
-    surface = Color(0xFF101317),
+    surface = Color(0xFF0D1219),
     onSurface = WavrDoomWhite,
-    surfaceVariant = Color(0xFF1A2027),
+    surfaceVariant = Color(0xFF18212C),
     onSurfaceVariant = Color(0xFF9AA9B8),
-    outline = Color(0xFF39434E),
-    outlineVariant = Color(0xFF242C34),
+    outline = Color(0xFF3D4B5C),
+    outlineVariant = Color(0xFF232E3A),
     inverseSurface = WavrSilverWhite,
     inverseOnSurface = WavrObsidian,
     inversePrimary = Color(0xFF4A6076),

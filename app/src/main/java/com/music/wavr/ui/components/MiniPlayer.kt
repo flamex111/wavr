@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.music.wavr.data.model.ROW_ART_PX
@@ -67,6 +68,8 @@ import com.music.wavr.data.settings.PlayerTheme
 import com.music.wavr.ui.player.DotText
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.haptics.Haptic
+import com.music.wavr.ui.theme.WavrGlass
+import com.music.wavr.ui.theme.WavrIceBright
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.playback.MusicOnlyPlayback
 import com.music.wavr.ui.player.DotMatrixArtwork
@@ -141,14 +144,11 @@ private val ROW_PADDING_VERTICAL = 8.dp
 private val ROW_PADDING_HORIZONTAL = 12.dp
 
 /**
- * The artwork's corner, on the 8dp every other thumbnail in the app carries.
- *
- * It used to be 7, picked so the bar's corner could sit concentric with it.
- * A pill has no corner to be concentric with — its radius is whatever half the
- * height happens to be — so that constraint is gone and the artwork can go
- * back to matching [SongRow].
+ * The artwork's corner: a step rounder than the 8dp list thumbnails, so
+ * the cover sits inside the pill's curve as part of the same glass slab
+ * rather than as a square card dropped into it.
  */
-private val ART_CORNER = 8.dp
+private val ART_CORNER = 10.dp
 
 /** Distance that makes a horizontal drag an intentional track change. */
 private val TRACK_SWIPE_THRESHOLD = 72.dp
@@ -430,13 +430,20 @@ fun MiniPlayer(
                 } else if (reduceDynamicBlur) {
                     Modifier.background(MaterialTheme.colorScheme.surface)
                 } else {
+                    // Regular, not thin: the same deep frost the glass
+                    // nav pill wears, so mini + nav read as one pair
+                    // whichever material is drawing them.
                     Modifier.optimizedHazeEffect(
                         state = hazeState,
-                        style = HazeMaterials.thin(MaterialTheme.colorScheme.surface),
+                        style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                     )
                 },
             )
-            .border(0.5.dp, Color.White.copy(alpha = if (dotMatrix) 0.16f else 0.10f), shape)
+            .border(
+                WavrGlass.edgeWidth,
+                if (dotMatrix) Color.White.copy(alpha = 0.22f) else WavrGlass.edge,
+                shape,
+            )
             // Deliberately silent: the whole bar is the target, so it catches
             // stray taps meant for the page behind it, and the sheet rising is
             // its own confirmation. The glyphs on it still buzz.
@@ -455,12 +462,12 @@ fun MiniPlayer(
             // mini player does, rather than cropped into the square cover.
             val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.pictureVideoId ?: song.videoId)
             val artWidth by animateDpAsState(
-                targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 36.dp,
+                targetValue = if (showsPicture && !VideoThumbnails.square) VIDEO_ART_WIDTH else 40.dp,
                 label = "miniArtWidth",
             )
             Box(
                 modifier = Modifier
-                    .size(width = artWidth, height = 36.dp)
+                    .size(width = artWidth, height = 40.dp)
                     .playerDockArt(dock, ART_CORNER)
                     .clip(if (dotMatrix && !showsPicture) CircleShape else RoundedCornerShape(ART_CORNER))
                     .thumbnailBorder(if (dotMatrix && !showsPicture) CircleShape else RoundedCornerShape(ART_CORNER))
@@ -512,14 +519,20 @@ fun MiniPlayer(
                 } else {
                     ExplicitSongTitle(
                         song = song,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.sp,
+                            letterSpacing = 0.1.sp,
+                        ),
                         color = MaterialTheme.colorScheme.onBackground,
                         badgeColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         fadeOverflow = true,
                     )
                     FadingLine(
                         text = song.artist,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            letterSpacing = 0.25.sp,
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -542,7 +555,7 @@ fun MiniPlayer(
                             if (isLiked) R.string.remove_from_liked else R.string.like,
                         ),
                         tint = if (isLiked) {
-                            MaterialTheme.colorScheme.primary
+                            WavrIceBright
                         } else {
                             MaterialTheme.colorScheme.onBackground
                         },

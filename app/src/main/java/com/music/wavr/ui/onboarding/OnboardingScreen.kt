@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -93,6 +94,7 @@ import com.music.wavr.data.sources.lossless.LosslessProvider
 import com.music.wavr.data.spotify.SpotifyCatalog
 import com.music.wavr.ui.icons.WavrIcons
 import com.music.wavr.ui.theme.SFProDisplay
+import com.music.wavr.ui.theme.WavrGlass
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -104,7 +106,6 @@ private val Silver = Color(0xFFC9D6E2)
 private val SilverDeep = Color(0xFF8FA5B8)
 private val Frost = Color(0xFFEEF3F8)
 private val Slate = Color(0xFF46586A)
-private val SheetBg = Color(0xFF101318)
 private val Ink = Color(0xFF030303)
 
 private val BUNDLED_COVERS = listOf(
@@ -155,11 +156,16 @@ fun OnboardingScreen(
         // The mesh carries its own light scrim; the opening's black fabric
         // ground is carried into the login below: a pool
         // of silver light up top, album cards riding on it.
+        // Cinematic light: one silver pool over the hero, a colder ice
+        // pool low in the frame, then a vignette that melts both into
+        // the black ground the sheet rises from. Same light in all
+        // three scenes; only the sheet's page changes.
         Box(
             Modifier.fillMaxSize().background(
                 Brush.radialGradient(
                     colors = listOf(
-                        Silver.copy(alpha = 0.10f),
+                        Silver.copy(alpha = 0.16f),
+                        Silver.copy(alpha = 0.05f),
                         Color.Transparent,
                     ),
                 ),
@@ -167,10 +173,21 @@ fun OnboardingScreen(
         )
         Box(
             Modifier.fillMaxSize().background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        SilverDeep.copy(alpha = 0.10f),
+                    ),
+                ),
+            ),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.45f),
-                    0.45f to Color.Transparent,
-                    1f to Color.Black.copy(alpha = 0.60f),
+                    0f to Color.Black.copy(alpha = 0.50f),
+                    0.38f to Color.Transparent,
+                    0.72f to Color.Black.copy(alpha = 0.28f),
+                    1f to Color.Black.copy(alpha = 0.72f),
                 ),
             ),
         )
@@ -186,13 +203,30 @@ fun OnboardingScreen(
                         translationY = (1f - sheetIn) * 900f
                         alpha = sheetIn
                     }
-                    .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp))
-                    .background(SheetBg.copy(alpha = 0.97f))
+                    .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
+                    // Translucent ice-black: the scene's light stays
+                    // faintly alive behind the sheet instead of the
+                    // sheet reading as a flat card pasted over it.
+                    .background(WavrGlass.sheet.copy(alpha = 0.88f))
                     .border(
-                        1.dp, Silver.copy(alpha = 0.16f),
-                        RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                        1.dp, WavrGlass.sheetEdge,
+                        RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
                     ),
             ) {
+                // Lit top edge + grab handle, the glass sheet's rim.
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                        .size(width = 42.dp, height = 4.dp).clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Silver.copy(alpha = 0.25f),
+                                    Frost.copy(alpha = 0.75f),
+                                    Silver.copy(alpha = 0.25f),
+                                ),
+                            ),
+                        ),
+                )
                 AnimatedContent(
                     targetState = page,
                     transitionSpec = {
@@ -232,6 +266,41 @@ fun OnboardingScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+        // Three scenes, three marks: the current one stretches into a
+        // silver dash, the others stay as quiet frost dots.
+        if (introDone && !outro) {
+            Row(
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .systemBarsPadding().padding(top = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(3) { scene ->
+                    val active = scene == page
+                    val markWidth by animateDpAsState(
+                        targetValue = if (active) 26.dp else 7.dp,
+                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                        label = "sceneMark",
+                    )
+                    Box(
+                        Modifier.size(width = markWidth, height = 3.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (active) {
+                                    Brush.horizontalGradient(listOf(Frost, SilverDeep))
+                                } else {
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color.White.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.28f),
+                                        ),
+                                    )
+                                },
+                            ),
+                    )
                 }
             }
         }
@@ -309,16 +378,20 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
     Box(Modifier.fillMaxWidth().height(252.dp), contentAlignment = Alignment.Center) {
         // Breathing silver glow behind the ring.
         Box(
-            Modifier.size(ringSize * (1.9f + 0.18f * pulse)).clip(CircleShape).background(
+            Modifier.size(ringSize * (2.1f + 0.18f * pulse)).clip(CircleShape).background(
                 Brush.radialGradient(
-                    listOf(Silver.copy(alpha = 0.14f + 0.06f * pulse), Color.Transparent),
+                    listOf(
+                        Frost.copy(alpha = 0.10f + 0.04f * pulse),
+                        Silver.copy(alpha = 0.12f + 0.05f * pulse),
+                        Color.Transparent,
+                    ),
                 ),
             ),
         )
         // Faint orbit ellipse the cards travel on.
         Canvas(Modifier.size(width = (orbitX * 2).dp, height = (orbitY * 2).dp)) {
             drawOval(
-                color = Silver.copy(alpha = 0.13f * cardsAlpha),
+                color = Silver.copy(alpha = 0.18f * cardsAlpha),
                 style = Stroke(width = 1f),
             )
         }
@@ -347,7 +420,7 @@ private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
         // The ring itself, drawing in, wordmark centred inside it.
         Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val stroke = 1.6.dp.toPx()
+                val stroke = 2.dp.toPx()
                 val inset = stroke / 2f + 1f
                 drawArc(
                     brush = Brush.linearGradient(listOf(Frost, SilverDeep, Silver)),
@@ -391,9 +464,11 @@ private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageU
     var url by remember(imageUrl) { mutableStateOf(imageUrl ?: BUNDLED_COVERS.first()) }
     val context = LocalContext.current
     Box(
-        modifier.clip(RoundedCornerShape(12.dp))
+        modifier
+            .shadow(18.dp, RoundedCornerShape(14.dp), clip = false)
+            .clip(RoundedCornerShape(14.dp))
             .background(Ink)
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp)),
+            .border(1.dp, Frost.copy(alpha = 0.30f), RoundedCornerShape(14.dp)),
     ) {
         AsyncImage(
             model = ImageRequest.Builder(context)
@@ -467,9 +542,9 @@ private fun ColumnScope.ConnectPage(
         }
         Spacer(Modifier.height(22.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.05f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.07f))
+                .border(1.dp, Silver.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -625,9 +700,9 @@ private fun ToggleRow(
     onChange: (Boolean) -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
+            .background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Silver.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -793,7 +868,7 @@ private fun SheetTitle(text: String) {
     Text(
         text = text,
         fontFamily = SFProDisplay,
-        fontSize = 29.sp, lineHeight = 34.sp, letterSpacing = (-0.6).sp,
+        fontSize = 32.sp, lineHeight = 37.sp, letterSpacing = (-0.7).sp,
         fontWeight = FontWeight.W700,
         color = Color.White,
     )
@@ -805,7 +880,7 @@ private fun SheetSubtitle(text: String) {
         text = text,
         fontFamily = SFProDisplay,
         fontSize = 15.sp, lineHeight = 21.sp,
-        color = Color.White.copy(alpha = 0.58f),
+        color = Frost.copy(alpha = 0.66f),
     )
 }
 
@@ -821,18 +896,19 @@ private fun PillButton(
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 900f), label = "pillScale")
     val alpha by animateFloatAsState(if (enabled) 1f else 0.45f, tween(180), label = "pillAlpha")
     Box(
-        Modifier.fillMaxWidth().height(56.dp)
+        Modifier.fillMaxWidth().height(58.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale; this.alpha = alpha }
+            .shadow(if (primary) 16.dp else 0.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(
                 if (primary) Brush.horizontalGradient(listOf(Frost, Silver, SilverDeep))
                 else Brush.horizontalGradient(
-                    listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.05f)),
+                    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.06f)),
                 ),
             )
             .border(
                 1.dp,
-                if (primary) Color.Transparent else Silver.copy(alpha = 0.24f),
+                if (primary) Frost.copy(alpha = 0.55f) else Silver.copy(alpha = 0.32f),
                 CircleShape,
             )
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
@@ -892,11 +968,16 @@ private fun WavrBadge(size: Dp) {
 @Composable
 fun WavrLoginHeader(onClose: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Color.Black)
+        Modifier.fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(WavrGlass.sheet, Color.Black),
+                ),
+            )
             .systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WavrBadge(size = 92.dp)
+            WavrBadge(size = 76.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -915,8 +996,8 @@ fun WavrLoginHeader(onClose: () -> Unit) {
             }
             Box(
                 Modifier.size(40.dp).clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .border(1.dp, Silver.copy(alpha = 0.22f), CircleShape)
+                    .background(Color.White.copy(alpha = 0.12f))
+                    .border(1.dp, Silver.copy(alpha = 0.30f), CircleShape)
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {

@@ -4676,7 +4676,7 @@ private fun WavrApp(
                                 },
                                 onItemLongPress = onShelfLongPress,
                                 onRetry = viewModel::loadMixes,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                onSignIn = { showSpotifyLogin = true },
                                 refreshing = MainViewModel.Feed.MIXES in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                 pullState = mixesPull,
@@ -4714,7 +4714,7 @@ private fun WavrApp(
                                         },
                                     )
                                 },
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                onSignIn = { showSpotifyLogin = true },
                                 onRetry = viewModel::loadLibrary,
                                 refreshing = MainViewModel.Feed.LIBRARY in refreshing,
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.LIBRARY) },
@@ -5162,12 +5162,7 @@ private fun WavrApp(
                             // profile off its album pages too.
                             if (!isReleaseDetail) TopBarAccountButton(
                                 account = account,
-                                onClick = {
-                                    if (signedIn) {
-                                        viewModel.loadChannels()
-                                        showAccountSelector = true
-                                    } else navigator.push(AppRoute.Settings)
-                                },
+                                onClick = { navigator.push(AppRoute.Settings) },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
                             )
                         }
@@ -7397,12 +7392,7 @@ private fun WavrApp(
                         avatarUrl = spotifyAvatar,
                     ) {
                         showSidePanel = false
-                        if (signedIn) {
-                            viewModel.loadChannels()
-                            showAccountSelector = true
-                        } else {
-                            navigator.push(AppRoute.Settings)
-                        }
+                        navigator.push(AppRoute.Settings)
                     }
                     SidePanelRow(Icons.Rounded.Settings, "Settings", false) {
                         showSidePanel = false

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.wavr.data.settings.AppSettings
+import com.music.wavr.ui.theme.WavrGlass
 import com.music.wavr.ui.components.backdrop.Backdrop
 import com.music.wavr.ui.components.backdrop.backdrops.LayerBackdrop
 import com.music.wavr.ui.components.backdrop.drawBackdrop
@@ -59,13 +60,18 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
  */
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
-/** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
-private const val VIBRANCY = 1f
-private const val BLUR_RADIUS_DP = 8f
+/**
+ * Glass defaults, fixed rather than user sliders. Deeper frost and a
+ * stronger lens than Echo's stock config: the floating mini + nav pair
+ * should read as one thick ice-silver slab over the artwork, with the
+ * page behind it melted rather than merely dimmed.
+ */
+private const val VIBRANCY = 1.15f
+private const val BLUR_RADIUS_DP = 12f
 private const val LENS_HEIGHT = 0.5f
-private const val LENS_AMOUNT = 0.5f
+private const val LENS_AMOUNT = 0.62f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.4f
+private const val SURFACE_OPACITY = 0.44f
 
 /**
  * Resolution fraction the glass surface records and processes its backdrop at.
@@ -97,8 +103,8 @@ private const val FROST_RESOLUTION_SCALE = 0.25f
  * against a dark page — it is the same near-black the page is. The glass gets
  * its edge from [Highlight], and this is that edge for everything that does not.
  */
-internal val GLASS_EDGE_WIDTH = 0.5.dp
-internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
+internal val GLASS_EDGE_WIDTH = WavrGlass.edgeWidth
+internal val GLASS_EDGE_COLOR = WavrGlass.edge
 
 /**
  * Icon and label colour for content sitting on a glass surface.
@@ -110,7 +116,11 @@ internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
  */
 @Composable
 fun glassContentColor(): Color =
-    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color.Black else Color.White
+    if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
+        WavrGlass.contentLight
+    } else {
+        WavrGlass.contentDark
+    }
 
 /**
  * Selected-tab indicator colour for a glass surface: white in both themes.
@@ -123,13 +133,10 @@ fun glassContentColor(): Color =
 @Composable
 fun glassIndicatorColor(): Color =
     if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color.White.copy(alpha = 0.5f)
+        WavrGlass.indicatorLight
     } else {
-        Color.White.copy(alpha = DARK_INDICATOR_OPACITY)
+        WavrGlass.indicatorDark
     }
-
-/** The selected tab's pill in dark theme, a step whiter than the bar. */
-private const val DARK_INDICATOR_OPACITY = 0.14f
 
 /**
  * A lightweight visual match for liquid glass over a stable background.
@@ -146,9 +153,9 @@ fun Modifier.lightweightLiquidGlass(
 ): Modifier {
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val glassTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
+        WavrGlass.tintLight
     } else {
-        Color(0xFF121212)
+        WavrGlass.tintDark
     }
     val shapeProvider = ShapeProvider { shape }
 
@@ -233,9 +240,9 @@ fun Modifier.liquidGlass(
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val themeTint = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) {
-        Color(0xFFFAFAFA)
+        WavrGlass.tintLight
     } else {
-        Color(0xFF121212)
+        WavrGlass.tintDark
     }
     val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
 

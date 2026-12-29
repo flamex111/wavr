@@ -78,10 +78,12 @@ fun SearchField(
                 if (LocalSearchFieldOnSurface.current) {
                     Modifier.fillMaxHeight()
                 } else {
-                    // Fixed height prevents the row from growing when text is entered
+                    // Fixed height prevents the row from growing when text is entered.
+                    // A tall glass pill: top-lit wash and a champagne hairline,
+                    // so the field reads as the page's one piece of chrome.
                     Modifier
-                        .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
+                        .height(54.dp)
+                        .wavrGlass(RoundedCornerShape(18.dp))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch
@@ -97,9 +99,9 @@ fun SearchField(
         Icon(
             Icons.Rounded.Search,
             contentDescription = stringResource(Res.string.search),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (query.isNotBlank()) WavrChampagne else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .size(32.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .clickable(enabled = query.isNotBlank(), onClick = submit)
                 .padding(6.dp),
@@ -110,7 +112,7 @@ fun SearchField(
                 Text(
                     text = placeholder,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                     // A narrow field (the phone's, beside the account photo)
                     // must cut the hint short, not wrap it out of the pill.
                     maxLines = 1,
@@ -137,8 +139,9 @@ fun SearchField(
         if (query.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))
                     .clickable {
                         onQueryChange("")
                         // Clearing is an edit, not a dismissal: leave the user

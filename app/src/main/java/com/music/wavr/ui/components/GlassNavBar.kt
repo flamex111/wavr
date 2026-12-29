@@ -16,6 +16,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -62,6 +63,7 @@ import com.music.wavr.ui.components.floatingtabbar.FloatingTabBar
 import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.wavr.ui.haptics.Haptic
+import com.music.wavr.ui.theme.WavrGlass
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.playback.MusicOnlyPlayback
 import com.music.wavr.ui.player.PlayerDock
@@ -124,7 +126,7 @@ fun GlassNavBar(
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
     val selectedColor = contentColor
-    val unselectedColor = contentColor.copy(alpha = 0.65f)
+    val unselectedColor = contentColor.copy(alpha = 0.58f)
     val haptics = rememberHaptics()
 
     // The tab content lambdas below are captured once per contentKey and held
@@ -420,6 +422,10 @@ private fun GlassNowPlaying(
                     // the player flies to: only one is composed at rest.
                     .playerDockArt(dock, ACCESSORY_ART_CORNER)
                     .clip(RoundedCornerShape(ACCESSORY_ART_CORNER))
+                    .border(
+                        WavrGlass.edgeWidth, WavrGlass.edge,
+                        RoundedCornerShape(ACCESSORY_ART_CORNER),
+                    )
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)
@@ -441,7 +447,7 @@ private fun GlassNowPlaying(
             // row shares its width with the tab pill and the Search circle, so
             // a long line fades out at its end, as Apple's does.
             Column(Modifier.weight(1f)) {
-                val secondary = contentColor.copy(alpha = 0.7f)
+                val secondary = contentColor.copy(alpha = 0.62f)
                 ExplicitSongTitle(
                     song = song,
                     style = titleStyle,
@@ -537,7 +543,7 @@ private val INLINE_LIFT = 7.dp
  * these sizes — the title less so than measured, tuned by eye on device: in
  * Semibold +0.4 read loose and the cut's own spacing tight.
  */
-private val ACCESSORY_TITLE_SIZE = 13.sp
+private val ACCESSORY_TITLE_SIZE = 13.5.sp
 
 /**
  * W700, which in this app's family draws the Semibold cut (see SFProDisplay):
@@ -549,9 +555,14 @@ private val ACCESSORY_TITLE_TRACKING = 0.15.sp
 private val ACCESSORY_ARTIST_SIZE = 12.sp
 private val ACCESSORY_ARTIST_TRACKING = 0.35.sp
 
-/** The accessory's artwork, about Apple's 30pt at both densities, and its corner. */
-private val ACCESSORY_ART_SIZE = 30.4.dp
-private val ACCESSORY_ART_CORNER = 5.7.dp
+/**
+ * The accessory's artwork at both densities, and its corner. Grown past
+ * Apple's 30pt so the cover carries the pill the way the reference
+ * floating mini player's does; the 40dp transport slot still sets the
+ * expanded row's height, so the bar does not grow with it.
+ */
+private val ACCESSORY_ART_SIZE = 34.dp
+private val ACCESSORY_ART_CORNER = 8.dp
 
 /** The expanded play glyph: its triangle about Apple's 15pt tall. */
 private val EXPANDED_GLYPH_SIZE = 29.dp

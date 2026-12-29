@@ -31,7 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -108,7 +110,10 @@ fun MixesScreen(
                 item(key = "title") {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.displayLarge,
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.5).sp,
+                        ),
                         color = MaterialTheme.colorScheme.onBackground,
                         // Explore's exact spacing, so the heading stays put when
                         // switching between the tabs that carry one.
@@ -116,7 +121,7 @@ fun MixesScreen(
                             start = PAGE_GUTTER,
                             end = PAGE_GUTTER,
                             top = 8.dp,
-                            bottom = 14.dp,
+                            bottom = 18.dp,
                         ),
                     )
                 }
@@ -183,7 +188,7 @@ private fun StationGrid(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER)
-            .padding(bottom = 26.dp),
+            .padding(bottom = 30.dp),
     ) {
         val columns = if (maxWidth >= WIDE_GRID_WIDTH) 6 else 3
         Column(verticalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
@@ -251,6 +256,18 @@ private fun StationTile(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = TILE_VEIL_ALPHA)),
         )
+        // A cinematic foot under the name, and a top-light sheen.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.10f),
+                        0.4f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.38f),
+                    ),
+                ),
+        )
         // The mark is centred in the room the name leaves above it, not in the
         // whole tile, so it sits in the middle of what is actually empty.
         Column(Modifier.fillMaxSize()) {
@@ -271,7 +288,7 @@ private fun StationTile(
             }
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
@@ -280,7 +297,7 @@ private fun StationTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
-                    .padding(bottom = 9.dp),
+                    .padding(bottom = 12.dp),
             )
         }
     }
@@ -298,11 +315,11 @@ private fun FeatureCarousel(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 30.dp)) {
         SectionHeader(title)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             items(items, key = { it.browseId ?: it.title }) { item ->
                 FeatureCard(
@@ -343,10 +360,10 @@ private fun FeatureCard(
                 .aspectRatio(1f)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -354,7 +371,7 @@ private fun FeatureCard(
             Text(
                 text = localizeCardSubtitle(item.subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant,
+                color = palette.onBackgroundVariant.copy(alpha = 0.85f),
                 // Two lines held even when the credit is short, so every card
                 // in the row stands the same height.
                 minLines = 2,
@@ -480,8 +497,8 @@ private val MOOD_SUPERMIX = Regex("""^(.+?)\s+supermix$""", RegexOption.IGNORE_C
 /** "Feel Good Mix 2" → "Feel Good", 2. */
 private val NUMBERED_MIX = Regex("""^(.+?)\s+mix\s*(\d+)$""", RegexOption.IGNORE_CASE)
 
-private val TILE_SPACING = 12.dp
-private val TILE_CORNER = 12.dp
+private val TILE_SPACING = 14.dp
+private val TILE_CORNER = 20.dp
 private val WIDE_GRID_WIDTH = 600.dp
 
 /** Small enough that stretching it to a tile leaves only colour. */
@@ -490,14 +507,14 @@ private val TILE_BLUR_RADIUS = 24.dp
 
 /** How far past the tile the blurred art is drawn, so its soft rim is clipped off. */
 private const val TILE_BLUR_OVERSCAN = 1.5f
-private const val TILE_VEIL_ALPHA = 0.18f
+private const val TILE_VEIL_ALPHA = 0.26f
 
 /** The mark's width against the tile's. */
-private const val TILE_LOGO_FRACTION = 0.42f
+private const val TILE_LOGO_FRACTION = 0.46f
 
 /** ic_logo's viewport, 58 x 12.4 — see HomeTitle. */
 private const val LOGO_ASPECT = 58f / 12.4f
 
 /** One fixed width on every screen; about one and a half Home cards. */
-private val FEATURE_CARD_WIDTH = 240.dp
-private val FEATURE_CORNER = 14.dp
+private val FEATURE_CARD_WIDTH = 264.dp
+private val FEATURE_CORNER = 24.dp
