@@ -56,6 +56,9 @@ enum class PlayerTheme {
     /** The cover blurred across the whole screen, as the lyrics and queue are. */
     SIMPLE,
 
+    /** Plain Obsidian/Bone surface: no mesh, no blurred cover. */
+    MINIMAL,
+
     /** Dial style: black premium, square cover, circular control dial. */
     DIAL,
 }

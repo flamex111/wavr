@@ -144,9 +144,9 @@ internal fun DialPlayer(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        if (likeStatus == LikeStatus.LIKED) WavrIcons.HeartFilled else WavrIcons.Heart,
+                        if (likeStatus == LikeStatus.LIKE) WavrIcons.HeartFilled else WavrIcons.Heart,
                         contentDescription = "Like",
-                        tint = if (likeStatus == LikeStatus.LIKED) Color(0xFFC9D6E2) else Color.White,
+                        tint = if (likeStatus == LikeStatus.LIKE) Color(0xFFC9D6E2) else Color.White,
                         modifier = Modifier.size(26.dp).clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null, enabled = signedIn, onClick = onToggleLike,
