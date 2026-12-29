@@ -287,3 +287,38 @@ s=p.read_text().replace('SettingsPageTitle(stringResource(section?.title ?: R.st
         }
         SettingsPageTitle(stringResource(section?.title ?: R.string.settings))''')
 p.write_text(s)
+
+# The glass backdrop is a visual layer. Put the whole interactive dock ahead
+# of the page tap guard, without lifting it over the player or modal sheets.
+p=app/'MainActivity.kt'
+s=p.read_text()
+if 'import androidx.compose.ui.zIndex\n' not in s:
+    s=s.replace('\nimport ', '\nimport androidx.compose.ui.zIndex\nimport ',1)
+s=s.replace('''if (glassActive && !dotMatrixActive) Column(
+                    modifier = Modifier''','''if (glassActive && !dotMatrixActive) Column(
+                    modifier = Modifier.zIndex(1f)''')
+s=s.replace('WavrOpening(onFinished = { openingDone = true })','StudioOpening(onFinished = { openingDone = true })')
+s+="""
+
+@androidx.compose.runtime.Composable
+private fun StudioOpening(onFinished: () -> Unit) {
+    val progress = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(0f) }
+    val done = androidx.compose.runtime.rememberUpdatedState(onFinished)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        progress.animateTo(1f, androidx.compose.animation.core.tween(520))
+        done.value()
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        .clickable { done.value() }, contentAlignment = Alignment.Center) {
+        com.music.wavr.ui.DesktopBrand(Modifier.graphicsLayer {
+            alpha = progress.value
+            scaleX = .86f + progress.value * .14f
+            scaleY = scaleX
+        })
+    }
+}
+"""
+p.write_text(s)
+p=ui/'components/GlassNavBar.kt'
+s=p.read_text().replace('Column(Modifier.weight(1f).clip(wavrRound).background(fill.value)','Column(Modifier.weight(1f).background(fill.value, wavrRound)')
+p.write_text(s)

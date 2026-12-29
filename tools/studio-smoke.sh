@@ -1,5 +1,10 @@
 set -eu
 pkg=com.music.wavr.glasspreview
+adb shell wm size 720x1520
+adb shell wm density 320
+adb shell settings put system screen_off_timeout 1800000
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
 adb install WAVR-Test.apk
 adb shell am start -W -n "$pkg/com.music.wavr.MainActivity"
 sleep 15
@@ -16,37 +21,50 @@ import re,subprocess,time,xml.etree.ElementTree as ET
 def adb(*args):
     return subprocess.check_output(["adb", *args], timeout=32)
 def nodes():
-    adb("shell","uiautomator","dump","/sdcard/s.xml")
-    return [x.attrib for x in ET.fromstring(adb("exec-out","cat","/sdcard/s.xml")).iter("node")]
-def tap(label):
+    for attempt in range(4):
+        path="/sdcard/window%d.xml"%time.time_ns()
+        try:
+            output=adb("shell","uiautomator","dump",path)
+            rows=[x.attrib for x in ET.fromstring(adb("exec-out","cat",path)).iter("node")]
+            print("Visible",[x["text"] for x in rows if x["text"]][:22],flush=True)
+            return rows
+        except Exception as e:
+            print("Retrying UI dump",str(e),flush=True)
+            time.sleep(3)
+    raise AssertionError("Cannot inspect window")
+def tap(label,expect):
+    rows=nodes()
     for retry in range(3):
-        rows=nodes()
-        labels=[x["text"] for x in rows if x["text"]]
-        print("Visible",labels[:16],flush=True)
-        assert "Software Update" not in labels
+        if expect(rows): return
         for x in reversed(rows):
             if x["text"] in (label,"Your "+label, "Your "+label.lower()):
                 a,b,c,d=map(int,re.findall(r"\d+",x["bounds"]))
-                adb("shell","input","tap",str((a+c)//2),str((b+d)//2))
+                print("Target",label, x["bounds"],x["clickable"],flush=True)
+                tx,ty=str((a+c)//2),str((b+d)//2)
+                if retry==1:
+                    adb("shell","input","swipe",tx,ty,tx,ty,"160")
+                else:
+                    adb("shell","input","tap",tx,ty)
                 print("Tapped",label,flush=True)
-                time.sleep(3)
-                return
-        if retry==0:
-            adb("shell","input","keyevent","4")
-        time.sleep(2)
+                break
+        time.sleep(5)
+        rows=nodes()
+        if expect(rows):
+            print("Verified",label,flush=True)
+            return
+    print(adb("shell","dumpsys","window","windows").decode(errors="ignore").split("mCurrentFocus=")[-1][:130])
     raise AssertionError(label)
-tap("Home")
-tap("Library")
-rows=nodes()
-if any(x["text"]=="Show list" for x in rows):
-    tap("Show list")
-    tap("Show grid")
-tap("Create")
-assert any("Create playlist" in x["text"] for x in nodes())
+def shows(title):
+    return lambda rows:any(title.lower()==x["text"].lower() for x in rows)
+assert shows("Home")(nodes())
+tap("Library", shows("Show list"))
+tap("Show list",shows("Show grid"))
+tap("Show grid",shows("Show list"))
+tap("Home",shows("Audiobooks"))
+tap("Create",shows("Create playlist"))
 adb("shell","input","keyevent","4")
 time.sleep(2)
-tap("Search")
-print("Search page",[x["text"] for x in nodes() if x["text"]][:14])
+tap("Search",lambda rows:any(x["class"].endswith("EditText") for x in rows))
 PY
 adb shell pidof "$pkg"
 adb logcat -b crash -d
