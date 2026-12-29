@@ -1,4 +1,4 @@
-name: WAVR artist preview (Android)
+name: WAVR studio preview (Android)
 on:
   push:
     branches: [test/artist-glass]
@@ -38,7 +38,8 @@ jobs:
       - name: Build a separate phone install without the production keystore
         run: |
           set -eu
-          sed -i 's/com.music.wavr.dev"/com.music.wavr.artisttest"/g;s/"wavr Dev"/"WAVR Test"/' app/build.gradle.kts
+          sed -i 's/com.music.wavr.dev"/com.music.wavr.glasspreview"/g;s/"[wW]avr Dev"/"WAVR Glass"/' app/build.gradle.kts
+          python3 tools/studio.py
           : > local.properties
           chmod +x gradlew
           ./gradlew :app:assembleDevDebug -Pwavr.bundleWear=false --no-daemon --stacktrace
@@ -57,7 +58,7 @@ jobs:
           "$bt/zipalign" -c -P 16 4 WAVR-Test.apk
           "$bt/apksigner" verify --verbose WAVR-Test.apk
           "$bt/aapt" dump badging WAVR-Test.apk > badging.txt
-          grep -F "package: name='com.music.wavr.artisttest'" badging.txt
+          grep -F "package: name='com.music.wavr.glasspreview'" badging.txt
           grep -E "^application-label:|^native-code:" badging.txt
           sha256sum WAVR-Test.apk
           cat > recipient.crt <<'ENDCERT'
@@ -123,3 +124,15 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+      - name: Enable Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test installation and navigation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          script: bash tools/studio-smoke.sh
