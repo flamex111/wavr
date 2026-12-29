@@ -93,6 +93,11 @@ data class SpotifyArtistPage(
     val featuring: List<SpotifyPlaylist> = emptyList(),
     val about: String? = null,
     val playCounts: Map<String, Long> = emptyMap(),
+    val pickPlaylist: SpotifyPlaylist? = null,
+    val pickTrack: SpotifyTrack? = null,
+    val pickMessage: String? = null,
+    val monthlyListeners: Long? = null,
+    val following: Boolean? = null,
 )
 
 data class SpotifyAccount(
@@ -1251,12 +1256,14 @@ object SpotifyCatalog {
                 // payload (1.11.55): Artist Pick, Popular releases,
                 // Featuring playlists, About, Popular play counts.
                 val bag = collect(root)
-                val pickNode = findObject(root) {
-                    it.obj("artistPick") != null || it.obj("pinnedItem") != null
-                }
-                val artistPick = pickNode?.let {
-                    collect(it.obj("artistPick") ?: it.obj("pinnedItem")).albums.values.firstOrNull()
-                }
+                // Read the requested artist's own profile. Related artists also
+                // have stats in this response and must never supply this header.
+                val artist = root.obj("data")?.obj("artistUnion") ?: root.obj("artistUnion")
+                    ?: findObject(root) { it.str("uri") == "spotify:artist:$artistId" && it.obj("stats") != null }
+                val pickNode = artist?.obj("goods")?.obj("pinnedItem")
+                    ?: artist?.obj("artistPick") ?: artist?.obj("pinnedItem")
+                val pick = collect(pickNode)
+                val artistPick = pick.albums.values.firstOrNull()
                 val popularReleases = albums.take(6)
                 val featuring = bag.playlists.values.filter { playlist ->
                     val name = playlist.name.lowercase()
@@ -1288,6 +1295,11 @@ object SpotifyCatalog {
                 SpotifyArtistPage(
                     top, all.values.toList().take(ARTIST_TRACK_CAP), albums,
                     artistPick = artistPick,
+                    pickPlaylist = pick.playlists.values.firstOrNull(),
+                    pickTrack = pick.tracks.values.firstOrNull(),
+                    pickMessage = pickNode?.str("comment")?.trim()?.takeIf { it.isNotEmpty() },
+                    monthlyListeners = artist?.obj("stats")?.long("monthlyListeners")?.takeIf { it >= 0 },
+                    following = artist?.obj("saved")?.bool("following") ?: artist?.bool("following"),
                     popularReleases = popularReleases,
                     featuring = featuring,
                     about = about,
@@ -1503,6 +1515,11 @@ object SpotifyCatalog {
                     },
             )
         }
+        shelfCache.computeIfPresent("artistPage:$artistId") { _, entry ->
+            val page = entry.value as? SpotifyArtistPage
+            if (page == null) entry else ShelfEntry(entry.atMs, page.copy(following = followed))
+        }
+        shelfCache.keys.filter { it.startsWith("followedArtists:") }.forEach { shelfCache.remove(it) }
     }
 
     /**

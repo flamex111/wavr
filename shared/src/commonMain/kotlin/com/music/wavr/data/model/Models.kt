@@ -731,6 +731,17 @@ data class DetailPage(
      * fetched with a session; see [SubscriptionState].
      */
     val subscription: SubscriptionState? = null,
+    val highlights: ArtistHighlights = ArtistHighlights(),
+)
+
+/** Artist-only metadata stays off Song so changes to a tally never affect queue identity. */
+data class ArtistHighlights(
+    val pick: ShelfItem? = null,
+    val pickMessage: String? = null,
+    /** Provider track IDs survive asynchronous matching and changes to list order. */
+    val playCounts: Map<String, String> = emptyMap(),
+    /** Spotify returns its ranked tracks followed by the discography. */
+    val popularCount: Int? = null,
 )
 
 /**
@@ -783,6 +794,7 @@ data class ArtistPage(
     val radio: WatchTarget? = null,
     /** The header's Shuffle button: the artist's own catalogue, shuffled. */
     val shuffle: WatchTarget? = null,
+    val playCounts: Map<String, String> = emptyMap(),
 )
 
 /**

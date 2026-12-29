@@ -79,6 +79,7 @@ import com.music.wavr.data.model.KeyedMix
 import com.music.wavr.data.model.Song
 import com.music.wavr.data.model.SongMenu
 import com.music.wavr.data.model.SubscriptionState
+import com.music.wavr.data.model.ArtistHighlights
 import com.music.wavr.data.model.UiState
 import com.music.wavr.data.model.UserPlaylist
 import com.music.wavr.data.model.SearchHistoryEntity
@@ -1395,20 +1396,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * never offered a subscribe button — a signed-out response among them.
      */
     fun toggleSubscription(browseId: String) {
-        if (!requireSignIn()) return
+        val spotify = browseId.startsWith(SPOTIFY_ARTIST_PREFIX)
+        if (if (spotify) !spotifyPrimary() else !requireSignIn()) return
         val current = _detailStack.value
             .firstOrNull { it.browseId == browseId }?.subscription ?: return
+        if (!pendingFollows.add(browseId)) return
         val target = !current.subscribed
         setSubscribedOnPage(browseId, target)
         viewModelScope.launch {
-            if (YtMusicRepository.setSubscribed(current.channelId, target).isSuccess) {
-                // The Library tab's Subscriptions shelf is now out of date.
-                libraryStale = true
-            } else {
+            try {
+                val success = if (spotify) {
+                    SpotifyCatalog.setArtistFollowed(current.channelId, target)
+                    true
+                } else {
+                    YtMusicRepository.setSubscribed(current.channelId, target).isSuccess
+                }
+                if (success) libraryStale = true else setSubscribedOnPage(browseId, current.subscribed)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
                 setSubscribedOnPage(browseId, current.subscribed)
+            } finally {
+                pendingFollows.remove(browseId)
             }
         }
     }
+
+    private val pendingFollows = mutableSetOf<String>()
 
     /** As [setSavedOnPage], for the artist header's subscribe button. */
     private fun setSubscribedOnPage(browseId: String, subscribed: Boolean) {
@@ -4530,6 +4544,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             /** Artist header stats — see [DetailPage.subscriberCountText]. */
             var subscriberCountText: String? = null
             var monthlyListenerCount: String? = null
+            var highlights = ArtistHighlights()
             /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
             var subscription: SubscriptionState? = null
             val localPlaylist = com.music.wavr.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
@@ -4579,6 +4594,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             description = page.description
                             subscriberCountText = page.subscriberCountText
                             monthlyListenerCount = page.monthlyListenerCount
+                            highlights = ArtistHighlights(playCounts = page.playCounts)
                             subscription = page.subscription
                             if (page.songs.isEmpty()) {
                                 UiState.Error(text(R.string.no_tracks_here))
@@ -4646,6 +4662,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         description = description,
                         subscriberCountText = subscriberCountText,
                         monthlyListenerCount = monthlyListenerCount,
+                        highlights = highlights,
                         subscription = subscription,
                     )
                 } else {
@@ -4786,24 +4803,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                         SPOTIFY_PAGE_PREFIX + playlist.id)
                                 })
                             }
-                        val popularShelf = page.topTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
-                            HomeShelf("Popular", tracks.map { track ->
-                                val plays = page.playCounts[track.id]
-                                ShelfItem(
-                                    title = track.title,
-                                    subtitle = listOfNotNull(
-                                        track.artist.takeIf { it.isNotBlank() },
-                                        plays?.let { "%,d plays".format(it) },
-                                    ).joinToString(" · "),
-                                    thumbnailUrl = track.imageUrl,
-                                    videoId = null,
-                                    browseId = null,
-                                )
-                            })
+                        val pick = page.pickPlaylist?.let {
+                            ShelfItem(it.name, text(R.string.playlist), it.imageUrl, null, SPOTIFY_PAGE_PREFIX + it.id)
+                        } ?: page.pickTrack?.asShelfItem() ?: page.artistPick?.let {
+                            ShelfItem(it.name, it.releaseType?.lowercase()?.replaceFirstChar { ch -> ch.uppercase() }
+                                ?: text(R.string.album), it.imageUrl, null, SPOTIFY_ALBUM_PREFIX + it.id)
+                        }
+                        val counts = java.text.NumberFormat.getIntegerInstance()
+                        val highlights = ArtistHighlights(
+                            pick = pick,
+                            pickMessage = page.pickMessage,
+                            playCounts = page.playCounts.filterValues { it >= 0L }.mapValues { counts.format(it.value) },
+                            popularCount = page.topTracks.size.takeIf { it > 0 },
+                        )
+                        val audience = page.monthlyListeners?.let { count ->
+                            val label = when {
+                                count >= 1_000_000 -> "%.1fM".format(count / 1_000_000.0)
+                                count >= 1_000 -> "%.1fK".format(count / 1_000.0)
+                                else -> count.toString()
+                            }
+                            getApplication<Application>().getString(R.string.monthly_listeners, label)
+                        }
+                        _detailStack.value = _detailStack.value.map {
+                            if (it.browseId != browseId) it else it.copy(
+                                highlights = highlights,
+                                description = page.about?.let { bio ->
+                                    android.text.Html.fromHtml(bio, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim()
+                                },
+                                monthlyListenerCount = audience,
+                                subscription = page.following?.let { follows -> SubscriptionState(artistId, follows) },
+                            )
                         }
                         val albumShelves = listOfNotNull(
-                            releaseShelf("Artist Pick", listOfNotNull(page.artistPick)),
-                            popularShelf,
                             releaseShelf("Popular releases", page.popularReleases),
                             releaseShelf("Albums", page.albums.filter {
                                 it.releaseType == null || it.releaseType == "ALBUM"
@@ -4815,14 +4846,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 it.releaseType == "COMPILATION"
                             }),
                             playlistShelf("Featuring $title", page.featuring),
-                            page.about?.takeIf { it.isNotBlank() }?.let { about ->
-                                HomeShelf("About", listOf(ShelfItem(
-                                    title = title, subtitle = about.take(280),
-                                    thumbnailUrl = thumbnailUrl, videoId = null, browseId = null,
-                                )))
-                            },
                         )
-                        val albumShelf = albumShelves.firstOrNull()
                         if (albumShelves.isNotEmpty()) setSections(albumShelves)
                         launch {
                             val videos = YtMusicRepository.artistOfficialVideos(title)

@@ -353,12 +353,19 @@ object InnertubeParser {
         // "Top songs" rows are billed by the page they sit on: the subtitle
         // beside them counts plays where a search row names the artist.
         val credit = Credits(artistName = artistName(header))
+        val playCounts = mutableMapOf<String, String>()
 
         sections.forEach { section ->
             section.o("musicShelfRenderer")?.let { shelf ->
                 val shelfTitle = shelf.o("title").runs()
                 val shelfSongs = shelf.a("contents").orEmpty().mapNotNull { row ->
-                    parseResponsiveListItem(row.o("musicResponsiveListItemRenderer"), credit)
+                    val renderer = row.o("musicResponsiveListItemRenderer")
+                    val song = parseResponsiveListItem(renderer, credit) ?: return@mapNotNull null
+                    renderer.a("flexColumns").orEmpty().drop(1).firstNotNullOfOrNull { column ->
+                        column.o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
+                            .split('•', '·').map { it.trim() }.firstOrNull { PLAY_TALLY.matches(it) }
+                    }?.let { playCounts[song.videoId] = it }
+                    song
                 }
                 // A Videos shelf in list form is still the artist's
                 // video list: filing its rows as top songs hid them
@@ -449,6 +456,7 @@ object InnertubeParser {
             description = parseDescription(response),
             subscriberCountText = subscriberCount(header),
             monthlyListenerCount = monthlyListeners(header),
+            playCounts = playCounts,
             subscription = subscription(header),
             radio = headerWatchTarget(header, "startRadioButton"),
             shuffle = headerWatchTarget(header, "playButton"),
@@ -1913,6 +1921,7 @@ object InnertubeParser {
      * and "50 Cent" alone, so a number only disqualifies a segment when it is
      * counting one of the words YouTube counts with.
      */
+    private val PLAY_TALLY = Regex("""[\d.,]+\s*[KMB]?\s+(?:plays?|views?)""", RegexOption.IGNORE_CASE)
     private val TALLY = Regex(
         """[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|""" +
             """hours?|minutes?|seconds?)\b.*""",
