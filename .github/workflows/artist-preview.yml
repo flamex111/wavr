@@ -1,0 +1,92 @@
+name: WAVR artist preview (Android)
+on:
+  push:
+    branches: [test/artist-glass]
+    paths: ['app/**', 'shared/**', 'sharedUi/**', 'tools/**']
+permissions:
+  contents: read
+concurrency:
+  group: wavr-artist-test
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Prepare the same assets and UI patches as the phone app
+        shell: python
+        run: |
+          import pathlib, subprocess, yaml
+          definition = pathlib.Path('.github/workflows/build-wavr.yml').read_text()
+          steps = yaml.safe_load(definition)['jobs']['build']['steps']
+          end = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Pre-flight resource check'))
+          for step in steps[:end + 1]:
+              if 'run' in step:
+                  print('::group::' + step['name'], flush=True)
+                  subprocess.run(['bash', '-e', '-c', step['run']], check=True)
+                  print('::endgroup::', flush=True)
+        env:
+          TAG: ''
+      - name: Build a separate phone install without the production keystore
+        run: |
+          set -eu
+          sed -i 's/com.music.wavr.dev"/com.music.wavr.artisttest"/g;s/"wavr Dev"/"WAVR Test"/' app/build.gradle.kts
+          : > local.properties
+          chmod +x gradlew
+          ./gradlew :app:assembleDevDebug -Pwavr.bundleWear=false --no-daemon --stacktrace
+      - name: Check package, alignment and signature, then encrypt for private testing
+        run: |
+          set -euo pipefail
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          apk="$(find app/build/outputs/apk/dev/debug -name '*universal*.apk' -print -quit)"
+          test -s "$apk"
+          "$bt/zipalign" -P 16 -f 4 "$apk" aligned.apk
+          "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out WAVR-Test.apk aligned.apk
+          "$bt/zipalign" -c -P 16 4 WAVR-Test.apk
+          "$bt/apksigner" verify --verbose WAVR-Test.apk
+          "$bt/aapt" dump badging WAVR-Test.apk > badging.txt
+          grep -F "package: name='com.music.wavr.artisttest'" badging.txt
+          grep -E "^application-label:|^native-code:" badging.txt
+          sha256sum WAVR-Test.apk
+          cat > recipient.crt <<'ENDCERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEGTCCAoGgAwIBAgIUfYaizzJl7NYvZNYI4sDePsCZYWUwDQYJKoZIhvcNAQEL
+          BQAwHDEaMBgGA1UEAwwRV0FWUiBBbmRyb2lkIHRlc3QwHhcNMjYxMjI5MTYwNzA4
+          WhcNMjcwMTAxMTYwNzA4WjAcMRowGAYDVQQDDBFXQVZSIEFuZHJvaWQgdGVzdDCC
+          AaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAJxd3xuMEauQf3jyrlp4Wy2i
+          nx4ggD301jMOE+vbxIS2vNI9htU+L4DnVElEtmRwOqeSqEd1G6OEop5KGpbhlC+Q
+          vj8fKKOM7VhpKpaYhoZKFK79rsVfhYhMtXkokFEcMP6Nwaal/tFljLcdJzAxXBry
+          JghjmrnHNwcwbQ1f6fvJCi87eSNTe0cXGi/CkxpZEDYofK6eroMtmNAh8Qx0zjem
+          Yk5s6ofVtSlYTO6nq/gV+/k0U0glGjXFocV22lZQ+sHFH2ZEul1KGWLZkP7ZdjTQ
+          bnCSNiwL2YC1jVZmFgKiyZe4rACkemkVY2oRqSBe9LxxWCBjTKi44CVsiNZyGwWC
+          tiqrke5NvjDH1sdpuoe7cb0O645wdQkux0o5NQVvvisiuoitckD0j5Z/3oqb1vx2
+          0t1WfysI5g518O6rDc5et6Qe4REdHZlFkF/zeb7FOp2STka3qAdYP5PYVdtu/OhO
+          LtR/zi/NYqOldUC5iDfNEBDbjoYOkAlWCekeUD1UiQIDAQABo1MwUTAdBgNVHQ4E
+          FgQUKXbziZiLEqgvJqfKCkuLVRrnZK4wHwYDVR0jBBgwFoAUKXbziZiLEqgvJqfK
+          CkuLVRrnZK4wDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAYEABYWp
+          XA7FanlePQUqTBWzsX+QV9ArR1ZfxaTzJLQVb64eK32bzxjAZFDAeXrcESbbR6Br
+          8gUVt6pfX0Upflxq8Ds0uOWOgwJ3kyzhxEdqC2kORoLBDVIhUTlkN8UMAyyjJ7FA
+          QOx0qv3NKa4d2uBMWDUUdYzHXfkAyfubUwwQp28FCA+OPAgTCKMe5s6P5GBV/ZVr
+          cj6/Fs9nre/W+qL/UFI0U1FD2q8m+bYKgE1oRpqcX5lzhwNUFpElSNhJ5anAYd4p
+          n7G0NpglObRtQh1/Bxowm2hhJ6C+xyWHOxNl7e4RZUaOpFxKoPrlISq7qBGj1nfq
+          FHd1/8jF10yDJ2VpWxunwaXozp+lA97xw4iyMjznzZ8NiNxUAU91ayuf3eGR5n+l
+          c+WeTwR++omuH26tfQq0cDuHnx3Bi68fT1XdVld9wMgbVH4FTb5FYC1zVtj1wH0n
+          Y/VViS4ahrQPph1Geob08l1N2lmirmxZsh1Q9pgkL5E2TgCPtit9JpcdO3LO
+          -----END CERTIFICATE-----
+          ENDCERT
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in WAVR-Test.apk -out artist-test.cms recipient.crt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-phone-test
+          path: artist-test.cms
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
