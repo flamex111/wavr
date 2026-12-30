@@ -203,7 +203,7 @@ private const val SLEEVE_FRACTION = 0.76f
 /** ...and of its height, so a landscape window still shows the title under it. */
 private const val SLEEVE_MAX_HEIGHT = 0.5f
 
-private val SLEEVE_SHAPE = RoundedCornerShape(16.dp)
+private val SLEEVE_SHAPE = RoundedCornerShape(26.dp)
 private val SLEEVE_SHADOW = 18.dp
 
 /**
@@ -226,7 +226,7 @@ private val RELEASE_ACTION_GAP = 14.dp
 
 /** Past this the Play pill stops growing, so a tablet doesn't get a bar. */
 private val RELEASE_ACTIONS_MAX_WIDTH = 420.dp
-private val PILL_SHAPE = RoundedCornerShape(12.dp)
+private val PILL_SHAPE = RoundedCornerShape(50)
 
 /**
  * Where the search field sits once it is open — directly under the header,

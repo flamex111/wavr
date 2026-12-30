@@ -11,6 +11,7 @@
 package com.music.wavr.ui.player
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -56,8 +57,8 @@ import com.music.wavr.data.model.Song
 import com.music.wavr.ui.icons.WavrIcons
 
 private val DialBg = Color(0xFF050607)
-private val DialCard = Color(0xFF14171C)
-private val DialRing = Color(0xFF1B1F26)
+private val DialCard = Color(0xFF14171C).copy(alpha = 0.72f)
+private val DialRing = Color(0xFF1B1F26).copy(alpha = 0.78f)
 private val DialHairline = Color(0x33C9D6E2)
 private val DialMuted = Color(0xFF9AA7B4)
 
@@ -82,7 +83,7 @@ internal fun DialPlayer(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier.fillMaxSize().background(DialBg)
+        modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16202B), DialBg, Color(0xFF0B1118))))
             .statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -95,14 +96,14 @@ internal fun DialPlayer(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth(0.92f).aspectRatio(1f)
-                .clip(RoundedCornerShape(18.dp)).background(DialCard),
+                .clip(RoundedCornerShape(28.dp)).background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(28.dp)),
         )
         Spacer(Modifier.height(18.dp))
         // Artist / title card with a Follow-style pill (opens the menu,
         // where artist actions already live — no invented backend call).
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-                .background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(16.dp))
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                .background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(24.dp))
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -138,7 +139,7 @@ internal fun DialPlayer(
                 DialRoundButton(WavrIcons.Repeat, "Repeat and shuffle", onOpenLyrics)
             }
             Box(
-                Modifier.size(208.dp).clip(CircleShape).background(DialRing)
+                Modifier.size(216.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
                     .border(1.dp, DialHairline, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {

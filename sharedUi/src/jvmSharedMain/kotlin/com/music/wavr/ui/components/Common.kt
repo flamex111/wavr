@@ -199,7 +199,7 @@ fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
     val tint = if (isSystemInDarkTheme()) Color.White else Color.Black
     return this
         .shadow(
-            elevation = 18.dp,
+            elevation = 24.dp,
             shape = shape,
             clip = false,
             ambientColor = Color.Black.copy(alpha = 0.35f),
@@ -207,16 +207,16 @@ fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
         )
         .clip(shape)
         .background(
-            Brush.verticalGradient(
-                listOf(tint.copy(alpha = 0.14f), tint.copy(alpha = 0.05f)),
+            Brush.linearGradient(
+                listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f), WavrIceDeep.copy(alpha = 0.16f)),
             ),
         )
         .border(
-            width = 1.dp,
+            width = 1.25.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.38f),
-                    WavrIce.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.55f),
+                    WavrIce.copy(alpha = 0.42f),
                     WavrIceDeep.copy(alpha = 0.18f),
                 ),
             ),

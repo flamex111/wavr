@@ -82,8 +82,8 @@ fun SearchField(
                     // A tall glass pill: top-lit wash and a champagne hairline,
                     // so the field reads as the page's one piece of chrome.
                     Modifier
-                        .height(54.dp)
-                        .wavrGlass(RoundedCornerShape(18.dp))
+                        .height(58.dp)
+                        .wavrGlass(RoundedCornerShape(29.dp))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

@@ -33,11 +33,11 @@ val AccentRed = Color(0xFFFA2D48)
 /** wavr's own radii — without this every card/sheet fell back to stock
  *  Material 3 shapes, the main generic/BitChord-like read. */
 val WavrShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp),
+    extraSmall = RoundedCornerShape(14.dp),
+    small = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(26.dp),
+    large = RoundedCornerShape(34.dp),
+    extraLarge = RoundedCornerShape(42.dp),
 )
 
 /**
@@ -91,15 +91,15 @@ object WavrGlass {
 private val DarkColors = darkColorScheme(
     primary = WavrIceBright,
     onPrimary = WavrObsidian,
-    primaryContainer = Color(0xFF1C2833),
+    primaryContainer = Color(0xFF1C2833).copy(alpha = 0.72f),
     onPrimaryContainer = Color(0xFFDCE7F0),
     secondary = WavrSteelLight,
     onSecondary = WavrObsidian,
-    secondaryContainer = Color(0xFF202933),
+    secondaryContainer = Color(0xFF202933).copy(alpha = 0.66f),
     onSecondaryContainer = WavrSteelLight,
     tertiary = WavrSilverWhite,
     onTertiary = WavrObsidian,
-    tertiaryContainer = Color(0xFF232A32),
+    tertiaryContainer = Color(0xFF232A32).copy(alpha = 0.66f),
     onTertiaryContainer = WavrSilverWhite,
     error = Color(0xFFFF8A80),
     onError = WavrObsidian,
@@ -107,12 +107,12 @@ private val DarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFFD9D2),
     background = WavrObsidian,
     onBackground = WavrDoomWhite,
-    surface = Color(0xFF0D1219),
+    surface = Color(0xFF0D1219).copy(alpha = 0.82f),
     onSurface = WavrDoomWhite,
-    surfaceVariant = Color(0xFF18212C),
+    surfaceVariant = Color(0xFF18212C).copy(alpha = 0.66f),
     onSurfaceVariant = Color(0xFF9AA9B8),
     outline = Color(0xFF3D4B5C),
-    outlineVariant = Color(0xFF232E3A),
+    outlineVariant = Color(0xFF5B7186).copy(alpha = 0.45f),
     inverseSurface = WavrSilverWhite,
     inverseOnSurface = WavrObsidian,
     inversePrimary = Color(0xFF4A6076),
@@ -188,8 +188,8 @@ val SFProDisplay = FontFamily(
  * measure against and follow the same trend.
  */
 private val WavrTypography = Typography(
-    displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.5).sp),
-    headlineLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 30.sp, letterSpacing = (-0.4).sp),
+    displayLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 40.sp, letterSpacing = (-0.5).sp),
+    headlineLarge = TextStyle(fontWeight = FontWeight.W800, fontSize = 34.sp, letterSpacing = (-0.4).sp),
     headlineMedium = TextStyle(fontWeight = FontWeight.W700, fontSize = 22.sp, letterSpacing = (-0.25).sp),
     titleLarge = TextStyle(fontWeight = FontWeight.W700, fontSize = 20.sp, letterSpacing = (-0.2).sp),
     titleMedium = TextStyle(fontWeight = FontWeight.W600, fontSize = 16.sp, letterSpacing = 0.05.sp),
