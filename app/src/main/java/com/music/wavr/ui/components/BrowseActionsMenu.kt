@@ -151,6 +151,8 @@ fun BrowseActionsMenu(
      */
     onRenameInSheet: (() -> Unit)? = null,
     startRenaming: Boolean = false,
+    onChangeCover: (() -> Unit)? = null,
+    onResetCover: (() -> Unit)? = null,
 ) {
     var renaming by remember { mutableStateOf(startRenaming) }
     var confirmingDelete by remember { mutableStateOf(false) }
@@ -258,6 +260,20 @@ fun BrowseActionsMenu(
                 ActionRow(
                     SfIcons.Pin,
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
+                    onClick = it,
+                )
+            }
+            onChangeCover?.let {
+                ActionRow(
+                    SfIcons.Draw,
+                    "Change cover photo",
+                    onClick = it,
+                )
+            }
+            onResetCover?.let {
+                ActionRow(
+                    SfIcons.Revert,
+                    "Reset cover photo",
                     onClick = it,
                 )
             }

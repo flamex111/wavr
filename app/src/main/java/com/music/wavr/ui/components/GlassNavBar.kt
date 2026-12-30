@@ -15,6 +15,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,7 +153,9 @@ fun GlassNavBar(
     // patch anchors on this line and inserts the round glass bar after it.
     val orbShape = remember { RoundedCornerShape(percent = 50) }
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
-    val accent = if (song != null) navPalette.accent else Color(0xFFE8F1F8)
+    val accent = if (song != null) navPalette.accent else if (contentColor.red > 0.5f) Color(0xFFE8F1F8) else Color(0xFF1A2A3B)
+    val isDarkGlass = contentColor.red > 0.5f
+    val inline = scrollConnection.isInline && song != null
 
     Column(
         modifier = modifier
@@ -162,121 +165,252 @@ fun GlassNavBar(
             .fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (song != null) {
-            GlassNowPlaying(
-                song = song,
-                isInline = false,
-                isPlaying = isPlaying,
-                isLoading = isLoading,
-                animationsActive = animationsActive,
-                contentColor = contentColor,
-                onPlayPause = onPlayPause,
-                onNext = onNext,
-                onPrevious = onPrevious,
-                onExpand = onExpand,
-                controlsLocked = controlsLocked,
-                onBlockedControl = onBlockedControl,
-                dock = dock,
-                pull = pull,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(glassSurface()),
-                autoMixArtwork = autoMixArtwork,
-            )
-            Spacer(Modifier.size(10.dp))
-        }
-        // Bespoke Wavr floating dock: individual sculpted liquid-glass orbs
-        // centered beneath the mini player — clean icon-only aesthetic with
-        // luminous active glow ring and subtle indicator pill.
-        androidx.compose.foundation.layout.Row(
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(vertical = 2.dp),
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                val isSelected = index == selectedIndex
-                val orbScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.08f else 1f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
-                    label = "wavrOrbScale",
-                )
-                val tint = if (isSelected) accent else contentColor.copy(alpha = 0.70f)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(50.dp)
-                        .graphicsLayer {
-                            scaleX = orbScale
-                            scaleY = orbScale
-                        }
-                        .then(Modifier.liquidGlass(shape = orbShape))
-                        .background(
-                            brush = if (isSelected) {
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        accent.copy(alpha = 0.28f),
-                                        navPalette.wash.copy(alpha = 0.34f),
-                                        Color.White.copy(alpha = 0.08f),
-                                    ),
-                                )
-                            } else {
-                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.14f),
-                                        Color(0xFF0A1018).copy(alpha = 0.36f),
-                                    ),
-                                )
-                            },
-                            shape = orbShape,
+        androidx.compose.animation.AnimatedContent(
+            targetState = inline,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
+                    androidx.compose.animation.scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                    )) togetherWith (
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                        androidx.compose.animation.scaleOut(
+                            targetScale = 0.94f,
+                            animationSpec = androidx.compose.animation.core.tween(160),
                         )
-                        .border(
-                            width = if (isSelected) 1.15.dp else 0.8.dp,
-                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                                if (isSelected) {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.72f),
-                                        accent.copy(alpha = 0.70f),
-                                        Color.White.copy(alpha = 0.18f),
-                                    )
-                                } else {
-                                    listOf(
-                                        Color.White.copy(alpha = 0.38f),
-                                        Color.White.copy(alpha = 0.08f),
-                                    )
-                                },
-                            ),
-                            shape = orbShape,
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                        ) {
-                            if (isSelected) {
-                                onActiveTabTap()
-                            } else {
-                                haptics.play(Haptic.Select)
-                            }
-                            currentOnTabSelected(index)
-                        },
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp),
                     )
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 5.dp)
-                                .size(width = 10.dp, height = 2.5.dp)
-                                .clip(orbShape)
-                                .background(accent),
+            },
+            contentAlignment = Alignment.BottomCenter,
+            label = "wavrOrbMorph",
+        ) { collapsed ->
+            if (collapsed && song != null) {
+                // Collapsed morph (AZ9dCiIm style): [Active/Home orb] [Mini Player pill] [Search orb]
+                val leadIndex = if (selectedIndex in 0 until standaloneIndex) selectedIndex else 0
+                val leadTab = tabs.getOrNull(leadIndex)
+                val searchTab = tabs.getOrNull(standaloneIndex)
+                Row(
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (leadTab != null) {
+                        WavrGlassOrbButton(
+                            tab = leadTab,
+                            isSelected = true,
+                            accent = accent,
+                            contentColor = contentColor,
+                            isDarkGlass = isDarkGlass,
+                            navWash = navPalette.wash,
+                            orbShape = orbShape,
+                            size = 50.dp,
+                            onClick = {
+                                if (selectedIndex == leadIndex) onActiveTabTap() else haptics.play(Haptic.Select)
+                                currentOnTabSelected(leadIndex)
+                            },
+                        )
+                    }
+                    GlassNowPlaying(
+                        song = song,
+                        isInline = true,
+                        isPlaying = isPlaying,
+                        isLoading = isLoading,
+                        animationsActive = animationsActive,
+                        contentColor = contentColor,
+                        onPlayPause = onPlayPause,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        onExpand = onExpand,
+                        controlsLocked = controlsLocked,
+                        onBlockedControl = onBlockedControl,
+                        dock = dock,
+                        pull = pull,
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(glassSurface()),
+                        autoMixArtwork = autoMixArtwork,
+                    )
+                    if (searchTab != null) {
+                        WavrGlassOrbButton(
+                            tab = searchTab,
+                            isSelected = selectedIndex == standaloneIndex,
+                            accent = accent,
+                            contentColor = contentColor,
+                            isDarkGlass = isDarkGlass,
+                            navWash = navPalette.wash,
+                            orbShape = orbShape,
+                            size = 50.dp,
+                            onClick = {
+                                if (selectedIndex == standaloneIndex) onActiveTabTap() else haptics.play(Haptic.Select)
+                                currentOnTabSelected(standaloneIndex)
+                            },
                         )
                     }
                 }
+            } else {
+                // Expanded resting dock (user-loved layout): full mini-player above 4 sculpted liquid-glass orbs
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (song != null) {
+                        GlassNowPlaying(
+                            song = song,
+                            isInline = false,
+                            isPlaying = isPlaying,
+                            isLoading = isLoading,
+                            animationsActive = animationsActive,
+                            contentColor = contentColor,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                            onPrevious = onPrevious,
+                            onExpand = onExpand,
+                            controlsLocked = controlsLocked,
+                            onBlockedControl = onBlockedControl,
+                            dock = dock,
+                            pull = pull,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(glassSurface()),
+                            autoMixArtwork = autoMixArtwork,
+                        )
+                        Spacer(Modifier.size(10.dp))
+                    }
+                    Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            val isSelected = index == selectedIndex
+                            WavrGlassOrbButton(
+                                tab = tab,
+                                isSelected = isSelected,
+                                accent = accent,
+                                contentColor = contentColor,
+                                isDarkGlass = isDarkGlass,
+                                navWash = navPalette.wash,
+                                orbShape = orbShape,
+                                size = 50.dp,
+                                onClick = {
+                                    if (isSelected) {
+                                        onActiveTabTap()
+                                    } else {
+                                        haptics.play(Haptic.Select)
+                                    }
+                                    currentOnTabSelected(index)
+                                },
+                            )
+                        }
+                    }
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun WavrGlassOrbButton(
+    tab: BottomTab,
+    isSelected: Boolean,
+    accent: Color,
+    contentColor: Color,
+    isDarkGlass: Boolean,
+    navWash: Color,
+    orbShape: RoundedCornerShape,
+    size: androidx.compose.ui.unit.Dp,
+    onClick: () -> Unit,
+) {
+    val orbScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "wavrOrbScale",
+    )
+    val tint = if (isSelected) accent else contentColor.copy(alpha = if (isDarkGlass) 0.78f else 0.72f)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                scaleX = orbScale
+                scaleY = orbScale
+            }
+            .then(Modifier.liquidGlass(shape = orbShape))
+            .background(
+                brush = when {
+                    isSelected && isDarkGlass -> androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            accent.copy(alpha = 0.30f),
+                            navWash.copy(alpha = 0.36f),
+                            Color.White.copy(alpha = 0.10f),
+                        ),
+                    )
+                    isSelected -> androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.78f),
+                            accent.copy(alpha = 0.22f),
+                        ),
+                    )
+                    isDarkGlass -> androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.16f),
+                            Color(0xFF0A1018).copy(alpha = 0.38f),
+                        ),
+                    )
+                    else -> androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.68f),
+                            Color(0xFFD8E3EE).copy(alpha = 0.42f),
+                        ),
+                    )
+                },
+                shape = orbShape,
+            )
+            .border(
+                width = if (isSelected) 1.2.dp else 0.85.dp,
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                    when {
+                        isSelected && isDarkGlass -> listOf(
+                            Color.White.copy(alpha = 0.82f),
+                            accent.copy(alpha = 0.75f),
+                            Color.White.copy(alpha = 0.20f),
+                        )
+                        isSelected -> listOf(
+                            Color.White,
+                            accent.copy(alpha = 0.55f),
+                        )
+                        isDarkGlass -> listOf(
+                            Color.White.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.10f),
+                        )
+                        else -> listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color.Black.copy(alpha = 0.10f),
+                        )
+                    },
+                ),
+                shape = orbShape,
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = tab.label,
+            tint = tint,
+            modifier = Modifier.size(22.dp),
+        )
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 5.dp)
+                    .size(width = 10.dp, height = 2.5.dp)
+                    .clip(orbShape)
+                    .background(accent),
+            )
         }
     }
 }

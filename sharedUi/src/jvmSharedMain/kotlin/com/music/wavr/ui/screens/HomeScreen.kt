@@ -328,6 +328,9 @@ fun HomeScreen(
                 }
             }
             item(key = "home-sections") {
+                val isDarkHome = MaterialTheme.colorScheme.background.red < 0.5f &&
+                    MaterialTheme.colorScheme.background.green < 0.5f &&
+                    MaterialTheme.colorScheme.background.blue < 0.5f
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -342,12 +345,18 @@ fun HomeScreen(
                         val pressScale by animateFloatAsState(
                             if (pressed) 0.94f else 1f, tween(130), label = "section-press",
                         )
+                        val chipTextColor = when {
+                            active && isDarkHome -> Color(0xFF071019)
+                            active -> Color.White
+                            isDarkHome -> Color.White.copy(alpha = 0.92f)
+                            else -> Color(0xFF13202E)
+                        }
                         Text(
                             text = section,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                             ),
-                            color = if (active) Color(0xFF071019) else Color.White.copy(alpha = 0.92f),
+                            color = chipTextColor,
                             modifier = Modifier
                                 .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                                 .wavrGlassPill(
@@ -365,6 +374,9 @@ fun HomeScreen(
             }
             if (onTopicChipTap != null) {
                 item(key = "home-topics") {
+                    val isDarkHome = MaterialTheme.colorScheme.background.red < 0.5f &&
+                        MaterialTheme.colorScheme.background.green < 0.5f &&
+                        MaterialTheme.colorScheme.background.blue < 0.5f
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -373,12 +385,12 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val topics = listOf(
-                            "Energize" to "energize hits",
-                            "Feel good" to "feel good hits",
-                            "Romance" to "romantic hits",
-                            "Focus" to "focus music",
-                            "Relax" to "chill hits",
-                            "Party" to "party hits",
+                            "Top 10 English" to "top 10 english songs 2026",
+                            "Top 10 Hindi" to "top 10 hindi songs 2026",
+                            "Trending Now" to "trending hits worldwide",
+                            "Recommended" to "popular songs playlist",
+                            "Hip-Hop" to "top hip hop rap hits",
+                            "Bollywood" to "best bollywood songs",
                         )
                         topics.forEach { (label, query) ->
                             val selected = selectedTopic == label
@@ -387,16 +399,18 @@ fun HomeScreen(
                             val pressScale by animateFloatAsState(
                                 if (pressed) 0.94f else 1f, tween(130), label = "topic-press",
                             )
+                            val chipTextColor = when {
+                                selected && isDarkHome -> Color(0xFF071019)
+                                selected -> Color.White
+                                isDarkHome -> Color.White.copy(alpha = 0.88f)
+                                else -> Color(0xFF1A2A3B)
+                            }
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 ),
-                                color = if (selected) {
-                                    Color(0xFF071019)
-                                } else {
-                                    Color.White.copy(alpha = 0.88f)
-                                },
+                                color = chipTextColor,
                                 modifier = Modifier
                                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                                     .wavrGlassPill(
@@ -408,7 +422,7 @@ fun HomeScreen(
                                         selectedTopic = label
                                         onTopicChipTap(query)
                                     }
-                                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                                    .padding(horizontal = 16.dp, vertical = 9.dp),
                             )
                         }
                     }
@@ -541,10 +555,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     onMoodsShowAll: () -> Unit = {},
 ) {
     shelves.forEachIndexed { index, shelf ->
-        // Find Your Mood follows the lead shelf, as on Apple Music's Home.
-        if (index == 1 && onMoodClick != null) {
-            item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
-        }
         item(key = shelf.title + index) {
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
             // Listen again and Quick picks are lists on the web player, as
@@ -1399,10 +1409,10 @@ fun VideoShelfCard(
                 )
                 .background(placeholderColor),
         ) {
+            val videoThumb = item.thumbnailUrl?.takeIf { it.isNotBlank() }
+                ?: item.videoId?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
             DotArtworkImage(
-                // Video stills are not resizable googleusercontent art; the
-                // largest the row listed is already about card size.
-                model = item.thumbnailUrl,
+                model = videoThumb,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -1461,33 +1471,52 @@ internal fun NewShelfCard(
 ) {
     // Same full-tile shape as ShelfCard, caption inside, so a row mixing
     // this tile with covers stands one height.
+    val isDarkTile = MaterialTheme.colorScheme.background.red < 0.5f &&
+        MaterialTheme.colorScheme.background.green < 0.5f &&
+        MaterialTheme.colorScheme.background.blue < 0.5f
     Box(
         modifier = modifier
             .aspectRatio(0.86f)
             .shadow(
-                elevation = 12.dp,
+                elevation = if (isDarkTile) 12.dp else 8.dp,
                 shape = RoundedCornerShape(26.dp),
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.42f),
+                ambientColor = Color.Black.copy(alpha = if (isDarkTile) 0.42f else 0.12f),
                 spotColor = WavrIce.copy(alpha = 0.22f),
             )
             .clip(RoundedCornerShape(26.dp))
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color(0xFF141E2A).copy(alpha = 0.72f),
-                    ),
-                ),
+                if (isDarkTile) {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.18f),
+                            Color(0xFF141E2A).copy(alpha = 0.78f),
+                        ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color(0xFFE4ECF4).copy(alpha = 0.88f),
+                        ),
+                    )
+                },
             )
             .border(
-                0.9.dp,
+                0.95.dp,
                 Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.44f),
-                        WavrIce.copy(alpha = 0.22f),
-                        Color.White.copy(alpha = 0.08f),
-                    ),
+                    if (isDarkTile) {
+                        listOf(
+                            Color.White.copy(alpha = 0.50f),
+                            WavrIce.copy(alpha = 0.26f),
+                            Color.White.copy(alpha = 0.10f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White,
+                            Color(0xFF8CA2B8).copy(alpha = 0.28f),
+                        )
+                    },
                 ),
                 RoundedCornerShape(26.dp),
             )
@@ -1500,19 +1529,17 @@ internal fun NewShelfCard(
             contentAlignment = Alignment.Center,
         ) {
             if (logo != null) {
-                // The mark is a disc with the bars cut out, so tinting it
-                // leaves the bars clear: white on dark, black on light.
                 Icon(
                     painter = painterResource(logo),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground,
+                    tint = if (isDarkTile) Color.White else Color(0xFF13202E),
                     modifier = Modifier.size(48.dp),
                 )
             } else {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = WavrIceBright,
+                    tint = if (isDarkTile) WavrIceBright else Color(0xFF1D4E6B),
                     modifier = Modifier.size(40.dp),
                 )
             }
@@ -1527,7 +1554,7 @@ internal fun NewShelfCard(
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
+                color = if (isDarkTile) Color.White else Color(0xFF13202E),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1536,7 +1563,7 @@ internal fun NewShelfCard(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = if (isDarkTile) Color.White.copy(alpha = 0.72f) else Color(0xFF4A6076),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1678,10 +1705,18 @@ internal fun ShelfCard(
         return
     }
 
+    val customCover = com.music.wavr.ui.components.CustomCovers.overrides.value[item.browseId]
+    val isLikedCard = item.title.equals("Liked Songs", ignoreCase = true) ||
+        item.title.equals("Liked Music", ignoreCase = true) ||
+        item.browseId?.contains("liked", ignoreCase = true) == true ||
+        item.browseId == "FEmusic_liked_videos"
+    val effectiveArtwork = customCover ?: item.thumbnailUrl?.takeUnless { isLikedCard && it.contains("1-wavr-badge") }?.artworkAt(CARD_ART_PX)
     val shape = remember { RoundedCornerShape(26.dp) }
     val displaySubtitle = localizeCardSubtitle(item.subtitle)
     val kindPill = when {
+        isLikedCard -> "Playlist"
         item.videoId != null -> "Single"
+        item.browseId?.startsWith("VL") == true || item.browseId?.contains("playlist", ignoreCase = true) == true -> "Playlist"
         item.subtitle.contains("playlist", ignoreCase = true) -> "Playlist"
         item.subtitle.contains("single", ignoreCase = true) -> "Single"
         item.subtitle.contains("ep", ignoreCase = true) -> "EP"
@@ -1689,27 +1724,40 @@ internal fun ShelfCard(
         else -> "Album"
     }
     // Layered rounded-squircle card matching the reference: crisp full-bleed
-    // cover fading into a blurred bottom half, floating centered white title &
-    // subtitle (no inner box), and compact translucent glass pills underneath.
+    // cover fading into a blurred bottom half, luminous specular rim, floating
+    // centered white title & subtitle (no inner box), and glass pills.
     Box(
         modifier = modifier
             .aspectRatio(0.86f)
             .shadow(
-                elevation = if (isCurrent) 18.dp else 12.dp,
+                elevation = if (isCurrent) 20.dp else 14.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.38f),
+                ambientColor = Color.Black.copy(alpha = 0.48f),
+                spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.40f),
             )
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .background(
+                if (isLikedCard && customCover == null) {
+                    Brush.linearGradient(
+                        listOf(Color(0xFF28415C), Color(0xFF142131), Color(0xFF0A121C)),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                    )
+                },
+            )
             .border(
-                width = if (isCurrent) 1.1.dp else 0.85.dp,
+                width = if (isCurrent) 1.25.dp else 1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = if (isCurrent) 0.62f else 0.40f),
-                        WavrIce.copy(alpha = if (isCurrent) 0.32f else 0.16f),
-                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = if (isCurrent) 0.72f else 0.52f),
+                        WavrIce.copy(alpha = if (isCurrent) 0.40f else 0.22f),
+                        Color.White.copy(alpha = 0.12f),
                     ),
                 ),
                 shape = shape,
@@ -1717,41 +1765,62 @@ internal fun ShelfCard(
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
-        DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.36f to Color.Transparent,
-                            0.66f to Color.Black,
-                            1f to Color.Black,
+        if (isLikedCard && customCover == null) {
+            // Clean frosted ice-glass Liked Songs tile with new silver W mark (no black circle / old cursive).
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(WavrIceBright.copy(alpha = 0.22f), Color.Transparent),
+                            radius = 380f,
                         ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                .blur(18.dp, BlurredEdgeTreatment.Rectangle),
-        )
+                    ),
+            )
+            WavrMark(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 52.dp)
+                    .size(width = 78.dp, height = 52.dp),
+            )
+        } else {
+            DotArtworkImage(
+                model = effectiveArtwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            DotArtworkImage(
+                model = effectiveArtwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.34f to Color.Transparent,
+                                0.64f to Color.Black,
+                                1f to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .blur(20.dp, BlurredEdgeTreatment.Rectangle),
+            )
+        }
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.70f to Color.Black.copy(alpha = 0.36f),
-                        1f to Color.Black.copy(alpha = 0.72f),
+                        0f to Color.White.copy(alpha = 0.08f),
+                        0.20f to Color.Transparent,
+                        0.44f to Color.Transparent,
+                        0.72f to Color.Black.copy(alpha = 0.38f),
+                        1f to Color.Black.copy(alpha = 0.74f),
                     ),
                 ),
         )

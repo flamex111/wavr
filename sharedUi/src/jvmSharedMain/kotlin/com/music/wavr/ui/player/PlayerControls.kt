@@ -208,23 +208,30 @@ internal fun PlaybackOriginCaption(
             .then(
                 if (legacyGlass) {
                     Modifier
-                        .padding(bottom = 2.dp)
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.35f),
+                            spotColor = Color.White.copy(alpha = 0.22f),
+                        )
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.16f),
-                                    Color.White.copy(alpha = 0.06f),
+                                    Color.White.copy(alpha = 0.28f),
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.Black.copy(alpha = 0.10f),
                                 ),
                             ),
                             CircleShape,
                         )
                         .border(
-                            0.75.dp,
-                            Brush.linearGradient(
+                            0.9.dp,
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.38f),
-                                    Color.White.copy(alpha = 0.10f),
+                                    Color.White.copy(alpha = 0.65f),
+                                    Color.White.copy(alpha = 0.18f),
                                 ),
                             ),
                             CircleShape,
@@ -711,28 +718,36 @@ fun TransportRow(
             .then(
                 if (legacyGlass) {
                     Modifier
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.42f),
+                            spotColor = Color.White.copy(alpha = 0.24f),
+                        )
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.14f),
-                                    Color.White.copy(alpha = 0.05f),
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.Black.copy(alpha = 0.14f),
                                 ),
                             ),
                             CircleShape,
                         )
                         .border(
-                            0.85.dp,
-                            Brush.linearGradient(
+                            1.dp,
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.40f),
+                                    Color.White.copy(alpha = 0.68f),
+                                    Color.White.copy(alpha = 0.22f),
                                     Color.White.copy(alpha = 0.12f),
-                                    Color.White.copy(alpha = 0.06f),
                                 ),
                             ),
                             CircleShape,
                         )
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 } else {
                     Modifier
                 },
@@ -746,12 +761,18 @@ fun TransportRow(
             modifier = if (legacyGlass) {
                 Modifier
                     .size(if (compact) 52.dp else 58.dp)
+                    .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.30f))
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.09f), CircleShape)
-                    .border(
-                        0.75.dp,
+                    .background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)),
+                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                        CircleShape,
+                    )
+                    .border(
+                        0.9.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.14f)),
                         ),
                         CircleShape,
                     )
@@ -779,28 +800,29 @@ fun TransportRow(
             Modifier
                 .size(discSize)
                 .shadow(
-                    elevation = 16.dp,
+                    elevation = 20.dp,
                     shape = CircleShape,
                     clip = false,
-                    ambientColor = Color.White.copy(alpha = 0.18f),
-                    spotColor = Color.White.copy(alpha = 0.24f),
+                    ambientColor = Color.White.copy(alpha = 0.28f),
+                    spotColor = Color.White.copy(alpha = 0.38f),
                 )
                 .clip(CircleShape)
                 .background(
-                    Brush.linearGradient(
+                    Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.20f),
                             Color.White.copy(alpha = 0.12f),
                         ),
                     ),
                     CircleShape,
                 )
                 .border(
-                    1.dp,
-                    Brush.linearGradient(
+                    1.2.dp,
+                    Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.58f),
-                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.85f),
+                            Color.White.copy(alpha = 0.26f),
                         ),
                     ),
                     CircleShape,
@@ -810,8 +832,6 @@ fun TransportRow(
         }
         Box(modifier = playDiscModifier, contentAlignment = Alignment.Center) {
             if (isLoading) {
-                // Same footprint as the play/pause target — a smaller box here
-                // would shunt everything below it on every load.
                 Box(Modifier.size(if (legacyGlass) 64.dp else playTouch), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
                         color = Color.White,
@@ -835,12 +855,18 @@ fun TransportRow(
             modifier = if (legacyGlass) {
                 Modifier
                     .size(if (compact) 52.dp else 58.dp)
+                    .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.30f))
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.09f), CircleShape)
-                    .border(
-                        0.75.dp,
+                    .background(
                         Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)),
+                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                        CircleShape,
+                    )
+                    .border(
+                        0.9.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.14f)),
                         ),
                         CircleShape,
                     )
@@ -887,27 +913,29 @@ internal fun VolumeRow(
             .then(
                 if (legacyGlass) {
                     Modifier
+                        .shadow(10.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f))
                         .clip(CircleShape)
                         .background(
-                            Brush.linearGradient(
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.12f),
-                                    Color.White.copy(alpha = 0.04f),
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.08f),
+                                    Color.Black.copy(alpha = 0.12f),
                                 ),
                             ),
                             CircleShape,
                         )
                         .border(
-                            0.75.dp,
-                            Brush.linearGradient(
+                            0.95.dp,
+                            Brush.verticalGradient(
                                 listOf(
-                                    Color.White.copy(alpha = 0.30f),
-                                    Color.White.copy(alpha = 0.08f),
+                                    Color.White.copy(alpha = 0.60f),
+                                    Color.White.copy(alpha = 0.16f),
                                 ),
                             ),
                             CircleShape,
                         )
-                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
                 } else {
                     Modifier
                 },
@@ -996,27 +1024,30 @@ internal fun PlayerActionRow(
                 .then(
                     if (legacyGlass) {
                         Modifier
+                            .shadow(14.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.40f))
                             .clip(CircleShape)
                             .background(
-                                Brush.linearGradient(
+                                Brush.verticalGradient(
                                     listOf(
-                                        Color.White.copy(alpha = 0.14f),
-                                        Color.White.copy(alpha = 0.05f),
+                                        Color.White.copy(alpha = 0.24f),
+                                        Color.White.copy(alpha = 0.10f),
+                                        Color.Black.copy(alpha = 0.14f),
                                     ),
                                 ),
                                 CircleShape,
                             )
                             .border(
-                                0.8.dp,
-                                Brush.linearGradient(
+                                1.dp,
+                                Brush.verticalGradient(
                                     listOf(
-                                        Color.White.copy(alpha = 0.36f),
+                                        Color.White.copy(alpha = 0.66f),
+                                        Color.White.copy(alpha = 0.20f),
                                         Color.White.copy(alpha = 0.10f),
                                     ),
                                 ),
                                 CircleShape,
                             )
-                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 4.dp)
+                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 5.dp)
                     } else {
                         Modifier.padding(horizontal = edgeInset)
                     },
@@ -1552,11 +1583,37 @@ private fun Pill(
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val legacyGlass = LocalLegacyGlass.current
     Row(
         modifier = modifier
             .height(BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.12f))
+            .then(
+                if (legacyGlass) {
+                    Modifier
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.24f),
+                                    Color.White.copy(alpha = 0.10f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.85.dp,
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.56f),
+                                    Color.White.copy(alpha = 0.16f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                } else {
+                    Modifier.background(Color.White.copy(alpha = 0.12f))
+                },
+            )
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.82f,

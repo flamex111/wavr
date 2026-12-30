@@ -90,23 +90,25 @@ fun SpotifyLibraryScreen(
                 // With a cached list on screen a failed refresh is silent:
                 // busy/error only when there is truly nothing to show.
                 if (playlists.isNotEmpty()) return@onFailure
-                // Never raw "libraryV3 rate-limited (HTTP 429)" on screen.
-                error = if (it.message?.contains("429") == true ||
+                if (it.message?.contains("429") == true ||
                     it.message?.contains("rate-limit", ignoreCase = true) == true
                 ) {
-                    // The real number, not "in a few seconds": the cooldown is
-                    // Spotify's own retry-after, and a listener who can see it
-                    // count down knows the app is working rather than stuck.
-                    SpotifyLibrary.rateLimitRemainingMs().let { left ->
-                        if (left > 0) {
-                            val secs = (left + 999) / 1000
-                            "Spotify is busy right now — try again in ${secs}s."
-                        } else {
-                            "Spotify is busy right now — tap Retry in a few seconds."
+                    var left = SpotifyLibrary.rateLimitRemainingMs()
+                    if (left > 0L) {
+                        while (left > 0L) {
+                            val secs = (left + 999L) / 1000L
+                            error = "Spotify rate limit — auto-retrying in ${secs}s…"
+                            kotlinx.coroutines.delay(1000L)
+                            left = SpotifyLibrary.rateLimitRemainingMs()
                         }
+                        loading = false
+                        reload++
+                        return@LaunchedEffect
+                    } else {
+                        error = "Spotify is busy right now — tap Retry in a few seconds."
                     }
                 } else {
-                    it.message
+                    error = it.message
                 }
             }
         loading = false

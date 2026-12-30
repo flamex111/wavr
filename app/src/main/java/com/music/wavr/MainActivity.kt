@@ -388,7 +388,12 @@ import com.music.wavr.ui.screens.LocalFolder
 import com.music.wavr.ui.screens.LocalFolderState
 import com.music.wavr.ui.screens.LocalFolderTab
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.border
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.wavr.ui.screens.localizedLabel
 import com.music.wavr.data.LocalGroups
@@ -900,6 +905,41 @@ private fun WavrApp(
     var browseMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     /** Rename asked for from the menu, which hands it on to a sheet holding only the form. */
     var browseRenameInSheet by remember { mutableStateOf(false) }
+    var pendingCoverBrowseId by remember { mutableStateOf<String?>(null) }
+    val coverScope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("wavr_custom_covers", android.content.Context.MODE_PRIVATE)
+        val existing = prefs.all.mapNotNull { (k, v) ->
+            val path = v as? String
+            if (!path.isNullOrBlank() && java.io.File(path).exists()) k to path else null
+        }.toMap()
+        com.music.wavr.ui.components.CustomCovers.replaceAll(existing)
+    }
+    val coverPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        val browseId = pendingCoverBrowseId
+        pendingCoverBrowseId = null
+        if (uri != null && !browseId.isNullOrBlank()) {
+            coverScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(context.filesDir, "custom_covers").apply { mkdirs() }
+                    val safeName = browseId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                    val dest = java.io.File(dir, "$safeName.jpg")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (dest.exists() && dest.length() > 0L) {
+                        val prefs = context.getSharedPreferences("wavr_custom_covers", android.content.Context.MODE_PRIVATE)
+                        prefs.edit().putString(browseId, dest.absolutePath).apply()
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            com.music.wavr.ui.components.CustomCovers.set(browseId, dest.absolutePath)
+                        }
+                    }
+                }
+            }
+        }
+    }
     /** The playlist being rearranged, or null when the reorder page is shut. */
     var reorderTarget by remember { mutableStateOf<UserPlaylist?>(null) }
     /** Its entries as YouTube has them now — fetched fresh when the sheet opens. */
@@ -6615,6 +6655,31 @@ private fun WavrApp(
                         scope.launch { Downloads.deleteCollection(context, id) }
                     }
                 },
+                onChangeCover = target.browseId?.takeIf {
+                    target.type == BrowseType.PLAYLIST || target.type == BrowseType.ALBUM
+                }?.let { id ->
+                    {
+                        browseActions = null
+                        pendingCoverBrowseId = id
+                        coverPickerLauncher.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly,
+                            ),
+                        )
+                    }
+                },
+                onResetCover = target.browseId?.takeIf {
+                    com.music.wavr.ui.components.CustomCovers.get(it) != null
+                }?.let { id ->
+                    {
+                        browseActions = null
+                        val prefs = context.getSharedPreferences("wavr_custom_covers", android.content.Context.MODE_PRIVATE)
+                        val oldPath = prefs.getString(id, null)
+                        if (oldPath != null) runCatching { java.io.File(oldPath).delete() }
+                        prefs.edit().remove(id).apply()
+                        com.music.wavr.ui.components.CustomCovers.set(id, null)
+                    }
+                },
             )
         }
         // In a recompose scope of its own, as the track menu's is.
@@ -7310,26 +7375,88 @@ private fun WavrApp(
                     searchFocusRequested = true
                 }
             }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
-                shape = RoundedCornerShape(topEnd = 34.dp, bottomEnd = 34.dp),
+            val drawerShape = remember { RoundedCornerShape(topEnd = 34.dp, bottomEnd = 34.dp) }
+            val isDarkDrawer = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val drawerBg = if (isDarkDrawer) {
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF1A2636).copy(alpha = 0.86f),
+                        Color(0xFF0D141F).copy(alpha = 0.90f),
+                        Color(0xFF080D15).copy(alpha = 0.94f),
+                    ),
+                )
+            } else {
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.88f),
+                        Color(0xFFECF2F8).copy(alpha = 0.86f),
+                        Color(0xFFE3ECF5).copy(alpha = 0.90f),
+                    ),
+                )
+            }
+            val drawerRim = if (isDarkDrawer) {
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.42f),
+                        Color(0xFFC9D6E2).copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                )
+            } else {
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.92f),
+                        Color(0xFF7B93AB).copy(alpha = 0.24f),
+                    ),
+                )
+            }
+            Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .widthIn(max = 320.dp)
-                    .fillMaxWidth(0.82f),
+                    .widthIn(max = 316.dp)
+                    .fillMaxWidth(0.82f)
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = drawerShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = if (isDarkDrawer) 0.65f else 0.22f),
+                        spotColor = Color(0xFF8FA5B8).copy(alpha = 0.25f),
+                    )
+                    .clip(drawerShape)
+                    .optimizedHazeEffect(
+                        state = hazeState,
+                        style = HazeMaterials.regular(
+                            if (isDarkDrawer) Color(0xFF0D141F) else Color(0xFFF1F5FA),
+                        ),
+                    )
+                    .background(drawerBg, drawerShape)
+                    .border(1.dp, drawerRim, drawerShape),
             ) {
                 Column(
                     Modifier
                         .fillMaxHeight()
                         .statusBarsPadding()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    Text(
-                        text = "wavr",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 16.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 14.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.wavr_mark_silver_android),
+                            contentDescription = "wavr",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier.size(width = 56.dp, height = 38.dp),
+                        )
+                    }
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                     Column(
                         Modifier
@@ -7369,29 +7496,21 @@ private fun WavrApp(
                             )
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
                     // The face comes from the Spotify profile, which is the account
                     // the app actually holds: the YouTube Account carries no image,
                     // so this row drew a grey glyph for everyone who was signed in.
                     val spotifyAvatar by SpotifyProfile.avatarUrl.collectAsStateWithLifecycle()
                     val spotifyName by SpotifyProfile.displayName.collectAsStateWithLifecycle()
-                    // Not gated on the YouTube account: in Spotify-primary
-                    // mode this phone can be signed out of YouTube and still
-                    // hold a Spotify profile, which is exactly the case where
-                    // the face went missing. ensureLoaded() is a no-op without a
-                    // token, so asking unconditionally costs nothing.
                     LaunchedEffect(Unit) {
                         SpotifyProfile.ensureLoaded()
                     }
                     SidePanelRow(
                         Icons.Rounded.Person,
-                        // His branch already reads the face and the name from a
-                        // SpotifyProfile singleton, which is the right source and
-                        // is wired app-wide there; connect-port read the same data
-                        // off the view model. The singleton wins, and the name
-                        // order is kept from connect-port: Spotify's name first,
-                        // the YouTube account only as the fallback for a listener
-                        // who never connected Spotify.
                         spotifyName?.takeIf { it.isNotBlank() }
                             ?: account?.name?.takeIf { it.isNotBlank() }
                             ?: "Profile",

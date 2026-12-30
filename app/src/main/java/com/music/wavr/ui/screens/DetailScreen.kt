@@ -1117,7 +1117,7 @@ fun DetailScreen(
                             searchPlayingStyle = !numbered,
                             albumStyle = numbered,
                             titleTint = if (numbered) {
-                                if (isCurrent) pagePalette.accent else Color.White.copy(alpha = 0.94f)
+                                if (isCurrent) pagePalette.accent else pagePalette.onBackground
                             } else null,
                         )
                         if (position < matches.lastIndex) {
@@ -2027,9 +2027,10 @@ private fun ArtistHeader(
             val maxLogoHeight = artHeight * ARTIST_LOGO_MAX_HEIGHT * sizeFactor
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = HEADER_GUTTER, end = HEADER_GUTTER),
-                horizontalAlignment = Alignment.Start,
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = HEADER_GUTTER),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
             AsyncImage(
                 model = request,
@@ -2049,9 +2050,7 @@ private fun ArtistHeader(
                     }
                 },
                 modifier = Modifier
-                    .padding(top = 14.dp, bottom = if (isSignature) 6.dp else 20.dp)
-                    // Sized from the incoming width in layout rather than through a
-                    // BoxWithConstraints, which would subcompose the image.
+                    .padding(top = 14.dp, bottom = if (isSignature) 6.dp else 10.dp)
                     .layout { measurable, constraints ->
                         val widest = constraints.maxWidth * ARTIST_LOGO_WIDTH * sizeFactor
                         val height = minOf(widest / aspect, maxLogoHeight.toPx()).roundToInt()
@@ -2064,8 +2063,8 @@ private fun ArtistHeader(
                 SignedByCaption(
                     name = page.title,
                     palette = palette,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.padding(bottom = 6.dp),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
             if (logoShown) ArtistListenersLine(page = page, palette = palette)
@@ -2074,20 +2073,28 @@ private fun ArtistHeader(
         if (!logoShown) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
                     .padding(start = HEADER_GUTTER, end = HEADER_GUTTER, top = 14.dp),
-                horizontalAlignment = Alignment.Start,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     text = page.title,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 60.sp,
-                        lineHeight = 62.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-1).sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                        fontSize = 54.sp,
+                        lineHeight = 58.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1.2).sp,
+                        shadow = androidx.compose.ui.graphics.Shadow(
+                            color = Color.Black.copy(alpha = 0.55f),
+                            offset = Offset(0f, 4f),
+                            blurRadius = 18f,
+                        ),
                     ),
-                    color = palette.onBackground,
-                    textAlign = TextAlign.Start,
+                    color = palette.accent,
+                    textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -2097,17 +2104,21 @@ private fun ArtistHeader(
     }
 }
 
-/** "1.2M monthly listeners" under the artist's name, where the page knows it. */
+/** "1.2M monthly listeners" centered under the artist's signature/name. */
 @Composable
 private fun ArtistListenersLine(page: DetailPage, palette: ArtworkPalette) {
     val listeners = page.monthlyListenerCount ?: return
     Text(
         text = stringResource(R.string.monthly_listeners, listeners.substringBefore(' ')),
-        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-        color = palette.onBackground.copy(alpha = 0.85f),
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.3.sp,
+        ),
+        color = palette.onBackground.copy(alpha = 0.88f),
+        textAlign = TextAlign.Center,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+        modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
     )
 }
 
@@ -2280,71 +2291,47 @@ private fun ActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HEADER_GUTTER),
-        horizontalArrangement = Arrangement.spacedBy(ARTIST_ACTION_GAP),
+        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Follow is the subscribe toggle, named as listeners expect it here.
-        // It is tappable whenever the caller supplied a handler, even when
-        // the page stated no subscription state: gating the tap on that
-        // state (the old behaviour) left a greyed pill that looked like a
-        // button and did nothing on every page whose header omitted it.
-        // With no handler at all (signed out) no pill is shown, rather than
-        // a dead one.
-        val followHaptics = rememberHaptics()
-        val following = subscription?.subscribed == true
-        if (onToggleSubscription != null) {
-            Row(
-                modifier = Modifier
-                    .height(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (following) accent else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
-                        CircleShape,
-                    )
-                    .liquidGlassRim(CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
-                    .clickable {
-                        followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
-                        onToggleSubscription.invoke()
-                    }
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = null,
-                    tint = if (following) onAccent else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(17.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (following) "Following" else "Follow",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (following) onAccent else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
         CircleIconButton(
             icon = WavrIcons.Shuffle,
             contentDescription = stringResource(R.string.shuffle),
             onClick = onShuffle,
             haptic = Haptic.Resume,
-            size = ARTIST_SIDE_BUTTON,
+            size = 48.dp,
             enabled = playEnabled,
+            tint = accent,
+            borderColor = accent.copy(alpha = 0.36f),
         )
 
         Box(Modifier.alpha(if (playEnabled) 1f else DISABLED_ACTION_ALPHA)) {
             PlayCircle(
                 onClick = { if (playEnabled) onPlay() },
-                size = ARTIST_PLAY_BUTTON,
+                size = 68.dp,
                 iconScale = ARTIST_PLAY_ICON_SCALE,
                 containerColor = playColor ?: accent,
+                iconColor = onAccent,
             )
         }
+
+        val followHaptics = rememberHaptics()
+        val following = subscription?.subscribed == true
+        CircleIconButton(
+            icon = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
+            contentDescription = if (following) "Following" else "Follow",
+            onClick = {
+                if (onToggleSubscription != null) {
+                    followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
+                    onToggleSubscription.invoke()
+                }
+            },
+            size = 48.dp,
+            enabled = onToggleSubscription != null,
+            tint = if (following) onAccent else accent,
+            containerColor = if (following) accent else null,
+            borderColor = if (following) Color.White.copy(alpha = 0.45f) else accent.copy(alpha = 0.36f),
+        )
     }
     Spacer(Modifier.height(bottomSpace))
 }
@@ -3178,25 +3165,27 @@ private fun SectionCard(
     }
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val useBlur = !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val customCover = com.music.wavr.ui.components.CustomCovers.overrides.value[item.browseId]
+    val cardArt = customCover ?: item.thumbnailUrl.artworkAt(CARD_ART_PX)
     Box(
         modifier = modifier
             .aspectRatio(0.84f)
             .shadow(
-                elevation = 14.dp,
+                elevation = 16.dp,
                 shape = shape,
                 clip = false,
                 ambientColor = palette.wash.copy(alpha = 0.55f),
-                spotColor = palette.accent.copy(alpha = 0.42f),
+                spotColor = palette.accent.copy(alpha = 0.45f),
             )
             .clip(shape)
             .background(palette.elevated)
             .border(
-                0.9.dp,
+                1.dp,
                 Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.46f),
-                        palette.accent.copy(alpha = 0.24f),
-                        Color.White.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.56f),
+                        palette.accent.copy(alpha = 0.30f),
+                        Color.White.copy(alpha = 0.14f),
                     ),
                 ),
                 shape,
@@ -3204,14 +3193,14 @@ private fun SectionCard(
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            model = cardArt,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
         if (useBlur) {
             DotArtworkImage(
-                model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                model = cardArt,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

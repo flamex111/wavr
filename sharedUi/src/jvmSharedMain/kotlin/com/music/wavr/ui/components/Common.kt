@@ -261,46 +261,49 @@ fun Modifier.wavrGlassPill(
     accent: Color = WavrIceBright,
     darkContent: Boolean = false,
 ): Modifier {
-    val bgBrush = if (selected) {
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.96f),
-                accent.copy(alpha = 0.90f),
-            ),
+    val isDark = MaterialTheme.colorScheme.background.red < 0.5f &&
+        MaterialTheme.colorScheme.background.green < 0.5f &&
+        MaterialTheme.colorScheme.background.blue < 0.5f
+    val bgBrush = when {
+        selected && isDark -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.96f), accent.copy(alpha = 0.90f)),
         )
-    } else if (darkContent) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.72f),
-                Color(0xFFE6EDF5).copy(alpha = 0.48f),
-            ),
+        selected -> Brush.linearGradient(
+            listOf(Color(0xFF1A2636), Color(0xFF2B3E54)),
         )
-    } else {
-        Brush.linearGradient(
+        darkContent || !isDark -> Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.84f), Color(0xFFE3ECF5).copy(alpha = 0.72f)),
+        )
+        else -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.18f),
                 Color.White.copy(alpha = 0.06f),
-                accent.copy(alpha = 0.08f),
+                accent.copy(alpha = 0.10f),
             ),
         )
     }
-    val borderBrush = if (selected) {
-        Brush.linearGradient(
+    val borderBrush = when {
+        selected && isDark -> Brush.linearGradient(
             listOf(Color.White, accent.copy(alpha = 0.75f)),
         )
-    } else {
-        Brush.linearGradient(
+        selected -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.45f), Color(0xFF1A2636)),
+        )
+        !isDark -> Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.95f), Color(0xFF8CA2B8).copy(alpha = 0.34f)),
+        )
+        else -> Brush.linearGradient(
             listOf(
-                Color.White.copy(alpha = 0.36f),
-                Color.White.copy(alpha = 0.10f),
-                accent.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.40f),
+                Color.White.copy(alpha = 0.12f),
+                accent.copy(alpha = 0.24f),
             ),
         )
     }
     return this
         .clip(shape)
         .background(bgBrush, shape)
-        .border(0.85.dp, borderBrush, shape)
+        .border(0.9.dp, borderBrush, shape)
 }
 
 /**

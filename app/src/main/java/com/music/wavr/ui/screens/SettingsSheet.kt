@@ -3030,16 +3030,19 @@ internal fun SettingsGroup(
     } else {
         Spacer(Modifier.height(topSpacing))
     }
+    val isDarkGroup = MaterialTheme.colorScheme.background.red < 0.5f &&
+        MaterialTheme.colorScheme.background.green < 0.5f &&
+        MaterialTheme.colorScheme.background.blue < 0.5f
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .shadow(
-                elevation = 16.dp,
+                elevation = if (isDarkGroup) 16.dp else 10.dp,
                 shape = GroupShape,
                 clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color(0xFF8FA5B8).copy(alpha = 0.16f),
+                ambientColor = Color.Black.copy(alpha = if (isDarkGroup) 0.45f else 0.12f),
+                spotColor = Color(0xFF8FA5B8).copy(alpha = if (isDarkGroup) 0.18f else 0.16f),
             ),
     ) {
         Column(
@@ -3047,13 +3050,23 @@ internal fun SettingsGroup(
                 .fillMaxWidth()
                 .clip(GroupShape)
                 .background(
-                    Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0f to Color.White.copy(alpha = 0.13f),
-                            0.45f to Color(0xFF141E2B).copy(alpha = 0.62f),
-                            1f to Color(0xFF0A1018).copy(alpha = 0.72f),
-                        ),
-                    ),
+                    if (isDarkGroup) {
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0f to Color.White.copy(alpha = 0.16f),
+                                0.45f to Color(0xFF141E2B).copy(alpha = 0.68f),
+                                1f to Color(0xFF0A1018).copy(alpha = 0.78f),
+                            ),
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0f to Color.White.copy(alpha = 0.90f),
+                                0.55f to Color(0xFFF3F7FB).copy(alpha = 0.84f),
+                                1f to Color(0xFFE8EFF7).copy(alpha = 0.86f),
+                            ),
+                        )
+                    },
                 ),
         ) {
             content()
@@ -3064,14 +3077,24 @@ internal fun SettingsGroup(
                 .matchParentSize()
                 .clip(GroupShape)
                 .border(
-                    0.85.dp,
-                    Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0f to Color.White.copy(alpha = 0.42f),
-                            0.42f to Color(0xFFC9D6E2).copy(alpha = 0.18f),
-                            1f to Color.White.copy(alpha = 0.06f),
-                        ),
-                    ),
+                    0.9.dp,
+                    if (isDarkGroup) {
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0f to Color.White.copy(alpha = 0.48f),
+                                0.42f to Color(0xFFC9D6E2).copy(alpha = 0.22f),
+                                1f to Color.White.copy(alpha = 0.08f),
+                            ),
+                        )
+                    } else {
+                        Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0f to Color.White,
+                                0.55f to Color(0xFF8CA2B8).copy(alpha = 0.24f),
+                                1f to Color.Black.copy(alpha = 0.06f),
+                            ),
+                        )
+                    },
                     GroupShape,
                 ),
         )
@@ -3092,10 +3115,13 @@ internal fun SettingsGroup(
 
 @Composable
 internal fun RowDivider() {
+    val isDarkDiv = MaterialTheme.colorScheme.background.red < 0.5f &&
+        MaterialTheme.colorScheme.background.green < 0.5f &&
+        MaterialTheme.colorScheme.background.blue < 0.5f
     HorizontalDivider(
         modifier = Modifier.padding(start = TEXT_INSET),
         thickness = 0.5.dp,
-        color = Color.White.copy(alpha = 0.09f),
+        color = if (isDarkDiv) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
     )
 }
 
@@ -3162,25 +3188,43 @@ internal fun SettingsRow(
         if (iconContent != null) {
             iconContent()
         } else if (iconPainter != null || icon != null) {
+            val isDarkIcon = MaterialTheme.colorScheme.background.red < 0.5f &&
+                MaterialTheme.colorScheme.background.green < 0.5f &&
+                MaterialTheme.colorScheme.background.blue < 0.5f
+            val iconTint = if (isDarkIcon) Color(0xFFF2F7FC) else Color(0xFF1A2A3B)
             Box(
                 modifier = Modifier
                     .size(ICON_TILE)
                     .clip(RoundedCornerShape(11.dp))
                     .background(
                         Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.20f),
-                                Color(0xFFC9D6E2).copy(alpha = 0.08f),
-                            ),
+                            if (isDarkIcon) {
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color(0xFFC9D6E2).copy(alpha = 0.08f),
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF1A2A3B).copy(alpha = 0.10f),
+                                    Color(0xFF4A6076).copy(alpha = 0.05f),
+                                )
+                            },
                         ),
                     )
                     .border(
                         0.8.dp,
                         Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.36f),
-                                Color.White.copy(alpha = 0.08f),
-                            ),
+                            if (isDarkIcon) {
+                                listOf(
+                                    Color.White.copy(alpha = 0.40f),
+                                    Color.White.copy(alpha = 0.10f),
+                                )
+                            } else {
+                                listOf(
+                                    Color.White.copy(alpha = 0.90f),
+                                    Color(0xFF1A2A3B).copy(alpha = 0.14f),
+                                )
+                            },
                         ),
                         RoundedCornerShape(11.dp),
                     ),
@@ -3190,14 +3234,14 @@ internal fun SettingsRow(
                     Icon(
                         painter = iconPainter,
                         contentDescription = null,
-                        tint = Color(0xFFF2F7FC),
+                        tint = iconTint,
                         modifier = Modifier.size(19.dp),
                     )
                 } else if (icon != null) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color(0xFFF2F7FC),
+                        tint = iconTint,
                         modifier = Modifier.size(19.dp),
                     )
                 }
