@@ -277,7 +277,7 @@ fun SearchScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
+            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 76.dp),
         ) {
             when {
                 searchingLibrary || searchingAddons -> librarySearchResults(

@@ -87,7 +87,7 @@ fun ExploreScreen(
                 // Extra foot room so the last row clears the mini-player glass.
                 contentPadding = PaddingValues(
                     top = contentPadding.calculateTopPadding(),
-                    bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                    bottom = contentPadding.calculateBottomPadding() + 76.dp,
                 ),
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -359,7 +359,7 @@ fun MoodGenrePlaylistsScreen(
         state = listState,
         contentPadding = PaddingValues(
             top = contentPadding.calculateTopPadding(),
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            bottom = contentPadding.calculateBottomPadding() + 76.dp,
         ),
         modifier = modifier.fillMaxSize(),
     ) {
