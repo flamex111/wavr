@@ -533,7 +533,7 @@ jobs:
               v=int(m.group(1),16);a=(v>>24)&255;r,g,b=[(v>>s)&255 for s in(16,8,0)]
               h,l,s=colorsys.rgb_to_hls(r/255,g/255,b/255)
               # warm champagne family: hue 34-52 deg chosen from the original hue, low saturation, keep lightness
-              nh=(28+(h*360%360)/360*30)/360
+              nh=(198+(h*360%360)/360*28)/360  # ice-silver family, not champagne
               ns=min(0.36,s*0.40)
               l=min(max(l,0.10),0.92)
               r2,g2,b2=colorsys.hls_to_rgb(nh,l,ns)
@@ -3188,6 +3188,14 @@ jobs:
       - name: wavr manual check for updates
         run: python3 tools/wavr_ui50.py .
 
+      - name: wavr ice-silver final repaint (new identity wins over old patches)
+        run: |
+          # The v1.2/v1.3 build patches above still paint champagne/gold.
+          # Krishna's new identity is ice-silver on obsidian, so repaint
+          # every gold/champagne literal they (or the source) produced.
+          # Player/lyrics styles are frozen: their files are excluded.
+          find app shared sharedUi wearos tv \( -name '*.kt' -o -name '*.xml' \) -not -path '*/player/*' -print0 | xargs -0 sed -i 's|D6C39A|C9D6E2|g; s|D4AF37|E8F1F8|g; s|B8860B|8FA8BC|g; s|F3D98B|FFFFFF|g; s|F6E3AC|EAF3FA|g; s|FFF6E0|F4FAFF|g; s|9C8B64|7E97AC|g; s|E6D8B2|DCEAF4|g; s|A89A74|93AEC2|g; s|B8A57A|A9C2D6|g; s|8A6408|54687C|g; s|15110B|0B1016|g; s|17130A|0B1016|g; s|D8C3A5|C9D6E2|g; s|d6c39a|c9d6e2|g; s|d4af37|e8f1f8|g'
+          echo "ice-silver repaint done"
       - name: Pre-flight resource check (fail in seconds, list all missing)
         run: python3 tools/check_resources.py .
       - name: Signing key and increasing versionCode
