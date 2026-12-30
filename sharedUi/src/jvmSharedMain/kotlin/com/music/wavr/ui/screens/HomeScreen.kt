@@ -877,7 +877,8 @@ private fun HomeTitle(
     }
     Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 8.dp)) {
         Row(
-            modifier = Modifier.padding(bottom = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
