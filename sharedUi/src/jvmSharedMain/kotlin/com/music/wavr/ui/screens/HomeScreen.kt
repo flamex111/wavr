@@ -246,7 +246,7 @@ fun HomeScreen(
                 } else {
                     contentPadding.calculateTopPadding()
                 },
-                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                bottom = contentPadding.calculateBottomPadding() + 76.dp,
             ),
         ) {
             if (title != null) {
@@ -721,7 +721,7 @@ internal fun WavrMark(modifier: Modifier = Modifier) {
 }
 
 /** Width over height of the immersive hero: a tall, artwork-first frame. */
-private const val HERO_ASPECT = 0.86f
+private const val HERO_ASPECT = 1.08f
 
 /**
  * The immersive hero: the lead shelf's first cover filling a tall frame, its
@@ -808,11 +808,7 @@ private fun HomeHero(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color.Black.copy(alpha = 0.40f))
-                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
-                .padding(horizontal = 18.dp, vertical = 16.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Text(
                 text = item.title,
@@ -1420,16 +1416,12 @@ internal fun ShelfCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
 ) {
-    // Full-artwork card: the cover fills the whole tile and the caption
-    // floats on its foot in glass — no text strip under the artwork.
-    Box(
+    // Clean card: artwork alone in its frame, caption in plain text
+    // under it. Playlist covers already print their own title, so a
+    // caption floated over the foot doubled every word (Krishna,
+    // 2026-12-30: overlapping text on Charts cards).
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .border(
-                1.dp,
-                if (isCurrent) WavrIce.copy(alpha = 0.65f) else WavrIce.copy(alpha = 0.18f),
-                RoundedCornerShape(20.dp),
-            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1495,19 +1487,10 @@ internal fun ShelfCard(
                 }
             }
         }
-        // Glass caption over the artwork's foot.
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.35f to Color.Black.copy(alpha = 0.45f),
-                        1f to Color.Black.copy(alpha = 0.82f),
-                    ),
-                )
-                .padding(start = 14.dp, end = 14.dp, top = 30.dp, bottom = 13.dp),
+                .padding(start = 2.dp, end = 2.dp, top = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (isPinned) {
@@ -1522,7 +1505,7 @@ internal fun ShelfCard(
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1533,7 +1516,7 @@ internal fun ShelfCard(
                 Text(
                     text = displaySubtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

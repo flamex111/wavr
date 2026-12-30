@@ -69,6 +69,8 @@ import com.music.wavr.ui.player.DotText
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.theme.WavrGlass
+import com.music.wavr.ui.theme.rememberArtworkPalette
+import androidx.compose.ui.graphics.Brush
 import com.music.wavr.ui.theme.WavrIceBright
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.playback.MusicOnlyPlayback
@@ -402,6 +404,9 @@ fun MiniPlayer(
     val playerTheme by AppSettings.playerTheme.collectAsStateWithLifecycle()
     val dotMatrix = playerTheme == PlayerTheme.DOT_MATRIX
     val shape = RoundedCornerShape(percent = 50)
+    // Album-colour pill: the mini player wears the playing cover's
+    // palette, like the album page and the reference layout.
+    val miniPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
     Box(modifier = modifier.padding(horizontal = BAR_GUTTER)) {
     Box(
         modifier = Modifier
@@ -438,6 +443,14 @@ fun MiniPlayer(
                         style = HazeMaterials.regular(MaterialTheme.colorScheme.surface),
                     )
                 },
+            )
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        miniPalette.background.copy(alpha = 0.72f),
+                        miniPalette.wash.copy(alpha = 0.55f),
+                    ),
+                ),
             )
             .border(
                 WavrGlass.edgeWidth,

@@ -268,7 +268,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
             val taperLeft = (x / 0.055f).coerceIn(0f, 1f)
             val smoothLeft = taperLeft * taperLeft * (3f - 2f * taperLeft)
             val taperRight = ((1f - x) / 0.10f).coerceIn(0.18f, 1f)
-            (0.45f + leftMound + rightLayer + sin(x * 17f) * 0.03f) *
+            (0.30f + leftMound * 0.55f + rightLayer + sin(x * 17f) * 0.02f) *
                 smoothLeft * taperRight
         }
     }
@@ -337,7 +337,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .height(19.dp)
+            .height(11.dp)
             .pointerInput(Unit) {
                 val slop = viewConfiguration.touchSlop
                 awaitPointerEventScope {
@@ -375,7 +375,7 @@ fun SnowCap(modifier: Modifier = Modifier) {
                                     particles.add(
                                         SnowParticle(
                                             x = change.position.x + Random.nextFloat() * 22f - 11f,
-                                            y = 19.dp.toPx() * (1f - depth[centre.coerceIn(depth.indices)]),
+                                            y = 11.dp.toPx() * (1f - depth[centre.coerceIn(depth.indices)]),
                                             vx = Random.nextFloat() * 220f - 110f,
                                             vy = -Random.nextFloat() * 55f,
                                             radius = 1.4f + Random.nextFloat() * 2.6f,
@@ -403,14 +403,14 @@ fun SnowCap(modifier: Modifier = Modifier) {
                     constraints.copy(minHeight = canvasH, maxHeight = canvasH),
                 )
                 layout(placeable.width, 0) {
-                    placeable.place(0, -19.dp.roundToPx())
+                    placeable.place(0, -11.dp.roundToPx())
                 }
             },
     ) {
         val w = size.width
         // Mound zone: top 19dp. The rest of the canvas hangs below
         // the pill purely as fall space for brushed-off flakes.
-        val h = 19.dp.toPx()
+        val h = 11.dp.toPx()
         val step = w / (columns - 1)
         val cap = Path().apply {
             moveTo(0f, h)
