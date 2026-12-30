@@ -500,6 +500,14 @@ fun DetailScreen(
         imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
         keyColors = appleArt?.keyColors(),
     )
+    // Joi album page: the artwork's own colours, unmuted. The build-time
+    // Velora patch mutes [palette] toward champagne, which is the playlist
+    // and artist pages' look; an album page reads its sleeve instead — the
+    // title, pills, play button and track titles take the artwork accent
+    // and the page dissolves in its dominant colour.
+    val joiPalette = rememberArtworkPalette(imageUrl = page.thumbnailUrl)
+    val isAlbumPage = page.type == BrowseType.ALBUM
+    val pagePalette = if (isAlbumPage) joiPalette else palette
 
     // Narrowing the running order in place — the release equivalent of the
     // filter box on the Local Music tab, and the one thing a long track list
@@ -545,7 +553,7 @@ fun DetailScreen(
     // rest of the page. Null on any page that is itself a reading of this
     // device — the Downloads folder, one downloaded playlist — where every row
     // qualifies and the badge would be decoration rather than information.
-    val downloadedTint = palette.accent.takeUnless { page.browseId.startsWith("local:") }
+    val downloadedTint = pagePalette.accent.takeUnless { page.browseId.startsWith("local:") }
 
     // Animated cover art on the header, the same feature the player has.
     // Albums only: a playlist's artwork is a collage and an artist page's is a
@@ -641,7 +649,7 @@ fun DetailScreen(
             // release's sleeve sits framed on one flat colour with nothing to
             // dissolve, so it takes the same [ArtworkPalette.background] the
             // bars at either end of the screen are already fading into.
-            val pageColor = if (isArtist) palette.wash else palette.background
+            val pageColor = if (isArtist) palette.wash else pagePalette.background
             BoxWithConstraints(Modifier.fillMaxSize().background(pageColor)) {
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in
@@ -653,9 +661,12 @@ fun DetailScreen(
                 // the narrow one it was written for.
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.66f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
-                val fullBleedSleeve = (fullBleedArtwork || page.type == BrowseType.ALBUM ||
+                // An album's artwork always runs edge to edge off the top
+                // (Joi layout); the aspect cap is for the framed pages.
+                val fullBleedSleeve = page.type == BrowseType.ALBUM ||
+                    ((fullBleedArtwork ||
                     (page.type == BrowseType.PLAYLIST && !page.browseId.startsWith("local:"))) &&
-                    maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
+                    maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT)
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
                 val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2).columns
@@ -676,6 +687,21 @@ fun DetailScreen(
                     )
                 }
 
+                if (isAlbumPage) {
+                    // The sleeve's colour dissolving down the whole page:
+                    // wash under the artwork's fade, settling into the
+                    // dominant-colour background the tracks sit on.
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(pagePalette.wash, pagePalette.background, pagePalette.background),
+                                ),
+                            ),
+                    )
+                }
+
                 if (reorder != null) {
                     reorder(palette)
                 } else LazyColumn(
@@ -691,7 +717,7 @@ fun DetailScreen(
                 } else {
                     ReleaseHeader(
                         page = page,
-                        palette = palette,
+                        palette = pagePalette,
                         sleeveSize = sleeveSize,
                         foldFraction = coverFold,
                         titleOverride = titleOverride,
@@ -829,13 +855,22 @@ fun DetailScreen(
                         onClose = closeSearch,
                         autoFocus = focusSearch,
                         onFocused = { focusSearch = false },
-                        palette = palette,
+                        palette = pagePalette,
                         type = page.type,
                     )
                 }
             }
 
+            val pageDescription = page.description
+            // Album pages go straight from the action row to the numbered
+            // tracks (Joi layout). The build-time rank-cards row belongs to
+            // playlists, so it is shadowed off for albums only; artist and
+            // playlist pages see exactly what they saw before.
+            run {
+                val outerIsArtist = isArtist
+                val isArtist = outerIsArtist || isAlbumPage
             val description = page.description
+            }
 
             if (isArtist) {
                 item(key = "actions") {
@@ -886,7 +921,7 @@ fun DetailScreen(
             val hasStats = isArtist && page.subscriberCountText != null
             // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
             val aboutSignature = if (isArtist && appleArt?.logoUrl != null) signature else null
-            val showAbout = (!description.isNullOrBlank() &&
+            val showAbout = (!pageDescription.isNullOrBlank() &&
                 (page.type == BrowseType.ALBUM || isArtist)) || hasStats || aboutSignature != null
             fun LazyListScope.aboutItem() {
                 if (!showAbout) return
@@ -897,8 +932,8 @@ fun DetailScreen(
                         title = stringResource(
                             if (isArtist) R.string.about_artist else R.string.about_album,
                         ),
-                        text = description?.takeIf { it.isNotBlank() },
-                        palette = palette,
+                        text = pageDescription?.takeIf { it.isNotBlank() },
+                        palette = pagePalette,
                         horizontalPadding = if (isArtist) ARTIST_CONTENT_GUTTER else ABOUT_GUTTER,
                         stats = if (hasStats) {
                             {
@@ -925,7 +960,7 @@ fun DetailScreen(
                     }
                 }
             }
-            if (!isArtist) aboutItem()
+            if (!isArtist && !isAlbumPage) aboutItem()
 
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
@@ -1055,12 +1090,14 @@ fun DetailScreen(
                             // The track's place on the release, not its place in
                             // what the filter — or a sort — left standing.
                             trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
-                            subtitleColor = palette.onBackgroundVariant,
+                            subtitleColor = pagePalette.onBackgroundVariant,
                             downloadedTint = downloadedTint,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
-                            activeTint = palette.accent,
-                            searchPlayingStyle = true,
+                            activeTint = pagePalette.accent,
+                            searchPlayingStyle = !numbered,
+                            albumStyle = numbered,
+                            titleTint = if (numbered) pagePalette.accent else null,
                         )
                         if (position < matches.lastIndex) {
                             HorizontalDivider(
@@ -1068,18 +1105,22 @@ fun DetailScreen(
                                     start = if (numbered) NUMBERED_ROW_DIVIDER_INSET else ROW_DIVIDER_INSET,
                                 ),
                                 thickness = 0.5.dp,
-                                color = palette.divider,
+                                color = pagePalette.divider,
                             )
                         }
                     }
                 }
             }
 
+            // An album's About closes the page, under its tracks, so the
+            // numbered list follows the action row directly.
+            if (isAlbumPage) aboutItem()
+
             // Tracks YouTube offers to round the playlist out, never folded
             // into the list above — see [DetailPage.suggestedSongs].
             if (suggested.isNotEmpty()) {
                 item(key = "suggested-heading") {
-                    SectionHeading(stringResource(R.string.suggested), palette)
+                    SectionHeading(stringResource(R.string.suggested), pagePalette)
                 }
                 val isSuggestedCurrent = playingRowMatcher(suggested, currentSong)
                 itemsIndexed(
@@ -1088,7 +1129,7 @@ fun DetailScreen(
                 ) { index, song ->
                     SuggestedSongRow(
                         song = song,
-                        palette = palette,
+                        palette = pagePalette,
                         onClick = { onSongClick(suggested, index) },
                         onLongPress = { onSongLongPress(song) },
                         onAdd = { onAddSuggested(song) },
@@ -1100,7 +1141,7 @@ fun DetailScreen(
                         HorizontalDivider(
                             modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
                             thickness = 0.5.dp,
-                            color = palette.divider,
+                            color = pagePalette.divider,
                         )
                     }
                 }
@@ -1205,10 +1246,12 @@ private fun ReleaseHeader(
     // own long-press "Open artist" already reads from.
     val artist = songs.firstOrNull()
     val isAlbum = page.type == BrowseType.ALBUM
+    // Joi album pages sit a touch closer to the edge than playlist pages.
+    val headerGutter = if (isAlbum) 20.dp else HEADER_GUTTER
     var artFailed by remember(page.thumbnailUrl) { mutableStateOf(false) }
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
-    val bleed = fullBleed && page.thumbnailUrl != null && !artFailed
+    val bleed = fullBleed && (isAlbum || (page.thumbnailUrl != null && !artFailed))
 
     Column(
         modifier = Modifier
@@ -1272,6 +1315,14 @@ private fun ReleaseHeader(
                         }
                         .background(palette.elevated),
                 )
+                if (isAlbum && (page.thumbnailUrl == null || artFailed)) {
+                    CoverPlaceholder(
+                        icon = page.placeholderIcon(),
+                        base = palette.elevated,
+                        tint = palette.accent,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
                 // Beside the still rather than inside its layer: a clip's
                 // TextureView takes no Compose mask, so it dissolves itself.
                 canvas?.let { clip ->
@@ -1364,16 +1415,17 @@ private fun ReleaseHeader(
         Text(
             text = titleOverride ?: page.title,
             style = MaterialTheme.typography.headlineLarge.copy(
-                fontSize = 36.sp,
-                lineHeight = 38.sp,
+                fontSize = if (isAlbum) 38.sp else 36.sp,
+                lineHeight = if (isAlbum) 40.sp else 38.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = (-0.8).sp,
             ),
-            color = palette.onBackground,
+            // Joi: the album title itself is the artwork accent colour.
+            color = if (isAlbum) palette.accent else palette.onBackground,
             textAlign = TextAlign.Start,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+            modifier = Modifier.padding(horizontal = headerGutter),
         )
         // Glass pills for what the page actually states: its kind
         // (Single / Album / EP / Playlist, off the subtitle) and Lossless
@@ -1389,16 +1441,28 @@ private fun ReleaseHeader(
             metered = qualityMetered,
             override = null,
         ).name == "LOSSLESS"
-        val kindLabel = page.releaseKindLabel()
-        if (kindLabel != null || (losslessCeiling && isAlbum)) {
+        // Kind pill: what the catalogue states, else derived from the
+        // track count. No genre pill — the catalogue states no genre here,
+        // so none is invented. Lossless rides the meta line on an album,
+        // as in the reference, rather than sitting in a pill.
+        val kindLabel = if (isAlbum && page.statedKindLabel() == null) {
+            when {
+                songs.isEmpty() -> "Album"
+                songs.size == 1 -> "Single"
+                songs.size <= 6 -> "EP"
+                else -> "Album"
+            }
+        } else {
+            page.releaseKindLabel()
+        }
+        if (kindLabel != null) {
             Spacer(Modifier.height(10.dp))
             Row(
-                modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                modifier = Modifier.padding(horizontal = headerGutter),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                kindLabel?.let { DetailGlassPill(it, palette) }
-                if (losslessCeiling && isAlbum) DetailGlassPill("Lossless", palette)
+                DetailGlassPill(kindLabel, palette, accent = isAlbum)
             }
         }
         if (credit.isNotBlank()) {
@@ -1408,13 +1472,13 @@ private fun ReleaseHeader(
                     text = credit,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 19.sp,
+                        fontSize = if (isAlbum) 17.sp else 19.sp,
                     ),
                     color = palette.onBackground,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                    modifier = Modifier.padding(horizontal = headerGutter),
                 )
             } else {
                 // Artist row: initial avatar (no artist-photo or verified
@@ -1422,7 +1486,7 @@ private fun ReleaseHeader(
                 // the credit, opening the artist where an id is known.
                 Row(
                     modifier = Modifier
-                        .padding(horizontal = HEADER_GUTTER)
+                        .padding(horizontal = headerGutter)
                         .clip(RoundedCornerShape(12.dp))
                         .let { m ->
                             val id = artist?.artistId
@@ -1437,16 +1501,19 @@ private fun ReleaseHeader(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(if (isAlbum) 32.dp else 36.dp)
                             .clip(CircleShape)
-                            .background(palette.accent.copy(alpha = 0.22f), CircleShape)
+                            .background(
+                                if (isAlbum) palette.accent else palette.accent.copy(alpha = 0.22f),
+                                CircleShape,
+                            )
                             .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = credit.trim().firstOrNull()?.uppercase() ?: "",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.onBackground,
+                            color = if (isAlbum) palette.background else palette.onBackground,
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -1454,7 +1521,7 @@ private fun ReleaseHeader(
                         text = credit,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 19.sp,
+                            fontSize = if (isAlbum) 17.sp else 19.sp,
                         ),
                         color = palette.onBackground,
                         textAlign = TextAlign.Start,
@@ -1464,16 +1531,33 @@ private fun ReleaseHeader(
                 }
             }
         }
-        if (meta.isNotBlank()) {
+        // Joi meta line: year, track count and Lossless (only while the
+        // listener's own ceiling is Lossless), tinted with the accent.
+        // The full release date and genre are not in the catalogue data,
+        // so the year is all that is shown.
+        val shownMeta = if (isAlbum) {
+            val year = page.subtitle.split("•", "·").map { it.trim() }
+                .lastOrNull { it.length == 4 && it.all(Char::isDigit) }
+            listOfNotNull(
+                year,
+                songs.size.takeIf { it > 0 }?.let {
+                    pluralStringResource(R.plurals.track_count_plural, it, it)
+                },
+                "Lossless".takeIf { losslessCeiling },
+            ).joinToString(" · ")
+        } else {
+            meta
+        }
+        if (shownMeta.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(
-                text = meta,
+                text = shownMeta,
                 style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
-                color = palette.onBackgroundVariant,
+                color = if (isAlbum) palette.accent.copy(alpha = 0.9f) else palette.onBackgroundVariant,
                 textAlign = TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                modifier = Modifier.padding(horizontal = headerGutter),
             )
         }
 
@@ -1486,10 +1570,66 @@ private fun ReleaseHeader(
                 modifier = Modifier
                     .widthIn(max = RELEASE_ACTIONS_MAX_WIDTH)
                     .fillMaxWidth()
-                    .padding(horizontal = HEADER_GUTTER),
-                horizontalArrangement = Arrangement.spacedBy(RELEASE_ACTION_GAP),
+                    .padding(horizontal = headerGutter),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isAlbum) 8.dp else RELEASE_ACTION_GAP,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isAlbum) {
+                    // JoiTunes row, copied from the reference: glass toggle
+                    // pill + star + plus on the left, shuffle and the big
+                    // accent play circle on the right. The toggle pill and
+                    // the star are the same real library save, kept in sync;
+                    // plus downloads the whole release.
+                    JoiLibraryToggle(
+                        saved = library?.saved == true,
+                        enabled = library != null,
+                        palette = palette,
+                        onClick = { onToggleLibrary?.invoke() },
+                    )
+                    CircleIconButton(
+                        icon = if (library?.saved == true) WavrIcons.StarFilled else WavrIcons.Star,
+                        contentDescription = if (library?.saved == true) {
+                            stringResource(R.string.remove_from_library)
+                        } else {
+                            stringResource(R.string.add_to_library)
+                        },
+                        onClick = { onToggleLibrary?.invoke() },
+                        haptic = if (library?.saved == true) Haptic.ToggleOff else Haptic.ToggleOn,
+                        size = 42.dp,
+                        enabled = library != null,
+                        tint = palette.accent,
+                        borderColor = palette.accent.copy(alpha = 0.35f),
+                    )
+                    CircleIconButton(
+                        icon = WavrIcons.Plus,
+                        contentDescription = stringResource(R.string.download_all),
+                        onClick = { onDownloadAll?.invoke() },
+                        size = 42.dp,
+                        enabled = onDownloadAll != null,
+                        tint = palette.accent,
+                        borderColor = palette.accent.copy(alpha = 0.35f),
+                    )
+                    Spacer(Modifier.weight(1f))
+                    CircleIconButton(
+                        icon = WavrIcons.Shuffle,
+                        contentDescription = stringResource(R.string.shuffle),
+                        onClick = onShuffle,
+                        haptic = Haptic.Resume,
+                        size = 42.dp,
+                        tint = palette.accent,
+                        borderColor = palette.accent.copy(alpha = 0.35f),
+                    )
+                    PlayCircle(
+                        onClick = onPlay,
+                        size = 62.dp,
+                        iconScale = ARTIST_PLAY_ICON_SCALE,
+                        containerColor = palette.accent,
+                        iconColor = palette.background,
+                    )
+                    return@Row
+                }
                 if (!page.browseId.startsWith("local:")) {
                     // JoiTunes row: star (library) + download/check on the
                     // left, shuffle + big accent play on the right.
@@ -1611,7 +1751,62 @@ private fun ReleaseHeader(
                     )
                 }
             }
+            if (isAlbum && songs.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = headerGutter),
+                    thickness = 0.5.dp,
+                    color = palette.divider,
+                )
+            }
         }
+    }
+}
+
+/**
+ * The glass toggle pill at the left of the Joi album action row: the
+ * library save, shown as a switch — knob right on an accent wash when the
+ * album is saved, knob left on plain glass when it is not.
+ */
+@Composable
+private fun JoiLibraryToggle(
+    saved: Boolean,
+    enabled: Boolean,
+    palette: ArtworkPalette,
+    onClick: () -> Unit,
+) {
+    val haptics = rememberHaptics()
+    val description = if (saved) {
+        stringResource(R.string.remove_from_library)
+    } else {
+        stringResource(R.string.add_to_library)
+    }
+    Box(
+        modifier = Modifier
+            .width(54.dp)
+            .height(36.dp)
+            .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
+            .clip(CircleShape)
+            .background(
+                if (saved) palette.accent.copy(alpha = 0.30f) else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
+                CircleShape,
+            )
+            .liquidGlassRim(CircleShape)
+            .border(1.dp, palette.accent.copy(alpha = 0.40f), CircleShape)
+            .clickable(enabled = enabled) {
+                haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
+                onClick()
+            }
+            .padding(4.dp)
+            .semantics { contentDescription = description },
+        contentAlignment = if (saved) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (saved) palette.accent else Color.White.copy(alpha = 0.85f), CircleShape),
+        )
     }
 }
 
@@ -2230,6 +2425,8 @@ private fun PlayCircle(
     size: Dp,
     iconScale: Float,
     containerColor: Color,
+    /** Null punches the triangle out (artist page); a colour paints it solid. */
+    iconColor: Color? = null,
 ) {
     val haptics = rememberHaptics()
     val description = stringResource(R.string.play)
@@ -2255,17 +2452,21 @@ private fun PlayCircle(
                     lineTo(origin.x + 6.8f * unit, origin.y + 19.2f * unit)
                     close()
                 }
-                drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                if (iconColor != null) {
+                    drawPath(triangle, iconColor)
+                } else {
+                    drawPath(triangle, Color.Black, blendMode = BlendMode.Clear)
+                }
                 // The same round-joined pen the icon is drawn with.
                 drawPath(
                     triangle,
-                    Color.Black,
+                    iconColor ?: Color.Black,
                     style = androidx.compose.ui.graphics.drawscope.Stroke(
                         width = 2f * unit,
                         cap = androidx.compose.ui.graphics.StrokeCap.Round,
                         join = androidx.compose.ui.graphics.StrokeJoin.Round,
                     ),
-                    blendMode = BlendMode.Clear,
+                    blendMode = if (iconColor != null) BlendMode.SrcOver else BlendMode.Clear,
                 )
             }
             .semantics { contentDescription = description },
@@ -2290,6 +2491,9 @@ private fun CircleIconButton(
      * Dimmed rather than dropped, so the row keeps its shape.
      */
     enabled: Boolean = true,
+    /** Icon tint; null keeps the theme's. The album row tints from the sleeve. */
+    tint: Color? = null,
+    borderColor: Color? = null,
 ) {
     val haptics = rememberHaptics()
     Box(
@@ -2301,7 +2505,11 @@ private fun CircleIconButton(
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(
+                1.dp,
+                borderColor ?: Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA),
+                CircleShape,
+            )
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()
@@ -2311,7 +2519,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = tint ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(size * 0.44f),
         )
     }
@@ -2976,20 +3184,35 @@ private fun ArtistShelfGridPage(
 
 /** A small glass pill in the release header — Single, Album, Lossless. */
 @Composable
-private fun DetailGlassPill(label: String, palette: ArtworkPalette) {
+private fun DetailGlassPill(label: String, palette: ArtworkPalette, accent: Boolean = false) {
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        color = palette.onBackground,
+        color = if (accent) palette.accent else palette.onBackground,
         maxLines = 1,
         modifier = Modifier
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .background(
+                if (accent) palette.accent.copy(alpha = 0.16f)
+                else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
+                CircleShape,
+            )
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(
+                1.dp,
+                if (accent) palette.accent.copy(alpha = 0.40f)
+                else Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA),
+                CircleShape,
+            )
             .padding(horizontal = 14.dp, vertical = 7.dp),
     )
 }
+
+/** The release kind exactly as the subtitle states it, or null if it doesn't. */
+private fun DetailPage.statedKindLabel(): String? =
+    subtitle.split("•", "·").map { it.trim() }
+        .firstOrNull { it.lowercase(Locale.ROOT) in KIND_WORDS }
+        ?.capitalizeWords()
 
 /**
  * What kind of release this is, as the subtitle states it ("Single • …"),

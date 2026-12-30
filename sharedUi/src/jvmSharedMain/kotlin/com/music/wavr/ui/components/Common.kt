@@ -37,6 +37,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -398,6 +399,13 @@ fun SongRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Tapped and resolving: spinner on the artwork, instant feedback. */
     starting: Boolean = false,
+    /**
+     * Joi album rows: dot + track number, accent title, and the like
+     * toggle drawn as a check circle. Off everywhere else.
+     */
+    albumStyle: Boolean = false,
+    /** Title colour override, for pages tinted from their artwork. */
+    titleTint: Color? = null,
 ) {
     SwipeToQueueBox(
         onSwipeToQueue = onSwipeToQueue,
@@ -420,6 +428,8 @@ fun SongRow(
             showSourceQuality = showSourceQuality,
             trailing = trailing,
             starting = starting,
+            albumStyle = albumStyle,
+            titleTint = titleTint,
         )
     }
 }
@@ -562,9 +572,12 @@ private fun SongRowContent(
     showSourceQuality: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     starting: Boolean = false,
+    albumStyle: Boolean = false,
+    titleTint: Color? = null,
 ) {
     val titleColor by animateColorAsState(
-        targetValue = if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground,
+        targetValue = titleTint
+            ?: (if (isCurrent && !searchPlayingStyle) activeTint else MaterialTheme.colorScheme.onBackground),
         label = "song row title",
     )
     val activeBackground by animateColorAsState(
@@ -594,10 +607,33 @@ private fun SongRowContent(
             // [TRACK_NUMBER_WIDTH]). Same height as the artwork, so rows stay
             // level.
             Box(
-                Modifier.width(TRACK_NUMBER_WIDTH).height(56.dp),
+                Modifier.width(if (albumStyle) 34.dp else TRACK_NUMBER_WIDTH).height(56.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (searchPlayingStyle && isCurrent && isPlaying) {
+                if (albumStyle) {
+                    // Joi: a small dot, then the track number — both take
+                    // the accent on the row that is playing.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isCurrent) activeTint else subtitleColor.copy(alpha = 0.7f),
+                                    CircleShape,
+                                ),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "$trackNumber",
+                            color = if (isCurrent) activeTint else subtitleColor,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                } else if (searchPlayingStyle && isCurrent && isPlaying) {
                     SearchPlayingBars()
                 } else if (isCurrent) {
                     Icon(
@@ -641,7 +677,7 @@ private fun SongRowContent(
         // A number is followed by the page gutter again, so the gap from the
         // screen edge to the number and from the number to the title match,
         // whatever its digit count.
-        Spacer(Modifier.width(if (trackNumber == null) 14.dp else PAGE_GUTTER))
+        Spacer(Modifier.width(if (trackNumber == null) 14.dp else if (albumStyle) 10.dp else PAGE_GUTTER))
         Column(Modifier.weight(1f)) {
             if (rememberDotMatrixTheme()) {
                 DotLabel(
@@ -741,16 +777,21 @@ private fun SongRowContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    when {
+                        albumStyle && liked -> Icons.Rounded.CheckCircle
+                        albumStyle -> Icons.Rounded.RadioButtonUnchecked
+                        liked -> Icons.Rounded.Favorite
+                        else -> Icons.Rounded.FavoriteBorder
+                    },
                     contentDescription = stringResource(
                         if (liked) Res.string.remove_from_liked else Res.string.like,
                     ),
-                    tint = if (liked) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        subtitleColor
+                    tint = when {
+                        albumStyle && liked -> activeTint
+                        liked -> MaterialTheme.colorScheme.primary
+                        else -> subtitleColor
                     },
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(if (albumStyle) 22.dp else 20.dp),
                 )
             }
         }
