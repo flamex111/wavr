@@ -2832,7 +2832,7 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 
 // ---- Building blocks --------------------------------------------------------
 
-internal val GroupShape = RoundedCornerShape(22.dp)
+internal val GroupShape = RoundedCornerShape(26.dp)
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
 internal val ICON_SIZE = 22.dp
@@ -3009,7 +3009,15 @@ internal fun SettingsGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(GroupShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.09f),
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            Color.Black.copy(alpha = 0.28f),
+                        ),
+                    ),
+                ),
         ) {
             content()
         }
