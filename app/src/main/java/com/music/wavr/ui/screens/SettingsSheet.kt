@@ -3012,7 +3012,7 @@ internal fun SettingsGroup(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.09f),
+                            Color.White.copy(alpha = 0.14f),
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
                             Color.Black.copy(alpha = 0.28f),
                         ),
@@ -3030,14 +3030,14 @@ internal fun SettingsGroup(
                 .clip(GroupShape)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
                     ),
                 )
                 .border(
                     0.8.dp,
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.38f),
                             Color.White.copy(alpha = 0.06f),
                         ),
                     ),

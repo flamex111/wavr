@@ -64,6 +64,7 @@ import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.theme.WavrGlass
+import com.music.wavr.ui.theme.rememberArtworkPalette
 import com.music.wavr.ui.haptics.rememberHaptics
 import com.music.wavr.playback.MusicOnlyPlayback
 import com.music.wavr.ui.player.PlayerDock
@@ -125,7 +126,10 @@ fun GlassNavBar(
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
-    val selectedColor = contentColor
+    // Reference layout: nav + mini player wear the playing album's
+    // colours as tinted glass, accent on the selected tab.
+    val navPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
+    val selectedColor = if (song != null) navPalette.accent else contentColor
     val unselectedColor = contentColor.copy(alpha = 0.58f)
     val haptics = rememberHaptics()
 
@@ -144,7 +148,12 @@ fun GlassNavBar(
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
-    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
+    val glassSurface: @Composable () -> Modifier = {
+        Modifier.liquidGlass(
+            shape = pillShape,
+            surfaceTint = if (song != null) navPalette.background.copy(alpha = 0.42f) else null,
+        )
+    }
 
     FloatingTabBar(
         selectedTabKey = selectedIndex,
@@ -204,7 +213,7 @@ fun GlassNavBar(
         colors = FloatingTabBarDefaults.colors(
             backgroundColor = Color.Transparent,
             accessoryBackgroundColor = Color.Transparent,
-            indicatorColor = glassIndicatorColor(),
+            indicatorColor = if (song != null) navPalette.accent.copy(alpha = 0.28f) else glassIndicatorColor(),
         ),
         // Flat, because the glass is not. Every surface here already draws its
         // own [Shadow.Default] as part of the backdrop pass, and the library's

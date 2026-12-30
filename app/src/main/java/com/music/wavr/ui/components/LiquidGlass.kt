@@ -66,12 +66,12 @@ fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= B
  * should read as one thick ice-silver slab over the artwork, with the
  * page behind it melted rather than merely dimmed.
  */
-private const val VIBRANCY = 1.45f
-private const val BLUR_RADIUS_DP = 20f
+private const val VIBRANCY = 1.60f
+private const val BLUR_RADIUS_DP = 24f
 private const val LENS_HEIGHT = 0.65f
 private const val LENS_AMOUNT = 0.85f
 private const val LENS_MAX_DP = 48f
-private const val SURFACE_OPACITY = 0.32f
+private const val SURFACE_OPACITY = 0.38f
 
 /**
  * Resolution fraction the glass surface records and processes its backdrop at.
