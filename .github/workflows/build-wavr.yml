@@ -483,12 +483,18 @@ jobs:
           open(p,'w',encoding='utf-8').write(t)
           p='app/src/main/java/com/music/wavr/ui/screens/SettingsSheet.kt'
           t=open(p,encoding='utf-8').read()
-          t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal\n',1)
-          t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal_subtitle\n',1)
+          if 'PlayerTheme.MINIMAL -> R.string.player_theme_minimal\n' not in t:
+              t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal\n',1)
+          if 'PlayerTheme.MINIMAL -> R.string.player_theme_minimal_subtitle' not in t:
+              t=t.replace('        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n','        PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle\n        PlayerTheme.MINIMAL -> R.string.player_theme_minimal_subtitle\n',1)
           open(p,'w',encoding='utf-8').write(t)
           p='app/src/main/res/values/strings.xml'
           t=open(p,encoding='utf-8').read()
-          t=t.replace('</resources>','    <string name="player_theme_minimal">Minimal</string>\n    <string name="player_theme_minimal_subtitle">A plain surface under the artwork. No colour mesh, no blur.</string>\n    <string name="lyrics_share_show_credit">Show song and artist</string>\n</resources>')
+          add=''
+          if 'name="player_theme_minimal"' not in t: add+='    <string name="player_theme_minimal">Minimal</string>\n'
+          if 'name="player_theme_minimal_subtitle"' not in t: add+='    <string name="player_theme_minimal_subtitle">A plain surface under the artwork. No colour mesh, no blur.</string>\n'
+          if 'name="lyrics_share_show_credit"' not in t: add+='    <string name="lyrics_share_show_credit">Show song and artist</string>\n'
+          t=t.replace('</resources>',add+'</resources>')
           open(p,'w',encoding='utf-8').write(t)
           # lyrics share: second switch for the song / artist credit
           p='app/src/main/java/com/music/wavr/data/settings/AppSettings.kt'
