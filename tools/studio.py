@@ -478,3 +478,41 @@ s=p.read_text().replace('TAB_HOME -> HomeScreen(','''TAB_HOME -> HomeScreen(
                                     Triple("Library", Icons.Rounded.LibraryMusic, { selectedTab = TAB_LIBRARY; Unit })
                                 ),''',1)
 p.write_text(s)
+
+# Use explicit theme foregrounds at the root of panes, where LocalContentColor
+# may be Android's dark default even when the panel is dark.
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,','Text(label, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium, maxLines = 1,')
+s=s.replace('WavrSignChip(onSignIn)', '''Row(Modifier.padding(horizontal = PAGE_GUTTER, vertical = 10.dp)
+                        .fillMaxWidth().studioPanel(22.dp).clickable { onSignIn() }.padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Connect Spotify", fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Get your playlists and recommendations", style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("→", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineSmall)
+                    }''')
+s=s.replace('Color(0xFF354D82),Color(0xFF342445),Color(0xFF121521)','Color(0xFF294C77),Color(0xFF392953),Color(0xFF131624)')
+s=s.replace('drawLine(Color(0xFFCCDCFF), androidx.compose.ui.geometry.Offset(x,center.y-h)', '''drawLine(Brush.verticalGradient(listOf(Color(0xFF91E3FA), Color(0xFFF2ECFF), Color(0xFFBC90E9))),
+                                        androidx.compose.ui.geometry.Offset(x,center.y-h)''')
+s=s.replace('val gold = Color(0xFFE8F1F8)','val gold = Color(0xFFD2E4FF)')
+p.write_text(s)
+p=shared/'screens/LibraryScreen.kt'
+s=p.read_text().replace('Text("Your library", style =','Text("Your library", color = MaterialTheme.colorScheme.onSurface, style =')
+s=s.replace('Text(tile.title, modifier =','Text(tile.title, color = MaterialTheme.colorScheme.onSurface, modifier =').replace('Text(tile.glyph ?: tile.title.take(1))','Text(tile.glyph ?: tile.title.take(1), color = MaterialTheme.colorScheme.onSurface)')
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('Icon(Icons.Rounded.Settings, "Open preferences")','Icon(Icons.Rounded.Settings, "Open preferences", tint = MaterialTheme.colorScheme.onBackground)')
+p.write_text(s)
+p=ui/'screens/SettingsSheet.kt'
+s=p.read_text().replace('Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)','Text(name, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)')
+s=s.replace('else Icon(SfIcons.Person, null, modifier = Modifier.size(36.dp))','else Icon(SfIcons.Person, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp))')
+p.write_text(s)
+p=app/'data/settings/AppSettings.kt'
+s=p.read_text().replace('winterTheme = MutableStateFlow(true)','winterTheme = MutableStateFlow(false)').replace('getBoolean(KEY_WINTER_THEME, true)','getBoolean(KEY_WINTER_THEME, false)')
+p.write_text(s)
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('item(key = "empty") {','if (signedIn || onSignIn == null) item(key = "empty") {',1)
+p.write_text(s)
