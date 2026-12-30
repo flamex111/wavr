@@ -1,5 +1,5 @@
 set -eu
-pkg=com.music.wavr.currentpreview
+pkg=com.music.wavr.spectrumtest
 adb shell wm size 720x1520
 adb shell wm density 320
 adb shell settings put system screen_off_timeout 1800000

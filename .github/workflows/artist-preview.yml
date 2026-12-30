@@ -1,12 +1,12 @@
-name: WAVR Current preview (Android)
+name: WAVR Spectrum preview (Android)
 on:
   push:
-    branches: [test/wavr-current]
+    branches: [test/wavr-spectrum]
     paths: ['app/**', 'shared/**', 'sharedUi/**', 'tools/**', '.github/workflows/artist-preview.yml']
 permissions:
   contents: read
 concurrency:
-  group: wavr-current-test
+  group: wavr-spectrum-test
   cancel-in-progress: true
 jobs:
   preview:
@@ -38,8 +38,8 @@ jobs:
       - name: Build a separate phone install without the production keystore
         run: |
           set -eu
-          sed -i 's/com.music.wavr.dev"/com.music.wavr.currentpreview"/g;s/"[wW]avr Dev"/"WAVR Current"/' app/build.gradle.kts
-          sed -i 's/Wavr Dev/WAVR Current/g;s/usesCleartextTraffic="true"/usesCleartextTraffic="false"/' app/src/dev/AndroidManifest.xml
+          sed -i 's/com.music.wavr.dev"/com.music.wavr.spectrumtest"/g;s/"[wW]avr Dev"/"WAVR Spectrum"/' app/build.gradle.kts
+          sed -i 's/Wavr Dev/WAVR Spectrum/g;s/usesCleartextTraffic="true"/usesCleartextTraffic="false"/' app/src/dev/AndroidManifest.xml
           python3 tools/studio.py
           : > local.properties
           chmod +x gradlew
@@ -59,7 +59,7 @@ jobs:
           "$bt/zipalign" -c -P 16 4 WAVR-Test.apk
           "$bt/apksigner" verify --verbose WAVR-Test.apk
           "$bt/aapt" dump badging WAVR-Test.apk > badging.txt
-          grep -F "package: name='com.music.wavr.currentpreview'" badging.txt
+          grep -F "package: name='com.music.wavr.spectrumtest'" badging.txt
           grep -E "^application-label:|^native-code:" badging.txt
           sha256sum WAVR-Test.apk
           cat > recipient.crt <<'ENDCERT'

@@ -132,7 +132,7 @@ p.write_text(s)
 # checks and the notice icon, but don't interrupt onboarding with a release.
 p=app/'MainActivity.kt'
 s=p.read_text().replace('if (updateNotice != null && !updateDialogShown) {','if (updateNotice != null && !updateDialogShown && !previewPackage) {')
-s=s.replace('    LaunchedEffect(updateNotice) {','''    val previewPackage = androidx.compose.ui.platform.LocalContext.current.packageName == "com.music.wavr.currentpreview"
+s=s.replace('    LaunchedEffect(updateNotice) {','''    val previewPackage = androidx.compose.ui.platform.LocalContext.current.packageName == "com.music.wavr.spectrumtest"
     LaunchedEffect(updateNotice) {''',1)
 s=s.replace('''if (index == TAB_SEARCH) {
                         viewModel.onQueryChange("")
@@ -515,4 +515,88 @@ s=p.read_text().replace('winterTheme = MutableStateFlow(true)','winterTheme = Mu
 p.write_text(s)
 p=shared/'screens/HomeScreen.kt'
 s=p.read_text().replace('item(key = "empty") {','if (signedIn || onSignIn == null) item(key = "empty") {',1)
+p.write_text(s)
+
+# Spectrum. Keep the existing player sheet host, callbacks and queue state.
+def once(src, key, value):
+    assert key in src,key
+    return src.replace(key,value,1)
+
+p=shared/'player/NowPlayingScreen.kt'
+s=once(p.read_text(),'fun NowPlayingScreen(\n    song: Song,','fun NowPlayingScreen(\n    song: Song,\n    closeDial: (() -> Unit)? = null,')
+i=s.index('            DialPlayer(')
+s=s[:i]+once(s[i:],'                actions = playerActions,','''                onQueue = toggleQueue, onRepeat = onCycleRepeat, repeatMode = repeatMode, onOutput = openAudioOutput,
+                onArtist = { onOpenArtist(song.artistId, song.artist) }, onClose = closeDial, onShuffle = onToggleShuffle, shuffle = shuffleEnabled,
+                volume = { VolumeRow(value = { volume.level.value }, onValueChange = onVolumeChange, onValueChangeFinished = onVolumeChangeFinished) },
+                actions = playerActions,''')
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=once(p.read_text(),'NowPlayingScreen(\n            song = displayedSong,','NowPlayingScreen(\n            song = displayedSong,\n            closeDial = dismissPlayer,')
+s=once(s,'onRetryPage = viewModel::retrySpotifyDetail,','''onRetryPage = viewModel::retrySpotifyDetail,
+                                onDownloadRelease = if (page.type == BrowseType.ALBUM && !page.browseId.startsWith("local:")) {
+                                    { tracks -> startDownload(tracks, DownloadTarget(id=page.browseId,title=page.title,
+                                        subtitle=page.subtitle,thumbnailUrl=page.thumbnailUrl, playlist=false)) }
+                                } else null,''')
+p.write_text(s)
+p=app/'data/settings/AppSettings.kt'
+s=p.read_text().replace('playerTheme = MutableStateFlow(PlayerTheme.LEGACY)','playerTheme = MutableStateFlow(PlayerTheme.DIAL)').replace('else PlayerTheme.LEGACY','else PlayerTheme.DIAL')
+p.write_text(s)
+p=shared/'theme/ArtworkPalette.kt'
+s=original(p).replace('0.20f, maximum = 0.62f','0.34f, maximum = 0.90f').replace('0.18f, maximum = 0.58f','0.32f, maximum = 0.85f').replace('coerceIn(0.14f, 0.24f)','coerceIn(0.17f, 0.29f)').replace('coerceIn(0.62f, 0.78f)','coerceIn(0.73f, 0.84f)')
+p.write_text(s)
+def glass(src):
+    return src.replace('\nimport ', '\nimport com.music.wavr.ui.facet\nimport com.music.wavr.ui.spectrumBackdrop\nimport ',1)
+p=ui/'screens/DetailScreen.kt'
+s=glass(p.read_text()).replace('onRetryPage: (() -> Unit)? = null,','onRetryPage: (() -> Unit)? = null,\n    onDownloadRelease: ((List<Song>) -> Unit)? = null,')
+s=s.replace('onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },','onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } } ?: onDownloadRelease?.let { download -> { download(displaySongs) } },')
+s=s.replace('if (isArtist) palette.wash else palette.background','palette.wash').replace('.background(pageColor))', '.background(Brush.verticalGradient(listOf(pageColor, pageColor, palette.background))))')
+s=s.replace('playColor = appleArt?.keyColor?.let { Color(it) },','playColor = palette.accent,').replace('PlayCircle(onPlay, 62.dp, 0.48f, Color.White)','PlayCircle(onPlay, 62.dp, 0.48f, palette.accent)')
+i=s.index('private fun ReleaseHeader(')
+s=s[:i]+s[i:].replace('letterSpacing = (-0.5).sp,','fontSize = 36.sp, lineHeight = 39.sp, letterSpacing = (-1.2).sp,',1).replace('val (credit, meta) = page.headerLines(songs.size, songs.playtime())','''val (credit, details) = page.headerLines(songs.size, songs.playtime())
+    val kind = details.substringBefore(" · ")
+    val meta = details.substringAfter(" · ", "")''',1).replace('        if (credit.isNotBlank()) {','''        if (kind.isNotBlank()) {
+            Text(kind, modifier = Modifier.padding(start = HEADER_GUTTER, top = 9.dp, bottom = 6.dp)
+                .facet(CircleShape, palette.onBackground, .17f).padding(horizontal = 11.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = palette.onBackground)
+        }
+        if (credit.isNotBlank()) {''',1)
+i=s.index('                if (library != null) {',i)
+s=s[:i]+s[i:].replace('                Spacer(Modifier.weight(1f))','''                onDownloadAll?.let {
+                    CircleIconButton(icon = Icons.Rounded.Download, contentDescription = stringResource(R.string.download_all),
+                        onClick = it, size = RELEASE_SIDE_BUTTON)
+                }
+                Spacer(Modifier.weight(1f))''',1)
+i=s.index('private fun CompactSongRow(')
+s=s[:i]+s[i:].replace('.longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)', '''.padding(vertical = 3.dp).facet(RoundedCornerShape(17.dp), MaterialTheme.colorScheme.onSurface, .09f)
+            .padding(horizontal = 10.dp)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)''',1)
+p.write_text(s)
+p=shared/'components/Common.kt'
+s=glass(p.read_text()).replace('.alpha(if (unavailable) 0.45f else 1f)', '''.padding(horizontal = 5.dp, vertical = 2.dp)
+            .facet(androidx.compose.foundation.shape.RoundedCornerShape(18.dp),MaterialTheme.colorScheme.onSurface,.085f)
+            .alpha(if (unavailable) 0.45f else 1f)''')
+p.write_text(s)
+p=shared/'components/SearchField.kt'
+s=p.read_text().replace('Modifier.fillMaxHeight()', 'Modifier.fillMaxHeight().studioPanel(27.dp)').replace('.wavrGlass(RoundedCornerShape(18.dp))','.studioPanel(27.dp)')
+p.write_text(s)
+p=shared/'screens/HomeScreen.kt'
+s=glass(p.read_text()).replace('.background(MaterialTheme.colorScheme.background),\n            // The heading','.spectrumBackdrop(currentSong?.thumbnailUrl, warm = true),\n            // The heading')
+s=cut(s,'                    } else if (state !is UiState.Loading && openDiscovery != null) {','            item(key = "home-sections")','''                    } else if (state !is UiState.Loading && openDiscovery != null) {
+                        com.music.wavr.ui.Horizon(openDiscovery)
+                    }
+                }
+            }
+''')
+s=s.replace('.aspectRatio(1.24f)', '.aspectRatio(.96f)').replace('.background(Color(0x80080910), CircleShape)', '.background(Color(0x66080910), CircleShape).facet(CircleShape, Color.White)').replace('Column(Modifier.align(Alignment.BottomStart).padding(20.dp))','Column(Modifier.align(Alignment.BottomStart).padding(12.dp).fillMaxWidth().facet(RoundedCornerShape(21.dp),Color.White).padding(15.dp))')
+p.write_text(s)
+p=shared/'screens/LibraryScreen.kt'
+s=glass(p.read_text()).replace('modifier = Modifier.fillMaxSize(),','modifier = Modifier.fillMaxSize().spectrumBackdrop(),',1)
+p.write_text(s)
+p=shared/'screens/SearchScreen.kt'
+s=glass(p.read_text()).replace('Column(modifier = modifier.fillMaxSize())','Column(modifier = modifier.fillMaxSize().spectrumBackdrop(currentSong?.thumbnailUrl))',1)
+p.write_text(s)
+p=ui/'screens/SettingsSheet.kt'
+s=glass(p.read_text()).replace('.fillMaxWidth()\n            .verticalScroll(scrollState)', '.fillMaxWidth()\n            .spectrumBackdrop(warm = true)\n            .verticalScroll(scrollState)',1)
+i=s.index('internal fun SettingsGroup(')
+s=s[:i]+cut(s[i:], '                .clip(GroupShape)\n','\n        ) {\n            content()', '                .studioPanel(24.dp),')
 p.write_text(s)
