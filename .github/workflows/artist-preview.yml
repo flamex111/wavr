@@ -1,0 +1,140 @@
+name: WAVR Current preview (Android)
+on:
+  push:
+    branches: [test/wavr-current]
+    paths: ['app/**', 'shared/**', 'sharedUi/**', 'tools/**', '.github/workflows/artist-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: wavr-current-test
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Prepare the same assets and UI patches as the phone app
+        shell: python
+        run: |
+          import pathlib, subprocess, yaml
+          definition = pathlib.Path('.github/workflows/build-wavr.yml').read_text()
+          steps = yaml.safe_load(definition)['jobs']['build']['steps']
+          end = next(i for i, step in enumerate(steps) if step.get('name', '').startswith('Pre-flight resource check'))
+          for step in steps[:end + 1]:
+              if 'run' in step:
+                  print('::group::' + step['name'], flush=True)
+                  subprocess.run(['bash', '-e', '-c', step['run']], check=True)
+                  print('::endgroup::', flush=True)
+        env:
+          TAG: ''
+      - name: Build a separate phone install without the production keystore
+        run: |
+          set -eu
+          sed -i 's/com.music.wavr.dev"/com.music.wavr.currentpreview"/g;s/"[wW]avr Dev"/"WAVR Current"/' app/build.gradle.kts
+          sed -i 's/Wavr Dev/WAVR Current/g;s/usesCleartextTraffic="true"/usesCleartextTraffic="false"/' app/src/dev/AndroidManifest.xml
+          python3 tools/studio.py
+          : > local.properties
+          chmod +x gradlew
+          ./gradlew :app:assembleDevDebug -Pwavr.bundleWear=false --no-daemon --stacktrace
+      - name: Check package, alignment and signature, then encrypt for private testing
+        run: |
+          set -euo pipefail
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          apk="$(find app/build/outputs/apk/dev/debug -name '*universal*.apk' -print -quit)"
+          test -s "$apk"
+          "$bt/zipalign" -P 16 -f 4 "$apk" aligned.apk
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -noprompt -keystore "$HOME/.android/debug.keystore" -storetype JKS -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          "$bt/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out WAVR-Test.apk aligned.apk
+          "$bt/zipalign" -c -P 16 4 WAVR-Test.apk
+          "$bt/apksigner" verify --verbose WAVR-Test.apk
+          "$bt/aapt" dump badging WAVR-Test.apk > badging.txt
+          grep -F "package: name='com.music.wavr.currentpreview'" badging.txt
+          grep -E "^application-label:|^native-code:" badging.txt
+          sha256sum WAVR-Test.apk
+          cat > recipient.crt <<'ENDCERT'
+          -----BEGIN CERTIFICATE-----
+          MIIEHzCCAoegAwIBAgIUe3PjcotunljRCe+tfyIEFCRLtDswDQYJKoZIhvcNAQEL
+          BQAwHzEdMBsGA1UEAwwUV0FWUiBDdXJyZW50IHByZXZpZXcwHhcNMjYxMjMwMDcx
+          OTM1WhcNMjcwMTA2MDcxOTM1WjAfMR0wGwYDVQQDDBRXQVZSIEN1cnJlbnQgcHJl
+          dmlldzCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBAJOm7gimvaSnlMlZ
+          22yh5blE3TjWT+Sn+7vcRrNuGCxU95JiHjA7dnrDNDVaS7Ldd2POAK6XoFCdzLGL
+          jXb3s0P3fquD9f1u4ciqd+PsG7lcftObS+LtmuV6GxhYTjAbSilUIPO+g5JjAI5C
+          pusidB11CzXTdbKVymaV25LwONUtQk+FmPLejqNKbMSKAEincajd2ojrui6v90QW
+          OGI2xH6hSBcct0vkQiBhl02MEqLvmNAXLQVswBgbHSpCFdL6BeXDj8Mkx08f5PSq
+          SKl3B2i/Mjrbr7aLp34vH60Y17Ncqn7BNBCOOzcdnSyGzSpNlkc+Pc+zaCRQ17Qh
+          lwMzNxasAXf4VzBhDtOp4dFgGLJTAg8HcDMB83qToUvl7jmvKIzvEkNiA0cEgnUF
+          qWtNUN+0AfbkHyeBavUfSO2z25BRp7khYBDEx9sIhvQ5m2/4vrRJP8zvi6X/rCw6
+          Lr9xFR94hzOH7/WfVHlCobMTThaRSluAQKjUYRKZd/r6Cf3VrQIDAQABo1MwUTAd
+          BgNVHQ4EFgQU7J50jAcpJbWwwsdELFAR/HIeiBQwHwYDVR0jBBgwFoAU7J50jAcp
+          JbWwwsdELFAR/HIeiBQwDwYDVR0TAQH/BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOC
+          AYEALXTkQKksqvzs3seN8269pn1D0RLDmNieeqXzdebkikhFyrWNDhg7w+jURNcj
+          0aG7zXBwPpsLAlFnFl6OrX0muEm1gJueGHtjnuaRXWv/Ent8/6xJjjtdHGEvfLki
+          V6wr/A0mu7+fwoEp8tXh5AwWKJZppJtMy5aoNMmFysR2roj5ybqXP1W7AHqm8H82
+          dbzAjsuTK7pFLvNKOBRzZq7CyoLH/5gqhanUgPYjZ+fhBA3F2FqXZvKSkMFvl89c
+          mtVeijIXEhVebxbxwtmhvR/8WLClzAUQ0dO07OfgVBoRsIj0u6UKz/Dh2f3TViDR
+          ohFa4xRVzdiHr7UZKx5zACJq66fQikpyhHVwydqwttip+WSoKF7krP3EBkRA/sWQ
+          em8pxOd3J2mAnOQqedt/aGRmdDfnqkxQy/iAmTkPuk1Pj4gRSSQScOl2rbWhFcL4
+          ZsDq/cMIR3k6R3uChDOzqKijSXzI9U2o7ruWg6Hx6OqaJkGhPDbJ66mQB+LzPdr5
+          afFA
+          -----END CERTIFICATE-----
+          ENDCERT
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER -in WAVR-Test.apk -out artist-test.cms recipient.crt
+          split -n 5 -d artist-test.cms preview-part-
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-0
+          path: preview-part-00
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-1
+          path: preview-part-01
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-2
+          path: preview-part-02
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-3
+          path: preview-part-03
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-part-4
+          path: preview-part-04
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Enable Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Smoke test installation and navigation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          arch: x86_64
+          target: google_apis
+          script: bash tools/studio-smoke.sh

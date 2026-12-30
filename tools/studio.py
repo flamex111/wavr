@@ -1,0 +1,322 @@
+"""Apply Studio after the distribution's legacy UI generators, before Gradle."""
+from pathlib import Path
+import subprocess
+import re
+app = Path('app/src/main/java/com/music/wavr')
+ui = app/'ui'
+shared = Path('sharedUi/src/jvmSharedMain/kotlin/com/music/wavr/ui')
+
+def original(path):
+    return subprocess.check_output(['git','show','HEAD:'+str(path)],text=True)
+
+def panel(src):
+    return src.replace('\nimport ', '\nimport com.music.wavr.ui.studioPanel\nimport ',1)
+
+def cut(src,start,end,replacement):
+    i=src.index(start)
+    return src[:i]+replacement+src[src.index(end,i):]
+
+p=app/'MainActivity.kt'
+s=cut(p.read_text(),'// wavr: solid backdrop','FrostedTopBar(', '')
+s=s.replace('DetailScreen(\n                                page = page,','DetailScreen(\n                                page = page,\n                                onRetryPage = viewModel::retrySpotifyDetail,')
+s=re.sub(r'Text\(\s*text = "wavr",\s*style = MaterialTheme.typography.headlineMedium,.*?\n                    \)', 'com.music.wavr.ui.DesktopBrand(Modifier.padding(vertical = 16.dp))',s,flags=re.S)
+p.write_text(s)
+
+p=ui/'MainViewModel.kt'
+s=p.read_text().replace('    private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {\n        _detailStack.value += DetailPage(','''    fun retrySpotifyDetail() {
+        val page = _detailStack.value.lastOrNull() ?: return
+        if (page.songs !is UiState.Error) return
+        _detailStack.value = _detailStack.value.dropLast(1) + page.copy(songs = UiState.Loading)
+        openSpotifyPage(page.browseId, page.title, page.subtitle.orEmpty(), page.thumbnailUrl, true)
+    }
+
+    private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?, retry: Boolean = false) {
+        if (!retry) _detailStack.value += DetailPage(''')
+s=s.replace('if (limited == null) throw failure\n                            val waitMs = limited.retryAfterMs.coerceIn(500L, 8_000L) + 250L','''if (failure is kotlinx.coroutines.CancellationException) throw failure
+                            if (limited == null && failure !is java.io.IOException) throw failure
+                            if (limited != null && limited.retryAfterMs > 8000L) throw failure
+                            val waitMs = (limited?.retryAfterMs ?: 750L).coerceIn(500L, 8000L) + 250L''')
+s=s.replace('setSongs(UiState.Error("Spotify did not answer in time. Go back and tap again."))','''if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it
+                val reason = when {
+                    it is com.music.wavr.data.spotify.SpotifyRateLimitedException -> "Spotify is busy. Try again in a little while."
+                    it is java.net.UnknownHostException -> "Check your internet connection."
+                    it is java.net.SocketTimeoutException || it is kotlinx.coroutines.TimeoutCancellationException -> "Spotify took too long to respond."
+                    it.message?.contains("401") == true -> "Reconnect Spotify in Account & integrations."
+                    else -> "Couldn’t load this page from Spotify."
+                }
+                setSongs(UiState.Error(reason))''')
+assert 'fun retrySpotifyDetail' in s
+p.write_text(s)
+
+# Keep the real play, shuffle, save, edit and download callbacks, without the
+# generated duplicate rank carousel and transport controls.
+p=ui/'screens/DetailScreen.kt'
+s=original(p).replace('    page: DetailPage,\n    currentSong:', '    page: DetailPage,\n    onRetryPage: (() -> Unit)? = null,\n    currentSong:',1)
+s=s.replace('is UiState.Error -> item { MessageState(state.message) }','''is UiState.Error -> item {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(state.message, color = palette.onBackground, textAlign = TextAlign.Center)
+                        if (onRetryPage != null && page.browseId.startsWith("spotify")) {
+                            androidx.compose.material3.Button(onClick = onRetryPage, modifier = Modifier.padding(top = 14.dp)) { Text("Try again") }
+                        }
+                    }
+                }''')
+p.write_text(s)
+
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text()
+s=cut(s,'    val capWidth = logoHeight','            if (replayYear != null)', '''    Column(modifier.padding(horizontal = PAGE_GUTTER, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.music.wavr.ui.DesktopBrand(Modifier.weight(1f, fill = false))
+''')
+s=s.replace('RoundedCornerShape(12.dp)','RoundedCornerShape(18.dp)').replace('RoundedCornerShape(7.dp)','RoundedCornerShape(11.dp)')
+p.write_text(s)
+
+p=shared/'screens/LibraryScreen.kt'
+s=panel(p.read_text()).replace('Column(Modifier.padding(top = 4.dp, bottom = 22.dp))','Column(Modifier.padding(horizontal = PAGE_GUTTER).padding(top = 8.dp, bottom = 22.dp).studioPanel().padding(vertical = 6.dp))')
+s=s.replace('LINK_ICON_SIZE = 24.dp','LINK_ICON_SIZE = 22.dp').replace('min = 54.dp','min = 58.dp')
+p.write_text(s)
+p=shared/'components/SearchField.kt'
+s=panel(p.read_text()).replace('.height(46.dp)', '.height(54.dp)').replace('.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))','.studioPanel(27.dp)')
+p.write_text(s)
+p=shared/'player/PlayerLyrics.kt'
+s=p.read_text().replace('UNSUNG_ALPHA = 0.45f','UNSUNG_ALPHA = 0.55f').replace('GLOW_ALPHA = 0.62f','GLOW_ALPHA = 0.38f').replace('lineHeight = 41.sp','lineHeight = 44.sp').replace('lineHeight = 38.sp','lineHeight = 40.sp')
+p.write_text(s)
+p=shared/'player/NowPlayingScreen.kt'
+s=p.read_text().replace('val corner = 8.dp * (1f - sleeveShown())','val corner = 21.dp * (1f - sleeveShown())').replace('ART_TITLE_GAP = 20.dp','ART_TITLE_GAP = 24.dp').replace('TileShape = RoundedCornerShape(8.dp)','TileShape = RoundedCornerShape(14.dp)')
+p.write_text(s)
+# Restore live personalised shelves suppressed by an older distribution patch.
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('onTopPickClick != null && false &&', 'onTopPickClick != null &&')
+s=s.replace('index == 1 && onMoodClick != null && false', 'index == 1 && onMoodClick != null')
+s=s.replace('displayTitle.uppercase()', 'displayTitle').replace('MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.4.sp)', 'MaterialTheme.typography.titleLarge')
+s=s.replace('0xFFD6C39A','0xFFD7E1EC').replace('0xFF1B1812','0xFF191C22')
+p.write_text(s)
+p=shared/'screens/LibraryScreen.kt'
+s=p.read_text()
+i=s.index('item(key = "wavr-grid") { WavrTileGrid(shown, wavrCols) }')
+s=s[:i]+'''item(key = "studio-layout") {
+                    Row(Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Your library", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(onClick = { studioList.value = !studioList.value }) {
+                            Text(if (studioList.value) "Show grid" else "Show list")
+                        }
+                    }
+                }
+                if (studioList.value) {
+                    items(shown) { tile ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 4.dp)
+                            .studioPanel(18.dp).clickable { tile.onClick() }.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(54.dp).studioPanel(12.dp), contentAlignment = Alignment.Center) {
+                                if (tile.art != null) coil3.compose.AsyncImage(model = tile.art, contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                else if (tile.icon != null) androidx.compose.material3.Icon(tile.icon, null, tint = MaterialTheme.colorScheme.primary)
+                                else Text(tile.glyph ?: tile.title.take(1))
+                            }
+                            Text(tile.title, modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
+                                style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                } else {
+                    items(shown.chunked(wavrCols)) { chunk -> WavrTileGrid(chunk, wavrCols) }
+                }
+                '''+s[i+len('item(key = "wavr-grid") { WavrTileGrid(shown, wavrCols) }'):]
+s=s.replace('    var wavrSort by','    val studioList = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }\n    var wavrSort by',1)
+s=s.replace('0xFFD6C39A','0xFFD7E1EC').replace('0xFF1B1812','0xFF191C22').replace('RoundedCornerShape(6.dp)','RoundedCornerShape(16.dp)')
+s=s.replace('if (t.art == null) Box(', 'Box(').replace('if (t.art == null) Text(', 'Text(').replace('startY = 120f,','startY = 0f,')
+assert 'val studioList =' in s
+p.write_text(s)
+
+# A public build can never be installed over this test package. Keep manual
+# checks and the notice icon, but don't interrupt onboarding with a release.
+p=app/'MainActivity.kt'
+s=p.read_text().replace('if (updateNotice != null && !updateDialogShown) {','if (updateNotice != null && !updateDialogShown && !previewPackage) {')
+s=s.replace('    LaunchedEffect(updateNotice) {','''    val previewPackage = androidx.compose.ui.platform.LocalContext.current.packageName == "com.music.wavr.currentpreview"
+    LaunchedEffect(updateNotice) {''',1)
+s=s.replace('''if (index == TAB_SEARCH) {
+                        viewModel.onQueryChange("")
+                        searchFocusRequested = true''','''if (index == TAB_SEARCH) {
+                        searchFocusRequested = query.isBlank()''')
+s=s.replace('title = { Text("New") },','''shape = androidx.compose.foundation.shape.RoundedCornerShape(30.dp),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        title = { Text("Create", style = MaterialTheme.typography.headlineSmall) },''')
+p.write_text(s)
+p=ui/'screens/SettingsSheet.kt'
+s=p.read_text().replace('SettingsPageTitle(stringResource(section?.title ?: R.string.settings))','''if (section == null && !searching) {
+            com.music.wavr.ui.DesktopBrand(Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+        SettingsPageTitle(stringResource(section?.title ?: R.string.settings))''')
+p.write_text(s)
+
+# Home: data-driven cover stories. The entire card routes through the same
+# shelf handler as the original track, album, playlist or artist.
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('HomeTitle(title, replayYear,','HomeTitle(listenerName.orEmpty(), replayYear,')
+s=s.replace('private val HOME_TITLE_LIFT = 20.dp','private val HOME_TITLE_LIFT = 0.dp')
+s=cut(s,'        Text(\n            text = "Your sound. Your universe."', '        if (rememberDotMatrixTheme())', '''        if (title.isNotBlank()) {
+            val part = when (java.time.LocalTime.now().hour) {
+                in 5..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            Text("$part, ${title.trim().substringBefore(' ')}", style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp))
+        }
+''')
+s=s.replace('    state: UiState<List<HomeShelf>>,','    state: UiState<List<HomeShelf>>,\n    openDiscovery: (() -> Unit)? = null,',1)
+s=s.replace('            item(key = "home-sections") {','''            if (homeSection == "All") {
+                item(key = "current-highlights") {
+                    val stories = remember(state) {
+                        (state as? UiState.Success<List<HomeShelf>>)?.data.orEmpty().mapNotNull { shelf ->
+                            shelf.items.firstOrNull {
+                                !it.thumbnailUrl.isNullOrBlank() && (it.videoId != null || it.browseId != null)
+                            }?.let { it to shelf.title }
+                        }.distinctBy { it.first.thumbnailUrl }.take(6)
+                    }
+                    if (stories.isNotEmpty()) {
+                        val pager = androidx.compose.foundation.pager.rememberPagerState(pageCount = { stories.size })
+                        androidx.compose.foundation.pager.HorizontalPager(state = pager,
+                            contentPadding = PaddingValues(horizontal = PAGE_GUTTER), pageSpacing = 12.dp) { index ->
+                            val (entry, source) = stories[index]
+                            Box(Modifier.fillMaxWidth().aspectRatio(1.24f).clip(RoundedCornerShape(30.dp))
+                                .background(Color(0xFF192339))
+                                .longPressMenuClickable(onClick = { onItemClick(entry, source) },
+                                    onLongClick = onItemLongPress?.let { hold -> { hold(entry) } })) {
+                                DotArtworkImage(model = entry.thumbnailUrl.artworkAt(1080), contentDescription = null,
+                                    contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                                    0f to Color(0x66060B17), .33f to Color.Transparent, 1f to Color(0xFA080C19))))
+                                Text("${index+1}  /  ${stories.size}", color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.TopEnd)
+                                        .padding(16.dp).background(Color(0x80080910), CircleShape).padding(horizontal=12.dp,vertical=6.dp))
+                                Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+                                    Text(localizeShelfTitle(source), color = Color(0xFFD2E5FF), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                                    Text(entry.title, style = MaterialTheme.typography.headlineMedium,
+                                        fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (entry.subtitle.isNotBlank()) Text(entry.subtitle, color = Color(0xFFDDE2EE),
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    } else if (state !is UiState.Loading && openDiscovery != null) {
+                        Column(Modifier.padding(horizontal=PAGE_GUTTER).fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFF354D82),Color(0xFF342445),Color(0xFF121521))))
+                            .clickable { openDiscovery() }.padding(22.dp)) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(74.dp)) {
+                                repeat(60) { k ->
+                                    val x = size.width * (k + .5f)/60
+                                    val h = size.height * (.06f + .39f * kotlin.math.abs(kotlin.math.sin(k*.14f)*kotlin.math.cos(k*.31f)))
+                                    drawLine(Color(0xFFCCDCFF), Offset(x,center.y-h), Offset(x,center.y+h), size.width/100f,
+                                        cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                                }
+                            }
+                            Text("Find your next track", color=Color.White, style=MaterialTheme.typography.headlineSmall,
+                                fontWeight=FontWeight.Bold, modifier=Modifier.padding(top=20.dp))
+                            Text("Search music   →", color=Color(0xFFD7E4FF), modifier=Modifier.padding(top=6.dp))
+                        }
+                    }
+                }
+            }
+            item(key = "home-sections") {''',1)
+s=s.replace('Offset(x,center.y','androidx.compose.ui.geometry.Offset(x,center.y')
+assert 'openDiscovery:' in s
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('TAB_HOME -> HomeScreen(','''TAB_HOME -> HomeScreen(
+                                openDiscovery = { selectedTab = TAB_SEARCH; searchFocusRequested = true },''',1)
+p.write_text(s)
+
+# Settings directory, grouped by task. Search still walks the original settings.
+p=ui/'screens/SettingsSheet.kt'
+s=panel(p.read_text())
+s=s.replace('                SettingsCategoryList(onOpen = onOpenSection)','                SettingsDirectory(onOpenSection)')
+s=s.replace('            SearchableSettingsGroup(search) {','''            if (!searching) CurrentShortcuts(onOpenSection)
+            SearchableSettingsGroup(search) {''',1)
+s=s.replace('.heightIn(min = 52.dp)', '.heightIn(min = 58.dp)')
+s=s[:s.index('private fun SettingsCategoryList(')]+'''private fun CurrentShortcuts(open: (SettingsCategory) -> Unit) {
+    val primary = listOf(SettingsCategory.PLAYBACK, SettingsCategory.APPEARANCE,
+        SettingsCategory.DOWNLOADS, SettingsCategory.STORAGE)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        primary.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { category ->
+                    Column(Modifier.weight(1f).studioPanel(22.dp).clickable { open(category) }.padding(16.dp)) {
+                        Icon(category.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+                        Spacer(Modifier.height(16.dp))
+                        Text(stringResource(category.title), style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDirectory(open: (SettingsCategory) -> Unit) {
+    val groups = listOf(
+        "Music & discovery" to listOf(SettingsCategory.LOCAL_MUSIC,SettingsCategory.CONTENT_PREFERENCES),
+        "Device & display" to listOf(SettingsCategory.LOCK_SCREEN,SettingsCategory.PERFORMANCE,SettingsCategory.LANGUAGE),
+        "Privacy & more" to listOf(SettingsCategory.YOUR_DATA,SettingsCategory.MISCELLANEOUS)
+    )
+    groups.forEach { (title, categories) ->
+        SettingsGroup(header = title) {
+            categories.forEachIndexed { index, category ->
+                if (index > 0) RowDivider()
+                SettingsRow(icon = category.icon, title = stringResource(category.title), onClick = { open(category) })
+            }
+        }
+    }
+}
+
+'''+s[s.index('/**\n * One of [SettingsChoiceKind]'):]
+assert 'if (!searching) CurrentShortcuts' in s
+p.write_text(s)
+
+# Portrait sleeves use the existing canvas player, with the user's full-bleed
+# switch still authoritative. Align the metadata and split the action clusters.
+p=app/'data/settings/AppSettings.kt'
+s=p.read_text().replace('fullBleedDetailArtwork = MutableStateFlow(false)','fullBleedDetailArtwork = MutableStateFlow(true)').replace('getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)','getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, true)')
+p.write_text(s)
+p=ui/'screens/DetailScreen.kt'
+s=p.read_text()
+i=s.index('        Spacer(Modifier.height(20.dp))',s.index('private fun ReleaseHeader('))
+j=s.index('        if (songs.isNotEmpty())',i)
+meta=s[i:j].replace('TextAlign.Center','TextAlign.Start').replace('Modifier.padding(horizontal = HEADER_GUTTER)','Modifier.fillMaxWidth().padding(horizontal = HEADER_GUTTER)').replace('modifier = Modifier\n                    .padding(horizontal = HEADER_GUTTER)','modifier = Modifier.fillMaxWidth()\n                    .padding(horizontal = HEADER_GUTTER)')
+meta=meta.replace('Spacer(Modifier.height(20.dp))','Spacer(Modifier.height(if (bleed) 4.dp else 20.dp))').replace('maxLines = 1','maxLines = 2')
+s=s[:i]+meta+s[j:]
+i=s.index('                CircleIconButton(',s.index('return@Row',s.index('private fun ReleaseHeader(')))
+j=s.index('                if (library != null)',i)
+k=s.index('                } else {',s.index('size = RELEASE_SIDE_BUTTON,',j))
+end=s.index('\n            }\n        }\n    }\n}',k)
+s=s[:i]+s[j:k]+'''                }
+                Spacer(Modifier.weight(1f))
+                CircleIconButton(icon = WavrIcons.Shuffle, contentDescription = stringResource(R.string.shuffle),
+                    onClick = onShuffle, size = RELEASE_SIDE_BUTTON)
+                PlayCircle(onPlay, 62.dp, 0.48f, Color.White)'''+s[end:]
+s=s.replace('scaleY = 1f - foldFraction * 0.3f','scaleY = 1f - foldFraction * 0.18f').replace('rotationX = foldFraction * 32f','rotationX = 0f')
+p.write_text(s)
+p=shared/'screens/HomeScreen.kt'
+s=p.read_text().replace('    openDiscovery: (() -> Unit)? = null,','    openDiscovery: (() -> Unit)? = null,\n    preferences: (@Composable () -> Unit)? = null,')
+s=s.replace('item { HomeTitle(listenerName.orEmpty(), replayYear,','item { HomeTitle(listenerName.orEmpty(), replayYear, preferences = preferences,')
+s=s.replace('private fun HomeTitle(\n    title: String,','private fun HomeTitle(\n    title: String,')
+i=s.index('private fun HomeTitle(')
+s=s[:i]+s[i:].replace('    modifier: Modifier = Modifier,','    preferences: (@Composable () -> Unit)? = null,\n    modifier: Modifier = Modifier,',1)
+s=s.replace('ReplayYearButton(replayYear, height = logoHeight * 0.68f, festive = festive, newYear = newYear)\n            }','''ReplayYearButton(replayYear, height = logoHeight * 0.68f, festive = festive, newYear = newYear)
+            }
+            Spacer(Modifier.weight(0.08f))
+            preferences?.invoke()''',1)
+s=s.replace('DesktopBrand(Modifier.weight(1f, fill = false))','DesktopBrand(Modifier.weight(1f))')
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('openDiscovery = { selectedTab = TAB_SEARCH; searchFocusRequested = true },','''openDiscovery = { selectedTab = TAB_SEARCH; searchFocusRequested = true },
+                                preferences = {
+                                    IconButton(onClick = { navigator.push(AppRoute.Settings) }) {
+                                        androidx.compose.material3.Icon(Icons.Rounded.Settings, "Open preferences")
+                                    }
+                                },''',1)
+p.write_text(s)
