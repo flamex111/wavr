@@ -148,12 +148,9 @@ fun GlassNavBar(
     // A factory, not a value — see the note in FloatingTabBar's header. Each of
     // the three surfaces gets its own glass modifier and so its own shape cache.
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
-    val glassSurface: @Composable () -> Modifier = {
-        Modifier.liquidGlass(
-            shape = pillShape,
-            surfaceTint = if (song != null) navPalette.background.copy(alpha = 0.42f) else null,
-        )
-    }
+    // Keep this on one line exactly as written: the CI Velora round-nav
+    // patch anchors on this line and inserts the round glass bar after it.
+    val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
 
     FloatingTabBar(
         selectedTabKey = selectedIndex,
@@ -329,6 +326,7 @@ private fun GlassNowPlaying(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)?,
 ) {
     val haptics = rememberHaptics()
+    val miniPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
     val pressSource = remember { MutableInteractionSource() }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
@@ -396,6 +394,7 @@ private fun GlassNowPlaying(
                 scaleY = pressScale
             }
             .then(modifier)
+            .background(miniPalette.background.copy(alpha = 0.42f), RoundedCornerShape(percent = 50))
             .clickable(
                 interactionSource = pressSource,
                 indication = null,
