@@ -198,11 +198,28 @@ object SpotifyCatalog {
 
     private val homeMutex = Mutex()
 
-    @Volatile
-    private var homeCache: Pair<Long, JsonObject>? = null
+    // Replace the whole local snapshot on account change. A finishing read can
+    // write only into the retired snapshot it captured before suspending.
+    private class FeedMemory {
+        @Volatile var homeCache: Pair<Long, JsonObject>? = null
+        @Volatile var homeFailureAt = 0L
+        val shelves = ConcurrentHashMap<String, ShelfEntry>()
+    }
+    @Volatile private var feed = FeedMemory()
 
-    @Volatile
-    private var homeFailureAt = 0L
+    fun retireFeed() {
+        feed = FeedMemory()
+        SpotifyLibrary.retirePlaylistSnapshot()
+    }
+
+    /** Read tracks already delivered on Home without another API call. */
+    fun cachedHomeTracks(): List<Pair<String, List<SpotifyTrack>>> {
+        val root = feed.homeCache?.second ?: return emptyList()
+        return homeSectionsOf(root).mapNotNull { section ->
+            val tracks = collect(section.items).tracks.values.toList()
+            if (tracks.isEmpty()) null else section.title.ifBlank { "More music" } to tracks
+        }
+    }
 
     // ---- Shelf cache: fresh TTL + stale-on-error ----
     //
@@ -214,7 +231,6 @@ object SpotifyCatalog {
     // You silently vanish from Home.
     private class ShelfEntry(val atMs: Long, val value: Any)
 
-    private val shelfCache = ConcurrentHashMap<String, ShelfEntry>()
     private val shelfMutexes = ConcurrentHashMap<String, Mutex>()
 
     /**
@@ -265,8 +281,10 @@ object SpotifyCatalog {
     }
 
     fun expireShelfCaches() {
+        val snapshot = feed
+        val shelfCache = snapshot.shelves
         shelfCache.keys.forEach { key -> shelfCache[key]?.let { shelfCache[key] = ShelfEntry(0L, it.value) } }
-        homeCache = homeCache?.let { 0L to it.second }
+        snapshot.homeCache = snapshot.homeCache?.let { 0L to it.second }
         Log.d(TAG, "shelf caches expired for refresh (stale copies kept)")
     }
 
@@ -276,6 +294,7 @@ object SpotifyCatalog {
         ttlMs: Long,
         loader: suspend () -> T,
     ): T {
+        val shelfCache = feed.shelves
         shelfCache[key]?.let { entry ->
             if (System.currentTimeMillis() - entry.atMs < ttlMs) return entry.value as T
         }
@@ -1753,12 +1772,13 @@ object SpotifyCatalog {
      * so eight parallel shelves cannot stampede a dead endpoint.
      */
     private suspend fun homeRoot(): JsonObject = homeMutex.withLock {
-        val cached = homeCache
+        val snapshot = feed
+        val cached = snapshot.homeCache
         val now = System.currentTimeMillis()
         if (cached != null && cached.first != 0L && now - cached.first < SHELF_TTL_MS) {
             return@withLock cached.second
         }
-        if (cached == null && homeFailureAt != 0L && now - homeFailureAt < 30_000L) {
+        if (cached == null && snapshot.homeFailureAt != 0L && now - snapshot.homeFailureAt < 30_000L) {
             throw IllegalStateException(
                 "Spotify home feed recently failed; not re-asking yet",
             )
@@ -1774,8 +1794,8 @@ object SpotifyCatalog {
         }
         try {
             val root = gql("home", variables)
-            homeCache = System.currentTimeMillis() to root
-            homeFailureAt = 0L
+            snapshot.homeCache = System.currentTimeMillis() to root
+            snapshot.homeFailureAt = 0L
             val sections = homeSectionsOf(root)
             Log.d(
                 TAG,
@@ -1785,7 +1805,7 @@ object SpotifyCatalog {
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            homeFailureAt = System.currentTimeMillis()
+            snapshot.homeFailureAt = System.currentTimeMillis()
             if (cached != null) {
                 Log.w(TAG, "home refresh failed (${failure.message}); serving stale home feed")
                 cached.second

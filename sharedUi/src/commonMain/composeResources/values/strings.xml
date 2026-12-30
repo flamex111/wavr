@@ -198,6 +198,7 @@
     <string name="shelf_trending_community_playlists">Trending community playlists</string>
     <string name="shelf_youtube_charts">Charts</string>
     <string name="show_all">Show all</string>
+    <string name="show_less">Show less</string>
     <string name="sign_in">Sign in</string>
     <string name="sign_in_youtube_music">Sign in to Spotify</string>
     <string name="subscriptions">Subscriptions</string>

@@ -1043,7 +1043,9 @@ private fun WavrApp(
         val loaded = homeState as? UiState.Success
         if (loaded != null && (hideHomeVideos || hideRecents)) {
             var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
+            if (hideRecents) shelves = shelves.filterNot {
+                it.title == YtMusicRepository.RECENT_TITLE || it.title.equals("Recently played", true)
+            }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
             UiState.Success(shelves)
         } else {
@@ -4256,6 +4258,21 @@ private fun WavrApp(
                             val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }
                             DetailScreen(
                                 page = page,
+                                retryPage = if (viewModel.canRetrySpotifyPage(page.browseId)) {
+                                    { viewModel.retrySpotifyPage(page.browseId) }
+                                } else null,
+                                artistCards = remember(detailStack, homeState, libraryState) {
+                                    buildList {
+                                        detailStack.filter { it.type == BrowseType.ARTIST }.forEach {
+                                            add(ShelfItem(it.title, "Artist", it.thumbnailUrl, null, it.browseId))
+                                        }
+                                        val shelves = (homeState as? UiState.Success)?.data.orEmpty() +
+                                            (libraryState as? UiState.Success)?.data?.shelves.orEmpty()
+                                        addAll(shelves.flatMap { it.items }.filter {
+                                            it.subtitle.equals("Artist", true) && it.browseId != null
+                                        })
+                                    }.sortedBy { it.thumbnailUrl.isNullOrBlank() }
+                                },
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 listState = pageDetailListState,
@@ -4484,17 +4501,7 @@ private fun WavrApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
-                                onTopicChipTap = { topic ->
-                                    viewModel.topicSongs(topic) { songs ->
-                                        if (songs.isNotEmpty()) {
-                                            playListRow(
-                                                songs,
-                                                0,
-                                                QueueSource(topic, PlaybackSourceType.HOME),
-                                            )
-                                        }
-                                    }
-                                },
+                                library = (libraryState as? UiState.Success)?.data,
                                 onSantaCapTap = {
                                     viewModel.topicSongs("Christmas hits") { songs ->
                                         if (songs.isNotEmpty()) {
@@ -5216,147 +5223,110 @@ private fun WavrApp(
                     },
                 )
 
-                // Drawn before the bars so their own glass reads on top of it.
-                BottomFadeScrim(
-                    withMiniPlayer = player.song != null,
-                    // Not the wash: by the foot of the screen the page has finished
-                    // easing out of it and into this, so this is what is actually
-                    // under the tab bar.
-                    pageColor = chromePageColor,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-
-                // Whichever bar is drawing reports its height here, for the
-                // guard to read at layout — never in composition, see the guard.
-                val floatingBarsHeight = remember { mutableIntStateOf(0) }
-                FloatingBarsTapGuard(
-                    barsHeight = { floatingBarsHeight.intValue },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-
-                // One tab handler, whichever bar is drawing it.
-                // A tab is a fresh start: everything pushed over the old one —
-                // routes and release pages alike — goes with it.
-                val onTabSelected: (Int) -> Unit = { index ->
-                    navigator.clear()
-                    viewModel.closeMoodGenre()
-                    selectedTab = index
-
-                    // Every search tab tap resets the field, focuses it, and opens
-                    // the keyboard through SearchScreen's focus request.
-                    if (index == TAB_SEARCH) {
-                        viewModel.onQueryChange("")
-                        searchFocusRequested = true
-                    }
-                }
-
-                val haptics = rememberHaptics()
-                val scrollScope = rememberCoroutineScope()
-                var scrollJob by remember { mutableStateOf<Job?>(null) }
-                /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
-                val onActiveTabTap: () -> Unit = fun() {
-                    // Capture overlay state at tap time, before any navigation handler clears it.
-                    if (route != null || detail != null || selectedMoodGenre != null) return
-                    if (selectedTab == TAB_SEARCH) return
-                    haptics.play(Haptic.Select)
-                    scrollJob?.cancel()
-                    scrollJob = scrollScope.launch {
-                        currentListState.scrollToTopEased()
-                    }
-                }
-
-                val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
-                // Read here, not inside onSizeChanged: that lambda is not
-                // composable and cannot ask for a composition local.
-                val barsDensity = LocalDensity.current
-                // Dot Matrix keeps its own bottom menu (mini pill + four
-                // glass circles) instead of the folding glass bar.
-                if (glassActive && !dotMatrixActive) Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .widthIn(max = FLOATING_BAR_MAX_WIDTH)
-                        .fillMaxWidth()
-                        // A height cap, not a colour fix. The bars are a
-                        // wrap-content column, so anything that makes one of
-                        // their children measure tall takes the space straight
-                        // out of the page above them — which is how a white
-                        // slab ended up covering the bottom quarter of Home
-                        // with the page clipped at its edge. Nothing the bars
-                        // legitimately draw needs more than this, and the log
-                        // line below says what was actually measured, so a cap
-                        // that bites is visible rather than silent.
-                        .heightIn(max = windowHeight * BARS_MAX_HEIGHT_FRACTION)
-                        .onSizeChanged {
-                            floatingBarsHeight.intValue = it.height
-                            val ratio = if (windowHeight.value > 0f) {
-                                (it.height / barsDensity.density) / windowHeight.value
-                            } else {
-                                0f
-                            }
-                            if (ratio > BARS_SUSPICIOUS_FRACTION) {
-                                TrackLog.w(
-                                    "Player",
-                                    "floating bars measured ${it.height}px = " +
-                                        "${(ratio * 100).toInt()}% of a ${windowHeight.value}dp window; " +
-                                        "capped at ${(BARS_MAX_HEIGHT_FRACTION * 100).toInt()}%",
-                                )
-                            }
-                        },
-                ) {
-                    QueueActionNoticeHost(queueNotice)
-                    // Liquid glass replaces the two stacked bars with the single
-                    // component they are stacked to imitate: the now playing
-                    // controls dock into the tab bar rather than riding above it,
-                    // and the pair folds together on scroll. See [GlassNavBar].
-                    GlassNavBar(
-                        tabs = tabs,
-                        selectedIndex = selectedTab,
-                        onTabSelected = onTabSelected,
-                        scrollConnection = navBarScroll,
-                        song = player.song,
-                        isPlaying = player.isPlaying,
-                        isLoading = playPauseBusy,
-                        animationsActive = !showNowPlaying,
-                        onPlayPause = {
-                            togglePlayPause()
-                        },
-                        onNext = { controller?.seekToNextMediaItem() },
-                        onPrevious = { controller?.seekToPrevious() },
-                        onExpand = if (reducePlayerMotion) {
-                            { showNowPlaying = true }
-                        } else {
-                            playerSheetMotion::open
-                        },
-                        controlsLocked = controlsLocked,
-                        onBlockedControl = showHostOnlyNotice,
-                        dock = activeDock,
-                        pull = playerSheetMotion.takeIf { !reducePlayerMotion },
-                        modifier = Modifier.fillMaxWidth(),
-                        onActiveTabTap = onActiveTabTap,
-                        autoMixArtwork = miniArtwork,
+                // Keep dock and overlay composition in separate methods. Inlining
+                // them into WavrApp exceeds the JVM 64 KiB bytecode ceiling.
+                Isolated {
+                    // Drawn before the bars so their own glass reads on top of it.
+                    BottomFadeScrim(
+                        withMiniPlayer = player.song != null,
+                        // Not the wash: by the foot of the screen the page has finished
+                        // easing out of it and into this, so this is what is actually
+                        // under the tab bar.
+                        pageColor = chromePageColor,
+                        modifier = Modifier.align(Alignment.BottomCenter),
                     )
-                } else Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        // Capped and centred rather than run to the page's edges
-                        // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
-                        // rather than on each bar so the two are held to the same
-                        // width and keep the shared left and right edge they have
-                        // on a phone. Before fillMaxWidth, so the fill has
-                        // already been bounded by the time it is applied.
-                        .widthIn(max = FLOATING_BAR_MAX_WIDTH)
-                        .fillMaxWidth()
-                        .onSizeChanged { floatingBarsHeight.intValue = it.height },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    QueueActionNoticeHost(queueNotice)
-                    (startingSong ?: player.song)?.let { song ->
-                        MiniPlayer(
-                            song = song,
-                            isPlaying = player.isPlaying && startingSong == null,
-                            isLoading = playPauseBusy || startingSong != null,
+
+                    // Whichever bar is drawing reports its height here, for the
+                    // guard to read at layout — never in composition, see the guard.
+                    val floatingBarsHeight = remember { mutableIntStateOf(0) }
+                    FloatingBarsTapGuard(
+                        barsHeight = { floatingBarsHeight.intValue },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+
+                    // One tab handler, whichever bar is drawing it.
+                    // A tab is a fresh start: everything pushed over the old one —
+                    // routes and release pages alike — goes with it.
+                    val onTabSelected: (Int) -> Unit = { index ->
+                        navigator.clear()
+                        viewModel.closeMoodGenre()
+                        selectedTab = index
+
+                        // Every search tab tap resets the field, focuses it, and opens
+                        // the keyboard through SearchScreen's focus request.
+                        if (index == TAB_SEARCH) {
+                            viewModel.onQueryChange("")
+                            searchFocusRequested = true
+                        }
+                    }
+
+                    val haptics = rememberHaptics()
+                    val scrollScope = rememberCoroutineScope()
+                    var scrollJob by remember { mutableStateOf<Job?>(null) }
+                    /** Scroll the current tab's list back to top when the active tab is tapped (excludes Search). */
+                    val onActiveTabTap: () -> Unit = fun() {
+                        // Capture overlay state at tap time, before any navigation handler clears it.
+                        if (route != null || detail != null || selectedMoodGenre != null) return
+                        if (selectedTab == TAB_SEARCH) return
+                        haptics.play(Haptic.Select)
+                        scrollJob?.cancel()
+                        scrollJob = scrollScope.launch {
+                            currentListState.scrollToTopEased()
+                        }
+                    }
+
+                    val miniArtwork = rememberMiniAutoMixArtwork(player.song, player.queue, player.queueIndex)
+                    // Read here, not inside onSizeChanged: that lambda is not
+                    // composable and cannot ask for a composition local.
+                    val barsDensity = LocalDensity.current
+                    // Dot Matrix keeps its own bottom menu (mini pill + four
+                    // glass circles) instead of the folding glass bar.
+                    if (glassActive && !dotMatrixActive) Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .widthIn(max = FLOATING_BAR_MAX_WIDTH)
+                            .fillMaxWidth()
+                            // A height cap, not a colour fix. The bars are a
+                            // wrap-content column, so anything that makes one of
+                            // their children measure tall takes the space straight
+                            // out of the page above them — which is how a white
+                            // slab ended up covering the bottom quarter of Home
+                            // with the page clipped at its edge. Nothing the bars
+                            // legitimately draw needs more than this, and the log
+                            // line below says what was actually measured, so a cap
+                            // that bites is visible rather than silent.
+                            .heightIn(max = windowHeight * BARS_MAX_HEIGHT_FRACTION)
+                            .onSizeChanged {
+                                floatingBarsHeight.intValue = it.height
+                                val ratio = if (windowHeight.value > 0f) {
+                                    (it.height / barsDensity.density) / windowHeight.value
+                                } else {
+                                    0f
+                                }
+                                if (ratio > BARS_SUSPICIOUS_FRACTION) {
+                                    TrackLog.w(
+                                        "Player",
+                                        "floating bars measured ${it.height}px = " +
+                                            "${(ratio * 100).toInt()}% of a ${windowHeight.value}dp window; " +
+                                            "capped at ${(BARS_MAX_HEIGHT_FRACTION * 100).toInt()}%",
+                                    )
+                                }
+                            },
+                    ) {
+                        QueueActionNoticeHost(queueNotice)
+                        // Liquid glass replaces the two stacked bars with the single
+                        // component they are stacked to imitate: the now playing
+                        // controls dock into the tab bar rather than riding above it,
+                        // and the pair folds together on scroll. See [GlassNavBar].
+                        GlassNavBar(
+                            tabs = tabs,
+                            selectedIndex = selectedTab,
+                            onTabSelected = onTabSelected,
+                            scrollConnection = navBarScroll,
+                            song = player.song,
+                            isPlaying = player.isPlaying,
+                            isLoading = playPauseBusy,
                             animationsActive = !showNowPlaying,
-                            hazeState = hazeState,
                             onPlayPause = {
                                 togglePlayPause()
                             },
@@ -5368,36 +5338,78 @@ private fun WavrApp(
                                 playerSheetMotion::open
                             },
                             controlsLocked = controlsLocked,
-                            isLiked = likeStatusOf(song) == LikeStatus.LIKE,
-                            onToggleLike = if (signedIn || spotifyConnected ||
-                                song.localUri != null
-                            ) {
-                                { toggleLikeOf(song) }
-                            } else {
-                                null
-                            },
                             onBlockedControl = showHostOnlyNotice,
                             dock = activeDock,
                             pull = playerSheetMotion.takeIf { !reducePlayerMotion },
                             modifier = Modifier.fillMaxWidth(),
+                            onActiveTabTap = onActiveTabTap,
                             autoMixArtwork = miniArtwork,
-                            progressFraction = if (player.durationMs > 0L) {
-                                (player.position.positionMs.toFloat() / player.durationMs)
-                                    .coerceIn(0f, 1f)
-                            } else {
-                                -1f
-                            },
                         )
-                        Spacer(Modifier.height(8.dp))
+                    } else Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            // Capped and centred rather than run to the page's edges
+                            // — see [FLOATING_BAR_MAX_WIDTH]. It sits on the Column
+                            // rather than on each bar so the two are held to the same
+                            // width and keep the shared left and right edge they have
+                            // on a phone. Before fillMaxWidth, so the fill has
+                            // already been bounded by the time it is applied.
+                            .widthIn(max = FLOATING_BAR_MAX_WIDTH)
+                            .fillMaxWidth()
+                            .onSizeChanged { floatingBarsHeight.intValue = it.height },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        QueueActionNoticeHost(queueNotice)
+                        (startingSong ?: player.song)?.let { song ->
+                            MiniPlayer(
+                                song = song,
+                                isPlaying = player.isPlaying && startingSong == null,
+                                isLoading = playPauseBusy || startingSong != null,
+                                animationsActive = !showNowPlaying,
+                                hazeState = hazeState,
+                                onPlayPause = {
+                                    togglePlayPause()
+                                },
+                                onNext = { controller?.seekToNextMediaItem() },
+                                onPrevious = { controller?.seekToPrevious() },
+                                onExpand = if (reducePlayerMotion) {
+                                    { showNowPlaying = true }
+                                } else {
+                                    playerSheetMotion::open
+                                },
+                                controlsLocked = controlsLocked,
+                                isLiked = likeStatusOf(song) == LikeStatus.LIKE,
+                                onToggleLike = if (signedIn || spotifyConnected ||
+                                    song.localUri != null
+                                ) {
+                                    { toggleLikeOf(song) }
+                                } else {
+                                    null
+                                },
+                                onBlockedControl = showHostOnlyNotice,
+                                dock = activeDock,
+                                pull = playerSheetMotion.takeIf { !reducePlayerMotion },
+                                modifier = Modifier.fillMaxWidth(),
+                                autoMixArtwork = miniArtwork,
+                                progressFraction = if (player.durationMs > 0L) {
+                                    (player.position.positionMs.toFloat() / player.durationMs)
+                                        .coerceIn(0f, 1f)
+                                } else {
+                                    -1f
+                                },
+                            )
+                            Spacer(Modifier.height(8.dp))
+                        }
+                        FloatingBottomBar(
+                            tabs = tabs,
+                            selectedIndex = selectedTab,
+                            hazeState = hazeState,
+                            onTabSelected = onTabSelected,
+                            onActiveTabTap = onActiveTabTap,
+                        )
                     }
-                    FloatingBottomBar(
-                        tabs = tabs,
-                        selectedIndex = selectedTab,
-                        hazeState = hazeState,
-                        onTabSelected = onTabSelected,
-                        onActiveTabTap = onActiveTabTap,
-                    )
                 }
+
             }
 
         }
@@ -6736,793 +6748,802 @@ private fun WavrApp(
             }
         }
 
-        // ---- Welcome (once; under the sign-in WebView it can open) ----
-        // There from the first frame, so no way in; on the way out it drops
-        // like a dismissed sheet onto the app it was standing in front of.
-        AnimatedVisibility(
-            visibleState = onboardingShown,
-            enter = EnterTransition.None,
-            exit = slideOutVertically(
-                tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
-            ) { it },
-        ) {
-            OnboardingScreen(
-                // Spotify is the account now: signed-in means a stored
-                // Spotify session (persistent, re-minted silently).
-                signedIn = spotifySpdcToken.isNotBlank(),
-                // No name page: the name comes from the Spotify account.
-                onSignIn = { showSpotifyLogin = true },
-                onFinish = AppSettings::setOnboardingComplete,
-            )
-        }
-
-        // ---- Google sign-in (full screen WebView) ----
-        webSession?.let { mode ->
-            BackHandler { webSession = null }
-            // Raised by "Use this channel", read by the browser as "take the
-            // session from the page as it now stands". A counter rather than a
-            // flag so a second tap, after a failed first one, is still a new
-            // request rather than a value that was already true.
-            var captureRequest by remember(mode) { mutableIntStateOf(0) }
-            var captureFailed by remember(mode) { mutableStateOf(false) }
-            var pageReady by remember(mode) { mutableStateOf(false) }
-            var confirmingProfile by remember(mode) { mutableStateOf(false) }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { webSession = null }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when (mode) {
-                                    WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in)
-                                    WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (pageReady) {
-                                Text(
-                                    text = if (captureFailed) {
-                                         stringResource(R.string.profile_unavailable)
-                                     } else {
-                                         stringResource(R.string.switch_profile_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                )
-                            }
-                        }
-                        if (pageReady) {
-                            TextButton(onClick = {
-                                captureFailed = false
-                                confirmingProfile = true
-                                captureRequest++
-                            }, enabled = !confirmingProfile) {
-                                Text(
-                                    if (confirmingProfile) stringResource(R.string.checking)
-                                    else stringResource(R.string.use_this_profile),
-                                )
-                            }
-                        }
-                    }
-                    YtMusicLoginScreen(
-                        mode = mode,
-                        initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
-                            googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
-                        } else null,
-                        captureRequest = captureRequest,
-                        onPageReady = { pageReady = it },
-                        onCaptureUnavailable = {
-                            confirmingProfile = false
-                            captureFailed = true
-                        },
-                        onCaptured = { session ->
-                            viewModel.onWebSession(session, mode) { accepted ->
-                                confirmingProfile = false
-                                if (accepted) {
-                                    webSession = null
-                                    if (mode == WebSessionMode.SIGN_IN) {
-                                        navigator.clear()
-                                        selectedTab = TAB_LIBRARY
-                                    }
-                                } else {
-                                    captureFailed = true
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        // ---- Update available (once per launch; held until the welcome is done) ----
-        if (showUpdateDialog && onboardingComplete && openingDone) {
-            updateNotice?.let { update ->
-                UpdateAvailableDialog(
-                    version = update.version,
-                    notes = update.notes,
-                    hazeState = hazeState,
-                    // A download in progress keeps running behind the closed
-                    // sheet — only the sheet itself goes away. The top bar's
-                    // update icon reopens it onto whatever state it reached.
-                    onDismiss = { showUpdateDialog = false },
-                    onDownload = {
-                        if (update.apkUrl != null) {
-                            scope.launch { AppUpdateChecker.downloadApk(context) }
-                        } else {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                            showUpdateDialog = false
-                        }
-                    },
-                    onCancelDownload = {
-                        AppUpdateChecker.cancelDownload()
-                    },
-                    onInstall = {
-                        val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
-                        ready?.let { AppUpdateChecker.installApk(context, it.file) }
-                    },
-                    onOpenReleasePage = {
-                        AppUpdateChecker.resetDownload()
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                        showUpdateDialog = false
-                    },
-                )
-            }
-        }
-
-        if (showLyricsSources) {
-            BackHandler { showLyricsSources = false }
-            LyricsSourcesDialog(
-                hazeState = hazeState,
-                onDismiss = { showLyricsSources = false },
-            )
-        }
-
-        if (songSortMenuOpen) {
-            BackHandler { songSortMenuOpen = false }
-            FrostedSortMenu(
-                hazeState = hazeState,
-                selected = songSort,
-                // Only a page whose files carry track tags — a local album —
-                // has anything to sort by track number.
-                offerTrackNumber = (detail?.songs as? UiState.Success)?.data
-                    .orEmpty()
-                    .any { it.trackNumber != null },
-                onSelect = { option ->
-                    detail?.browseId?.let { AppSettings.setDetailSongSort(it, option) }
-                    songSortMenuOpen = false
-                },
-                // Flipping the date direction deliberately leaves the menu up:
-                // closing it here would cut the arrow's rotation animation off
-                // before it played, and the open menu lets the direction flip
-                // read against the list reordering behind the frost.
-                onFlipDateDirection = {
-                    detail?.browseId?.let { browseId ->
-                        val next = when (songSort) {
-                            SongSort.DATE_ADDED_DESC -> SongSort.DATE_ADDED_ASC
-                            SongSort.DATE_ADDED_ASC -> SongSort.DATE_ADDED_DESC
-                            else -> SongSort.DATE_ADDED_DESC
-                        }
-                        AppSettings.setDetailSongSort(browseId, next)
-                    }
-                },
-                onDismiss = { songSortMenuOpen = false },
-            )
-        }
-
-        val menuFolder = detail?.browseId?.takeIf { it.isDeviceFolder() }
-        if (folderMenuOpen && menuFolder != null) {
-            BackHandler { folderMenuOpen = false }
-            val downloadsFolder = menuFolder == "local:downloads"
-            val viewType = folderViewTypeOf(menuFolder)
-            FrostedFolderMenu(
-                hazeState = hazeState,
-                sort = folderSortOf(menuFolder),
-                viewType = viewType,
-                onSort = { option ->
-                    if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
-                    else AppSettings.setLocalMusicSort(option)
-                    folderMenuOpen = false
-                },
-                onToggleViewType = {
-                    val next = if (viewType == LibraryViewType.GRID) LibraryViewType.LIST else LibraryViewType.GRID
-                    if (downloadsFolder) AppSettings.setDownloadedMusicViewType(next)
-                    else AppSettings.setLocalMusicViewType(next)
-                    folderMenuOpen = false
-                },
-                onDismiss = { folderMenuOpen = false },
-            )
-        }
-
-        if (showAccountSelector) {
-            BackHandler { showAccountSelector = false }
-            AccountProfileSelector(
-                accounts = googleAccounts,
-                activeAccountId = activeAccountId,
-                activeProfileId = activeProfileId,
-                hazeState = hazeState,
-                onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
-                onAddAccount = {
-                    showAccountSelector = false
-                    webSession = WebSessionMode.SIGN_IN
-                },
-                onRemoveAccount = { selected ->
-                    viewModel.removeAccount(selected.accountId)
-                    showAccountSelector = false
-                },
-                onOpenSettings = {
-                    showAccountSelector = false
-                    navigator.push(AppRoute.Settings)
-                },
-                onDismiss = { showAccountSelector = false },
-            )
-        }
-
-        if (showAppLanguage) {
-            BackHandler { showAppLanguage = false }
-            AppLanguageDialog(
-                hazeState = hazeState,
-                onDismiss = { showAppLanguage = false },
-            )
-        }
-
-        if (showTranslationLanguage) {
-            BackHandler { showTranslationLanguage = false }
-            TranslationLanguageDialog(
-                hazeState = hazeState,
-                onDismiss = { showTranslationLanguage = false },
-            )
-        }
-
-        if (showListenBrainzLogin) {
-            var tokenInput by remember { mutableStateOf(listenBrainzToken) }
-            ListenBrainzTokenAlert(
-                hazeState = hazeState,
-                tokenInput = tokenInput,
-                onTokenInputChange = { tokenInput = it },
-                onSave = {
-                    AppSettings.setListenBrainzToken(tokenInput.trim())
-                    showListenBrainzLogin = false
-                },
-                onDismiss = { showListenBrainzLogin = false },
-            )
-        }
-
-        if (showLastfmLogin) {
-            var usernameInput by remember { mutableStateOf("") }
-            var passwordInput by remember { mutableStateOf("") }
-            var lastfmError by remember { mutableStateOf<String?>(null) }
-            var lastfmLoading by remember { mutableStateOf(false) }
-            LastfmLoginAlert(
-                hazeState = hazeState,
-                usernameInput = usernameInput,
-                onUsernameInputChange = { usernameInput = it },
-                passwordInput = passwordInput,
-                onPasswordInputChange = { passwordInput = it },
-                error = lastfmError,
-                loading = lastfmLoading,
-                onSignIn = {
-                    lastfmLoading = true
-                    lastfmError = null
-                    scope.launch {
-                        try {
-                            LastFM.initialize(
-                                apiKey = AppSettings.lastfmApiKey.value,
-                                secret = AppSettings.lastfmSecret.value,
-                            )
-                            LastFM.getMobileSession(usernameInput.trim(), passwordInput)
-                                .onSuccess { auth ->
-                                    AppSettings.setLastfmSessionKey(auth.session.key)
-                                    AppSettings.setLastfmUsername(auth.session.name)
-                                    AppSettings.setLastfmEnabled(true)
-                                    showLastfmLogin = false
-                                }
-                                .onFailure { e ->
-                                    lastfmError = e.message ?: context.getString(R.string.login_failed)
-                                }
-                        } catch (e: Exception) {
-                            lastfmError = e.message ?: context.getString(R.string.login_failed)
-                        } finally {
-                            lastfmLoading = false
-                        }
-                    }
-                },
-                onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
-            )
-        }
-
-        if (showWebDavEditor) {
-            BackHandler { showWebDavEditor = false }
-            ServerEditorHost(
-                hazeState = hazeState,
-                title = stringResource(R.string.webdav),
-                description = stringResource(R.string.webdav_description),
-                fields = listOf(
-                    FieldConfig(
-                        initial = AppSettings.webdavUrl.value,
-                        placeholder = stringResource(R.string.webdav_server_url_hint),
-                        keyboardType = KeyboardType.Uri,
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavUsername.value,
-                        placeholder = stringResource(R.string.username),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.webdavPassword.value,
-                        placeholder = stringResource(R.string.password),
-                        keyboardType = KeyboardType.Password,
-                        isPassword = true,
-                    ),
-                ),
-                canSubmit = { it[0].isNotBlank() },
-                testFailedRes = R.string.webdav_test_failed,
-                onTest = { (url, username, password) ->
-                    com.music.wavr.data.webdav.WebDavRepository.testConnection(
-                        url.trim(),
-                        username.trim(),
-                        password,
-                    )
-                },
-                onSave = { (url, username, password) ->
-                    AppSettings.setWebDavUrl(url.trim())
-                    AppSettings.setWebDavUsername(username.trim())
-                    AppSettings.setWebDavPassword(password)
-                    showWebDavEditor = false
-                },
-                onDismiss = { showWebDavEditor = false },
-            )
-        }
-
-        if (showSmbEditor) {
-            BackHandler { showSmbEditor = false }
-            ServerEditorHost(
-                hazeState = hazeState,
-                title = stringResource(R.string.smb),
-                description = stringResource(R.string.smb_description),
-                fields = listOf(
-                    FieldConfig(
-                        initial = AppSettings.smbHost.value,
-                        placeholder = stringResource(R.string.smb_server_hint),
-                        keyboardType = KeyboardType.Uri,
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbShare.value,
-                        placeholder = stringResource(R.string.smb_share_hint),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbBasePath.value,
-                        placeholder = stringResource(R.string.smb_folder_hint),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbUsername.value,
-                        placeholder = stringResource(R.string.username),
-                    ),
-                    FieldConfig(
-                        initial = AppSettings.smbPassword.value,
-                        placeholder = stringResource(R.string.password),
-                        keyboardType = KeyboardType.Password,
-                        isPassword = true,
-                    ),
-                ),
-                canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
-                testFailedRes = R.string.smb_test_failed,
-                onTest = { (host, share, folder, username, password) ->
-                    com.music.wavr.data.smb.SmbRepository.testConnection(
-                        host.trim(),
-                        share.trim(),
-                        folder.trim(),
-                        username.trim(),
-                        password,
-                    )
-                },
-                onSave = { (host, share, folder, username, password) ->
-                    AppSettings.setSmbHost(host.trim())
-                    AppSettings.setSmbShare(share.trim())
-                    AppSettings.setSmbBasePath(folder.trim())
-                    AppSettings.setSmbUsername(username.trim())
-                    AppSettings.setSmbPassword(password)
-                    showSmbEditor = false
-                },
-                onDismiss = { showSmbEditor = false },
-            )
-        }
-
-        // A clash mid-upload, answered here so the scrim covers the tab bar
-        // and mini player like every other alert. Backing out is a skip —
-        // leaving the batch suspended on a dismissed dialog would hang the
-        // upload with no way to reach the question again.
-        val uploadConflict by com.music.wavr.data.webdav.WebDavUploads.conflict.collectAsStateWithLifecycle()
-        uploadConflict?.let { req ->
-            var applyToAll by remember(req) { mutableStateOf(false) }
-            val answer: (com.music.wavr.data.webdav.WebDavUploads.Choice) -> Unit = { choice ->
-                req.answer.complete(
-                    com.music.wavr.data.webdav.WebDavUploads.Resolution(choice, applyToAll),
-                )
-            }
-            BackHandler { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) }
-            WebDavConflictAlert(
-                hazeState = hazeState,
-                fileName = req.fileName,
-                showApplyToAll = req.remaining > 0,
-                applyToAll = applyToAll,
-                onApplyToAllChange = { applyToAll = it },
-                onOverwrite = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.OVERWRITE) },
-                onKeepBoth = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.KEEP_BOTH) },
-                onSkip = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) },
-                onDismiss = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) },
-            )
-        }
-
-        // ---- Spotify sign-in (full screen WebView) ----
-        // Out here with Discord's rather than on the Spotify page itself: see
-        // SpotifyLoginScreen for what the blurred content tree does to a WebView.
-        if (showSpotifyLogin) {
-            BackHandler { showSpotifyLogin = false }
-            Surface(Modifier.fillMaxSize(), color = Color.Black) {
-                Column(Modifier.fillMaxSize()) {
-                    WavrLoginHeader(onClose = { showSpotifyLogin = false })
-                    SpotifyLoginScreen(
-                        modifier = Modifier.navigationBarsPadding(),
-                        onConnected = { token, key ->
-                            AppSettings.setSpotifySession(token, key.orEmpty())
-                            showSpotifyLogin = false
-                        },
-                    )
-                }
-            }
-        }
-
-        if (showSpotifyCanvasAuth) {
-            BackHandler { showSpotifyCanvasAuth = false }
-            SpotifyCanvasAuthScreen(
-                onNavigateUp = { showSpotifyCanvasAuth = false }
-            )
-        }
-
-        discordDialog?.let { which ->
-            DiscordDialogHost(
-                which = which,
-                hazeState = hazeState,
-                onDismiss = { discordDialog = null },
-            )
-        }
-
-        // At the root with the source editor, and for the same two reasons: it
-        // is a haze card that has to sample the backdrop it is *not* inside,
-        // and a full-window scrim that has to be full-window.
-        if (editingPartyServer) {
-            PartyServerEditor(
-                hazeState = hazeState,
-                onDismiss = { editingPartyServer = false },
-            )
-        }
-
-        if (editingSignatureApi) {
-            SignatureApiEditor(
-                hazeState = hazeState,
-                onDismiss = { editingSignatureApi = false },
-            )
-        }
-
-        editingSource?.let { config ->
-            SourceEditorAlert(
-                hazeState = hazeState,
-                config = config,
-                onDismiss = { editingSource = null },
-                onSaved = { editingSource = null },
-                onDelete = {
-                    SourceRegistry.remove(config.id)
-                    editingSource = null
-                },
-                scope = scope,
-            )
-        }
-
-        choosingSourceQuality?.let { config ->
-            ChoiceAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.audio_quality),
-                message = null,
-                options = config.qualityOptions,
-                selected = config.activeQuality,
-                label = { it?.label.orEmpty() },
-                onSelect = { option ->
-                    // Off the stored config, not the one this list opened with:
-                    // a probe may have refreshed it since.
-                    SourceRegistry.config(config.id)?.let {
-                        SourceRegistry.update(it.copy(pickedQuality = option?.value))
-                    }
-                    choosingSourceQuality = null
-                },
-                onDismiss = { choosingSourceQuality = null },
-            )
-        }
-
-        if (confirmJioSaavn) {
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.enable_jiosaavn),
-                description = stringResource(R.string.jiosaavn_mismatch_warning),
-                confirmLabel = stringResource(R.string.enable_anyway),
-                onConfirm = {
-                    SourceRegistry.configs.value
-                        .firstOrNull { it.kind == SourceKind.JIOSAAVN }
-                        ?.let { SourceRegistry.setEnabled(it.id, true) }
-                    confirmJioSaavn = false
-                },
-                onDismiss = { confirmJioSaavn = false },
-            )
-        }
-
-        confirmBitPerfect?.let { mode ->
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.bit_perfect_confirm_title),
-                description = stringResource(R.string.bit_perfect_confirm_message),
-                confirmLabel = stringResource(R.string.enable),
-                onConfirm = {
-                    AppSettings.setBitPerfectMode(mode)
-                    confirmBitPerfect = null
-                },
-                onDismiss = { confirmBitPerfect = null },
-            )
-        }
-
-        // Google Drive backup's questions; see DriveBackupAlertsHost.
-        DriveBackupAlertsHost(
-            alerts = driveAlerts,
-            hazeState = hazeState,
-            // Back to the backup page, where the bar shows the restore running.
-            onRestoreStarted = { if (navigator.visibleRoute() == AppRoute.DriveDevices) navigator.pop() },
-        )
-
-        if (confirmFixedVolume) {
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.usb_allow_fixed_volume_confirm_title),
-                description = stringResource(R.string.usb_allow_fixed_volume_confirm_message),
-                confirmLabel = stringResource(R.string.enable),
-                onConfirm = {
-                    AppSettings.setUsbAllowFixedVolume(true)
-                    confirmFixedVolume = false
-                },
-                onDismiss = { confirmFixedVolume = false },
-            )
-        }
-
-        // Over the page and its frosted bars, under nothing but the alerts.
-        DacVolumeHud(hazeState)
-
-        blockedAddonSong?.let { song ->
-            AddonBlockedAlert(
-                hazeState = hazeState,
-                song = song,
-                onDismiss = { blockedAddonSong = null },
-            )
-        }
-
-        addonLeftOutOfDownload?.let { (addon, why) ->
-            InfoAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.download_addon_left_out_title, addon),
-                description = when (why) {
-                    SourceRegistry.DownloadExclusion.DOWNLOADS_NOT_ALLOWED ->
-                        stringResource(R.string.download_addon_not_allowed, addon)
-                    SourceRegistry.DownloadExclusion.NEEDS_LOSSLESS_OUTPUT ->
-                        stringResource(R.string.download_addon_needs_lossless_output, addon)
-                },
-                onDismiss = { addonLeftOutOfDownload = null },
-                // A download can be asked for from the player or from either
-                // menu, and each is a window of its own over this one. Drawn
-                // here, the alert opened behind whichever it was.
-                inOwnWindow = playerRaised || songActions != null || browseActions != null,
-            )
-        }
-
-
-        // ---- wavr side panel ----
-        // Wavr-style drawer over the existing tabs/routes, wavr
-        // branding, smooth slide+fade. Every row is a place the app
-        // already has: tabs for Search/Home/New(Explore)/Library,
-        // History for Recently Played, Downloads, Liked Music's own
-        // page, Settings; Artists/Albums/Songs/Made for You/All
-        // Playlists land on the Library tab that holds those shelves.
-        BackHandler(enabled = showSidePanel) { showSidePanel = false }
-        AnimatedVisibility(
-            visible = showSidePanel,
-            enter = fadeIn(androidx.compose.animation.core.tween(220)),
-            exit = fadeOut(androidx.compose.animation.core.tween(220)),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .clickable { showSidePanel = false },
-            )
-        }
-        AnimatedVisibility(
-            visible = showSidePanel,
-            enter = slideInHorizontally(
-                animationSpec = androidx.compose.animation.core.tween(300),
-                initialOffsetX = { -it },
-            ) + fadeIn(androidx.compose.animation.core.tween(300)),
-            exit = slideOutHorizontally(
-                animationSpec = androidx.compose.animation.core.tween(260),
-                targetOffsetX = { -it },
-            ) + fadeOut(androidx.compose.animation.core.tween(260)),
-            modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-            val goTab: (Int) -> Unit = { index ->
-                showSidePanel = false
-                navigator.clear()
-                viewModel.closeMoodGenre()
-                selectedTab = index
-                if (index == TAB_SEARCH) {
-                    viewModel.onQueryChange("")
-                    searchFocusRequested = true
-                }
-            }
-            val drawerShape = remember { RoundedCornerShape(topEnd = 34.dp, bottomEnd = 34.dp) }
-            val isDarkDrawer = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val drawerBg = if (isDarkDrawer) {
-                Brush.linearGradient(
-                    listOf(
-                        Color(0xFF1A2636).copy(alpha = 0.86f),
-                        Color(0xFF0D141F).copy(alpha = 0.90f),
-                        Color(0xFF080D15).copy(alpha = 0.94f),
-                    ),
-                )
-            } else {
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.88f),
-                        Color(0xFFECF2F8).copy(alpha = 0.86f),
-                        Color(0xFFE3ECF5).copy(alpha = 0.90f),
-                    ),
-                )
-            }
-            val drawerRim = if (isDarkDrawer) {
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.42f),
-                        Color(0xFFC9D6E2).copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.08f),
-                    ),
-                )
-            } else {
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.92f),
-                        Color(0xFF7B93AB).copy(alpha = 0.24f),
-                    ),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .widthIn(max = 316.dp)
-                    .fillMaxWidth(0.82f)
-                    .shadow(
-                        elevation = 28.dp,
-                        shape = drawerShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = if (isDarkDrawer) 0.65f else 0.22f),
-                        spotColor = Color(0xFF8FA5B8).copy(alpha = 0.25f),
-                    )
-                    .clip(drawerShape)
-                    .optimizedHazeEffect(
-                        state = hazeState,
-                        style = HazeMaterials.regular(
-                            if (isDarkDrawer) Color(0xFF0D141F) else Color(0xFFF1F5FA),
-                        ),
-                    )
-                    .background(drawerBg, drawerShape)
-                    .border(1.dp, drawerRim, drawerShape),
+        Isolated {
+            // ---- Welcome (once; under the sign-in WebView it can open) ----
+            // There from the first frame, so no way in; on the way out it drops
+            // like a dismissed sheet onto the app it was standing in front of.
+            AnimatedVisibility(
+                visibleState = onboardingShown,
+                enter = EnterTransition.None,
+                exit = slideOutVertically(
+                    tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
+                ) { it },
             ) {
-                Column(
-                    Modifier
-                        .fillMaxHeight()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp, bottom = 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.wavr_mark_silver_android),
-                            contentDescription = "wavr",
-                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                            modifier = Modifier.size(width = 56.dp, height = 38.dp),
+                OnboardingScreen(
+                    // Spotify is the account now: signed-in means a stored
+                    // Spotify session (persistent, re-minted silently).
+                    signedIn = spotifySpdcToken.isNotBlank(),
+                    // No name page: the name comes from the Spotify account.
+                    onSignIn = { showSpotifyLogin = true },
+                    onFinish = AppSettings::setOnboardingComplete,
+                )
+            }
+
+            // ---- Google sign-in (full screen WebView) ----
+            webSession?.let { mode ->
+                BackHandler { webSession = null }
+                // Raised by "Use this channel", read by the browser as "take the
+                // session from the page as it now stands". A counter rather than a
+                // flag so a second tap, after a failed first one, is still a new
+                // request rather than a value that was already true.
+                var captureRequest by remember(mode) { mutableIntStateOf(0) }
+                var captureFailed by remember(mode) { mutableStateOf(false) }
+                var pageReady by remember(mode) { mutableStateOf(false) }
+                var confirmingProfile by remember(mode) { mutableStateOf(false) }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = { webSession = null }) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = when (mode) {
+                                        WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in)
+                                        WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                                if (pageReady) {
+                                    Text(
+                                        text = if (captureFailed) {
+                                             stringResource(R.string.profile_unavailable)
+                                         } else {
+                                             stringResource(R.string.switch_profile_hint)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                    )
+                                }
+                            }
+                            if (pageReady) {
+                                TextButton(onClick = {
+                                    captureFailed = false
+                                    confirmingProfile = true
+                                    captureRequest++
+                                }, enabled = !confirmingProfile) {
+                                    Text(
+                                        if (confirmingProfile) stringResource(R.string.checking)
+                                        else stringResource(R.string.use_this_profile),
+                                    )
+                                }
+                            }
+                        }
+                        YtMusicLoginScreen(
+                            mode = mode,
+                            initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
+                                googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
+                            } else null,
+                            captureRequest = captureRequest,
+                            onPageReady = { pageReady = it },
+                            onCaptureUnavailable = {
+                                confirmingProfile = false
+                                captureFailed = true
+                            },
+                            onCaptured = { session ->
+                                viewModel.onWebSession(session, mode) { accepted ->
+                                    confirmingProfile = false
+                                    if (accepted) {
+                                        webSession = null
+                                        if (mode == WebSessionMode.SIGN_IN) {
+                                            navigator.clear()
+                                            selectedTab = TAB_LIBRARY
+                                        }
+                                    } else {
+                                        captureFailed = true
+                                    }
+                                }
+                            },
                         )
                     }
-                    HorizontalDivider(
-                        thickness = 0.6.dp,
-                        color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                }
+            }
+        }
+
+        Isolated {
+            // ---- Update available (once per launch; held until the welcome is done) ----
+            if (showUpdateDialog && onboardingComplete && openingDone) {
+                updateNotice?.let { update ->
+                    UpdateAvailableDialog(
+                        version = update.version,
+                        notes = update.notes,
+                        hazeState = hazeState,
+                        // A download in progress keeps running behind the closed
+                        // sheet — only the sheet itself goes away. The top bar's
+                        // update icon reopens it onto whatever state it reached.
+                        onDismiss = { showUpdateDialog = false },
+                        onDownload = {
+                            if (update.apkUrl != null) {
+                                scope.launch { AppUpdateChecker.downloadApk(context) }
+                            } else {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                                showUpdateDialog = false
+                            }
+                        },
+                        onCancelDownload = {
+                            AppUpdateChecker.cancelDownload()
+                        },
+                        onInstall = {
+                            val ready = AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready
+                            ready?.let { AppUpdateChecker.installApk(context, it.file) }
+                        },
+                        onOpenReleasePage = {
+                            AppUpdateChecker.resetDownload()
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+                            showUpdateDialog = false
+                        },
                     )
+                }
+            }
+
+            if (showLyricsSources) {
+                BackHandler { showLyricsSources = false }
+                LyricsSourcesDialog(
+                    hazeState = hazeState,
+                    onDismiss = { showLyricsSources = false },
+                )
+            }
+
+            if (songSortMenuOpen) {
+                BackHandler { songSortMenuOpen = false }
+                FrostedSortMenu(
+                    hazeState = hazeState,
+                    selected = songSort,
+                    // Only a page whose files carry track tags — a local album —
+                    // has anything to sort by track number.
+                    offerTrackNumber = (detail?.songs as? UiState.Success)?.data
+                        .orEmpty()
+                        .any { it.trackNumber != null },
+                    onSelect = { option ->
+                        detail?.browseId?.let { AppSettings.setDetailSongSort(it, option) }
+                        songSortMenuOpen = false
+                    },
+                    // Flipping the date direction deliberately leaves the menu up:
+                    // closing it here would cut the arrow's rotation animation off
+                    // before it played, and the open menu lets the direction flip
+                    // read against the list reordering behind the frost.
+                    onFlipDateDirection = {
+                        detail?.browseId?.let { browseId ->
+                            val next = when (songSort) {
+                                SongSort.DATE_ADDED_DESC -> SongSort.DATE_ADDED_ASC
+                                SongSort.DATE_ADDED_ASC -> SongSort.DATE_ADDED_DESC
+                                else -> SongSort.DATE_ADDED_DESC
+                            }
+                            AppSettings.setDetailSongSort(browseId, next)
+                        }
+                    },
+                    onDismiss = { songSortMenuOpen = false },
+                )
+            }
+
+            val menuFolder = detail?.browseId?.takeIf { it.isDeviceFolder() }
+            if (folderMenuOpen && menuFolder != null) {
+                BackHandler { folderMenuOpen = false }
+                val downloadsFolder = menuFolder == "local:downloads"
+                val viewType = folderViewTypeOf(menuFolder)
+                FrostedFolderMenu(
+                    hazeState = hazeState,
+                    sort = folderSortOf(menuFolder),
+                    viewType = viewType,
+                    onSort = { option ->
+                        if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
+                        else AppSettings.setLocalMusicSort(option)
+                        folderMenuOpen = false
+                    },
+                    onToggleViewType = {
+                        val next = if (viewType == LibraryViewType.GRID) LibraryViewType.LIST else LibraryViewType.GRID
+                        if (downloadsFolder) AppSettings.setDownloadedMusicViewType(next)
+                        else AppSettings.setLocalMusicViewType(next)
+                        folderMenuOpen = false
+                    },
+                    onDismiss = { folderMenuOpen = false },
+                )
+            }
+
+            if (showAccountSelector) {
+                BackHandler { showAccountSelector = false }
+                AccountProfileSelector(
+                    accounts = googleAccounts,
+                    activeAccountId = activeAccountId,
+                    activeProfileId = activeProfileId,
+                    hazeState = hazeState,
+                    onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
+                    onAddAccount = {
+                        showAccountSelector = false
+                        webSession = WebSessionMode.SIGN_IN
+                    },
+                    onRemoveAccount = { selected ->
+                        viewModel.removeAccount(selected.accountId)
+                        showAccountSelector = false
+                    },
+                    onOpenSettings = {
+                        showAccountSelector = false
+                        navigator.push(AppRoute.Settings)
+                    },
+                    onDismiss = { showAccountSelector = false },
+                )
+            }
+
+            if (showAppLanguage) {
+                BackHandler { showAppLanguage = false }
+                AppLanguageDialog(
+                    hazeState = hazeState,
+                    onDismiss = { showAppLanguage = false },
+                )
+            }
+
+            if (showTranslationLanguage) {
+                BackHandler { showTranslationLanguage = false }
+                TranslationLanguageDialog(
+                    hazeState = hazeState,
+                    onDismiss = { showTranslationLanguage = false },
+                )
+            }
+        }
+
+        Isolated {
+            if (showListenBrainzLogin) {
+                var tokenInput by remember { mutableStateOf(listenBrainzToken) }
+                ListenBrainzTokenAlert(
+                    hazeState = hazeState,
+                    tokenInput = tokenInput,
+                    onTokenInputChange = { tokenInput = it },
+                    onSave = {
+                        AppSettings.setListenBrainzToken(tokenInput.trim())
+                        showListenBrainzLogin = false
+                    },
+                    onDismiss = { showListenBrainzLogin = false },
+                )
+            }
+
+            if (showLastfmLogin) {
+                var usernameInput by remember { mutableStateOf("") }
+                var passwordInput by remember { mutableStateOf("") }
+                var lastfmError by remember { mutableStateOf<String?>(null) }
+                var lastfmLoading by remember { mutableStateOf(false) }
+                LastfmLoginAlert(
+                    hazeState = hazeState,
+                    usernameInput = usernameInput,
+                    onUsernameInputChange = { usernameInput = it },
+                    passwordInput = passwordInput,
+                    onPasswordInputChange = { passwordInput = it },
+                    error = lastfmError,
+                    loading = lastfmLoading,
+                    onSignIn = {
+                        lastfmLoading = true
+                        lastfmError = null
+                        scope.launch {
+                            try {
+                                LastFM.initialize(
+                                    apiKey = AppSettings.lastfmApiKey.value,
+                                    secret = AppSettings.lastfmSecret.value,
+                                )
+                                LastFM.getMobileSession(usernameInput.trim(), passwordInput)
+                                    .onSuccess { auth ->
+                                        AppSettings.setLastfmSessionKey(auth.session.key)
+                                        AppSettings.setLastfmUsername(auth.session.name)
+                                        AppSettings.setLastfmEnabled(true)
+                                        showLastfmLogin = false
+                                    }
+                                    .onFailure { e ->
+                                        lastfmError = e.message ?: context.getString(R.string.login_failed)
+                                    }
+                            } catch (e: Exception) {
+                                lastfmError = e.message ?: context.getString(R.string.login_failed)
+                            } finally {
+                                lastfmLoading = false
+                            }
+                        }
+                    },
+                    onDismiss = { if (!lastfmLoading) showLastfmLogin = false },
+                )
+            }
+
+            if (showWebDavEditor) {
+                BackHandler { showWebDavEditor = false }
+                ServerEditorHost(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.webdav),
+                    description = stringResource(R.string.webdav_description),
+                    fields = listOf(
+                        FieldConfig(
+                            initial = AppSettings.webdavUrl.value,
+                            placeholder = stringResource(R.string.webdav_server_url_hint),
+                            keyboardType = KeyboardType.Uri,
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.webdavUsername.value,
+                            placeholder = stringResource(R.string.username),
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.webdavPassword.value,
+                            placeholder = stringResource(R.string.password),
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                        ),
+                    ),
+                    canSubmit = { it[0].isNotBlank() },
+                    testFailedRes = R.string.webdav_test_failed,
+                    onTest = { (url, username, password) ->
+                        com.music.wavr.data.webdav.WebDavRepository.testConnection(
+                            url.trim(),
+                            username.trim(),
+                            password,
+                        )
+                    },
+                    onSave = { (url, username, password) ->
+                        AppSettings.setWebDavUrl(url.trim())
+                        AppSettings.setWebDavUsername(username.trim())
+                        AppSettings.setWebDavPassword(password)
+                        showWebDavEditor = false
+                    },
+                    onDismiss = { showWebDavEditor = false },
+                )
+            }
+
+            if (showSmbEditor) {
+                BackHandler { showSmbEditor = false }
+                ServerEditorHost(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.smb),
+                    description = stringResource(R.string.smb_description),
+                    fields = listOf(
+                        FieldConfig(
+                            initial = AppSettings.smbHost.value,
+                            placeholder = stringResource(R.string.smb_server_hint),
+                            keyboardType = KeyboardType.Uri,
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.smbShare.value,
+                            placeholder = stringResource(R.string.smb_share_hint),
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.smbBasePath.value,
+                            placeholder = stringResource(R.string.smb_folder_hint),
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.smbUsername.value,
+                            placeholder = stringResource(R.string.username),
+                        ),
+                        FieldConfig(
+                            initial = AppSettings.smbPassword.value,
+                            placeholder = stringResource(R.string.password),
+                            keyboardType = KeyboardType.Password,
+                            isPassword = true,
+                        ),
+                    ),
+                    canSubmit = { it[0].isNotBlank() && it[1].isNotBlank() },
+                    testFailedRes = R.string.smb_test_failed,
+                    onTest = { (host, share, folder, username, password) ->
+                        com.music.wavr.data.smb.SmbRepository.testConnection(
+                            host.trim(),
+                            share.trim(),
+                            folder.trim(),
+                            username.trim(),
+                            password,
+                        )
+                    },
+                    onSave = { (host, share, folder, username, password) ->
+                        AppSettings.setSmbHost(host.trim())
+                        AppSettings.setSmbShare(share.trim())
+                        AppSettings.setSmbBasePath(folder.trim())
+                        AppSettings.setSmbUsername(username.trim())
+                        AppSettings.setSmbPassword(password)
+                        showSmbEditor = false
+                    },
+                    onDismiss = { showSmbEditor = false },
+                )
+            }
+
+            // A clash mid-upload, answered here so the scrim covers the tab bar
+            // and mini player like every other alert. Backing out is a skip —
+            // leaving the batch suspended on a dismissed dialog would hang the
+            // upload with no way to reach the question again.
+            val uploadConflict by com.music.wavr.data.webdav.WebDavUploads.conflict.collectAsStateWithLifecycle()
+            uploadConflict?.let { req ->
+                var applyToAll by remember(req) { mutableStateOf(false) }
+                val answer: (com.music.wavr.data.webdav.WebDavUploads.Choice) -> Unit = { choice ->
+                    req.answer.complete(
+                        com.music.wavr.data.webdav.WebDavUploads.Resolution(choice, applyToAll),
+                    )
+                }
+                BackHandler { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) }
+                WebDavConflictAlert(
+                    hazeState = hazeState,
+                    fileName = req.fileName,
+                    showApplyToAll = req.remaining > 0,
+                    applyToAll = applyToAll,
+                    onApplyToAllChange = { applyToAll = it },
+                    onOverwrite = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.OVERWRITE) },
+                    onKeepBoth = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.KEEP_BOTH) },
+                    onSkip = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) },
+                    onDismiss = { answer(com.music.wavr.data.webdav.WebDavUploads.Choice.SKIP) },
+                )
+            }
+        }
+
+        Isolated {
+            // ---- Spotify sign-in (full screen WebView) ----
+            // Out here with Discord's rather than on the Spotify page itself: see
+            // SpotifyLoginScreen for what the blurred content tree does to a WebView.
+            if (showSpotifyLogin) {
+                BackHandler { showSpotifyLogin = false }
+                Surface(Modifier.fillMaxSize(), color = Color.Black) {
+                    Column(Modifier.fillMaxSize()) {
+                        WavrLoginHeader(onClose = { showSpotifyLogin = false })
+                        SpotifyLoginScreen(
+                            modifier = Modifier.navigationBarsPadding(),
+                            onConnected = { token, key ->
+                                AppSettings.setSpotifySession(token, key.orEmpty())
+                                showSpotifyLogin = false
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (showSpotifyCanvasAuth) {
+                BackHandler { showSpotifyCanvasAuth = false }
+                SpotifyCanvasAuthScreen(
+                    onNavigateUp = { showSpotifyCanvasAuth = false }
+                )
+            }
+
+            discordDialog?.let { which ->
+                DiscordDialogHost(
+                    which = which,
+                    hazeState = hazeState,
+                    onDismiss = { discordDialog = null },
+                )
+            }
+
+            // At the root with the source editor, and for the same two reasons: it
+            // is a haze card that has to sample the backdrop it is *not* inside,
+            // and a full-window scrim that has to be full-window.
+            if (editingPartyServer) {
+                PartyServerEditor(
+                    hazeState = hazeState,
+                    onDismiss = { editingPartyServer = false },
+                )
+            }
+
+            if (editingSignatureApi) {
+                SignatureApiEditor(
+                    hazeState = hazeState,
+                    onDismiss = { editingSignatureApi = false },
+                )
+            }
+
+            editingSource?.let { config ->
+                SourceEditorAlert(
+                    hazeState = hazeState,
+                    config = config,
+                    onDismiss = { editingSource = null },
+                    onSaved = { editingSource = null },
+                    onDelete = {
+                        SourceRegistry.remove(config.id)
+                        editingSource = null
+                    },
+                    scope = scope,
+                )
+            }
+
+            choosingSourceQuality?.let { config ->
+                ChoiceAlert(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.audio_quality),
+                    message = null,
+                    options = config.qualityOptions,
+                    selected = config.activeQuality,
+                    label = { it?.label.orEmpty() },
+                    onSelect = { option ->
+                        // Off the stored config, not the one this list opened with:
+                        // a probe may have refreshed it since.
+                        SourceRegistry.config(config.id)?.let {
+                            SourceRegistry.update(it.copy(pickedQuality = option?.value))
+                        }
+                        choosingSourceQuality = null
+                    },
+                    onDismiss = { choosingSourceQuality = null },
+                )
+            }
+
+            if (confirmJioSaavn) {
+                ConfirmationAlert(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.enable_jiosaavn),
+                    description = stringResource(R.string.jiosaavn_mismatch_warning),
+                    confirmLabel = stringResource(R.string.enable_anyway),
+                    onConfirm = {
+                        SourceRegistry.configs.value
+                            .firstOrNull { it.kind == SourceKind.JIOSAAVN }
+                            ?.let { SourceRegistry.setEnabled(it.id, true) }
+                        confirmJioSaavn = false
+                    },
+                    onDismiss = { confirmJioSaavn = false },
+                )
+            }
+
+            confirmBitPerfect?.let { mode ->
+                ConfirmationAlert(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.bit_perfect_confirm_title),
+                    description = stringResource(R.string.bit_perfect_confirm_message),
+                    confirmLabel = stringResource(R.string.enable),
+                    onConfirm = {
+                        AppSettings.setBitPerfectMode(mode)
+                        confirmBitPerfect = null
+                    },
+                    onDismiss = { confirmBitPerfect = null },
+                )
+            }
+
+            // Google Drive backup's questions; see DriveBackupAlertsHost.
+            DriveBackupAlertsHost(
+                alerts = driveAlerts,
+                hazeState = hazeState,
+                // Back to the backup page, where the bar shows the restore running.
+                onRestoreStarted = { if (navigator.visibleRoute() == AppRoute.DriveDevices) navigator.pop() },
+            )
+
+            if (confirmFixedVolume) {
+                ConfirmationAlert(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.usb_allow_fixed_volume_confirm_title),
+                    description = stringResource(R.string.usb_allow_fixed_volume_confirm_message),
+                    confirmLabel = stringResource(R.string.enable),
+                    onConfirm = {
+                        AppSettings.setUsbAllowFixedVolume(true)
+                        confirmFixedVolume = false
+                    },
+                    onDismiss = { confirmFixedVolume = false },
+                )
+            }
+
+            // Over the page and its frosted bars, under nothing but the alerts.
+            DacVolumeHud(hazeState)
+
+            blockedAddonSong?.let { song ->
+                AddonBlockedAlert(
+                    hazeState = hazeState,
+                    song = song,
+                    onDismiss = { blockedAddonSong = null },
+                )
+            }
+
+            addonLeftOutOfDownload?.let { (addon, why) ->
+                InfoAlert(
+                    hazeState = hazeState,
+                    title = stringResource(R.string.download_addon_left_out_title, addon),
+                    description = when (why) {
+                        SourceRegistry.DownloadExclusion.DOWNLOADS_NOT_ALLOWED ->
+                            stringResource(R.string.download_addon_not_allowed, addon)
+                        SourceRegistry.DownloadExclusion.NEEDS_LOSSLESS_OUTPUT ->
+                            stringResource(R.string.download_addon_needs_lossless_output, addon)
+                    },
+                    onDismiss = { addonLeftOutOfDownload = null },
+                    // A download can be asked for from the player or from either
+                    // menu, and each is a window of its own over this one. Drawn
+                    // here, the alert opened behind whichever it was.
+                    inOwnWindow = playerRaised || songActions != null || browseActions != null,
+                )
+            }
+        }
+
+        Isolated {
+            // ---- wavr side panel ----
+            // Wavr-style drawer over the existing tabs/routes, wavr
+            // branding, smooth slide+fade. Every row is a place the app
+            // already has: tabs for Search/Home/New(Explore)/Library,
+            // History for Recently Played, Downloads, Liked Music's own
+            // page, Settings; Artists/Albums/Songs/Made for You/All
+            // Playlists land on the Library tab that holds those shelves.
+            BackHandler(enabled = showSidePanel) { showSidePanel = false }
+            AnimatedVisibility(
+                visible = showSidePanel,
+                enter = fadeIn(androidx.compose.animation.core.tween(220)),
+                exit = fadeOut(androidx.compose.animation.core.tween(220)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clickable { showSidePanel = false },
+                )
+            }
+            AnimatedVisibility(
+                visible = showSidePanel,
+                enter = slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(300),
+                    initialOffsetX = { -it },
+                ) + fadeIn(androidx.compose.animation.core.tween(300)),
+                exit = slideOutHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(260),
+                    targetOffsetX = { -it },
+                ) + fadeOut(androidx.compose.animation.core.tween(260)),
+                modifier = Modifier.align(Alignment.CenterStart),
+            ) {
+                val goTab: (Int) -> Unit = { index ->
+                    showSidePanel = false
+                    navigator.clear()
+                    viewModel.closeMoodGenre()
+                    selectedTab = index
+                    if (index == TAB_SEARCH) {
+                        viewModel.onQueryChange("")
+                        searchFocusRequested = true
+                    }
+                }
+                val drawerShape = remember { RoundedCornerShape(topEnd = 34.dp, bottomEnd = 34.dp) }
+                val isDarkDrawer = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val drawerBg = if (isDarkDrawer) {
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF1A2636).copy(alpha = 0.86f),
+                            Color(0xFF0D141F).copy(alpha = 0.90f),
+                            Color(0xFF080D15).copy(alpha = 0.94f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.88f),
+                            Color(0xFFECF2F8).copy(alpha = 0.86f),
+                            Color(0xFFE3ECF5).copy(alpha = 0.90f),
+                        ),
+                    )
+                }
+                val drawerRim = if (isDarkDrawer) {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.42f),
+                            Color(0xFFC9D6E2).copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.08f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            Color(0xFF7B93AB).copy(alpha = 0.24f),
+                        ),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .widthIn(max = 316.dp)
+                        .fillMaxWidth(0.82f)
+                        .shadow(
+                            elevation = 28.dp,
+                            shape = drawerShape,
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = if (isDarkDrawer) 0.65f else 0.22f),
+                            spotColor = Color(0xFF8FA5B8).copy(alpha = 0.25f),
+                        )
+                        .clip(drawerShape)
+                        .optimizedHazeEffect(
+                            state = hazeState,
+                            style = HazeMaterials.regular(
+                                if (isDarkDrawer) Color(0xFF0D141F) else Color(0xFFF1F5FA),
+                            ),
+                        )
+                        .background(drawerBg, drawerShape)
+                        .border(1.dp, drawerRim, drawerShape),
+                ) {
                     Column(
                         Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
+                            .fillMaxHeight()
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                     ) {
-                        SidePanelRow(Icons.Rounded.Search, "Search", selectedTab == TAB_SEARCH) { goTab(TAB_SEARCH) }
-                        SidePanelRow(Icons.Rounded.Home, "Home", selectedTab == TAB_HOME) { goTab(TAB_HOME) }
-                        SidePanelSection("Library")
-                        SidePanelRow(Icons.Rounded.History, "Listening history", false) {
-                            showSidePanel = false
-                            navigator.push(AppRoute.History)
-                            viewModel.loadHistory()
-                        }
-                        SidePanelRow(Icons.Rounded.Person, "Artists", false) { goTab(TAB_LIBRARY) }
-                        SidePanelRow(Icons.Rounded.Album, "Albums", false) { goTab(TAB_LIBRARY) }
-                        SidePanelRow(Icons.Rounded.MusicNote, "Songs", false) { goTab(TAB_LIBRARY) }
-                        SidePanelRow(Icons.Rounded.LibraryMusic, "Made for You", selectedTab == TAB_RADIO) { goTab(TAB_RADIO) }
-                        SidePanelRow(Icons.Rounded.Download, "Downloads", false) {
-                            showSidePanel = false
-                            navigator.push(AppRoute.Downloads)
-                        }
-                        SidePanelRow(Icons.Rounded.Extension, "Extensions", false) {
-                            showSidePanel = false
-                            navigator.push(AppRoute.Extensions)
-                        }
-                        SidePanelSection("Playlists")
-                        SidePanelRow(Icons.Rounded.QueueMusic, "All Playlists", selectedTab == TAB_LIBRARY) { goTab(TAB_LIBRARY) }
-                        SidePanelRow(Icons.Rounded.Favorite, "Liked Music", false) {
-                            showSidePanel = false
-                            viewModel.openDetail(
-                                YtMusicRepository.LIKED_MUSIC,
-                                "Liked Music",
-                                "",
-                                null,
-                                BrowseType.PLAYLIST,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            androidx.compose.foundation.Image(
+                                painter = painterResource(R.drawable.wavr_mark_silver_android),
+                                contentDescription = "wavr",
+                                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                modifier = Modifier.size(width = 56.dp, height = 38.dp),
                             )
                         }
-                    }
-                    HorizontalDivider(
-                        thickness = 0.6.dp,
-                        color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                    )
-                    // The face comes from the Spotify profile, which is the account
-                    // the app actually holds: the YouTube Account carries no image,
-                    // so this row drew a grey glyph for everyone who was signed in.
-                    val spotifyAvatar by SpotifyProfile.avatarUrl.collectAsStateWithLifecycle()
-                    val spotifyName by SpotifyProfile.displayName.collectAsStateWithLifecycle()
-                    LaunchedEffect(Unit) {
-                        SpotifyProfile.ensureLoaded()
-                    }
-                    SidePanelRow(
-                        Icons.Rounded.Person,
-                        spotifyName?.takeIf { it.isNotBlank() }
-                            ?: account?.name?.takeIf { it.isNotBlank() }
-                            ?: "Profile",
-                        false,
-                        avatarUrl = spotifyAvatar,
-                    ) {
-                        showSidePanel = false
-                        navigator.push(AppRoute.Settings)
-                    }
-                    SidePanelRow(Icons.Rounded.Settings, "Settings", false) {
-                        showSidePanel = false
-                        navigator.push(AppRoute.Settings)
+                        HorizontalDivider(
+                            thickness = 0.6.dp,
+                            color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            SidePanelRow(Icons.Rounded.Search, "Search", selectedTab == TAB_SEARCH) { goTab(TAB_SEARCH) }
+                            SidePanelRow(Icons.Rounded.Home, "Home", selectedTab == TAB_HOME) { goTab(TAB_HOME) }
+                            SidePanelSection("Library")
+                            SidePanelRow(Icons.Rounded.History, "Listening history", false) {
+                                showSidePanel = false
+                                navigator.push(AppRoute.History)
+                                viewModel.loadHistory()
+                            }
+                            SidePanelRow(Icons.Rounded.Person, "Artists", false) { goTab(TAB_LIBRARY) }
+                            SidePanelRow(Icons.Rounded.Album, "Albums", false) { goTab(TAB_LIBRARY) }
+                            SidePanelRow(Icons.Rounded.MusicNote, "Songs", false) { goTab(TAB_LIBRARY) }
+                            SidePanelRow(Icons.Rounded.LibraryMusic, "Made for You", selectedTab == TAB_RADIO) { goTab(TAB_RADIO) }
+                            SidePanelRow(Icons.Rounded.Download, "Downloads", false) {
+                                showSidePanel = false
+                                navigator.push(AppRoute.Downloads)
+                            }
+                            SidePanelRow(Icons.Rounded.Extension, "Extensions", false) {
+                                showSidePanel = false
+                                navigator.push(AppRoute.Extensions)
+                            }
+                            SidePanelSection("Playlists")
+                            SidePanelRow(Icons.Rounded.QueueMusic, "All Playlists", selectedTab == TAB_LIBRARY) { goTab(TAB_LIBRARY) }
+                            SidePanelRow(Icons.Rounded.Favorite, "Liked Music", false) {
+                                showSidePanel = false
+                                viewModel.openDetail(
+                                    YtMusicRepository.LIKED_MUSIC,
+                                    "Liked Music",
+                                    "",
+                                    null,
+                                    BrowseType.PLAYLIST,
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            thickness = 0.6.dp,
+                            color = if (isDarkDrawer) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        )
+                        // The face comes from the Spotify profile, which is the account
+                        // the app actually holds: the YouTube Account carries no image,
+                        // so this row drew a grey glyph for everyone who was signed in.
+                        val spotifyAvatar by SpotifyProfile.avatarUrl.collectAsStateWithLifecycle()
+                        val spotifyName by SpotifyProfile.displayName.collectAsStateWithLifecycle()
+                        LaunchedEffect(Unit) {
+                            SpotifyProfile.ensureLoaded()
+                        }
+                        SidePanelRow(
+                            Icons.Rounded.Person,
+                            spotifyName?.takeIf { it.isNotBlank() }
+                                ?: account?.name?.takeIf { it.isNotBlank() }
+                                ?: "Profile",
+                            false,
+                            avatarUrl = spotifyAvatar,
+                        ) {
+                            showSidePanel = false
+                            navigator.push(AppRoute.Settings)
+                        }
+                        SidePanelRow(Icons.Rounded.Settings, "Settings", false) {
+                            showSidePanel = false
+                            navigator.push(AppRoute.Settings)
+                        }
                     }
                 }
             }

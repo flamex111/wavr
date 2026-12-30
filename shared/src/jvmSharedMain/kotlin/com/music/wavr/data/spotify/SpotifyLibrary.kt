@@ -159,25 +159,30 @@ object SpotifyLibrary {
     // libraryV3 walk and the burst tripped the shared 429 gate, leaving
     // the Spotify screen busy/empty for the whole cooldown (30-40s).
     // Fresh copy answers with no network; a failed refresh serves stale.
-    @Volatile
-    private var playlistsCache: Pair<Long, List<SpotifyPlaylist>>? = null
+    private class PlaylistSnapshot {
+        @Volatile var value: Pair<Long, List<SpotifyPlaylist>>? = null
+    }
+    @Volatile private var snapshot = PlaylistSnapshot()
+
+    internal fun retirePlaylistSnapshot() { snapshot = PlaylistSnapshot() }
 
     private val playlistsMutex = kotlinx.coroutines.sync.Mutex()
 
     /** Every playlist in the library, however many pages it takes. */
     suspend fun playlists(): List<SpotifyPlaylist> {
-        playlistsCache?.let { (at, cached) ->
+        val cache = snapshot
+        cache.value?.let { (at, cached) ->
             if (System.currentTimeMillis() - at < 5 * 60 * 1000L) return cached
         }
         return playlistsMutex.lock().let {
             try {
-                playlistsCache?.let { (at, cached) ->
+                cache.value?.let { (at, cached) ->
                     if (System.currentTimeMillis() - at < 5 * 60 * 1000L) return cached
                 }
                 try {
-                    fetchPlaylists().also { playlistsCache = System.currentTimeMillis() to it }
+                    fetchPlaylists().also { cache.value = System.currentTimeMillis() to it }
                 } catch (failure: Exception) {
-                    playlistsCache?.second?.let { stale ->
+                    cache.value?.second?.let { stale ->
                         Log.w(TAG, "playlists refresh failed, serving stale: ${failure.message}")
                         return stale
                     }

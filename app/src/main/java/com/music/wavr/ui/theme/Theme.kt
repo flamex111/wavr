@@ -132,7 +132,7 @@ private val DarkColors = darkColorScheme(
 // Light theme stays light — it is the user's setting — but in the same
 // silver-ice family: mist ground, ice accent deep enough to read on it.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF4A6076),
+    primary = Color(0xFF214679),
     onPrimary = WavrDoomWhite,
     primaryContainer = Color(0xFFD8E2EC),
     onPrimaryContainer = Color(0xFF1C2833),
@@ -148,12 +148,12 @@ private val LightColors = lightColorScheme(
     onError = WavrDoomWhite,
     errorContainer = Color(0xFFF9DEDC),
     onErrorContainer = Color(0xFF410E0B),
-    background = Color(0xFFEEF2F6),
+    background = Color(0xFFF1F5FA),
     onBackground = WavrObsidian,
     surface = WavrDoomWhite,
     onSurface = WavrObsidian,
     surfaceVariant = Color(0xFFE2E9F0),
-    onSurfaceVariant = Color(0xFF556274),
+    onSurfaceVariant = Color(0xFF435569),
     outline = Color(0xFF9AA9B8),
     outlineVariant = Color(0xFFCBD6E0),
     inverseSurface = WavrObsidian,

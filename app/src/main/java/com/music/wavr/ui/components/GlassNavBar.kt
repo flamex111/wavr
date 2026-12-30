@@ -9,13 +9,14 @@
 
 package com.music.wavr.ui.components
 
-import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,7 +60,6 @@ import com.music.wavr.R
 import com.music.wavr.data.model.Song
 import com.music.wavr.data.settings.AppSettings
 import com.music.wavr.ui.components.floatingtabbar.FloatingTabBar
-import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.wavr.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.wavr.ui.haptics.Haptic
 import com.music.wavr.ui.theme.WavrGlass
@@ -76,25 +74,7 @@ import com.music.wavr.ui.player.AndroidMusicVideo
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.fillMaxSize
 
-/**
- * The liquid glass navigation bar: the iOS 26 shape where the now playing
- * controls and the tabs are one component rather than two stacked bars.
- *
- * Expanded, it is a full width now playing pill sitting over the tab pill, with
- * Search as the pill's last tab. Scrolling down collapses it inline — the tabs
- * fold down to just the selected one, the now playing controls narrow into the
- * gap between it and Search, and the whole thing becomes a single row the width
- * of the screen. Scrolling back up expands it. The fold is driven by
- * [scrollConnection], which the page's scroll has to be dispatched into for any
- * of this to move; see MainActivity's `nestedScroll`.
- *
- * Every surface here samples the app backdrop through [Modifier.liquidGlass], so
- * this is only ever used where that is supported and switched on — off either,
- * MainActivity draws [MiniPlayer] and [FloatingBottomBar] instead.
- *
- * [song] null means nothing is playing, and the accessory is simply absent: the
- * bar is then the tab pill and Search alone, and the collapse still works.
- */
+/** The active orb stays reachable as the player folds down beside it. */
 @Composable
 fun GlassNavBar(
     tabs: List<BottomTab>,
@@ -127,182 +107,75 @@ fun GlassNavBar(
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
-    // Reference layout: nav + mini player wear the playing album's
-    // colours as tinted glass, accent on the selected tab.
     val navPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
-    val selectedColor = if (song != null) navPalette.accent else contentColor
-    val unselectedColor = contentColor.copy(alpha = 0.58f)
     val haptics = rememberHaptics()
-
-    // The tab content lambdas below are captured once per contentKey and held
-    // until it changes, so a click handler that reached back to this call's
-    // `onTabSelected` would go stale the moment anything it closes over moved.
-    // Held through a state that is always current instead, which also keeps the
-    // handler out of the key.
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
-    // Search is the odd one out when collapsed: a circle of its own at the end
-    // of the row. It is the last tab in Wavr's order, which is where the
-    // shape wants it anyway. Expanded, it is folded back into the pill.
-    val standaloneIndex = tabs.lastIndex
-
-    // A factory, not a value — see the note in FloatingTabBar's header. Each of
-    // the three surfaces gets its own glass modifier and so its own shape cache.
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
     // Keep this on one line exactly as written: the CI Velora round-nav
     // patch anchors on this line and inserts the round glass bar after it.
-    val orbShape = remember { RoundedCornerShape(percent = 50) }
+    val orbShape = pillShape
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
-    val accent = if (song != null) navPalette.accent else if (contentColor.red > 0.5f) Color(0xFFE8F1F8) else Color(0xFF1A2A3B)
-    val isDarkGlass = contentColor.red > 0.5f
+    val dark = contentColor.luminance() > .5f
+    val accent = when {
+        !dark -> Color(0xFF1C4077)
+        song != null && navPalette.accent.luminance() >= .46f -> navPalette.accent
+        else -> Color(0xFFD7EAFF)
+    }
     val inline = scrollConnection.isInline && song != null
-
-    Column(
-        modifier = modifier
-            .windowInsetsPadding(floatingBarInsets)
-            .padding(horizontal = NAV_BAR_GUTTER)
-            .padding(bottom = 10.dp)
-            .fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val reduced by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    // Keep one artwork, one gesture target and one player dock during reversals.
+    val fraction by animateFloatAsState(
+        targetValue = if (inline) 1f else 0f,
+        animationSpec = if (reduced || !animationsActive) androidx.compose.animation.core.snap()
+            else spring(dampingRatio = .89f, stiffness = 390f),
+        label = "dock fold",
+    )
+    val fold = if (song == null) 0f else fraction.coerceIn(0f, 1f)
+    val active = selectedIndex.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
+    BoxWithConstraints(
+        modifier = modifier.windowInsetsPadding(floatingBarInsets)
+            .padding(horizontal = NAV_BAR_GUTTER).padding(bottom = 10.dp)
+            .fillMaxWidth().height(54.dp + if (song == null) 0.dp else 60.dp * (1f - fold)),
     ) {
-        androidx.compose.animation.AnimatedContent(
-            targetState = inline,
-            transitionSpec = {
-                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) +
-                    androidx.compose.animation.scaleIn(
-                        initialScale = 0.94f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-                    )) togetherWith (
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
-                        androidx.compose.animation.scaleOut(
-                            targetScale = 0.94f,
-                            animationSpec = androidx.compose.animation.core.tween(160),
-                        )
+        val step = ((maxWidth - 50.dp) / tabs.lastIndex.coerceAtLeast(1)).coerceIn(50.dp, 64.dp)
+        val start = (maxWidth - 50.dp - step * tabs.lastIndex) / 2
+        tabs.forEachIndexed { index, tab ->
+            val selected = index == active
+            val visibility = if (selected) 1f else (1f - fold * 1.75f).coerceIn(0f, 1f)
+            if (visibility > 0f) {
+                val x = (start + step * index) * (1f - fold)
+                Box(Modifier.align(Alignment.BottomStart).offset(x = x, y = (-2).dp)
+                    .zIndex(if (selected) 1f else 0f)
+                    .graphicsLayer {
+                        alpha = visibility
+                        scaleX = .68f + .32f * visibility
+                        scaleY = scaleX
+                    }) {
+                    WavrGlassOrbButton(
+                        tab = tab, isSelected = selected, accent = accent, contentColor = contentColor,
+                        isDarkGlass = dark, navWash = navPalette.wash, orbShape = orbShape, size = 50.dp,
+                        onClick = {
+                            scrollConnection.expand()
+                            if (selected) onActiveTabTap() else haptics.play(Haptic.Select)
+                            currentOnTabSelected(index)
+                        },
                     )
-            },
-            contentAlignment = Alignment.BottomCenter,
-            label = "wavrOrbMorph",
-        ) { collapsed ->
-            if (collapsed && song != null) {
-                // Collapsed morph (AZ9dCiIm style): [Active/Home orb] [Mini Player pill] [Search orb]
-                val leadIndex = if (selectedIndex in 0 until standaloneIndex) selectedIndex else 0
-                val leadTab = tabs.getOrNull(leadIndex)
-                val searchTab = tabs.getOrNull(standaloneIndex)
-                Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (leadTab != null) {
-                        WavrGlassOrbButton(
-                            tab = leadTab,
-                            isSelected = true,
-                            accent = accent,
-                            contentColor = contentColor,
-                            isDarkGlass = isDarkGlass,
-                            navWash = navPalette.wash,
-                            orbShape = orbShape,
-                            size = 50.dp,
-                            onClick = {
-                                if (selectedIndex == leadIndex) onActiveTabTap() else haptics.play(Haptic.Select)
-                                currentOnTabSelected(leadIndex)
-                            },
-                        )
-                    }
-                    GlassNowPlaying(
-                        song = song,
-                        isInline = true,
-                        isPlaying = isPlaying,
-                        isLoading = isLoading,
-                        animationsActive = animationsActive,
-                        contentColor = contentColor,
-                        onPlayPause = onPlayPause,
-                        onNext = onNext,
-                        onPrevious = onPrevious,
-                        onExpand = onExpand,
-                        controlsLocked = controlsLocked,
-                        onBlockedControl = onBlockedControl,
-                        dock = dock,
-                        pull = pull,
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(glassSurface()),
-                        autoMixArtwork = autoMixArtwork,
-                    )
-                    if (searchTab != null) {
-                        WavrGlassOrbButton(
-                            tab = searchTab,
-                            isSelected = selectedIndex == standaloneIndex,
-                            accent = accent,
-                            contentColor = contentColor,
-                            isDarkGlass = isDarkGlass,
-                            navWash = navPalette.wash,
-                            orbShape = orbShape,
-                            size = 50.dp,
-                            onClick = {
-                                if (selectedIndex == standaloneIndex) onActiveTabTap() else haptics.play(Haptic.Select)
-                                currentOnTabSelected(standaloneIndex)
-                            },
-                        )
-                    }
                 }
-            } else {
-                // Expanded resting dock (user-loved layout): full mini-player above 4 sculpted liquid-glass orbs
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (song != null) {
-                        GlassNowPlaying(
-                            song = song,
-                            isInline = false,
-                            isPlaying = isPlaying,
-                            isLoading = isLoading,
-                            animationsActive = animationsActive,
-                            contentColor = contentColor,
-                            onPlayPause = onPlayPause,
-                            onNext = onNext,
-                            onPrevious = onPrevious,
-                            onExpand = onExpand,
-                            controlsLocked = controlsLocked,
-                            onBlockedControl = onBlockedControl,
-                            dock = dock,
-                            pull = pull,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(glassSurface()),
-                            autoMixArtwork = autoMixArtwork,
-                        )
-                        Spacer(Modifier.size(10.dp))
-                    }
-                    Row(
-                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    ) {
-                        tabs.forEachIndexed { index, tab ->
-                            val isSelected = index == selectedIndex
-                            WavrGlassOrbButton(
-                                tab = tab,
-                                isSelected = isSelected,
-                                accent = accent,
-                                contentColor = contentColor,
-                                isDarkGlass = isDarkGlass,
-                                navWash = navPalette.wash,
-                                orbShape = orbShape,
-                                size = 50.dp,
-                                onClick = {
-                                    if (isSelected) {
-                                        onActiveTabTap()
-                                    } else {
-                                        haptics.play(Haptic.Select)
-                                    }
-                                    currentOnTabSelected(index)
-                                },
-                            )
-                        }
-                    }
-                }
+            }
+        }
+        if (song != null) {
+            Box(Modifier.align(Alignment.TopStart).fillMaxWidth()
+                .padding(start = 60.dp * fold, top = 2.dp * fold)) {
+                GlassNowPlaying(
+                    song = song, fold = fold, isPlaying = isPlaying, isLoading = isLoading,
+                    animationsActive = animationsActive, contentColor = contentColor,
+                    onPlayPause = onPlayPause, onNext = onNext, onPrevious = onPrevious,
+                    onExpand = onExpand, controlsLocked = controlsLocked, onBlockedControl = onBlockedControl,
+                    dock = dock, pull = pull,
+                    modifier = Modifier.fillMaxWidth().height(50.dp).then(glassSurface()),
+                    autoMixArtwork = autoMixArtwork,
+                )
             }
         }
     }
@@ -420,7 +293,7 @@ private fun WavrGlassOrbButton(
  *
  * Two densities of the same row rather than two components, so the shared
  * element carrying it between the bar's states has one thing to interpolate:
- * [isInline] drops the skip button and draws the play button smaller. The
+ * [fold] drops the skip button and draws the play button smaller. The
  * artwork and the type are the same at both, as they are in Apple's accessory,
  * which only changes width between its two placements.
  *
@@ -432,7 +305,7 @@ private fun WavrGlassOrbButton(
 @Composable
 private fun GlassNowPlaying(
     song: Song,
-    isInline: Boolean,
+    fold: Float,
     isPlaying: Boolean,
     isLoading: Boolean,
     animationsActive: Boolean,
@@ -474,8 +347,8 @@ private fun GlassNowPlaying(
         fontSize = ACCESSORY_ARTIST_SIZE,
         letterSpacing = ACCESSORY_ARTIST_TRACKING,
     )
-    val glyphSlot = if (isInline) 32.dp else 40.dp
-    val glyphSize = if (isInline) 24.dp else EXPANDED_GLYPH_SIZE
+    val glyphSlot = 40.dp
+    val glyphSize = EXPANDED_GLYPH_SIZE + (24.dp - EXPANDED_GLYPH_SIZE) * fold
 
     // Outer box, unclipped: the settled snow must overflow above the
     // pill. Inside the pill box it was clipped twice over — by the
@@ -485,13 +358,6 @@ private fun GlassNowPlaying(
     // is its sibling here, outside both clips.
     Box {
     Box(
-        // Inline, the accessory is stretched to the row's height by the tab bar
-        // (`fillMaxHeight` on a row measured at IntrinsicSize.Max), and this row
-        // is shorter than that — the tab pill beside it, with a 28dp glyph in
-        // 10dp of padding, is the tallest thing in the row and sets the height.
-        // A Box defaults to TopStart, so the artwork and the transport sat a
-        // couple of dp above the pill's centre line. Expanded the Box wraps its
-        // content, so centring is a no-op there.
         contentAlignment = Alignment.Center,
         // The gestures and the tap belong to the whole glass surface, not the
         // row centred in it. Inline, that row is shorter than the pill it sits
@@ -520,9 +386,9 @@ private fun GlassNowPlaying(
             .background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(
-                        miniPalette.wash.copy(alpha = 0.36f),
-                        miniPalette.background.copy(alpha = 0.42f),
-                        Color.White.copy(alpha = 0.08f),
+                        miniPalette.wash.copy(alpha = if (contentColor.luminance() > .5f) .32f else .14f),
+                        MaterialTheme.colorScheme.surface.copy(alpha = .40f),
+                        Color.White.copy(alpha = .14f),
                     ),
                 ),
                 RoundedCornerShape(percent = 50),
@@ -552,7 +418,7 @@ private fun GlassNowPlaying(
                     // The artwork sits in the end of a capsule, which curves
                     // away from it; at 8dp its corner met the curve.
                     start = 16.dp,
-                    end = if (isInline) 8.dp else 12.dp,
+                    end = 12.dp - 4.dp * fold,
                     // Expanded, the 40dp play button and these come to the 48dp
                     // Apple's accessory is.
                     top = 4.dp,
@@ -592,7 +458,7 @@ private fun GlassNowPlaying(
                     )
                 }
             }
-            Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
+            Spacer(Modifier.width(9.dp - 1.dp * fold))
             // Title and artist at both densities, as Apple Music has them, in its
             // small, openly spaced type (see [ACCESSORY_TITLE_SIZE]). The inline
             // row shares its width with the tab pill and the Search circle, so
@@ -617,7 +483,7 @@ private fun GlassNowPlaying(
                     CircularProgressIndicator(
                         color = contentColor,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(if (isInline) 18.dp else 20.dp),
+                        modifier = Modifier.size(20.dp - 2.dp * fold),
                     )
                 }
             } else {
@@ -641,20 +507,17 @@ private fun GlassNowPlaying(
                     )
                 }
             }
-            // Dropped inline: the collapsed row is sharing its width with the
-            // tab pill and the Search circle, and the title is what has to
-            // survive that, not a second transport button.
-            if (!isInline) {
-                // Glyph centres 44dp apart, as Apple's are.
-                Spacer(Modifier.width(4.dp))
+            val nextAmount = (1f - fold * 1.35f).coerceIn(0f, 1f)
+            if (nextAmount > 0f) {
+                Spacer(Modifier.width(4.dp * nextAmount))
                 IconButton(
                     onClick = {
                         haptics.play(Haptic.SkipNext)
                         nextMotion.onTap()
                         onNext()
                     },
-                    enabled = !controlsLocked,
-                    modifier = Modifier.size(glyphSlot),
+                    enabled = !controlsLocked && nextAmount > .75f,
+                    modifier = Modifier.size(glyphSlot * nextAmount).graphicsLayer { alpha = nextAmount },
                 ) {
                     MiniPlayerNextGlyph(
                         motion = nextMotion,
@@ -666,17 +529,6 @@ private fun GlassNowPlaying(
     }
     }
 }
-
-/** The collapsed row's margin at either side of the screen, and its items' spacing. */
-private val INLINE_GUTTER = 28.dp
-private val INLINE_SPACING = 14.dp
-
-/**
- * Half the difference between the expanded tab row, 62dp, and the collapsed
- * one, 48 — a 28dp glyph in 10dp of padding — so the one folds onto the
- * other's centre line.
- */
-private val INLINE_LIFT = 7.dp
 
 /**
  * The accessory's type, measured off Apple's, collapsed and expanded alike:

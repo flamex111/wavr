@@ -100,11 +100,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.music.wavr.data.model.ROW_ART_PX
 import com.music.wavr.data.model.Song
 import com.music.wavr.data.model.isMatchPending
@@ -112,8 +110,6 @@ import com.music.wavr.data.model.isMatchMissing
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.CircularProgressIndicator
 import com.music.wavr.data.model.artworkAt
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.shadow
@@ -211,21 +207,14 @@ fun Modifier.wavrGlass(
         Color.White.copy(alpha = 0.42f)
     }
     val bottomFill = if (dark) {
-        Color(0xFF0A1018).copy(alpha = 0.52f)
+        Color(0xFF243443).copy(alpha = 0.26f)
     } else {
         Color(0xFFE7EFF7).copy(alpha = 0.50f)
     }
     val rimTop = if (dark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.90f)
     val rimMid = (accent ?: WavrIce).copy(alpha = if (dark) 0.20f else 0.35f)
-    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.38f)
     return this
-        .shadow(
-            elevation = 18.dp,
-            shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = if (dark) 0.45f else 0.12f),
-            spotColor = (accent ?: Color.Black).copy(alpha = if (dark) 0.35f else 0.14f),
-        )
         .clip(shape)
         .background(
             Brush.linearGradient(

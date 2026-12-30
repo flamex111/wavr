@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,7 +41,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -59,13 +57,11 @@ import com.music.wavr.data.model.LibraryState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -109,7 +105,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -145,8 +140,6 @@ import com.music.wavr.data.canvas.ArtistSignature
 import com.music.wavr.data.canvas.ArtistSignatureRepository
 import com.music.wavr.data.canvas.SignatureInkTransformation
 import com.music.wavr.data.canvas.keyColors
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import com.music.wavr.data.canvas.CanvasArtwork
 import com.music.wavr.data.canvas.CanvasSource
 import com.music.wavr.data.canvas.CanvasRepository
@@ -304,6 +297,8 @@ private fun String.looksLikeCredit() = CREDIT_SEPARATOR.containsMatchIn(this)
 @Composable
 fun DetailScreen(
     page: DetailPage,
+    artistCards: List<ShelfItem> = emptyList(),
+    retryPage: (() -> Unit)? = null,
     currentSong: Song?,
     isPlaying: Boolean,
     onSongClick: (List<Song>, Int) -> Unit,
@@ -497,8 +492,15 @@ fun DetailScreen(
             if (signature != null) return@LaunchedEffect
         }
     }
+    var portrait by remember(page.browseId) { mutableStateOf<String?>(null) }
+    LaunchedEffect(page.browseId, isArtist, songsLoading, appleArt?.heroUrl, page.thumbnailUrl) {
+        if (isArtist && !songsLoading && page.thumbnailUrl.isNullOrBlank() && appleArt?.heroUrl == null) {
+            portrait = com.music.wavr.data.AppleArtistPhotos.photoFor(page.title) { page.appleCatalogue() }
+        }
+    }
+    val artistArt = appleArt?.heroUrl ?: portrait ?: page.thumbnailUrl?.takeIf { it.isNotBlank() }
     val palette = rememberArtworkPalette(
-        imageUrl = appleArt?.heroUrl ?: page.thumbnailUrl,
+        imageUrl = artistArt,
         keyColors = appleArt?.keyColors(),
     )
     // Joi album page: the artwork's own colours, unmuted. The build-time
@@ -660,7 +662,9 @@ fun DetailScreen(
                 // Capping against the window's own height is what keeps the ratio's
                 // math honest once the width it's fed is no longer guaranteed to be
                 // the narrow one it was written for.
-                val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.66f)
+                val artHeight = if (isArtist && artistArt == null && visibleCanvas == null) {
+                    (maxWidth * .78f).coerceAtMost(maxHeight * .45f)
+                } else (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * .61f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
                 // An album's artwork always runs edge to edge off the top
                 // (Joi layout); the aspect cap is for the framed pages.
@@ -683,7 +687,7 @@ fun DetailScreen(
                         canvas = visibleCanvas,
                         artHeight = artHeight,
                         listState = listState,
-                        heroUrl = appleArt?.heroUrl,
+                        heroUrl = artistArt,
                         modifier = Modifier.matchParentSize(),
                     )
                 }
@@ -735,6 +739,7 @@ fun DetailScreen(
                     ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
                 } else {
                     ReleaseHeader(
+                        artistCards = artistCards,
                         page = page,
                         palette = pagePalette,
                         sleeveSize = sleeveSize,
@@ -983,7 +988,10 @@ fun DetailScreen(
 
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
-                is UiState.Error -> item { MessageState(state.message) }
+                is UiState.Error -> item {
+                    if (retryPage != null) MessageState(state.message, actionLabel = stringResource(R.string.retry), onAction = retryPage)
+                    else MessageState(state.message)
+                }
                 is UiState.Success -> if (folder != null && folderState != null) {
                     localFolderItems(
                         folder = folder,
@@ -1240,6 +1248,7 @@ fun DetailScreen(
 @Composable
 private fun ReleaseHeader(
     page: DetailPage,
+    artistCards: List<ShelfItem>,
     palette: ArtworkPalette,
     sleeveSize: Dp,
     /**
@@ -1261,7 +1270,8 @@ private fun ReleaseHeader(
     /** A rename not yet landed upstream, shown at once. */
     titleOverride: String? = null,
 ) {
-    val (credit, meta) = page.headerLines(songs.size, songs.playtime())
+    val (byline, meta) = page.headerLines(songs.size, songs.playtime())
+    val credit = byline.ifBlank { if (page.type == BrowseType.ALBUM) songs.firstOrNull()?.artist.orEmpty() else "" }
     // Every row on a release carries the same credit — see [pageCredit] — so
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
@@ -1505,19 +1515,36 @@ private fun ReleaseHeader(
                     modifier = Modifier.padding(horizontal = headerGutter),
                 )
             } else {
-                // Artist row: initial avatar (no artist-photo or verified
-                // field exists on DetailPage/Song, so neither is faked) and
-                // the credit, opening the artist where an id is known.
+                // Use artwork we already have before looking up the album credit.
+                // Prefer a full credit match (e.g. a band whose name contains "&").
+                val lead = CREDIT_SEPARATOR.split(credit, limit = 2).first().trim()
+                val card = if (!isAlbum) null else artistCards.firstOrNull {
+                    it.title.equals(credit.trim(), ignoreCase = true)
+                } ?: artistCards.firstOrNull { it.title.equals(lead, ignoreCase = true) }
+                val artistKey = artist?.artistId ?: card?.browseId
+                val artistName = card?.title ?: lead
+                var photo by remember(page.browseId, artistKey, artistName, card?.thumbnailUrl) {
+                    mutableStateOf(card?.thumbnailUrl?.takeIf { it.isNotBlank() }
+                        ?: artistKey?.let { AppleArtistArtRepository.cached(it)?.heroUrl })
+                }
+                var failed by remember(photo) { mutableStateOf(false) }
+                LaunchedEffect(isAlbum, artistName, page.browseId, page.songs is UiState.Success, failed) {
+                    if (isAlbum && (photo == null || failed) && page.songs is UiState.Success) {
+                        val titles = page.appleCatalogue() + page.title
+                        val found = com.music.wavr.data.AppleArtistPhotos.photoFor(artistName) { titles }
+                        if (found != null && found != photo) photo = found
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .padding(horizontal = headerGutter)
                         .clip(RoundedCornerShape(12.dp))
                         .let { m ->
-                            val id = artist?.artistId
+                            val id = artistKey
                             if (!isAlbum || id == null || onArtistClick == null) {
                                 m
                             } else {
-                                m.clickable { onArtistClick(id, artist.artist) }
+                                m.clickable { onArtistClick(id, artistName) }
                             }
                         }
                         .padding(vertical = 2.dp, horizontal = 2.dp),
@@ -1534,11 +1561,18 @@ private fun ReleaseHeader(
                             .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = credit.trim().firstOrNull()?.uppercase() ?: "",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = if (isAlbum) palette.background else palette.onBackground,
-                        )
+                        Icon(Icons.Rounded.Person, contentDescription = null,
+                            tint = if (isAlbum) palette.background else palette.onBackground,
+                            modifier = Modifier.size(18.dp))
+                        if (!failed && photo != null) {
+                            AsyncImage(
+                                model = photo,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                onError = { failed = true },
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(
@@ -2081,11 +2115,9 @@ private fun ArtistHeader(
                 Text(
                     text = page.title,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        fontSize = 54.sp,
-                        lineHeight = 58.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (page.title.length > 16) 36.sp else 46.sp,
+                        lineHeight = if (page.title.length > 16) 39.sp else 49.sp,
+                        fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1.2).sp,
                         shadow = androidx.compose.ui.graphics.Shadow(
                             color = Color.Black.copy(alpha = 0.55f),
@@ -2093,7 +2125,7 @@ private fun ArtistHeader(
                             blurRadius = 18f,
                         ),
                     ),
-                    color = palette.accent,
+                    color = palette.onBackground,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2154,6 +2186,9 @@ private fun PageBackground(
     val softenFoot = canvas == null && !reduceDynamicBlur &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val art = heroUrl ?: page.thumbnailUrl.artworkAt(HEADER_ART_PX)
+        ?: page.sections.asSequence().flatMap { it.items.asSequence() }
+            .firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
+        ?: (page.songs as? UiState.Success)?.data?.firstOrNull()?.thumbnailUrl
 
     Box(modifier.clipToBounds()) {
         Box(
@@ -2218,22 +2253,11 @@ private fun PageBackground(
                         Brush.verticalGradient(
                             0.00f to Color.Black.copy(alpha = 0.22f),
                             0.14f to Color.Transparent,
-                            0.52f to Color.Transparent,
-                            0.70f to palette.wash.copy(alpha = 0.34f),
+                            0.48f to Color.Transparent,
+                            0.70f to palette.wash.copy(alpha = 0.22f),
                             0.85f to palette.wash.copy(alpha = 0.78f),
                             0.95f to palette.wash.copy(alpha = 0.96f),
                             1.00f to palette.wash,
-                        ),
-                    ),
-            )
-            // A lighter left vignette under the name so the portrait stays vivid.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.horizontalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.22f),
-                            0.45f to Color.Transparent,
                         ),
                     ),
             )
@@ -2291,7 +2315,7 @@ private fun ActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = HEADER_GUTTER),
-        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CircleIconButton(
@@ -2306,32 +2330,40 @@ private fun ActionRow(
         )
 
         Box(Modifier.alpha(if (playEnabled) 1f else DISABLED_ACTION_ALPHA)) {
-            PlayCircle(
-                onClick = { if (playEnabled) onPlay() },
-                size = 68.dp,
-                iconScale = ARTIST_PLAY_ICON_SCALE,
-                containerColor = playColor ?: accent,
-                iconColor = onAccent,
-            )
+            val haptics = rememberHaptics()
+            Row(
+                modifier = Modifier.height(50.dp).clip(CircleShape)
+                    .background(playColor ?: accent)
+                    .border(1.dp, Color.White.copy(alpha = .34f), CircleShape)
+                    .clickable(enabled = playEnabled) { haptics.play(Haptic.Resume); onPlay() }
+                    .padding(horizontal = 28.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Icon(WavrIcons.Play, null, tint = onAccent, modifier = Modifier.size(21.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(stringResource(R.string.play), color = onAccent, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
 
-        val followHaptics = rememberHaptics()
-        val following = subscription?.subscribed == true
-        CircleIconButton(
-            icon = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
-            contentDescription = if (following) "Following" else "Follow",
-            onClick = {
-                if (onToggleSubscription != null) {
+        if (onToggleSubscription != null) {
+            val followHaptics = rememberHaptics()
+            val following = subscription?.subscribed == true
+            CircleIconButton(
+                icon = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
+                contentDescription = if (following) "Following" else "Follow",
+                onClick = {
                     followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
                     onToggleSubscription.invoke()
-                }
-            },
-            size = 48.dp,
-            enabled = onToggleSubscription != null,
-            tint = if (following) onAccent else accent,
-            containerColor = if (following) accent else null,
-            borderColor = if (following) Color.White.copy(alpha = 0.45f) else accent.copy(alpha = 0.36f),
-        )
+                },
+                size = 48.dp,
+                enabled = true,
+                tint = if (following) onAccent else accent,
+                containerColor = if (following) accent else null,
+                borderColor = if (following) Color.White.copy(alpha = 0.45f) else accent.copy(alpha = 0.36f),
+            )
+        }
     }
     Spacer(Modifier.height(bottomSpace))
 }

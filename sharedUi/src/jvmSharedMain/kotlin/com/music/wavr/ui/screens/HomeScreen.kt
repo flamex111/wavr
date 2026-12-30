@@ -1,6 +1,5 @@
 package com.music.wavr.ui.screens
 
-import coil3.compose.AsyncImage
 
 import com.music.wavr.ui.player.DotHeading
 import com.music.wavr.ui.player.rememberDotMatrixTheme
@@ -18,10 +17,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import com.music.wavr.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,31 +29,22 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.wavr.ui.components.ShelfRow
-import com.music.wavr.ui.components.ShimmerBox
 import com.music.wavr.ui.components.WavrIce
 import com.music.wavr.ui.components.WavrIceBright
-import com.music.wavr.ui.components.WavrIceDeep
 import com.music.wavr.ui.components.wavrGlass
 import com.music.wavr.ui.components.wavrGlassPill
 import com.music.wavr.ui.theme.rememberArtworkPalette
-import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -69,10 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -94,8 +76,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.util.lerp
-import kotlin.math.absoluteValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
@@ -104,7 +84,6 @@ import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Storage
 import com.music.wavr.ui.icons.WavrIcons
 import com.music.wavr.data.model.CARD_ART_PX
-import com.music.wavr.data.model.HEADER_ART_PX
 import com.music.wavr.data.model.HomeShelf
 import com.music.wavr.data.model.ROW_ART_PX
 import com.music.wavr.data.model.ShelfItem
@@ -125,7 +104,6 @@ import com.music.wavr.ui.components.SearchPlayingBars
 import com.music.wavr.ui.components.SignInBanner
 import com.music.wavr.ui.components.feedMoreSkeleton
 import com.music.wavr.ui.components.feedSkeleton
-import com.music.wavr.ui.components.recentlyPlayedSkeleton
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.components.trackColumnWidth
 import com.music.wavr.ui.player.MeshGradientBackground
@@ -206,33 +184,16 @@ fun HomeScreen(
     onSantaCapTap: (() -> Unit)? = null,
     /** Kept for caller compatibility only; see [onSantaCapTap]. */
     holidayDecoration: Boolean = true,
-    /** A Home topic chip was tapped: play songs for that topic. Query text is passed. */
-    onTopicChipTap: ((String) -> Unit)? = null,
+    library: com.music.wavr.data.model.LibraryPage? = null,
 ) {
-    // The immersive hero leads with real feed data: the first item of the
-    // lead shelf (New releases first, as the feed itself is ordered), with
-    // artwork to fill the frame. The shelf below still shows it in place —
-    // the hero is a doorway into the same item, not a replacement shelf.
-    val heroShelf = (state as? UiState.Success<List<HomeShelf>>)?.data
-        ?.sortedBy { if (it.title.contains("new releases", ignoreCase = true)) 0 else 1 }
-        ?.firstOrNull { shelf -> shelf.items.any { !it.thumbnailUrl.isNullOrBlank() } }
-    val heroItems = remember(heroShelf) {
-        heroShelf?.items
-            ?.filter { !it.thumbnailUrl.isNullOrBlank() }
-            ?.distinctBy { it.videoId ?: it.browseId ?: it.title }
-            ?.take(6)
-            .orEmpty()
-    }
-    var activeHeroIndex by remember { mutableStateOf(0) }
-    val ambientArtUrl = heroItems.getOrNull(activeHeroIndex)?.thumbnailUrl
-        ?: heroItems.firstOrNull()?.thumbnailUrl
+    val feed = (state as? UiState.Success)?.data.orEmpty()
+    val layout = remember(feed, library) { homeLayout(feed, library) }
+    var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val ambientArtUrl = layout.quick.firstOrNull()?.item?.thumbnailUrl
+        ?: layout.shelves.firstOrNull()?.items?.firstOrNull()?.thumbnailUrl
         ?: currentSong?.thumbnailUrl
     val ambientPalette = rememberArtworkPalette(ambientArtUrl, artPx = CARD_ART_PX)
-    // Music / Podcasts / Audiobooks open at once: the shelves are already
-    // here, so a tap only narrows what is drawn — no fetch, no spinner,
-    // and no Explore page coming back to hold them.
-    var homeSection by remember { mutableStateOf("All") }
-    var selectedTopic by remember { mutableStateOf<String?>(null) }
+    val light = MaterialTheme.colorScheme.background.red > 0.5f
     // Top Picks' pictures and motion wait for the feed — see LocalArtworkImages.
     val feedReady = state !is UiState.Loading
     CompositionLocalProvider(
@@ -257,8 +218,8 @@ fun HomeScreen(
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0f to ambientPalette.wash.copy(alpha = 0.56f),
-                        0.32f to ambientPalette.background.copy(alpha = 0.65f),
+                        0f to ambientPalette.wash.copy(alpha = if (light) 0.17f else 0.46f),
+                        0.32f to ambientPalette.background.copy(alpha = if (light) 0.04f else 0.50f),
                         0.66f to MaterialTheme.colorScheme.background,
                         1f to MaterialTheme.colorScheme.background,
                     ),
@@ -300,132 +261,9 @@ fun HomeScreen(
             if (title != null) {
                 item(key = "home-title") { HomeTitle(title, replayYear) }
             }
-            // Immersive glass hero carousel (inspired by layered floating glass cards).
-            if (homeSection == "All" || homeSection == "Music") {
-                val shelf = heroShelf
-                when {
-                    shelf != null && heroItems.isNotEmpty() -> item(key = "home-hero") {
-                        HomeHeroCarousel(
-                            shelfTitle = shelf.title,
-                            items = heroItems,
-                            currentSong = currentSong,
-                            isPlaying = isPlaying,
-                            onActiveIndexChanged = { activeHeroIndex = it },
-                            onItemClick = { clicked -> onItemClick(clicked, shelf.title) },
-                            onItemLongPress = onItemLongPress,
-                        )
-                    }
-                    state is UiState.Loading -> item(key = "home-hero-skeleton") {
-                        ShimmerBox(
-                            modifier = Modifier
-                                .padding(horizontal = 32.dp)
-                                .padding(top = 6.dp, bottom = 22.dp)
-                                .fillMaxWidth()
-                                .aspectRatio(HERO_ASPECT),
-                            shape = RoundedCornerShape(32.dp),
-                        )
-                    }
-                }
-            }
-            item(key = "home-sections") {
-                val isDarkHome = MaterialTheme.colorScheme.background.red < 0.5f &&
-                    MaterialTheme.colorScheme.background.green < 0.5f &&
-                    MaterialTheme.colorScheme.background.blue < 0.5f
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf("All", "Music", "Podcasts", "Audiobooks").forEach { section ->
-                        val active = homeSection == section
-                        val interaction = remember(section) { MutableInteractionSource() }
-                        val pressed by interaction.collectIsPressedAsState()
-                        val pressScale by animateFloatAsState(
-                            if (pressed) 0.94f else 1f, tween(130), label = "section-press",
-                        )
-                        val chipTextColor = when {
-                            active && isDarkHome -> Color(0xFF071019)
-                            active -> Color.White
-                            isDarkHome -> Color.White.copy(alpha = 0.92f)
-                            else -> Color(0xFF13202E)
-                        }
-                        Text(
-                            text = section,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                            ),
-                            color = chipTextColor,
-                            modifier = Modifier
-                                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                                .wavrGlassPill(
-                                    shape = CircleShape,
-                                    selected = active,
-                                    accent = ambientPalette.accent,
-                                )
-                                .clickable(interactionSource = interaction, indication = null) {
-                                    homeSection = section
-                                }
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                        )
-                    }
-                }
-            }
-            if (onTopicChipTap != null) {
-                item(key = "home-topics") {
-                    val isDarkHome = MaterialTheme.colorScheme.background.red < 0.5f &&
-                        MaterialTheme.colorScheme.background.green < 0.5f &&
-                        MaterialTheme.colorScheme.background.blue < 0.5f
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val topics = listOf(
-                            "Top 10 English" to "top 10 english songs 2026",
-                            "Top 10 Hindi" to "top 10 hindi songs 2026",
-                            "Trending Now" to "trending hits worldwide",
-                            "Recommended" to "popular songs playlist",
-                            "Hip-Hop" to "top hip hop rap hits",
-                            "Bollywood" to "best bollywood songs",
-                        )
-                        topics.forEach { (label, query) ->
-                            val selected = selectedTopic == label
-                            val interaction = remember(label) { MutableInteractionSource() }
-                            val pressed by interaction.collectIsPressedAsState()
-                            val pressScale by animateFloatAsState(
-                                if (pressed) 0.94f else 1f, tween(130), label = "topic-press",
-                            )
-                            val chipTextColor = when {
-                                selected && isDarkHome -> Color(0xFF071019)
-                                selected -> Color.White
-                                isDarkHome -> Color.White.copy(alpha = 0.88f)
-                                else -> Color(0xFF1A2A3B)
-                            }
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                ),
-                                color = chipTextColor,
-                                modifier = Modifier
-                                    .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                                    .wavrGlassPill(
-                                        shape = CircleShape,
-                                        selected = selected,
-                                        accent = ambientPalette.accent,
-                                    )
-                                    .clickable(interactionSource = interaction, indication = null) {
-                                        selectedTopic = label
-                                        onTopicChipTap(query)
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                            )
-                        }
-                    }
+            if (layout.quick.isNotEmpty()) {
+                item(key = "quick-tracks") {
+                    QuickTracks(layout.quick, currentSong, onItemClick, onItemLongPress)
                 }
             }
             if (!signedIn && onSignIn != null) {
@@ -439,7 +277,7 @@ fun HomeScreen(
                     )
                 }
             }
-            if (onTopPickClick != null && homeSection != "Podcasts" && homeSection != "Audiobooks") {
+            if (onTopPickClick != null) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
@@ -452,70 +290,25 @@ fun HomeScreen(
                     topPicks == null && topPicksLoading -> topPicksSkeleton()
                 }
             }
-            when (state) {
-                is UiState.Loading -> {
-                    if (recentlyPlayedLoading) {
-                        recentlyPlayedSkeleton()
-                    }
-                    feedSkeleton()
+            if (layout.quick.isEmpty() && layout.shelves.isEmpty()) {
+                when (state) {
+                    is UiState.Loading -> feedSkeleton()
+                    is UiState.Error -> item { MessageState(state.message,
+                        actionLabel = stringResource(Res.string.retry), onAction = onRetry) }
+                    is UiState.Success -> item { MessageState(stringResource(Res.string.home_empty),
+                        actionLabel = stringResource(Res.string.retry), onAction = onRetry) }
                 }
-                is UiState.Error -> item {
-                    MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
-                }
-                is UiState.Success -> {
-                    // Cast rather than rely on the branch smart cast: the
-                    // release build rewrites this `when` to run over an injected
-                    // demo feed, and `state` is then not the subject.
-                    val shelves = (state as? UiState.Success<List<HomeShelf>>)?.data.orEmpty()
-                    if (shelves.isEmpty()) {
-                        // A feed that came back with nothing says so. The
-                        // skeleton belongs to a request still in flight, not to
-                        // one that has already ended.
-                        item(key = "empty") {
-                            MessageState(
-                                stringResource(Res.string.home_empty),
-                                actionLabel = stringResource(Res.string.retry),
-                                onAction = onRetry,
-                            )
-                        }
-                        return@LazyColumn
-                    }
-                    if (recentlyPlayedLoading) {
-                        recentlyPlayedSkeleton()
-                    }
-                    // Home is arranged around New releases: that shelf leads,
-                    // everything else keeps the order it arrived in. The
-                    // section chips narrow the same shelves in place.
-                    val sectionShelves = shelves.filter { shelf ->
-                        val title = shelf.title.lowercase(Locale.ROOT)
-                        when (homeSection) {
-                            "Podcasts" -> "podcast" in title || "show" in title
-                            "Audiobooks" -> "audiobook" in title || "book" in title
-                            "Music" -> "podcast" !in title && "audiobook" !in title
-                            else -> true
-                        }
-                    }.sortedBy { shelf ->
-                        if (shelf.title.contains("new releases", ignoreCase = true)) 0 else 1
-                    }
-                    if (sectionShelves.isEmpty()) {
-                        item(key = "home-section-empty") {
-                            MessageState(
-                                "Nothing here yet — Spotify has not sent " +
-                                    "any $homeSection shelves for this account.",
-                            )
-                        }
-                    }
-                    itemsIndexedShelves(
-                        shelves = sectionShelves,
-                        onMoodClick = onMoodClick,
-                        onMoodsShowAll = onMoodsShowAll,
-                        onItemClick = onItemClick,
-                        onItemLongPress = onItemLongPress,
-                        currentSong = currentSong,
-                        isPlaying = isPlaying,
-                    )
-                    if (loadingMore) feedMoreSkeleton()
-                }
+            } else {
+                itemsIndexedShelves(
+                    shelves = layout.shelves,
+                    expanded = expanded,
+                    toggle = { key -> expanded = if (expanded == key) null else key },
+                    onItemClick = onItemClick,
+                    onItemLongPress = onItemLongPress,
+                    currentSong = currentSong,
+                    isPlaying = isPlaying,
+                )
+                if (loadingMore) feedMoreSkeleton()
             }
         }
     }
@@ -546,24 +339,39 @@ fun HomeScreen(
 
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
+    expanded: String?,
+    toggle: (String) -> Unit,
     shelves: List<HomeShelf>,
     onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
-    onMoodClick: ((TopPickMood, String) -> Unit)? = null,
-    onMoodsShowAll: () -> Unit = {},
 ) {
     shelves.forEachIndexed { index, shelf ->
-        item(key = shelf.title + index) {
-            val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
-            // Listen again and Quick picks are lists on the web player, as
-            // Recents is here: one pager for all three.
+        val shelfKey = "shelf-$index-${shelf.title}"
+        val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+        if (shelf.layout == ShelfLayout.LIST && expanded == shelfKey) {
+            val playing = shelf.items.playingItemMatcher(currentSong)
+            item(key = shelfKey) {
+                SectionHeader(title = shelf.title, subtitle = shelf.subtitle,
+                    expanded = true, onShowAll = { toggle(shelfKey) })
+            }
+            items(shelf.items) { entry ->
+                Box(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 4.dp)) {
+                    RecentTrackRow(item = entry, onClick = { openItem(entry) },
+                        onLongPress = onItemLongPress?.let { { it(entry) } },
+                        isCurrent = playing(entry), isPlaying = playing(entry) && isPlaying)
+                }
+            }
+            item { Spacer(Modifier.height(22.dp)) }
+        } else item(key = shelfKey) {
             if (shelf.layout == ShelfLayout.LIST ||
                 (index == 0 && shelf.title.equals(RECENTS_TITLE, ignoreCase = true))
             ) {
                 RecentShelf(
                     shelf = shelf,
+                    onShowAll = if (shelf.layout == ShelfLayout.LIST && shelf.items.size > RECENT_TRACKS_PER_COLUMN)
+                        ({ toggle(shelfKey) }) else null,
                     onItemClick = openItem,
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
@@ -585,6 +393,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
 /** The same four-rows-per-page treatment used by an artist's Top songs. */
 @Composable
 private fun RecentShelf(
+    onShowAll: (() -> Unit)?,
     shelf: HomeShelf,
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
@@ -592,7 +401,7 @@ private fun RecentShelf(
     isPlaying: Boolean,
 ) {
     Column(Modifier.padding(bottom = 34.dp)) {
-        SectionHeader(title = shelf.title, subtitle = shelf.subtitle)
+        SectionHeader(title = shelf.title, subtitle = shelf.subtitle, onShowAll = onShowAll)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
             val columnWidth = trackColumnWidth(maxWidth)
@@ -721,296 +530,60 @@ internal fun WavrMark(modifier: Modifier = Modifier) {
     )
 }
 
-/** Width over height of the immersive hero carousel cards. */
-private const val HERO_ASPECT = 0.88f
-
-/**
- * Layered floating glass Hero Carousel inspired by the reference deck:
- * the focused card sits tall and crisp in the center with side cards peeking
- * cleanly on both edges, while each card wears a refractive frosted bottom
- * overlay carrying the title, subtitle, and inner translucent glass pills.
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** The grid and the full lists share the same tap / long-press dispatch. */
 @Composable
-private fun HomeHeroCarousel(
-    shelfTitle: String,
-    items: List<ShelfItem>,
+private fun QuickTracks(
+    tracks: List<HomeTrack>,
     currentSong: Song?,
-    isPlaying: Boolean,
-    onActiveIndexChanged: (Int) -> Unit,
-    onItemClick: (ShelfItem) -> Unit,
+    onItemClick: (ShelfItem, String) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
 ) {
-    val pagerState = rememberPagerState(initialPage = 0) { items.size }
-    LaunchedEffect(pagerState.currentPage) {
-        onActiveIndexChanged(pagerState.currentPage)
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = if (items.size > 1) 48.dp else PAGE_GUTTER),
-            pageSpacing = 12.dp,
-            beyondViewportPageCount = 1,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            val item = items[page]
-            val pageOffset = (
-                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-            ).absoluteValue.coerceIn(0f, 1f)
-            val cardScale = lerp(1f, 0.84f, pageOffset)
-            val cardAlpha = lerp(1f, 0.88f, pageOffset)
-            HomeHeroCard(
-                shelfTitle = shelfTitle,
-                item = item,
-                isCurrent = currentSong != null &&
-                    item.videoId != null && item.videoId == currentSong.videoId,
-                isPlaying = isPlaying,
-                focused = pageOffset < 0.35f,
-                onClick = { onItemClick(item) },
-                onLongPress = onItemLongPress?.let { { it(item) } },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        scaleX = cardScale
-                        scaleY = cardScale
-                        alpha = cardAlpha
-                    },
-            )
-        }
-        if (items.size > 1) {
-            Spacer(Modifier.height(12.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                repeat(items.size) { idx ->
-                    val selected = idx == pagerState.currentPage
-                    Box(
-                        modifier = Modifier
-                            .height(4.dp)
-                            .width(if (selected) 20.dp else 6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) WavrIceBright else Color.White.copy(alpha = 0.28f),
-                            ),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HomeHeroCard(
-    shelfTitle: String,
-    item: ShelfItem,
-    isCurrent: Boolean,
-    isPlaying: Boolean,
-    focused: Boolean,
-    onClick: () -> Unit,
-    onLongPress: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
-    val shape = RoundedCornerShape(34.dp)
-    val subtitle = localizeCardSubtitle(item.subtitle)
-    Box(
-        modifier = modifier
-            .aspectRatio(0.84f)
-            .heightIn(max = 420.dp)
-            .shadow(
-                elevation = if (focused) 28.dp else 10.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = palette.wash.copy(alpha = 0.50f),
-                spotColor = palette.accent.copy(alpha = 0.45f),
-            )
-            .clip(shape)
-            .background(palette.wash)
-            .border(
-                width = 0.9.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.48f),
-                        palette.accent.copy(alpha = 0.26f),
-                        Color.White.copy(alpha = 0.14f),
-                    ),
-                ),
-                shape = shape,
-            )
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
-    ) {
-        // Sharp full-bleed cover art
-        DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-        // Soft blurred copy masked smoothly over the bottom half — exact match to reference card.
-        DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.38f to Color.Transparent,
-                            0.68f to Color.Black,
-                            1f to Color.Black,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-                .blur(20.dp, BlurredEdgeTreatment.Rectangle),
-        )
-        // Subtle luminous dark-warm glass tint so white text pops crisply without any ugly box.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0f to Color.Black.copy(alpha = 0.08f),
-                            0.44f to Color.Transparent,
-                            0.74f to palette.background.copy(alpha = 0.36f),
-                            1f to palette.background.copy(alpha = 0.68f),
-                        ),
-                    ),
-                ),
-        )
-        // Floating text + 3 translucent liquid glass pills directly over the soft blurred photo.
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp,
-                ),
-                color = Color.White,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = Color.White.copy(alpha = 0.86f),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = if (item.videoId != null) "Single" else "Album",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.96f),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
-                            ),
-                            CircleShape,
-                        )
-                        .border(
-                            0.85.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f)),
-                            ),
-                            CircleShape,
-                        )
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.12f)),
-                            ),
-                            CircleShape,
-                        )
-                        .border(
-                            0.85.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.66f), Color.White.copy(alpha = 0.18f)),
-                            ),
-                            CircleShape,
-                        )
-                        .clickable(onClick = onClick)
-                        .padding(horizontal = 15.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (isCurrent && isPlaying) {
-                        SearchPlayingBars()
-                    } else {
-                        Icon(
-                            imageVector = WavrIcons.Play,
+    val playing = tracks.map { it.item }.playingItemMatcher(currentSong)
+    val colors = MaterialTheme.colorScheme
+    val light = colors.background.red > .5f
+    Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        tracks.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                pair.forEach { (item, source) ->
+                    val selected = playing(item)
+                    val shape = RoundedCornerShape(18.dp)
+                    val ink = if (selected) colors.primary else colors.onBackground
+                    val frost = if (light) Color.White else colors.onBackground
+                    val hold = onItemLongPress?.let { callback -> { callback(item) } }
+                    Row(
+                        Modifier.weight(1f).clip(shape)
+                            .background(Brush.linearGradient(listOf(
+                                frost.copy(alpha = if (light) .84f else .16f),
+                                (if (selected) colors.primary else frost).copy(
+                                    alpha = if (selected) .21f else if (light) .46f else .055f),
+                            )))
+                            .border(.8.dp, Brush.linearGradient(listOf(
+                                if (selected) ink else Color.White.copy(alpha = if (light) .96f else .33f),
+                                colors.onBackground.copy(alpha = .05f),
+                            )), shape)
+                            .longPressMenuClickable(onClick = { onItemClick(item, source) }, onLongClick = hold)
+                            .contextClick(hold).padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DotArtworkImage(
+                            model = item.thumbnailUrl.artworkAt(ROW_ART_PX),
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(15.dp),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(46.dp).clip(RoundedCornerShape(13.dp))
+                                .background(colors.surfaceVariant),
                         )
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(item.title, style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold, color = ink, maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                            Text(item.subtitle.substringBefore(" · "), style = MaterialTheme.typography.bodySmall,
+                                color = colors.onBackground.copy(alpha = .72f), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (item.videoId != null) "Play" else "Open",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                    )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
-                            ),
-                            CircleShape,
-                        )
-                        .border(
-                            0.85.dp,
-                            Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f)),
-                            ),
-                            CircleShape,
-                        )
-                        .clickable(onClick = { onLongPress?.invoke() ?: onClick() }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.NorthEast,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -1043,31 +616,16 @@ private fun HomeTitle(
         ) {
             WavrMark(
                 modifier = Modifier
-                    .height(logoHeight * 2.15f)
+                    .then(if (MaterialTheme.colorScheme.background.red > .5f)
+                        Modifier.background(Brush.radialGradient(listOf(Color(0x332E6099), Color.Transparent)), CircleShape)
+                        else Modifier)
+                    .height(logoHeight * 1.75f)
                     .aspectRatio(1.48f),
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(12.dp))
                 ReplayYearButton(replayYear, height = logoHeight * 0.90f)
             }
-        }
-        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-            Text(
-                text = "Your sound. Your universe.",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = (-0.5).sp,
-                ),
-                color = Color(0xFFF5FAFF),
-            )
-            Text(
-                text = "FEEL EVERY FREQUENCY",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    letterSpacing = 1.4.sp,
-                ),
-                color = WavrIceBright.copy(alpha = 0.68f),
-                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
-            )
         }
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
@@ -1095,15 +653,9 @@ private const val LOGO_ASPECT = 58f / 12.4f
 /** The wordmark height against the heading font size, as before. */
 private const val LOGO_TO_FONT = 0.45f
 
-/**
- * Shared by the home feed, Explore and Library so headings line up across tabs.
- *
- * [onShowAll] is only ever set on Library, whose rows stop at five cards
- * rather than running the shelf's whole length — see [LibraryGridShelf].
- * Home and Explore never pass it, so their heading is unchanged.
- */
+/** Shared by Home, Explore and Library. Long lists can be unfolded in place. */
 @Composable
-internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null) {
+internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null, expanded: Boolean = false) {
     val displayTitle = localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
@@ -1120,7 +672,7 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
                 .height(30.dp)
                 .clip(RoundedCornerShape(2.dp))
                 .background(
-                    Brush.verticalGradient(listOf(Color.White, WavrIce, WavrIceDeep)),
+                    Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary.copy(alpha = .24f))),
                 ),
         )
         Spacer(Modifier.width(12.dp))
@@ -1145,11 +697,11 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
         }
         if (onShowAll != null) {
             Text(
-                text = stringResource(Res.string.show_all),
+                text = if (expanded) stringResource(Res.string.show_less) else stringResource(Res.string.show_all),
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = WavrIceBright,
+                color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
-                    .wavrGlassPill(shape = CircleShape, accent = WavrIceBright)
+                    .wavrGlassPill(shape = CircleShape, accent = MaterialTheme.colorScheme.primary)
                     .clickable(onClick = onShowAll)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
@@ -1477,13 +1029,6 @@ internal fun NewShelfCard(
     Box(
         modifier = modifier
             .aspectRatio(0.86f)
-            .shadow(
-                elevation = if (isDarkTile) 12.dp else 8.dp,
-                shape = RoundedCornerShape(26.dp),
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDarkTile) 0.42f else 0.12f),
-                spotColor = WavrIce.copy(alpha = 0.22f),
-            )
             .clip(RoundedCornerShape(26.dp))
             .background(
                 if (isDarkTile) {
@@ -1729,13 +1274,6 @@ internal fun ShelfCard(
     Box(
         modifier = modifier
             .aspectRatio(0.86f)
-            .shadow(
-                elevation = if (isCurrent) 20.dp else 14.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = 0.48f),
-                spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.42f) else Color.Black.copy(alpha = 0.40f),
-            )
             .clip(shape)
             .background(
                 if (isLikedCard && customCover == null) {
@@ -1801,8 +1339,8 @@ internal fun ShelfCard(
                         drawContent()
                         drawRect(
                             brush = Brush.verticalGradient(
-                                0.34f to Color.Transparent,
-                                0.64f to Color.Black,
+                                0.42f to Color.Transparent,
+                                0.82f to Color.Black,
                                 1f to Color.Black,
                             ),
                             blendMode = BlendMode.DstIn,
@@ -1819,8 +1357,8 @@ internal fun ShelfCard(
                         0f to Color.White.copy(alpha = 0.08f),
                         0.20f to Color.Transparent,
                         0.44f to Color.Transparent,
-                        0.72f to Color.Black.copy(alpha = 0.38f),
-                        1f to Color.Black.copy(alpha = 0.74f),
+                        0.72f to Color(0xFF080E1B).copy(alpha = .46f),
+                        1f to Color(0xFF080E1B).copy(alpha = .74f),
                     ),
                 ),
         )

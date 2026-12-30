@@ -5,11 +5,9 @@ import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableDefaults
@@ -34,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -63,7 +60,6 @@ import com.music.wavr.ui.components.PullToRefresh
 import com.music.wavr.ui.components.SHELF_CARD_WIDTH
 import com.music.wavr.ui.components.libraryGrid
 import com.music.wavr.ui.components.librarySkeleton
-import com.music.wavr.ui.components.WavrChampagne
 import com.music.wavr.ui.components.wavrGlass
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -250,7 +246,7 @@ fun LibraryScreen(
 data class LibraryLink(val item: ShelfItem, val icon: ImageVector, val logo: DrawableResource? = null)
 
 /**
- * The folders as a plain list — icon, name, chevron, hairlines between — the
+ * The folders as a single curved group with a chevron on each row, the
  * way a music app's library has always opened, rather than as cards that all
  * look alike because none of them has artwork.
  */
@@ -263,7 +259,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
             .wavrGlass(RoundedCornerShape(24.dp))
             .padding(vertical = 6.dp),
     ) {
-        links.forEachIndexed { index, link ->
+        links.forEach { link ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -279,8 +275,8 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .border(1.dp, WavrChampagne.copy(alpha = 0.25f), CircleShape),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = .10f))
+                            .border(.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -295,14 +291,14 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.07f))
-                            .border(1.dp, WavrChampagne.copy(alpha = 0.25f), CircleShape),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = .10f))
+                            .border(.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = link.icon,
                             contentDescription = null,
-                            tint = WavrChampagne,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(LINK_ICON_SIZE),
                         )
                     }
@@ -323,13 +319,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                     modifier = Modifier.size(20.dp),
                 )
             }
-            if (index < links.lastIndex) {
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = PAGE_GUTTER + 18.dp + 40.dp + LINK_ICON_GAP),
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
+
         }
     }
 }

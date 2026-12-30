@@ -12,8 +12,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
@@ -37,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Apps
@@ -146,11 +143,15 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.shadow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.SingletonImageLoader
 import com.music.wavr.ui.components.PillSegmentedControl
 import com.music.wavr.ui.components.isGlassSupported
+import com.music.wavr.ui.components.LocalAppBackdrop
+import com.music.wavr.ui.components.liquidGlass
+import com.music.wavr.ui.components.backdrop.backdrops.rememberLayerBackdrop
+import com.music.wavr.ui.components.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.draw.drawBehind
 import com.music.wavr.ui.components.languageDisplayNameRes
 import com.music.wavr.ui.components.MessageState
 import com.music.wavr.ui.components.SearchField
@@ -482,33 +483,32 @@ fun SettingsScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color(0xFF142131).copy(alpha = 0.72f),
-                        0.32f to MaterialTheme.colorScheme.background,
-                        1f to MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            ),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            Color(0xFFC9D6E2).copy(alpha = 0.12f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(180f, 140f),
-                        radius = 720f,
-                    ),
-                ),
-        )
+    // The frost samples only the colour layer. Sampling the whole Settings
+    // tree would feed the card's own labels back into its blur on scroll.
+    val settingsLayer = rememberLayerBackdrop()
+    val frost = liquidGlassSupported && liquidGlass && !reduceDynamicBlur
+    val base = MaterialTheme.colorScheme.background
+    val light = base.red > .5f
+    Box(modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize()
+            .then(if (frost) Modifier.layerBackdrop(settingsLayer) else Modifier)
+            .background(base)
+            .drawBehind {
+                val sky = if (light) Color(0xFF94BDE9) else Color(0xFF395D87)
+                val iris = if (light) Color(0xFFD3BCF0) else Color(0xFF59467A)
+                val sea = if (light) Color(0xFF9DDDDC) else Color(0xFF1D696E)
+                fun halo(x: Float, y: Float, color: Color, strength: Float) {
+                    drawRect(Brush.radialGradient(
+                        listOf(color.copy(alpha = strength), color.copy(alpha = 0f)),
+                        center = Offset(x * size.width, y * size.height),
+                        radius = size.minDimension * .92f,
+                    ))
+                }
+                halo(.08f, .04f, sky, .40f)
+                halo(1.05f, .48f, iris, .26f)
+                halo(.12f, .94f, sea, .25f)
+            })
+    CompositionLocalProvider(LocalAppBackdrop provides settingsLayer, LocalSettingsFrost provides frost) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -2377,6 +2377,8 @@ fun SettingsScreen(
     }
     }
 
+    }
+
     // Everything in the Cached songs folder goes with it, so say so first.
     if (confirmClearSongCache) {
         AlertDialog(
@@ -2864,6 +2866,7 @@ private fun bitPerfectSubtitle(mode: BitPerfectMode, status: BitPerfectOutput.St
 // ---- Building blocks --------------------------------------------------------
 
 internal val GroupShape = RoundedCornerShape(26.dp)
+private val LocalSettingsFrost = staticCompositionLocalOf { false }
 internal val GROUP_INSET = 16.dp
 internal val ROW_INSET = 16.dp
 internal val ICON_SIZE = 22.dp
@@ -3030,75 +3033,27 @@ internal fun SettingsGroup(
     } else {
         Spacer(Modifier.height(topSpacing))
     }
-    val isDarkGroup = MaterialTheme.colorScheme.background.red < 0.5f &&
-        MaterialTheme.colorScheme.background.green < 0.5f &&
-        MaterialTheme.colorScheme.background.blue < 0.5f
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = GROUP_INSET)
-            .shadow(
-                elevation = if (isDarkGroup) 16.dp else 10.dp,
-                shape = GroupShape,
-                clip = false,
-                ambientColor = Color.Black.copy(alpha = if (isDarkGroup) 0.45f else 0.12f),
-                spotColor = Color(0xFF8FA5B8).copy(alpha = if (isDarkGroup) 0.18f else 0.16f),
-            ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(GroupShape)
-                .background(
-                    if (isDarkGroup) {
-                        Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0f to Color.White.copy(alpha = 0.16f),
-                                0.45f to Color(0xFF141E2B).copy(alpha = 0.68f),
-                                1f to Color(0xFF0A1018).copy(alpha = 0.78f),
-                            ),
-                        )
-                    } else {
-                        Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0f to Color.White.copy(alpha = 0.90f),
-                                0.55f to Color(0xFFF3F7FB).copy(alpha = 0.84f),
-                                1f to Color(0xFFE8EFF7).copy(alpha = 0.86f),
-                            ),
-                        )
-                    },
-                ),
-        ) {
-            content()
-        }
-        // Fine directional specular glass rim matching Home & Album surfaces.
-        Box(
-            Modifier
-                .matchParentSize()
-                .clip(GroupShape)
-                .border(
-                    0.9.dp,
-                    if (isDarkGroup) {
-                        Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0f to Color.White.copy(alpha = 0.48f),
-                                0.42f to Color(0xFFC9D6E2).copy(alpha = 0.22f),
-                                1f to Color.White.copy(alpha = 0.08f),
-                            ),
-                        )
-                    } else {
-                        Brush.linearGradient(
-                            colorStops = arrayOf(
-                                0f to Color.White,
-                                0.55f to Color(0xFF8CA2B8).copy(alpha = 0.24f),
-                                1f to Color.Black.copy(alpha = 0.06f),
-                            ),
-                        )
-                    },
-                    GroupShape,
-                ),
-        )
-    }
+    val dark = MaterialTheme.colorScheme.background.red < .5f
+    val frost = LocalSettingsFrost.current
+    val tint = if (dark) Color(0xFF101927) else Color(0xFFF7FAFF)
+    val glass = if (frost) Modifier.liquidGlass(GroupShape, tint.copy(alpha = if (dark) .36f else .26f))
+        else Modifier.background(tint.copy(alpha = .70f), GroupShape)
+    val rim = Brush.linearGradient(listOf(
+        Color.White.copy(alpha = if (dark) .37f else .95f),
+        Color.White.copy(alpha = .07f),
+        Color.White.copy(alpha = if (dark) .17f else .52f),
+    ))
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = GROUP_INSET)
+            .clip(GroupShape).then(glass)
+            .background(Brush.linearGradient(listOf(
+                Color.White.copy(alpha = if (dark) .115f else .49f),
+                tint.copy(alpha = if (dark) .24f else .08f),
+                Color.White.copy(alpha = if (dark) .04f else .22f),
+            )))
+            .border(.8.dp, rim, GroupShape)
+            .padding(vertical = 4.dp),
+    ) { content() }
     if (footer != null) {
         Text(
             text = footer,
@@ -3115,14 +3070,11 @@ internal fun SettingsGroup(
 
 @Composable
 internal fun RowDivider() {
-    val isDarkDiv = MaterialTheme.colorScheme.background.red < 0.5f &&
-        MaterialTheme.colorScheme.background.green < 0.5f &&
-        MaterialTheme.colorScheme.background.blue < 0.5f
-    HorizontalDivider(
-        modifier = Modifier.padding(start = TEXT_INSET),
-        thickness = 0.5.dp,
-        color = if (isDarkDiv) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
-    )
+    Spacer(Modifier.fillMaxWidth().padding(start = TEXT_INSET, end = 22.dp).height(1.dp)
+        .background(Brush.horizontalGradient(listOf(
+            MaterialTheme.colorScheme.onSurface.copy(alpha = .075f),
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0f),
+        ))))
 }
 
 /**
@@ -3191,7 +3143,7 @@ internal fun SettingsRow(
             val isDarkIcon = MaterialTheme.colorScheme.background.red < 0.5f &&
                 MaterialTheme.colorScheme.background.green < 0.5f &&
                 MaterialTheme.colorScheme.background.blue < 0.5f
-            val iconTint = if (isDarkIcon) Color(0xFFF2F7FC) else Color(0xFF1A2A3B)
+            val iconTint = if (isDarkIcon) Color(0xFFDBEBFF) else Color(0xFF204775)
             Box(
                 modifier = Modifier
                     .size(ICON_TILE)
@@ -3370,7 +3322,7 @@ internal fun Badge(text: String) {
     Text(
         text = text.uppercase(Locale.ROOT),
         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-        color = Color(0xFFEAF3FC),
+        color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(
@@ -3610,14 +3562,17 @@ private fun SettingsChoiceKind.playerThemeOrNull(): PlayerTheme? = when (this) {
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
 @Composable
 private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
-    SettingsGroup {
-        SettingsCategory.entries.forEachIndexed { index, category ->
-            if (index > 0) RowDivider()
-            SettingsRow(
-                icon = category.icon,
-                title = stringResource(category.title),
-                onClick = { onOpen(category) },
-            )
+    // Keep every destination once, in the existing navigation order.
+    SettingsCategory.entries.chunked(4).forEach { group ->
+        SettingsGroup(topSpacing = 16.dp) {
+            group.forEachIndexed { index, category ->
+                if (index > 0) RowDivider()
+                SettingsRow(
+                    icon = category.icon,
+                    title = stringResource(category.title),
+                    onClick = { onOpen(category) },
+                )
+            }
         }
     }
 }
