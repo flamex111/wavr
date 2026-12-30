@@ -1,5 +1,7 @@
 package com.music.wavr.ui.screens
 
+import coil3.compose.AsyncImage
+
 import com.music.wavr.ui.player.DotHeading
 import com.music.wavr.ui.player.rememberDotMatrixTheme
 
