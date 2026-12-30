@@ -41,7 +41,7 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
         ModalBottomSheet(
             onDismissRequest = { sharing = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             ReplayYearShareSheet(year = year, slide = slide, onDismiss = { sharing = null })
         }

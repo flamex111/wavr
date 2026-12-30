@@ -226,6 +226,26 @@ fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
 }
 
 /**
+ * The page ground every screen sits on: reference-style album-colour wash
+ * fading into the theme ground, never flat stock Material. Screens with
+ * their own artwork palette pass [wash]; the rest get the ice-silver wash.
+ */
+@Composable
+fun Modifier.wavrPageBackground(wash: Color? = null): Modifier {
+    val scheme = MaterialTheme.colorScheme
+    val top = wash ?: scheme.surfaceVariant
+    return this.background(
+        Brush.verticalGradient(
+            listOf(
+                top.copy(alpha = 0.55f),
+                scheme.background,
+                scheme.background,
+            ),
+        ),
+    )
+}
+
+/**
  * A track's thumbnail box at [height]: square for a song, 16:9 at the same
  * height for a music video — its picture's own shape, as YouTube Music lists
  * one, rather than a still cropped into a square — unless the listener asked

@@ -58,8 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val ExtrasObsidian = Color(0xFF09090B)
-private val ExtrasChampagne = Color(0xFFD8C3A5)
+private val ExtrasObsidian = Color(0xFF0B1118)
+private val ExtrasChampagne = Color(0xFFC9D6E2)
 
 @Composable
 private fun ExtrasDialog(title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {

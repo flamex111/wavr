@@ -52,8 +52,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 
-private val Obsidian = Color(0xFF09090B)
-private val Champagne = Color(0xFFD8C3A5)
+private val Obsidian = Color(0xFF0B1118)
+private val Champagne = Color(0xFFC9D6E2)
 
 /**
  * Playlist transfer: bring a playlist in from Spotify, Apple Music, an

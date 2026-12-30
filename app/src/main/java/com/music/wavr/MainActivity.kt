@@ -186,6 +186,7 @@ import com.music.wavr.ui.AddonBlockedAlert
 import com.music.wavr.data.settings.LibrarySort
 import com.music.wavr.data.settings.ThemeMode
 import com.music.wavr.ui.components.AccountProfileSelector
+import com.music.wavr.ui.components.wavrPageBackground
 import com.music.wavr.ui.components.DacVolumeHud
 import com.music.wavr.ui.components.DacVolumeKeys
 import com.music.wavr.ui.components.LocalPlayingBarsMotion
@@ -560,7 +561,7 @@ class MainActivity : AppCompatActivity() {
                 // longer exists and a page squeezed to a sliver to pay for it.
                 // A measured constraint cannot be stale — it is the very width
                 // the split is about to be laid out in.
-                BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                BoxWithConstraints(Modifier.fillMaxSize().wavrPageBackground()) {
                     WavrApp(
                         darkTheme = darkTheme,
                         windowWidth = maxWidth,
@@ -6133,7 +6134,7 @@ private fun WavrApp(
                     // buttons below the fold — a sheet whose only two controls
                     // need a drag to reach.
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     ReplayShareSheet(
                         summary = summary,
@@ -6634,7 +6635,7 @@ private fun WavrApp(
             browseActions?.takeIf { browseRenameInSheet }?.let { target ->
                 ModalBottomSheet(
                     onDismissRequest = { browseActions = null },
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     browseMenuBody(target)
                 }
@@ -7320,8 +7321,8 @@ private fun WavrApp(
                 }
             }
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(topEnd = 34.dp, bottomEnd = 34.dp),
                 modifier = Modifier
                     .fillMaxHeight()
                     .widthIn(max = 320.dp)

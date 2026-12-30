@@ -173,7 +173,7 @@ private fun ToolPill(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val gold = Color(0xFFD4AF37)
+    val gold = Color(0xFFC9D6E2)
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -329,7 +329,7 @@ fun PlaylistEditRow(
                     .size(24.dp)
                     .clip(CircleShape)
                     .background(
-                        if (selected) Color(0xFFD4AF37) else Color.Transparent,
+                        if (selected) Color(0xFFC9D6E2) else Color.Transparent,
                     )
                     .border(1.dp, palette.divider, CircleShape),
                 contentAlignment = Alignment.Center,
@@ -458,7 +458,7 @@ private fun SortOption(label: String, selected: Boolean, onClick: () -> Unit) {
             Icon(
                 Icons.Rounded.Check,
                 contentDescription = null,
-                tint = Color(0xFFD4AF37),
+                tint = Color(0xFFC9D6E2),
                 modifier = Modifier.size(20.dp),
             )
         }

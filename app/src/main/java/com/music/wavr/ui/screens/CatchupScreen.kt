@@ -77,7 +77,7 @@ fun CatchupScreen(
     val leaveAds by AppSettings.catchupLeaveAds.collectAsStateWithLifecycle()
     val mirrorState by SpotifyPlayMirror.state.collectAsStateWithLifecycle()
     val catchupState by SpotifyCatchup.state.collectAsStateWithLifecycle()
-    val gold = Color(0xFFD4AF37)
+    val gold = Color(0xFFC9D6E2)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
