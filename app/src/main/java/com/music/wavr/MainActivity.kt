@@ -4279,6 +4279,22 @@ private fun WavrApp(
                                 } else {
                                     null
                                 },
+                                onDownloadRelease = if (page.type == BrowseType.ALBUM && !page.browseId.startsWith("local:")) {
+                                    { songs ->
+                                        startDownload(
+                                            songs,
+                                            DownloadTarget(
+                                                id = page.browseId,
+                                                title = page.title,
+                                                subtitle = page.subtitle,
+                                                thumbnailUrl = page.thumbnailUrl,
+                                                playlist = false,
+                                            ),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                                 // Same rule for the artist page's subscribe circle:
                                 // a channel subscription is the account's, so a
                                 // guest is never shown the button.

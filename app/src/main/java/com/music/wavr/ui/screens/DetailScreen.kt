@@ -340,6 +340,8 @@ fun DetailScreen(
      * wouldn't just be refused.
      */
     onToggleLibrary: (() -> Unit)? = null,
+    /** Downloads every track on this album; null hides the album header's download circle. */
+    onDownloadRelease: ((List<Song>) -> Unit)? = null,
     /**
      * Subscribes to this artist's channel, or unsubscribes —
      * [DetailPage.subscription] says which way round. The artist page's answer
@@ -651,7 +653,7 @@ fun DetailScreen(
                 // the narrow one it was written for.
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.66f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
-                val fullBleedSleeve = fullBleedArtwork && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
+                val fullBleedSleeve = (fullBleedArtwork || page.type == BrowseType.ALBUM) && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
                 val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2).columns
@@ -699,7 +701,8 @@ fun DetailScreen(
                         // A folder's credit says where its tracks live, not who made them.
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
-                        onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                        onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } }
+                            ?: onDownloadRelease?.let { download -> { download(displaySongs) } },
                     )
                 }
             }
@@ -1196,6 +1199,7 @@ private fun ReleaseHeader(
     // the first one speaks for the whole page, the same source the rows'
     // own long-press "Open artist" already reads from.
     val artist = songs.firstOrNull()
+    val isAlbum = page.type == BrowseType.ALBUM
     var artFailed by remember(page.thumbnailUrl) { mutableStateOf(false) }
     // A placeholder is a sleeve or it is nothing, as on the player: blown out
     // to the page's width it would only tint the top of the screen.
@@ -1206,7 +1210,7 @@ private fun ReleaseHeader(
             .fillMaxWidth()
             // Clear of the floating bar, which only a full-bleed sleeve runs under.
             .padding(top = if (bleed) 0.dp else topBarContentPadding(), bottom = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = if (isAlbum) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         if (bleed) {
             Box(
@@ -1321,7 +1325,7 @@ private fun ReleaseHeader(
             }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(if (isAlbum) 4.dp else 20.dp))
         Text(
             text = titleOverride ?: page.title,
             style = MaterialTheme.typography.headlineLarge.copy(
@@ -1329,7 +1333,7 @@ private fun ReleaseHeader(
                 letterSpacing = (-0.5).sp,
             ),
             color = palette.onBackground,
-            textAlign = TextAlign.Center,
+            textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = HEADER_GUTTER),
@@ -1342,8 +1346,8 @@ private fun ReleaseHeader(
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 19.sp,
                 ),
-                color = palette.accent,
-                textAlign = TextAlign.Center,
+                color = if (isAlbum) palette.onBackground else palette.accent,
+                textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
@@ -1365,7 +1369,7 @@ private fun ReleaseHeader(
                 text = meta,
                 style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
                 color = palette.onBackgroundVariant,
-                textAlign = TextAlign.Center,
+                textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = HEADER_GUTTER),
@@ -1385,6 +1389,45 @@ private fun ReleaseHeader(
                 horizontalArrangement = Arrangement.spacedBy(RELEASE_ACTION_GAP),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (isAlbum) {
+                    // Apple Music album row: star (library) + download on the
+                    // left, shuffle + big white play on the right.
+                    CircleIconButton(
+                        icon = if (library?.saved == true) WavrIcons.StarFilled else WavrIcons.Star,
+                        contentDescription = if (library?.saved == true) {
+                            stringResource(R.string.remove_from_library)
+                        } else {
+                            stringResource(R.string.add_to_library)
+                        },
+                        onClick = { onToggleLibrary?.invoke() },
+                        haptic = if (library?.saved == true) Haptic.ToggleOff else Haptic.ToggleOn,
+                        size = RELEASE_SIDE_BUTTON,
+                        enabled = library != null,
+                    )
+                    onDownloadAll?.let {
+                        CircleIconButton(
+                            icon = Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.download_all),
+                            onClick = it,
+                            size = RELEASE_SIDE_BUTTON,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    CircleIconButton(
+                        icon = WavrIcons.Shuffle,
+                        contentDescription = stringResource(R.string.shuffle),
+                        onClick = onShuffle,
+                        haptic = Haptic.Resume,
+                        size = RELEASE_SIDE_BUTTON,
+                    )
+                    PlayCircle(
+                        onClick = onPlay,
+                        size = ARTIST_PLAY_BUTTON,
+                        iconScale = ARTIST_PLAY_ICON_SCALE,
+                        containerColor = Color.White,
+                    )
+                    return@Row
+                }
                 if (page.browseId.startsWith("local:")) {
                     // Already on this device — a folder, a download, a local
                     // playlist — so there is no library to add it to, and a
