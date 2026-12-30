@@ -37,7 +37,8 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -876,8 +877,8 @@ private fun SongRowContent(
             ) {
                 Icon(
                     when {
-                        albumStyle && liked -> Icons.Rounded.CheckCircle
-                        albumStyle -> Icons.Rounded.RadioButtonUnchecked
+                        albumStyle && liked -> Icons.Rounded.Star
+                        albumStyle -> Icons.Rounded.StarBorder
                         liked -> Icons.Rounded.Favorite
                         else -> Icons.Rounded.FavoriteBorder
                     },
@@ -886,6 +887,7 @@ private fun SongRowContent(
                     ),
                     tint = when {
                         albumStyle && liked -> activeTint
+                        albumStyle -> activeTint.copy(alpha = 0.85f)
                         liked -> MaterialTheme.colorScheme.primary
                         else -> subtitleColor
                     },

@@ -150,143 +150,132 @@ fun GlassNavBar(
     // The theme's own glass tint, as the liquid top bar has it — no white wash.
     // Keep this on one line exactly as written: the CI Velora round-nav
     // patch anchors on this line and inserts the round glass bar after it.
+    val orbShape = remember { RoundedCornerShape(percent = 50) }
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
+    val accent = if (song != null) navPalette.accent else Color(0xFFE8F1F8)
 
-    FloatingTabBar(
-        selectedTabKey = selectedIndex,
-        scrollConnection = scrollConnection,
+    Column(
         modifier = modifier
             .windowInsetsPadding(floatingBarInsets)
             .padding(horizontal = NAV_BAR_GUTTER)
-            .padding(bottom = NAV_BAR_LIFT)
+            .padding(bottom = 10.dp)
             .fillMaxWidth(),
-        tabBarContentModifier = glassSurface,
-        inlineAccessory = song?.let { current ->
-            { accessoryModifier, _ ->
-                GlassNowPlaying(
-                    song = current,
-                    isInline = true,
-                    isPlaying = isPlaying,
-                    isLoading = isLoading,
-                    animationsActive = animationsActive,
-                    contentColor = contentColor,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onExpand = onExpand,
-                    controlsLocked = controlsLocked,
-                    onBlockedControl = onBlockedControl,
-                    dock = dock,
-                    pull = pull,
-                    modifier = accessoryModifier.then(glassSurface()),
-                    autoMixArtwork = autoMixArtwork,
-                )
-            }
-        },
-        expandedAccessory = song?.let { current ->
-            { accessoryModifier, _ ->
-                GlassNowPlaying(
-                    song = current,
-                    isInline = false,
-                    isPlaying = isPlaying,
-                    isLoading = isLoading,
-                    animationsActive = animationsActive,
-                    contentColor = contentColor,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                    onPrevious = onPrevious,
-                    onExpand = onExpand,
-                    controlsLocked = controlsLocked,
-                    onBlockedControl = onBlockedControl,
-                    dock = dock,
-                    pull = pull,
-                    modifier = accessoryModifier.fillMaxWidth().then(glassSurface()),
-                    autoMixArtwork = autoMixArtwork,
-                )
-            }
-        },
-        // Transparent: the glass surface underneath is the background, and a
-        // colour over it would be the thing you saw instead of the backdrop.
-        colors = FloatingTabBarDefaults.colors(
-            backgroundColor = Color.Transparent,
-            accessoryBackgroundColor = Color.Transparent,
-            indicatorColor = if (song != null) navPalette.accent.copy(alpha = 0.28f) else glassIndicatorColor(),
-        ),
-        // Flat, because the glass is not. Every surface here already draws its
-        // own [Shadow.Default] as part of the backdrop pass, and the library's
-        // Modifier.shadow on top of that is a second offscreen layer and a
-        // second shadow render for each of them — three at rest, six mid-fold,
-        // paying twice for a shadow you can only see once.
-        elevations = FloatingTabBarDefaults.elevations(
-            inlineElevation = 0.dp,
-            expandedElevation = 0.dp,
-        ),
-        // Expanded, this is meant to be the plain [FloatingBottomBar] with a
-        // different material — same outer width, same pill inset, same tab
-        // padding, same glyph — so the two bars measure identically and the
-        // toggle changes the surface rather than the layout. The horizontal tab
-        // padding is gone with it: the tabs divide the pill by weight now, the
-        // way the plain bar's do, so a per-tab horizontal padding would only
-        // inset the ripple.
-        sizes = FloatingTabBarDefaults.sizes(
-            tabBarContentPadding = PaddingValues(PILL_INSET),
-            tabExpandedContentPadding = PaddingValues(vertical = TAB_VERTICAL_PADDING),
-            // Collapsed, Apple's row is narrower and more spaced: 48pt circles
-            // 28pt in from the screen's sides, 14pt apart, centred on the line
-            // the expanded bar's middle runs along.
-            inlineComponentSpacing = INLINE_SPACING,
-            inlineBarPadding = PaddingValues(
-                start = INLINE_GUTTER - NAV_BAR_GUTTER,
-                end = INLINE_GUTTER - NAV_BAR_GUTTER,
-                bottom = INLINE_LIFT,
-            ),
-        ),
-        // Held too: this is declared `Any?`, so a fresh list every pass is a
-        // changed argument by identity and defeats skipping on its own.
-        contentKey = remember(selectedIndex, tabs, contentColor) {
-            listOf(selectedIndex, tabs, contentColor)
-        },
-        // Expanded, Search shares the tab pill; collapsed, it is the circle at
-        // the end of the row.
-        mergeStandaloneWhenExpanded = true,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        tabs.forEachIndexed { index, tab ->
-            val isSelected = index == selectedIndex
-            val tint = if (isSelected) selectedColor else unselectedColor
-            val onClick = {
-                if (isSelected) {
-                    onActiveTabTap()
-                } else {
-                    haptics.play(Haptic.Select)
+        if (song != null) {
+            GlassNowPlaying(
+                song = song,
+                isInline = false,
+                isPlaying = isPlaying,
+                isLoading = isLoading,
+                animationsActive = animationsActive,
+                contentColor = contentColor,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onExpand = onExpand,
+                controlsLocked = controlsLocked,
+                onBlockedControl = onBlockedControl,
+                dock = dock,
+                pull = pull,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(glassSurface()),
+                autoMixArtwork = autoMixArtwork,
+            )
+            Spacer(Modifier.size(10.dp))
+        }
+        // Bespoke Wavr floating dock: individual sculpted liquid-glass orbs
+        // centered beneath the mini player — clean icon-only aesthetic with
+        // luminous active glow ring and subtle indicator pill.
+        androidx.compose.foundation.layout.Row(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 2.dp),
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = index == selectedIndex
+                val orbScale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.08f else 1f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                    label = "wavrOrbScale",
+                )
+                val tint = if (isSelected) accent else contentColor.copy(alpha = 0.70f)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(50.dp)
+                        .graphicsLayer {
+                            scaleX = orbScale
+                            scaleY = orbScale
+                        }
+                        .then(Modifier.liquidGlass(shape = orbShape))
+                        .background(
+                            brush = if (isSelected) {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        accent.copy(alpha = 0.28f),
+                                        navPalette.wash.copy(alpha = 0.34f),
+                                        Color.White.copy(alpha = 0.08f),
+                                    ),
+                                )
+                            } else {
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color(0xFF0A1018).copy(alpha = 0.36f),
+                                    ),
+                                )
+                            },
+                            shape = orbShape,
+                        )
+                        .border(
+                            width = if (isSelected) 1.15.dp else 0.8.dp,
+                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                                if (isSelected) {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.72f),
+                                        accent.copy(alpha = 0.70f),
+                                        Color.White.copy(alpha = 0.18f),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color.White.copy(alpha = 0.38f),
+                                        Color.White.copy(alpha = 0.08f),
+                                    )
+                                },
+                            ),
+                            shape = orbShape,
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            if (isSelected) {
+                                onActiveTabTap()
+                            } else {
+                                haptics.play(Haptic.Select)
+                            }
+                            currentOnTabSelected(index)
+                        },
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 5.dp)
+                                .size(width = 10.dp, height = 2.5.dp)
+                                .clip(orbShape)
+                                .background(accent),
+                        )
+                    }
                 }
-                currentOnTabSelected(index)
-            }
-            val icon = @Composable {
-                Icon(
-                    imageVector = tab.icon,
-                    contentDescription = tab.label,
-                    tint = tint,
-                    modifier = Modifier.size(TAB_ICON_SIZE),
-                )
-            }
-            val title = @Composable {
-                Text(
-                    text = tab.label,
-                    style = tabLabelStyle(),
-                    color = tint,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    // The library's Tab stacks the glyph and the label
-                    // with nothing between them; the plain bar spaces
-                    // them, and this is where that gap goes.
-                    modifier = Modifier.padding(top = TAB_ICON_LABEL_GAP),
-                )
-            }
-            if (index == standaloneIndex) {
-                // Titled for the expanded bar, where it is the pill's last tab.
-                standaloneTab(key = index, icon = icon, onClick = onClick, title = title)
-            } else {
-                tab(key = index, icon = icon, title = title, onClick = onClick)
             }
         }
     }

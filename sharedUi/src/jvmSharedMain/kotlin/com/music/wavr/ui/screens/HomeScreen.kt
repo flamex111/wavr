@@ -49,7 +49,12 @@ import com.music.wavr.ui.components.wavrGlass
 import com.music.wavr.ui.components.wavrGlassPill
 import com.music.wavr.ui.theme.rememberArtworkPalette
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -738,8 +743,8 @@ private fun HomeHeroCarousel(
     ) {
         HorizontalPager(
             state = pagerState,
-            contentPadding = PaddingValues(horizontal = if (items.size > 1) 42.dp else PAGE_GUTTER),
-            pageSpacing = 14.dp,
+            contentPadding = PaddingValues(horizontal = if (items.size > 1) 48.dp else PAGE_GUTTER),
+            pageSpacing = 12.dp,
             beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxWidth(),
         ) { page ->
@@ -747,8 +752,8 @@ private fun HomeHeroCarousel(
             val pageOffset = (
                 (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
             ).absoluteValue.coerceIn(0f, 1f)
-            val cardScale = lerp(1f, 0.89f, pageOffset)
-            val cardAlpha = lerp(1f, 0.72f, pageOffset)
+            val cardScale = lerp(1f, 0.84f, pageOffset)
+            val cardAlpha = lerp(1f, 0.88f, pageOffset)
             HomeHeroCard(
                 shelfTitle = shelfTitle,
                 item = item,
@@ -803,27 +808,28 @@ private fun HomeHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
-    val shape = RoundedCornerShape(32.dp)
+    val shape = RoundedCornerShape(34.dp)
+    val subtitle = localizeCardSubtitle(item.subtitle)
     Box(
         modifier = modifier
-            .aspectRatio(HERO_ASPECT)
-            .heightIn(max = 430.dp)
+            .aspectRatio(0.84f)
+            .heightIn(max = 420.dp)
             .shadow(
                 elevation = if (focused) 28.dp else 10.dp,
                 shape = shape,
                 clip = false,
-                ambientColor = palette.accent.copy(alpha = 0.42f),
-                spotColor = palette.accent.copy(alpha = 0.48f),
+                ambientColor = palette.wash.copy(alpha = 0.50f),
+                spotColor = palette.accent.copy(alpha = 0.45f),
             )
             .clip(shape)
             .background(palette.wash)
             .border(
-                width = 1.dp,
+                width = 0.9.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.56f),
-                        palette.accent.copy(alpha = 0.42f),
-                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.48f),
+                        palette.accent.copy(alpha = 0.26f),
+                        Color.White.copy(alpha = 0.14f),
                     ),
                 ),
                 shape = shape,
@@ -831,129 +837,124 @@ private fun HomeHeroCard(
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
+        // Sharp full-bleed cover art
         DotArtworkImage(
             model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        // Smooth optical vignette + refractive frosted foot carrying caption & glass pills.
+        // Soft blurred copy masked smoothly over the bottom half — exact match to reference card.
+        DotArtworkImage(
+            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.38f to Color.Transparent,
+                            0.68f to Color.Black,
+                            1f to Color.Black,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                .blur(20.dp, BlurredEdgeTreatment.Rectangle),
+        )
+        // Subtle luminous dark-warm glass tint so white text pops crisply without any ugly box.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         colorStops = arrayOf(
-                            0f to Color.Black.copy(alpha = 0.16f),
-                            0.36f to Color.Transparent,
-                            0.62f to palette.wash.copy(alpha = 0.28f),
-                            0.84f to palette.background.copy(alpha = 0.78f),
-                            1f to palette.background.copy(alpha = 0.94f),
+                            0f to Color.Black.copy(alpha = 0.08f),
+                            0.44f to Color.Transparent,
+                            0.74f to palette.background.copy(alpha = 0.36f),
+                            1f to palette.background.copy(alpha = 0.68f),
                         ),
                     ),
                 ),
         )
-        // Top-left frosted badge with the metallic silver W mark.
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(14.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.Black.copy(alpha = 0.34f),
-                        ),
-                    ),
-                )
-                .border(
-                    0.8.dp,
-                    Brush.linearGradient(
-                        listOf(Color.White.copy(alpha = 0.48f), Color.White.copy(alpha = 0.12f)),
-                    ),
-                    CircleShape,
-                )
-                .padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WavrMark(Modifier.size(width = 20.dp, height = 14.dp))
-            Spacer(Modifier.width(7.dp))
-            Text(
-                text = localizeShelfTitle(shelfTitle).uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.7.sp,
-                ),
-                color = Color.White.copy(alpha = 0.94f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        // Bottom glass caption panel with translucent inner action pills.
+        // Floating text + 3 translucent liquid glass pills directly over the soft blurred photo.
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(14.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.14f),
-                            palette.background.copy(alpha = 0.46f),
-                        ),
-                    ),
-                )
-                .border(
-                    0.85.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.42f),
-                            palette.accent.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.10f),
-                        ),
-                    ),
-                    RoundedCornerShape(24.dp),
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.4).sp,
                 ),
                 color = Color.White,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = localizeCardSubtitle(item.subtitle)
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White.copy(alpha = 0.80f),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.86f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Text(
+                    text = if (item.videoId != null) "Single" else "Album",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.96f),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.85.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f)),
+                            ),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                )
                 Row(
                     modifier = Modifier
-                        .wavrGlassPill(
-                            shape = CircleShape,
-                            selected = true,
-                            accent = palette.accent,
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.26f), Color.White.copy(alpha = 0.12f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.85.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.66f), Color.White.copy(alpha = 0.18f)),
+                            ),
+                            CircleShape,
                         )
                         .clickable(onClick = onClick)
-                        .padding(horizontal = 15.dp, vertical = 8.dp),
+                        .padding(horizontal = 15.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (isCurrent && isPlaying) {
@@ -962,30 +963,34 @@ private fun HomeHeroCard(
                         Icon(
                             imageVector = WavrIcons.Play,
                             contentDescription = null,
-                            tint = Color(0xFF071019),
-                            modifier = Modifier.size(16.dp),
+                            tint = Color.White,
+                            modifier = Modifier.size(15.dp),
                         )
                     }
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = if (item.videoId != null) "Play" else "Open",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF071019),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
                     )
                 }
-                Text(
-                    text = if (item.videoId != null) "Featured" else "Release",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .wavrGlassPill(shape = CircleShape, accent = palette.accent)
-                        .padding(horizontal = 13.dp, vertical = 8.dp),
-                )
-                Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .wavrGlassPill(shape = CircleShape, accent = palette.accent)
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.85.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.16f)),
+                            ),
+                            CircleShape,
+                        )
                         .clickable(onClick = { onLongPress?.invoke() ?: onClick() }),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1002,8 +1007,8 @@ private fun HomeHeroCard(
 }
 
 /**
- * Home's heading: metallic silver W emblem paired cleanly with the cursive
- * wordmark and the Replay pill in a tight centered lockup.
+ * Home's heading: ONLY the exact metallic beveled silver W logo mark centered
+ * cleanly beside the Replay pill — no old cursive wordmark.
  */
 @Composable
 private fun HomeTitle(
@@ -1022,27 +1027,18 @@ private fun HomeTitle(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WavrMark(
                 modifier = Modifier
-                    .height(logoHeight * 1.45f)
+                    .height(logoHeight * 2.15f)
                     .aspectRatio(1.48f),
-            )
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier
-                    .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT),
             )
             if (replayYear != null) {
                 Spacer(Modifier.width(12.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.85f)
+                ReplayYearButton(replayYear, height = logoHeight * 0.90f)
             }
         }
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
@@ -1467,23 +1463,40 @@ internal fun NewShelfCard(
     // this tile with covers stands one height.
     Box(
         modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(20.dp))
+            .aspectRatio(0.86f)
+            .shadow(
+                elevation = 12.dp,
+                shape = RoundedCornerShape(26.dp),
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.42f),
+                spotColor = WavrIce.copy(alpha = 0.22f),
+            )
+            .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.14f),
-                        WavrIceDeep.copy(alpha = 0.35f),
+                        Color.White.copy(alpha = 0.16f),
+                        Color(0xFF141E2A).copy(alpha = 0.72f),
                     ),
                 ),
             )
-            .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(20.dp))
+            .border(
+                0.9.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.44f),
+                        WavrIce.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
+                RoundedCornerShape(26.dp),
+            )
             .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 44.dp),
+                .padding(bottom = 52.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (logo != null) {
@@ -1500,30 +1513,34 @@ internal fun NewShelfCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = WavrIceBright,
-                    modifier = Modifier.size(38.dp),
+                    modifier = Modifier.size(40.dp),
                 )
             }
         }
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 13.dp),
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.72f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
         }
@@ -1576,124 +1593,273 @@ internal fun ShelfCard(
     // under it. Playlist covers already print their own title, so a
     // caption floated over the foot doubled every word (Krishna,
     // 2026-12-30: overlapping text on Charts cards).
-    Column(
-        modifier = modifier
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
-    ) {
-        when (item.browseId) {
-            "local:downloads" -> {
-                val palette = remember { MeshPalette(listOf(Color(0xFF1E3C72), Color(0xFF2A5298))) }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(20.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    MeshGradientBackground(
-                        palette = palette,
-                        trackKey = "local:downloads",
-                        continuous = true,
-                        blurRadius = 24.dp,
-                    )
-                    Icon(
-                        imageVector = WavrIcons.Download,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
-            "local:all" -> ServiceCard(
-                colors = listOf(Color(0xFF134E5E), Color(0xFF71B280)),
-                trackKey = "local:all",
-                icon = Icons.Rounded.LibraryMusic,
-            )
-            "local:cache" -> ServiceCard(
-                colors = listOf(Color(0xFF42275A), Color(0xFF734B6D)),
-                trackKey = "local:cache",
-                icon = Icons.Rounded.Cached,
-            )
-            "local:webdav" -> ServiceCard(
-                colors = listOf(Color(0xFF3A1C71), Color(0xFFD76D77)),
-                trackKey = "local:webdav",
-                icon = Icons.Rounded.Folder,
-            )
-            "local:smb" -> ServiceCard(
-                colors = listOf(Color(0xFF0F2027), Color(0xFF2C5364)),
-                trackKey = "local:smb",
-                icon = Icons.Rounded.Storage,
-            )
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .shadow(
-                            elevation = if (isCurrent) 16.dp else 10.dp,
-                            shape = RoundedCornerShape(22.dp),
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.42f),
-                            spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.35f),
-                        )
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .border(
-                            width = 0.85.dp,
-                            brush = Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = if (isCurrent) 0.55f else 0.28f),
-                                    WavrIce.copy(alpha = 0.14f),
-                                    Color.White.copy(alpha = 0.06f),
-                                ),
-                            ),
-                            shape = RoundedCornerShape(22.dp),
-                        ),
-                ) {
-                    DotArtworkImage(
-                        model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
-                        contentDescription = null,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
-                }
-            }
-        }
+    val isLocalTile = item.browseId in setOf(
+        "local:downloads",
+        "local:all",
+        "local:cache",
+        "local:webdav",
+        "local:smb",
+    )
+    if (isLocalTile) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 2.dp, end = 2.dp, top = 10.dp),
+            modifier = modifier
+                .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+                .contextClick(onLongPress),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isPinned) {
-                    Icon(
-                        imageVector = WavrIcons.Pin,
-                        contentDescription = stringResource(Res.string.pinned),
-                        tint = WavrIceBright,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(4.dp))
+            when (item.browseId) {
+                "local:downloads" -> {
+                    val palette = remember { MeshPalette(listOf(Color(0xFF1E3C72), Color(0xFF2A5298))) }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(24.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MeshGradientBackground(
+                            palette = palette,
+                            trackKey = "local:downloads",
+                            continuous = true,
+                            blurRadius = 24.dp,
+                        )
+                        Icon(
+                            imageVector = WavrIcons.Download,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
                 }
+                "local:all" -> ServiceCard(
+                    colors = listOf(Color(0xFF134E5E), Color(0xFF71B280)),
+                    trackKey = "local:all",
+                    icon = Icons.Rounded.LibraryMusic,
+                )
+                "local:cache" -> ServiceCard(
+                    colors = listOf(Color(0xFF42275A), Color(0xFF734B6D)),
+                    trackKey = "local:cache",
+                    icon = Icons.Rounded.Cached,
+                )
+                "local:webdav" -> ServiceCard(
+                    colors = listOf(Color(0xFF3A1C71), Color(0xFFD76D77)),
+                    trackKey = "local:webdav",
+                    icon = Icons.Rounded.Folder,
+                )
+                else -> ServiceCard(
+                    colors = listOf(Color(0xFF0F2027), Color(0xFF2C5364)),
+                    trackKey = "local:smb",
+                    icon = Icons.Rounded.Storage,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 2.dp, end = 2.dp, top = 10.dp),
+            ) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                )
+                val displaySubtitle = localizeCardSubtitle(item.subtitle)
+                if (displaySubtitle.isNotBlank()) {
+                    Text(
+                        text = displaySubtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    val shape = remember { RoundedCornerShape(26.dp) }
+    val displaySubtitle = localizeCardSubtitle(item.subtitle)
+    val kindPill = when {
+        item.videoId != null -> "Single"
+        item.subtitle.contains("playlist", ignoreCase = true) -> "Playlist"
+        item.subtitle.contains("single", ignoreCase = true) -> "Single"
+        item.subtitle.contains("ep", ignoreCase = true) -> "EP"
+        item.subtitle.contains("artist", ignoreCase = true) -> "Artist"
+        else -> "Album"
+    }
+    // Layered rounded-squircle card matching the reference: crisp full-bleed
+    // cover fading into a blurred bottom half, floating centered white title &
+    // subtitle (no inner box), and compact translucent glass pills underneath.
+    Box(
+        modifier = modifier
+            .aspectRatio(0.86f)
+            .shadow(
+                elevation = if (isCurrent) 18.dp else 12.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.45f),
+                spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.38f),
+            )
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                width = if (isCurrent) 1.1.dp else 0.85.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isCurrent) 0.62f else 0.40f),
+                        WavrIce.copy(alpha = if (isCurrent) 0.32f else 0.16f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
+                shape = shape,
+            )
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .contextClick(onLongPress),
+    ) {
+        DotArtworkImage(
+            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        DotArtworkImage(
+            model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.36f to Color.Transparent,
+                            0.66f to Color.Black,
+                            1f to Color.Black,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                .blur(18.dp, BlurredEdgeTreatment.Rectangle),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.42f to Color.Transparent,
+                        0.70f to Color.Black.copy(alpha = 0.36f),
+                        1f to Color.Black.copy(alpha = 0.72f),
+                    ),
+                ),
+        )
+        if (isPinned) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.36f))
+                    .border(0.75.dp, Color.White.copy(alpha = 0.42f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = WavrIcons.Pin,
+                    contentDescription = stringResource(Res.string.pinned),
+                    tint = WavrIceBright,
+                    modifier = Modifier.size(13.dp),
                 )
             }
-            val displaySubtitle = localizeCardSubtitle(item.subtitle)
+        }
+        if (isCurrent && isPlaying) {
+            SearchPlayingBars(Modifier.align(Alignment.Center).padding(bottom = 44.dp))
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = Color.White,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             if (displaySubtitle.isNotBlank()) {
                 Text(
                     text = displaySubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.80f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
                 )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = kindPill,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.95f),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f)),
+                            ),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f)),
+                            ),
+                            CircleShape,
+                        )
+                        .clickable(onClick = { onLongPress?.invoke() ?: onClick() }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NorthEast,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
         }
     }

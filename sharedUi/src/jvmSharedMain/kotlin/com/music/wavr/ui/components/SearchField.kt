@@ -82,24 +82,20 @@ fun SearchField(
                     // A tall glass pill: top-lit wash and a champagne hairline,
                     // so the field reads as the page's one piece of chrome.
                     Modifier
-                        .height(58.dp)
-                        .wavrGlass(RoundedCornerShape(29.dp))
+                        .height(54.dp)
+                        .wavrGlass(RoundedCornerShape(27.dp))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch
             // target, so it's given the room by pulling the field's own start
             // padding in rather than by pushing the glyph and the text along.
-            .padding(start = 8.dp, end = 12.dp),
+            .padding(start = 10.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // The search button. It reads as one — a magnifier at the head of a
-        // text field is the search affordance on every platform — and now that
-        // pressing it is the only thing that runs a search, leaving it
-        // decorative would mean the keyboard's own key was the single way in.
         Icon(
             Icons.Rounded.Search,
             contentDescription = stringResource(Res.string.search),
-            tint = if (query.isNotBlank()) WavrChampagne else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (query.isNotBlank()) WavrIceBright else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
             modifier = Modifier
                 .size(34.dp)
                 .clip(CircleShape)

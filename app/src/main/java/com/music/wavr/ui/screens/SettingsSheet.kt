@@ -587,7 +587,7 @@ fun SettingsScreen(
                 val sourceSubtitle = stringResource(R.string.sources_subtitle)
                 row(sourceTitle, sourceSubtitle, "addon", "lossless") {
                     SettingsRow(
-                        icon = SfIcons.Extension,
+                        icon = SfIcons.GraphicEq,
                         title = sourceTitle,
                         subtitle = sourceSubtitle,
                         onClick = onSources,
@@ -601,20 +601,23 @@ fun SettingsScreen(
                         onClick = onExtensions,
                     )
                 }
-                // One line on purpose: it qualifies the row above rather than
-                // being a setting of its own, so it reads as part of Sources.
                 val directSourceTitle = stringResource(R.string.direct_source_stream)
-                // Drawn like the animated-cover cellular line: no icon, no divider.
-                row(directSourceTitle, "addon", "direct", "prefetch", "read-ahead", divided = false) {
-                    // Off for the length of a party: holding every fetch until a
-                    // track is about to play would leave this phone behind the
-                    // others at each sync — see [DirectSourceGate.isActive].
-                    SettingsSubRow(
+                row(directSourceTitle, "addon", "direct", "prefetch", "read-ahead") {
+                    SettingsRow(
+                        icon = SfIcons.Tune,
                         title = directSourceTitle,
-                        checked = directSourceStream && !party.inParty,
-                        onCheckedChange = AppSettings::setDirectSourceStream,
                         subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
                         enabled = !party.inParty,
+                        onClick = if (!party.inParty) {
+                            { AppSettings.setDirectSourceStream(!directSourceStream) }
+                        } else null,
+                        trailing = {
+                            IosSwitch(
+                                checked = directSourceStream && !party.inParty,
+                                onCheckedChange = AppSettings::setDirectSourceStream,
+                                enabled = !party.inParty,
+                            )
+                        },
                     )
                 }
                 val onWifiTitle = stringResource(R.string.on_wifi)

@@ -1,17 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Krishna's silver W (2026-12-30): sharp W, long right spike,
-         bright silver gradient with a soft glow copy behind it. -->
-    <group android:pivotX="54" android:pivotY="54" android:scaleX="1.06" android:scaleY="1.06">
-        <path android:pathData="M20,47 L49,40 L33,52 L40,80 L50,63 L56,50 L63,65 L92,30 L63,78 L56,63 L49,76 L38,55 Z"
-            android:fillColor="#33D7E3EE"/>
-        <path android:pathData="M20,47 L49,40 L33,52 L40,80 L50,63 L56,50 L63,65 L92,30 L63,78 L56,63 L49,76 L38,55 Z">
-            <aapt:attr name="android:fillColor">
-                <gradient android:startX="20" android:startY="30" android:endX="92" android:endY="80"
-                    android:startColor="#FFFFFFFF" android:centerColor="#FFE3EDF6" android:endColor="#FF93AEC2"/>
-            </aapt:attr>
-        </path>
-    </group>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/wavr_launcher_silver_mark" />
+</layer-list>

@@ -1,7 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="24" android:viewportHeight="24">
-    <!-- White sharp-W silhouette; keep notification/stat icons in step. -->
-    <path android:fillColor="#FFFFFFFF" android:pathData="M11.20,8.40 L7.86,11.30 L9.22,14.40 L11.62,9.40 L13.40,13.38 L20.80,5.60 L13.00,16.62 L11.58,13.40 L9.18,18.40 L5.74,10.70 Z"/>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/wavr_notif_w" />
+</layer-list>

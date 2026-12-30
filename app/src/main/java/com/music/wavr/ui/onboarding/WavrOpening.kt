@@ -86,9 +86,9 @@ private val OpeningSilver = Color(0xFFC9D6E2)
 
 // Timeline, milliseconds from the first frame. See NOTES.md for the mapping
 // back to the HTML's seconds.
-private const val OPENING_TOTAL_MS = 3_250L
-private const val OPENING_FADE_MS = 300L
-private const val REVEAL_START_MS = 1_150L
+private const val OPENING_TOTAL_MS = 1_100L
+private const val OPENING_FADE_MS = 220L
+private const val REVEAL_START_MS = 240L
 private const val REVEAL_MS = 1_400f
 private const val INK_LAG_MS = 350L
 

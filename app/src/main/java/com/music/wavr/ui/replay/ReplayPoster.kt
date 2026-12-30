@@ -701,12 +701,13 @@ private fun drawRuns(
  */
 internal fun drawLogo(canvas: Canvas, context: Context, right: Float, baseline: Float) {
     val logo = runCatching {
-        ResourcesCompat.getDrawable(context.resources, R.drawable.ic_logo, null)
+        ResourcesCompat.getDrawable(context.resources, R.drawable.wavr_mark_silver_android, null)
     }.getOrNull() ?: return
-    val left = right - LOGO_W
-    val top = baseline - LOGO_H
-    logo.setTint(0xE6FFFFFF.toInt())
-    logo.setBounds(left.toInt(), top.toInt(), (left + LOGO_W).toInt(), (top + LOGO_H).toInt())
+    val height = LOGO_H * 1.45f
+    val width = height * 1.48f
+    val left = right - width
+    val top = baseline - height + 4f
+    logo.setBounds(left.toInt(), top.toInt(), (left + width).toInt(), (top + height).toInt())
     logo.draw(canvas)
 }
 

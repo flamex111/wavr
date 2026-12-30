@@ -1,13 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FF0B1016" android:pathData="M54,4a50,50 0 1,0 0.001,0z"/>
-    <!-- Krishna's real Wavr logo: sharp silver W, long right spike. -->
-    <path android:pathData="M51.3,41.8 L39.9,51.6 L44.5,62.2 L52.7,45.2 L58.8,58.7 L83.9,32.2 L57.4,69.7 L52.6,58.8 L44.4,75.8 L32.7,49.6 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:startX="22" android:startY="32" android:endX="86" android:endY="78"
-                android:startColor="#FFFFFFFF" android:centerColor="#FFD7E3EE" android:endColor="#FF8FA6B8"/>
-        </aapt:attr>
-    </path>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/wavr_emblem_round" />
+</layer-list>

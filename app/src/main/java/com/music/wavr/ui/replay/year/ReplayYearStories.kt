@@ -443,11 +443,11 @@ private fun YearChrome(
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
-            Icon(
-                painter = painterResource(R.drawable.ic_logo),
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.wavr_mark_silver_android),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(width = 52.dp, height = 11.dp),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier = Modifier.size(width = 28.dp, height = 19.dp),
             )
         }
     }

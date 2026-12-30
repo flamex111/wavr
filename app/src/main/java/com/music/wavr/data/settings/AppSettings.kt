@@ -998,7 +998,7 @@ object AppSettings {
     val discordSpotifyCard = MutableStateFlow(true)
 
     /** Winter theme: falling snow and festive lights over the app. On by default for the season. */
-    val winterTheme = MutableStateFlow(true)
+    val winterTheme = MutableStateFlow(false)
 
     /**
      * Lyrics Romanizer extension: romanize every track's lyrics by itself,
@@ -1464,7 +1464,7 @@ object AppSettings {
         discordShowAudioQuality.value = prefs.getBoolean(KEY_DISCORD_SHOW_AUDIO_QUALITY, true)
         discordSmallLogoSpotify.value = prefs.getBoolean(KEY_DISCORD_SMALL_LOGO_SPOTIFY, false)
         discordSpotifyCard.value = prefs.getBoolean(KEY_DISCORD_SPOTIFY_CARD, true)
-        winterTheme.value = prefs.getBoolean(KEY_WINTER_THEME, true)
+        winterTheme.value = prefs.getBoolean(KEY_WINTER_THEME, false)
         lyricsRomanizer.value = prefs.getBoolean(KEY_LYRICS_ROMANIZER, false)
         neverPlayEnabled.value = prefs.getBoolean(KEY_NEVER_PLAY_ENABLED, true)
         com.music.wavr.data.extras.BlockedSongs.setEnabled(neverPlayEnabled.value)

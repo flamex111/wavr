@@ -82,9 +82,9 @@ fun IosSwitch(
     )
     val track by animateColorAsState(
         targetValue = when {
-            checked && dark -> Color(0xFF30D158)
-            checked -> Color(0xFF34C759)
-            else -> Color(0xFF8E8E93).copy(alpha = if (dark) 0.36f else 0.22f)
+            checked && dark -> Color(0xFFC9D6E2).copy(alpha = 0.72f)
+            checked -> Color(0xFF4A6076)
+            else -> Color.White.copy(alpha = if (dark) 0.14f else 0.20f)
         },
         label = "iosSwitchTrack",
     )

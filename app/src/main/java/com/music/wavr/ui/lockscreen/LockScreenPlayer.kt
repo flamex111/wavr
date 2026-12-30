@@ -790,8 +790,8 @@ private fun LockScreenChrome(
                     Spacer(Modifier.size(QUICK_ACTION_SIZE))
                 }
                 QuickAction(
-                    icon = painterResource(R.drawable.ic_logo),
-                    iconSize = DpSize(38.dp, 8.dp),
+                    icon = painterResource(R.drawable.wavr_notif_w),
+                    iconSize = DpSize(24.dp, 18.dp),
                     contentDescription = stringResource(R.string.lock_screen_open_app),
                     active = false,
                     haze = haze,

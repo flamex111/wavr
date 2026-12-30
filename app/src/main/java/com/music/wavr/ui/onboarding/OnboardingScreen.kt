@@ -139,9 +139,9 @@ fun OnboardingScreen(
     // then the sheet rises and the hero settles small. Outro mirrors it.
     var introDone by remember { mutableStateOf(false) }
     var outro by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2_600); introDone = true }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(750); introDone = true }
     LaunchedEffect(outro) {
-        if (outro) { kotlinx.coroutines.delay(1_100); onFinish() }
+        if (outro) { kotlinx.coroutines.delay(380); onFinish() }
     }
     val sheetIn by animateFloatAsState(
         targetValue = if (introDone && !outro) 1f else 0f,

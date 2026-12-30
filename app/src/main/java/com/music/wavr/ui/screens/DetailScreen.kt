@@ -60,6 +60,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
@@ -1483,6 +1484,9 @@ private fun ReleaseHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DetailGlassPill(kindLabel, palette, accent = isAlbum)
+                if (isAlbum && losslessCeiling) {
+                    DetailGlassPill("Lossless", palette, accent = false)
+                }
             }
         }
         if (credit.isNotBlank()) {
@@ -1521,13 +1525,13 @@ private fun ReleaseHeader(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(if (isAlbum) 32.dp else 36.dp)
+                            .size(if (isAlbum) 30.dp else 36.dp)
                             .clip(CircleShape)
                             .background(
                                 if (isAlbum) palette.accent else palette.accent.copy(alpha = 0.22f),
                                 CircleShape,
                             )
-                            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape),
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -1592,58 +1596,74 @@ private fun ReleaseHeader(
                     .fillMaxWidth()
                     .padding(horizontal = headerGutter),
                 horizontalArrangement = Arrangement.spacedBy(
-                    if (isAlbum) 8.dp else RELEASE_ACTION_GAP,
+                    if (isAlbum) 10.dp else RELEASE_ACTION_GAP,
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (isAlbum) {
-                    // JoiTunes row, copied from the reference: glass toggle
-                    // pill + star + plus on the left, shuffle and the big
-                    // accent play circle on the right. The toggle pill and
-                    // the star are the same real library save, kept in sync;
-                    // plus downloads the whole release.
-                    JoiLibraryToggle(
-                        saved = library?.saved == true,
-                        enabled = library != null,
-                        palette = palette,
-                        onClick = { onToggleLibrary?.invoke() },
-                    )
+                    // Clean KICK BACK album action row: frosted Star + vibrant
+                    // Check/Plus on the left (no grey switch), compact Download
+                    // when available, and bare accent Shuffle + glowing PlayCircle
+                    // on the right.
+                    val saved = library?.saved == true
                     CircleIconButton(
-                        icon = if (library?.saved == true) WavrIcons.StarFilled else WavrIcons.Star,
-                        contentDescription = if (library?.saved == true) {
+                        icon = if (saved) WavrIcons.StarFilled else WavrIcons.Star,
+                        contentDescription = if (saved) {
                             stringResource(R.string.remove_from_library)
                         } else {
                             stringResource(R.string.add_to_library)
                         },
                         onClick = { onToggleLibrary?.invoke() },
-                        haptic = if (library?.saved == true) Haptic.ToggleOff else Haptic.ToggleOn,
-                        size = 42.dp,
+                        haptic = if (saved) Haptic.ToggleOff else Haptic.ToggleOn,
+                        size = 46.dp,
                         enabled = library != null,
                         tint = palette.accent,
-                        borderColor = palette.accent.copy(alpha = 0.35f),
+                        borderColor = palette.accent.copy(alpha = 0.45f),
                     )
                     CircleIconButton(
-                        icon = WavrIcons.Plus,
-                        contentDescription = stringResource(R.string.download_all),
-                        onClick = { onDownloadAll?.invoke() },
-                        size = 42.dp,
-                        enabled = onDownloadAll != null,
-                        tint = palette.accent,
-                        borderColor = palette.accent.copy(alpha = 0.35f),
+                        icon = if (saved) WavrIcons.Check else WavrIcons.Plus,
+                        contentDescription = if (saved) {
+                            stringResource(R.string.remove_from_library)
+                        } else {
+                            stringResource(R.string.add_to_library)
+                        },
+                        onClick = { onToggleLibrary?.invoke() },
+                        haptic = if (saved) Haptic.ToggleOff else Haptic.ToggleOn,
+                        size = 46.dp,
+                        enabled = library != null,
+                        tint = if (saved) palette.background else palette.accent,
+                        containerColor = if (saved) palette.accent else null,
+                        borderColor = if (saved) Color.White.copy(alpha = 0.48f) else palette.accent.copy(alpha = 0.45f),
                     )
+                    if (onDownloadAll != null) {
+                        CircleIconButton(
+                            icon = Icons.Rounded.Download,
+                            contentDescription = stringResource(R.string.download_all),
+                            onClick = onDownloadAll,
+                            size = 42.dp,
+                            tint = palette.accent.copy(alpha = 0.92f),
+                            borderColor = palette.accent.copy(alpha = 0.32f),
+                        )
+                    }
                     Spacer(Modifier.weight(1f))
-                    CircleIconButton(
-                        icon = WavrIcons.Shuffle,
-                        contentDescription = stringResource(R.string.shuffle),
-                        onClick = onShuffle,
-                        haptic = Haptic.Resume,
-                        size = 42.dp,
-                        tint = palette.accent,
-                        borderColor = palette.accent.copy(alpha = 0.35f),
-                    )
+                    val shuffleHaptics = rememberHaptics()
+                    IconButton(
+                        onClick = {
+                            shuffleHaptics.play(Haptic.Resume)
+                            onShuffle()
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(
+                            imageVector = WavrIcons.Shuffle,
+                            contentDescription = stringResource(R.string.shuffle),
+                            tint = palette.accent,
+                            modifier = Modifier.size(23.dp),
+                        )
+                    }
                     PlayCircle(
                         onClick = onPlay,
-                        size = 62.dp,
+                        size = 64.dp,
                         iconScale = ARTIST_PLAY_ICON_SCALE,
                         containerColor = palette.accent,
                         iconColor = palette.background,
@@ -1780,91 +1800,6 @@ private fun ReleaseHeader(
                 )
             }
         }
-    }
-}
-
-/**
- * The glass toggle pill at the left of the Joi album action row: the
- * library save, shown as a switch — knob right on an accent wash when the
- * album is saved, knob left on plain glass when it is not.
- */
-@Composable
-private fun JoiLibraryToggle(
-    saved: Boolean,
-    enabled: Boolean,
-    palette: ArtworkPalette,
-    onClick: () -> Unit,
-) {
-    val haptics = rememberHaptics()
-    val description = if (saved) {
-        stringResource(R.string.remove_from_library)
-    } else {
-        stringResource(R.string.add_to_library)
-    }
-    Box(
-        modifier = Modifier
-            .width(56.dp)
-            .height(38.dp)
-            .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    if (saved) {
-                        listOf(
-                            palette.accent.copy(alpha = 0.44f),
-                            palette.accent.copy(alpha = 0.22f),
-                        )
-                    } else {
-                        listOf(
-                            Color.White.copy(alpha = 0.18f),
-                            palette.wash.copy(alpha = 0.28f),
-                        )
-                    },
-                ),
-                CircleShape,
-            )
-            .liquidGlassRim(CircleShape)
-            .border(
-                1.dp,
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.48f),
-                        palette.accent.copy(alpha = if (saved) 0.72f else 0.34f),
-                        Color.White.copy(alpha = 0.12f),
-                    ),
-                ),
-                CircleShape,
-            )
-            .clickable(enabled = enabled) {
-                haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
-                onClick()
-            }
-            .padding(4.dp)
-            .semantics { contentDescription = description },
-        contentAlignment = if (saved) Alignment.CenterEnd else Alignment.CenterStart,
-    ) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .shadow(
-                    elevation = 6.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = if (saved) palette.accent else Color.Black,
-                    spotColor = if (saved) palette.accent else Color.Black,
-                )
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        if (saved) {
-                            listOf(Color.White, palette.accent)
-                        } else {
-                            listOf(Color.White.copy(alpha = 0.96f), Color(0xFFD5E1EC))
-                        },
-                    ),
-                    CircleShape,
-                ),
-        )
     }
 }
 
@@ -2270,24 +2205,24 @@ private fun PageBackground(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.28f),
-                            0.18f to Color.Transparent,
-                            0.42f to Color.Transparent,
-                            0.62f to palette.wash.copy(alpha = 0.38f),
-                            0.80f to palette.wash.copy(alpha = 0.78f),
-                            0.93f to palette.wash.copy(alpha = 0.96f),
+                            0.00f to Color.Black.copy(alpha = 0.22f),
+                            0.14f to Color.Transparent,
+                            0.52f to Color.Transparent,
+                            0.70f to palette.wash.copy(alpha = 0.34f),
+                            0.85f to palette.wash.copy(alpha = 0.78f),
+                            0.95f to palette.wash.copy(alpha = 0.96f),
                             1.00f to palette.wash,
                         ),
                     ),
             )
-            // A left vignette under the name, so pale artwork still carries it.
+            // A lighter left vignette under the name so the portrait stays vivid.
             Box(
                 Modifier
                     .matchParentSize()
                     .background(
                         Brush.horizontalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.32f),
-                            0.55f to Color.Transparent,
+                            0.00f to Color.Black.copy(alpha = 0.22f),
+                            0.45f to Color.Transparent,
                         ),
                     ),
             )
@@ -2309,16 +2244,14 @@ private fun LazyListState.headerTop(artHeightPx: Float): Float =
 
 /** Where the blurred copy starts to show and where it has fully taken over. */
 private val SOFT_FOOT_MASK = Brush.verticalGradient(
-    0.55f to Color.Transparent,
-    0.85f to Color.Black,
+    0.66f to Color.Transparent,
+    0.94f to Color.Black,
 )
 
 /**
- * Wide enough that no shapes survive where the blurred copy is at full
- * strength — a blur that leaves them reads as a blurred photograph, and a
- * blurred photograph next to a flat colour is still two surfaces.
+ * Softens the lower third into the page wash while keeping the artist portrait sharp.
  */
-private val SOFT_FOOT_BLUR = 48.dp
+private val SOFT_FOOT_BLUR = 32.dp
 
 /**
  * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
@@ -2491,7 +2424,24 @@ private fun PlayCircle(
     Box(
         modifier = Modifier
             .size(size)
+            .shadow(
+                elevation = 16.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = containerColor.copy(alpha = 0.65f),
+                spotColor = containerColor.copy(alpha = 0.72f),
+            )
             .clip(CircleShape)
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.56f),
+                        containerColor.copy(alpha = 0.25f),
+                    ),
+                ),
+                CircleShape,
+            )
             .clickable {
                 haptics.play(Haptic.Resume)
                 onClick()
@@ -2552,20 +2502,52 @@ private fun CircleIconButton(
     /** Icon tint; null keeps the theme's. The album row tints from the sleeve. */
     tint: Color? = null,
     borderColor: Color? = null,
+    /** Solid fill override (e.g. saved checkmark on album page); null uses frosted glass. */
+    containerColor: Color? = null,
 ) {
     val haptics = rememberHaptics()
     Box(
         modifier = Modifier
             .size(size)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
+            .then(
+                if (containerColor != null) {
+                    Modifier.shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        clip = false,
+                        ambientColor = containerColor.copy(alpha = 0.55f),
+                        spotColor = containerColor.copy(alpha = 0.65f),
+                    )
+                } else Modifier,
+            )
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .then(
+                if (containerColor != null) {
+                    Modifier.background(containerColor, CircleShape)
+                } else {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.08f),
+                            ),
+                        ),
+                        CircleShape,
+                    )
+                },
+            )
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
             .border(
                 1.dp,
-                borderColor ?: Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA),
+                borderColor?.let { SolidColor(it) } ?: Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.46f),
+                        Color.White.copy(alpha = 0.14f),
+                    ),
+                ),
                 CircleShape,
             )
             .clickable(enabled = enabled) {
@@ -3050,9 +3032,26 @@ private fun TopReleaseCard(
             // A light veil rather than the dark glass: Apple's containers read
             // slightly white against the page, and a dark panel reads as a hole.
             .clip(shape)
-            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), shape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), shape)
-            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.05f),
+                    ),
+                ),
+                shape,
+            )
+            .border(
+                0.9.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.42f),
+                        palette.accent.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.10f),
+                    ),
+                ),
+                shape,
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(
                 start = TOP_RELEASE_INSET,
@@ -3170,35 +3169,165 @@ private fun SectionCard(
         )
         return
     }
-    Column(
+    val shape = remember { RoundedCornerShape(28.dp) }
+    val kindLabel = when {
+        item.subtitle.contains("single", ignoreCase = true) -> "Single"
+        item.subtitle.contains("ep", ignoreCase = true) -> "EP"
+        item.subtitle.contains("playlist", ignoreCase = true) -> "Playlist"
+        else -> "Album"
+    }
+    val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val useBlur = !reduceDynamicBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    Box(
         modifier = modifier
+            .aspectRatio(0.84f)
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = palette.wash.copy(alpha = 0.55f),
+                spotColor = palette.accent.copy(alpha = 0.42f),
+            )
+            .clip(shape)
+            .background(palette.elevated)
+            .border(
+                0.9.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.46f),
+                        palette.accent.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.12f),
+                    ),
+                ),
+                shape,
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         DotArtworkImage(
             model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
             contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (useBlur) {
+            DotArtworkImage(
+                model = item.thumbnailUrl.artworkAt(CARD_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.36f to Color.Transparent,
+                                0.66f to Color.Black,
+                                1f to Color.Black,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
+                    .blur(18.dp, BlurredEdgeTreatment.Rectangle),
+            )
+        }
+        Box(
             modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.42f to Color.Transparent,
+                        0.70f to palette.background.copy(alpha = 0.40f),
+                        1f to palette.background.copy(alpha = 0.74f),
+                    ),
+                ),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp))
-                .background(palette.elevated),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = item.subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = palette.onBackgroundVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (item.subtitle.isNotBlank()) {
+                Text(
+                    text = item.subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = Color.White.copy(alpha = 0.80f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = kindLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.96f),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f)),
+                            ),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.10f)),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.56f), Color.White.copy(alpha = 0.14f)),
+                            ),
+                            CircleShape,
+                        )
+                        .clickable(onClick = { onLongPress?.invoke() ?: onClick() }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NorthEast,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
     }
 }
 

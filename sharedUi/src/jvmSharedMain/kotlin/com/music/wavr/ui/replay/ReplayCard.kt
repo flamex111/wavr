@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -145,11 +146,11 @@ fun ReplayCreditCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                Icon(
-                    painter = painterResource(Res.drawable.ic_logo),
+                androidx.compose.foundation.Image(
+                    painter = painterResource(Res.drawable.wavr_mark_silver),
                     contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(width = 56.dp, height = 12.dp),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(width = 30.dp, height = 20.dp),
                 )
             }
 

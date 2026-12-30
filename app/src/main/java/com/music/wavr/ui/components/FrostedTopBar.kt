@@ -342,7 +342,7 @@ fun FrostedTopBar(
             ) {
                 if (accessory != null) {
                     Box(Modifier.weight(1f)) {
-                        AccessoryPill(content = accessory)
+                        AccessoryPill(hazeState = backButtonHazeState, content = accessory)
                     }
                     Spacer(Modifier.width(ACCESSORY_GAP))
                 }
@@ -462,14 +462,18 @@ private fun ActionsRow(modifier: Modifier, content: @Composable () -> Unit) {
  * follow the glass setting.
  */
 @Composable
-private fun AccessoryPill(content: @Composable () -> Unit) {
+private fun AccessoryPill(
+    hazeState: HazeState?,
+    content: @Composable () -> Unit,
+) {
     val shape = remember { SquirclePillShape() }
+    val darkTint = MaterialTheme.colorScheme.surface.copy(alpha = 0.34f)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOP_CONTROL_SIZE)
-            .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .then(artworkPageSurface(shape = shape, hazeState = hazeState))
+            .background(darkTint, shape),
     ) {
         CompositionLocalProvider(LocalSearchFieldOnSurface provides true, content = content)
     }
