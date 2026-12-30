@@ -1,13 +1,12 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="60dp" android:height="14dp"
     android:viewportWidth="60" android:viewportHeight="14">
-    <!-- Ice-silver W mark (was the ivory cursive wordmark); same wide slot. -->
-    <path android:fillColor="#00000000" android:strokeWidth="2"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M22.5,2.5 C24.5,2.5 25.2,11.5 27,11.5 C28.8,11.5 29.3,5.2 30,5.2 C30.7,5.2 31.2,11.5 33,11.5 C34.8,11.5 35.5,2.5 37.5,2.5">
-        <aapt:attr name="android:strokeColor">
-            <gradient android:startX="0" android:startY="0" android:endX="60" android:endY="14"
-                android:startColor="#FFFFFFFF" android:centerColor="#FFC9D6E2" android:endColor="#FF7E97AC"/>
+    <!-- Krishna's real Wavr logo: sharp silver W, long right spike. -->
+    <path android:pathData="M29.22,3.50 L25.98,6.32 L27.30,9.33 L29.63,4.47 L31.36,8.34 L38.56,0.78 L30.97,11.49 L29.59,8.36 L27.26,13.22 L23.91,5.74 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="23" android:startY="1" android:endX="37" android:endY="13"
+                android:startColor="#FFFFFFFF" android:centerColor="#FFD7E3EE" android:endColor="#FF8FA6B8"/>
         </aapt:attr>
     </path>
 </vector>

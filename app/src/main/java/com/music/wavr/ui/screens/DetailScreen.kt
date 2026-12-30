@@ -1299,6 +1299,35 @@ private fun ReleaseHeader(
                 .background(palette.elevated)
                 .thumbnailBorder(SLEEVE_SHAPE),
         ) {
+            // The fan of covers behind the sleeve, as it was before the
+            // redesign: the page's own track covers tilted out on both
+            // sides, furthest first so nearer cards sit on top. They
+            // overflow the sleeve box on purpose; the sleeve itself is
+            // drawn over their centres below.
+            val fanUrls = songs.mapNotNull { it.thumbnailUrl }.distinct().take(6)
+            for (k in (fanUrls.size - 1) downTo 0) {
+                val level = k / 2 + 1
+                val side = if (k % 2 == 0) -1f else 1f
+                val cardSize = sleeveSize * (1f - 0.10f * level)
+                AsyncImage(
+                    model = fanUrls[k].artworkAt(720),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset(
+                            x = sleeveSize * (0.15f * level) * side,
+                            y = sleeveSize * (0.03f * level),
+                        )
+                        .size(cardSize)
+                        .graphicsLayer {
+                            rotationZ = side * (6f + 5f * level)
+                            alpha = 0.55f
+                        }
+                        .clip(SLEEVE_SHAPE)
+                        .background(palette.elevated),
+                )
+            }
             // A cover that isn't there, or wouldn't load — a device folder, a
             // playlist with nothing on it yet, files with no picture — gets a
             // placeholder sleeve rather than an empty square. Not shown while a

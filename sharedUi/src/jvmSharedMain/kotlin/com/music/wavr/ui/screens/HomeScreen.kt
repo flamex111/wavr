@@ -694,26 +694,27 @@ fun CompactTrackRow(
 @Composable
 internal fun WavrMark(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val w = size.width
-        val h = size.height
+        // Krishna's real logo: sharp silver W, pointed left spike and a
+        // long right spike. Same polygon as the launcher icon drawables.
+        val pts = listOf(
+            50f to 30f, 33.3f to 44.5f, 40.1f to 60f, 52.1f to 35f,
+            61f to 54.9f, 98f to 16f, 59f to 71.1f, 51.9f to 55f,
+            39.9f to 80f, 22.7f to 41.5f,
+        )
         val path = Path().apply {
-            moveTo(w * 0.06f, h * 0.16f)
-            lineTo(w * 0.27f, h * 0.84f)
-            lineTo(w * 0.50f, h * 0.32f)
-            lineTo(w * 0.73f, h * 0.84f)
-            lineTo(w * 0.94f, h * 0.16f)
+            pts.forEachIndexed { i, (x, y) ->
+                val px = size.width * (x - 20f) / 80f
+                val py = size.height * (y - 14f) / 68f
+                if (i == 0) moveTo(px, py) else lineTo(px, py)
+            }
+            close()
         }
         drawPath(
             path = path,
             brush = Brush.linearGradient(
                 colors = listOf(Color.White, WavrIceBright, WavrIce, WavrIceDeep),
                 start = Offset(0f, 0f),
-                end = Offset(w, h),
-            ),
-            style = Stroke(
-                width = minOf(w, h) * 0.14f,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
+                end = Offset(size.width, size.height),
             ),
         )
     }
@@ -864,8 +865,9 @@ private fun HomeHero(
 }
 
 /**
- * Home's editorial heading: the ice W in a glass tile, WAVR beside it, and
- * the page title large underneath. Only the home tab carries it.
+ * Home's heading as it was before the redesign: the cursive wordmark
+ * centred at the top with the Replay pill beside it, then the tagline.
+ * Only the home tab carries it.
  */
 @Composable
 private fun HomeTitle(
@@ -873,57 +875,39 @@ private fun HomeTitle(
     replayYear: ReplayYearBadge? = null,
     modifier: Modifier = Modifier,
 ) {
-    val logoHeight = 30.dp
-    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 6.dp, bottom = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
+    val style = MaterialTheme.typography.displayLarge
+    val logoHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        (style.fontSize * LOGO_TO_FONT).toDp()
+    }
+    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 8.dp)) {
+        Row(
+            modifier = Modifier.padding(bottom = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_logo),
+                contentDescription = null,
+                tint = Color.Unspecified,
                 modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.16f),
-                                WavrIceDeep.copy(alpha = 0.35f),
-                            ),
-                        ),
-                    )
-                    .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(15.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                WavrMark(Modifier.size(width = 28.dp, height = 20.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = "WAVR",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "FEEL EVERY FREQUENCY",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = WavrIce.copy(alpha = 0.85f),
-                )
-            }
-            Spacer(Modifier.weight(1f))
+                    .height(logoHeight)
+                    .aspectRatio(LOGO_ASPECT),
+            )
             if (replayYear != null) {
-                ReplayYearButton(replayYear, height = logoHeight, festive = false, newYear = false)
+                Spacer(Modifier.width(14.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
             }
         }
         Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
+            text = "Your sound. Your universe.",
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = Color(0xFFF4FAFF),
+            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
         )
         Text(
-            text = "Your sound. Your universe.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 8.dp),
+            text = "FEEL EVERY FREQUENCY",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color(0xFFC9D6E2).copy(alpha = 0.75f),
+            modifier = Modifier.padding(bottom = 10.dp),
         )
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
@@ -947,6 +931,9 @@ Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
  * keep both anchors so the patch still matches (comment only). */
 // private const val LOGO_ASPECT = 730f / 484f
 private const val LOGO_ASPECT = 58f / 12.4f
+
+/** The wordmark height against the heading font size, as before. */
+private const val LOGO_TO_FONT = 0.45f
 
 /**
  * Shared by the home feed, Explore and Library so headings line up across tabs.

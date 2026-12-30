@@ -2,15 +2,11 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- New wavr mark: one bold ice-silver W wave, desktop v1.5 family. -->
-    <path android:fillColor="#00000000" android:strokeWidth="9"
-        android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M22,34 C29,34 31,76 38,76 C45,76 47,44 54,44 C61,44 63,76 70,76 C77,76 79,34 86,34">
-        <aapt:attr name="android:strokeColor">
-            <gradient android:startX="22" android:startY="34" android:endX="86" android:endY="76"
-                android:startColor="#FFFFFFFF" android:centerColor="#FFC9D6E2" android:endColor="#FF7E97AC"/>
+    <!-- Krishna's real Wavr logo: sharp silver W, long right spike. -->
+    <path android:pathData="M51.1,41.0 L39.1,51.5 L44.0,62.6 L52.6,44.6 L59.0,59.0 L85.7,31.0 L57.6,70.6 L52.5,59.0 L43.8,77.0 L31.5,49.3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="20" android:startY="30" android:endX="88" android:endY="80"
+                android:startColor="#FFFFFFFF" android:centerColor="#FFD7E3EE" android:endColor="#FF8FA6B8"/>
         </aapt:attr>
     </path>
-    <path android:fillColor="#FFE8F1F8"
-        android:pathData="M54,24 m-3.2,0 a3.2,3.2 0 1,0 6.4,0 a3.2,3.2 0 1,0 -6.4,0 Z"/>
 </vector>
