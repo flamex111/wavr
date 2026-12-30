@@ -688,15 +688,33 @@ fun DetailScreen(
                 }
 
                 if (isAlbumPage) {
-                    // The sleeve's colour dissolving down the whole page:
-                    // wash under the artwork's fade, settling into the
-                    // dominant-colour background the tracks sit on.
+                    // Rich album-colour wash seamlessly flowing off the sleeve's
+                    // fade, echoed with a subtle radiant accent orb behind the controls.
                     Box(
                         Modifier
                             .matchParentSize()
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(pagePalette.wash, pagePalette.background, pagePalette.background),
+                                    colorStops = arrayOf(
+                                        0f to pagePalette.wash,
+                                        0.38f to pagePalette.wash.copy(alpha = 0.78f),
+                                        0.68f to pagePalette.background,
+                                        1f to pagePalette.background,
+                                    ),
+                                ),
+                            ),
+                    )
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        pagePalette.accent.copy(alpha = 0.14f),
+                                        Color.Transparent,
+                                    ),
+                                    center = Offset(380f, 920f),
+                                    radius = 860f,
                                 ),
                             ),
                     )
@@ -1097,7 +1115,9 @@ fun DetailScreen(
                             activeTint = pagePalette.accent,
                             searchPlayingStyle = !numbered,
                             albumStyle = numbered,
-                            titleTint = if (numbered) pagePalette.accent else null,
+                            titleTint = if (numbered) {
+                                if (isCurrent) pagePalette.accent else Color.White.copy(alpha = 0.94f)
+                            } else null,
                         )
                         if (position < matches.lastIndex) {
                             HorizontalDivider(
@@ -1783,16 +1803,38 @@ private fun JoiLibraryToggle(
     }
     Box(
         modifier = Modifier
-            .width(54.dp)
-            .height(36.dp)
+            .width(56.dp)
+            .height(38.dp)
             .alpha(if (enabled) 1f else DISABLED_ACTION_ALPHA)
             .clip(CircleShape)
             .background(
-                if (saved) palette.accent.copy(alpha = 0.30f) else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
+                Brush.linearGradient(
+                    if (saved) {
+                        listOf(
+                            palette.accent.copy(alpha = 0.44f),
+                            palette.accent.copy(alpha = 0.22f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.18f),
+                            palette.wash.copy(alpha = 0.28f),
+                        )
+                    },
+                ),
                 CircleShape,
             )
             .liquidGlassRim(CircleShape)
-            .border(1.dp, palette.accent.copy(alpha = 0.40f), CircleShape)
+            .border(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.48f),
+                        palette.accent.copy(alpha = if (saved) 0.72f else 0.34f),
+                        Color.White.copy(alpha = 0.12f),
+                    ),
+                ),
+                CircleShape,
+            )
             .clickable(enabled = enabled) {
                 haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
                 onClick()
@@ -1803,9 +1845,25 @@ private fun JoiLibraryToggle(
     ) {
         Box(
             Modifier
-                .size(28.dp)
+                .size(30.dp)
+                .shadow(
+                    elevation = 6.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = if (saved) palette.accent else Color.Black,
+                    spotColor = if (saved) palette.accent else Color.Black,
+                )
                 .clip(CircleShape)
-                .background(if (saved) palette.accent else Color.White.copy(alpha = 0.85f), CircleShape),
+                .background(
+                    Brush.verticalGradient(
+                        if (saved) {
+                            listOf(Color.White, palette.accent)
+                        } else {
+                            listOf(Color.White.copy(alpha = 0.96f), Color(0xFFD5E1EC))
+                        },
+                    ),
+                    CircleShape,
+                ),
         )
     }
 }
@@ -3193,15 +3251,31 @@ private fun DetailGlassPill(label: String, palette: ArtworkPalette, accent: Bool
         modifier = Modifier
             .clip(CircleShape)
             .background(
-                if (accent) palette.accent.copy(alpha = 0.16f)
-                else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
+                Brush.linearGradient(
+                    if (accent) {
+                        listOf(
+                            palette.accent.copy(alpha = 0.24f),
+                            palette.wash.copy(alpha = 0.24f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.06f),
+                        )
+                    },
+                ),
                 CircleShape,
             )
             .liquidGlassRim(CircleShape)
             .border(
-                1.dp,
-                if (accent) palette.accent.copy(alpha = 0.40f)
-                else Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA),
+                0.9.dp,
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.48f),
+                        if (accent) palette.accent.copy(alpha = 0.56f) else Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA),
+                        Color.White.copy(alpha = 0.12f),
+                    ),
+                ),
                 CircleShape,
             )
             .padding(horizontal = 14.dp, vertical = 7.dp),

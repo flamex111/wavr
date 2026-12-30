@@ -2040,6 +2040,7 @@ fun NowPlayingScreen(
     // layouts end on, and the only thing in the landscape player's left column
     // besides the sleeve.
     val playerActions: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalLegacyGlass provides (playerTheme == PlayerTheme.LEGACY)) {
         PlayerActionRow(
             lyricsOpen = lyricsOpen,
             queueOpen = queueOpen,
@@ -2060,9 +2061,9 @@ fun NowPlayingScreen(
         // and the sleeve needs that room more than the caption does. A
         // tablet's landscape has room for both.
         if (!(sideways && !fullscreenInPlace)) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Box(
-                modifier = Modifier.fillMaxWidth().height(20.dp),
+                modifier = Modifier.fillMaxWidth().height(24.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 OutputCaption(
@@ -2071,6 +2072,7 @@ fun NowPlayingScreen(
                     onOpenMembers = openListenTogetherMembers,
                 )
             }
+        }
         }
     }
 
@@ -3501,6 +3503,7 @@ fun NowPlayingScreen(
                         // entirely once lyrics or the queue owns the player.
                         if (!hideSongStatus) {
                             WhileShown({ !collapseAlmostDone }) {
+                                CompositionLocalProvider(LocalLegacyGlass provides (playerTheme == PlayerTheme.LEGACY)) {
                                 PlaybackOriginCaption(
                                     text = playbackOriginText(song, playedBy),
                                     onClick = openPlaybackOrigin,
@@ -3510,6 +3513,7 @@ fun NowPlayingScreen(
                                         .align(Alignment.BottomCenter)
                                         .graphicsLayer { alpha = (1f - p()) * spotifyChromeAlpha },
                                 )
+                                }
                             }
                         }
                     }
@@ -4952,6 +4956,7 @@ fun NowPlayingScreen(
                     }
 
                     val transport: @Composable () -> Unit = {
+                        CompositionLocalProvider(LocalLegacyGlass provides (playerTheme == PlayerTheme.LEGACY)) {
                         TransportRow(
                             isPlaying = isPlaying,
                             isLoading = isLoading || audioVersionSwitching,
@@ -4967,6 +4972,7 @@ fun NowPlayingScreen(
                                 (!queueOpen || queueControlsOpen) &&
                                 (!spotifyCanvasPresentation || spotifyCanvasControlsOpen || mixing),
                         )
+                        }
                     }
                     if (!hideVolumeBar) {
                         // The transport rides midway between the two blocks it
@@ -4978,11 +4984,13 @@ fun NowPlayingScreen(
                         Spacer(Modifier.height(8.dp + controlSpread / 2))
                         transport()
                         Spacer(Modifier.height(12.dp + controlSpread / 2))
+                        CompositionLocalProvider(LocalLegacyGlass provides (playerTheme == PlayerTheme.LEGACY)) {
                         VolumeRow(
                             value = { volume.level.value },
                             onValueChange = onVolumeChange,
                             onValueChangeFinished = onVolumeChangeFinished,
                         )
+                        }
                         // The volume slider already has 13dp below its drawn track.
                         // Balance that invisible inset with the caption gap below the icons.
                         Spacer(Modifier.height(6.dp))

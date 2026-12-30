@@ -188,23 +188,56 @@ internal fun PlaybackOriginCaption(
     modifier: Modifier = Modifier,
 ) {
     val chrome = LocalPlayerChrome.current
+    val legacyGlass = LocalLegacyGlass.current
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall.copy(
+            fontWeight = if (legacyGlass) FontWeight.SemiBold else FontWeight.Normal,
+            letterSpacing = if (legacyGlass) 0.35.sp else 0.sp,
             shadow = Shadow(
                 color = Color.Black.copy(alpha = 0.55f),
                 offset = Offset(0f, 1f),
                 blurRadius = 4f,
             ),
         ),
-        color = Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f),
+        color = Color.White.copy(alpha = if (legacyGlass) 0.90f else if (chrome) CHROME_FULL_ALPHA else 1f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = textAlign,
         modifier = modifier
-            .additiveChrome(chrome)
-            .clickable(onClick = onClick)
-            .padding(contentPadding),
+            .then(
+                if (legacyGlass) {
+                    Modifier
+                        .padding(bottom = 2.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.16f),
+                                    Color.White.copy(alpha = 0.06f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.38f),
+                                    Color.White.copy(alpha = 0.10f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                } else {
+                    Modifier
+                        .additiveChrome(chrome)
+                        .clickable(onClick = onClick)
+                        .padding(contentPadding)
+                },
+            ),
     )
 }
 
@@ -671,59 +704,164 @@ fun TransportRow(
         active = animationsActive && !isLoading && playVector.root.size > 0 && pauseVector.root.size > 0,
         reduceMotion = reduceAnimation,
     )
+    val legacyGlass = LocalLegacyGlass.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (legacyGlass) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.14f),
+                                    Color.White.copy(alpha = 0.05f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.85.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.40f),
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.White.copy(alpha = 0.06f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                } else {
+                    Modifier
+                },
+            ),
         // SpaceAround, not SpaceEvenly: the outer margins take half a gap, so
         // the three buttons spread a little further apart from each other.
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransportGlyph(
-            icon = Res.drawable.ic_player_previous,
-            contentDescription = stringResource(Res.string.widget_previous),
-            size = skipSize,
-            touchSize = PLAYER_SKIP_TOUCH_SIZE,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
-            onClick = onPrevious,
-            onLongClick = { onSeekRelative(-15_000L) },
-            enabled = previousEnabled,
-            haptic = Haptic.SkipPrevious,
-            skipMotion = previousMotion,
-            skipPrevious = true,
-        )
-        if (isLoading) {
-            // Same footprint as the play/pause target — a smaller box here
-            // would shunt everything below it on every load.
-            Box(Modifier.size(playTouch), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(if (compact) 30.dp else 38.dp),
-                )
-            }
-        } else {
+        Box(
+            modifier = if (legacyGlass) {
+                Modifier
+                    .size(if (compact) 52.dp else 58.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.09f), CircleShape)
+                    .border(
+                        0.75.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                        CircleShape,
+                    )
+            } else {
+                Modifier
+            },
+            contentAlignment = Alignment.Center,
+        ) {
             TransportGlyph(
-                icon = if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
-                contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
-                size = playSize,
-                touchSize = playTouch,
-                onClick = onPlayPause,
-                haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
-                playPauseMotion = playPauseMotion,
+                icon = Res.drawable.ic_player_previous,
+                contentDescription = stringResource(Res.string.widget_previous),
+                size = if (legacyGlass) skipSize * 0.84f else skipSize,
+                touchSize = if (legacyGlass) (if (compact) 52.dp else 58.dp) else PLAYER_SKIP_TOUCH_SIZE,
+                heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                onClick = onPrevious,
+                onLongClick = { onSeekRelative(-15_000L) },
+                enabled = previousEnabled,
+                haptic = Haptic.SkipPrevious,
+                skipMotion = previousMotion,
+                skipPrevious = true,
             )
         }
-        TransportGlyph(
-            icon = Res.drawable.ic_player_next,
-            contentDescription = stringResource(Res.string.widget_next),
-            size = skipSize,
-            touchSize = PLAYER_SKIP_TOUCH_SIZE,
-            heightScale = PLAYER_SKIP_HEIGHT_SCALE,
-            onClick = onNext,
-            onLongClick = { onSeekRelative(15_000L) },
-            enabled = nextEnabled,
-            haptic = Haptic.SkipNext,
-            skipMotion = nextMotion,
-        )
+        val playDiscModifier = if (legacyGlass) {
+            val discSize = if (compact) 68.dp else 80.dp
+            Modifier
+                .size(discSize)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = Color.White.copy(alpha = 0.18f),
+                    spotColor = Color.White.copy(alpha = 0.24f),
+                )
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.12f),
+                        ),
+                    ),
+                    CircleShape,
+                )
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.58f),
+                            Color.White.copy(alpha = 0.16f),
+                        ),
+                    ),
+                    CircleShape,
+                )
+        } else {
+            Modifier
+        }
+        Box(modifier = playDiscModifier, contentAlignment = Alignment.Center) {
+            if (isLoading) {
+                // Same footprint as the play/pause target — a smaller box here
+                // would shunt everything below it on every load.
+                Box(Modifier.size(if (legacyGlass) 64.dp else playTouch), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(if (compact) 30.dp else 38.dp),
+                    )
+                }
+            } else {
+                TransportGlyph(
+                    icon = if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
+                    contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                    size = if (legacyGlass) playSize * 0.78f else playSize,
+                    touchSize = if (legacyGlass) (if (compact) 68.dp else 80.dp) else playTouch,
+                    onClick = onPlayPause,
+                    haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
+                    playPauseMotion = playPauseMotion,
+                )
+            }
+        }
+        Box(
+            modifier = if (legacyGlass) {
+                Modifier
+                    .size(if (compact) 52.dp else 58.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.09f), CircleShape)
+                    .border(
+                        0.75.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                        CircleShape,
+                    )
+            } else {
+                Modifier
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            TransportGlyph(
+                icon = Res.drawable.ic_player_next,
+                contentDescription = stringResource(Res.string.widget_next),
+                size = if (legacyGlass) skipSize * 0.84f else skipSize,
+                touchSize = if (legacyGlass) (if (compact) 52.dp else 58.dp) else PLAYER_SKIP_TOUCH_SIZE,
+                heightScale = PLAYER_SKIP_HEIGHT_SCALE,
+                onClick = onNext,
+                onLongClick = { onSeekRelative(15_000L) },
+                enabled = nextEnabled,
+                haptic = Haptic.SkipNext,
+                skipMotion = nextMotion,
+            )
+        }
     }
 }
 
@@ -742,15 +880,45 @@ internal fun VolumeRow(
     onValueChangeFinished: () -> Unit,
 ) {
     val chrome = LocalPlayerChrome.current
+    val legacyGlass = LocalLegacyGlass.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (legacyGlass) {
+                    Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.12f),
+                                    Color.White.copy(alpha = 0.04f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .border(
+                            0.75.dp,
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.30f),
+                                    Color.White.copy(alpha = 0.08f),
+                                ),
+                            ),
+                            CircleShape,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 2.dp)
+                } else {
+                    Modifier
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.AutoMirrored.Rounded.VolumeDown,
             contentDescription = null,
-            tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
-            modifier = Modifier.size(20.dp).brightRowChrome(chrome),
+            tint = if (chrome) brightRowInk() else chromeWhite(0.65f),
+            modifier = Modifier.size(18.dp).brightRowChrome(chrome),
         )
         Spacer(Modifier.width(10.dp))
         val ink = sliderInk()
@@ -762,15 +930,15 @@ internal fun VolumeRow(
             activeHeight = 10.dp,
             modifier = Modifier.weight(1f),
             vibrant = ink != null,
-            activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
-            inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
+            activeColor = ink?.active ?: Color.White.copy(alpha = 0.94f),
+            inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.28f),
         )
         Spacer(Modifier.width(10.dp))
         Icon(
             Icons.AutoMirrored.Rounded.VolumeUp,
             contentDescription = null,
-            tint = if (chrome) brightRowInk() else chromeWhite(0.5f),
-            modifier = Modifier.size(20.dp).brightRowChrome(chrome),
+            tint = if (chrome) brightRowInk() else chromeWhite(0.65f),
+            modifier = Modifier.size(18.dp).brightRowChrome(chrome),
         )
     }
 }
@@ -821,8 +989,38 @@ internal fun PlayerActionRow(
             animationSpec = tween(220),
             label = "actionRowCompact",
         )
+        val legacyGlass = LocalLegacyGlass.current
         Box(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = edgeInset),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (legacyGlass) {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.White.copy(alpha = 0.05f),
+                                    ),
+                                ),
+                                CircleShape,
+                            )
+                            .border(
+                                0.8.dp,
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.36f),
+                                        Color.White.copy(alpha = 0.10f),
+                                    ),
+                                ),
+                                CircleShape,
+                            )
+                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 4.dp)
+                    } else {
+                        Modifier.padding(horizontal = edgeInset)
+                    },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -1623,10 +1821,27 @@ internal fun OutputCaption(
     val jamName = badge.hostFirstName
         ?.let { stringResource(Res.string.listen_together_jam, it) }
         ?: stringResource(Res.string.listen_together_jam_unnamed)
+    val legacyGlass = LocalLegacyGlass.current
     val captionModifier = Modifier
-        .fillMaxWidth(0.65f)
-        .additiveChrome(LocalPlayerChrome.current)
-        .clickable { if (badge.inParty) onOpenMembers() else onOpenOutput() }
+        .then(
+            if (legacyGlass) {
+                Modifier
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.08f), CircleShape)
+                    .border(
+                        0.6.dp,
+                        Color.White.copy(alpha = 0.22f),
+                        CircleShape,
+                    )
+                    .clickable { if (badge.inParty) onOpenMembers() else onOpenOutput() }
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth(0.65f)
+                    .additiveChrome(LocalPlayerChrome.current)
+                    .clickable { if (badge.inParty) onOpenMembers() else onOpenOutput() }
+            },
+        )
     if (!badge.inParty && (outputFormat.bitPerfect || outputFormat.dacLimited)) {
         ShimmerText(
             text = outputName,

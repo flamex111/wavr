@@ -191,34 +191,58 @@ val WavrGold = WavrIceBright
 
 /**
  * Premium glass for a card or field that sits on the page: a soft cinematic
- * shadow, a top-lit translucent wash (white on dark, ink on light so it
- * still reads), and a hairline rim that fades from white through ice silver.
- * Visual only — the caller keeps its own size, content and clicks.
+ * shadow, a top-lit translucent frosted wash, and a fine directional specular
+ * rim that fades from bright white-ice at top-left through muted glass to a
+ * faint cool bounce at bottom-right.
  */
 @Composable
-fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
-    val tint = if (isSystemInDarkTheme()) Color.White else Color.Black
+fun Modifier.wavrGlass(
+    shape: Shape = RoundedCornerShape(24.dp),
+    accent: Color? = null,
+): Modifier {
+    val dark = MaterialTheme.colorScheme.background.red < 0.5f &&
+        MaterialTheme.colorScheme.background.green < 0.5f &&
+        MaterialTheme.colorScheme.background.blue < 0.5f
+    val topGlow = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
+    val midFill = if (dark) {
+        (accent ?: WavrIceDeep).copy(alpha = if (accent != null) 0.14f else 0.12f)
+    } else {
+        Color.White.copy(alpha = 0.42f)
+    }
+    val bottomFill = if (dark) {
+        Color(0xFF0A1018).copy(alpha = 0.52f)
+    } else {
+        Color(0xFFE7EFF7).copy(alpha = 0.50f)
+    }
+    val rimTop = if (dark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.90f)
+    val rimMid = (accent ?: WavrIce).copy(alpha = if (dark) 0.20f else 0.35f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f)
     return this
         .shadow(
-            elevation = 24.dp,
+            elevation = 18.dp,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.35f),
-            spotColor = Color.Black.copy(alpha = 0.35f),
+            ambientColor = Color.Black.copy(alpha = if (dark) 0.45f else 0.12f),
+            spotColor = (accent ?: Color.Black).copy(alpha = if (dark) 0.35f else 0.14f),
         )
         .clip(shape)
         .background(
             Brush.linearGradient(
-                listOf(tint.copy(alpha = 0.24f), tint.copy(alpha = 0.10f), WavrIceDeep.copy(alpha = 0.16f)),
+                colorStops = arrayOf(
+                    0f to topGlow,
+                    0.42f to midFill,
+                    1f to bottomFill,
+                ),
             ),
+            shape = shape,
         )
         .border(
-            width = 1.25.dp,
-            brush = Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.55f),
-                    WavrIce.copy(alpha = 0.42f),
-                    WavrIceDeep.copy(alpha = 0.18f),
+            width = 0.9.dp,
+            brush = Brush.linearGradient(
+                colorStops = arrayOf(
+                    0f to rimTop,
+                    0.45f to rimMid,
+                    1f to rimBottom,
                 ),
             ),
             shape = shape,
@@ -226,20 +250,74 @@ fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
 }
 
 /**
- * The page ground every screen sits on: reference-style album-colour wash
- * fading into the theme ground, never flat stock Material. Screens with
- * their own artwork palette pass [wash]; the rest get the ice-silver wash.
+ * Lighter glass pill for chips, filter rows, and circular icon buttons: crisp
+ * specular top-left rim and translucent fill without heavy drop shadow cost.
+ */
+@Composable
+fun Modifier.wavrGlassPill(
+    shape: Shape = androidx.compose.foundation.shape.CircleShape,
+    selected: Boolean = false,
+    accent: Color = WavrIceBright,
+    darkContent: Boolean = false,
+): Modifier {
+    val bgBrush = if (selected) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.96f),
+                accent.copy(alpha = 0.90f),
+            ),
+        )
+    } else if (darkContent) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.72f),
+                Color(0xFFE6EDF5).copy(alpha = 0.48f),
+            ),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.06f),
+                accent.copy(alpha = 0.08f),
+            ),
+        )
+    }
+    val borderBrush = if (selected) {
+        Brush.linearGradient(
+            listOf(Color.White, accent.copy(alpha = 0.75f)),
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = 0.36f),
+                Color.White.copy(alpha = 0.10f),
+                accent.copy(alpha = 0.22f),
+            ),
+        )
+    }
+    return this
+        .clip(shape)
+        .background(bgBrush, shape)
+        .border(0.85.dp, borderBrush, shape)
+}
+
+/**
+ * The page ground every screen sits on: deep obsidian enriched with a smooth
+ * atmospheric wash (from the playing/featured artwork when supplied, or cool
+ * steel-ice by default) so translucent glass cards visibly refract tone.
  */
 @Composable
 fun Modifier.wavrPageBackground(wash: Color? = null): Modifier {
     val scheme = MaterialTheme.colorScheme
-    val top = wash ?: scheme.surfaceVariant
+    val top = wash ?: Color(0xFF1A2A3B)
     return this.background(
         Brush.verticalGradient(
-            listOf(
-                top.copy(alpha = 0.55f),
-                scheme.background,
-                scheme.background,
+            colorStops = arrayOf(
+                0f to top.copy(alpha = 0.52f),
+                0.28f to top.copy(alpha = 0.22f),
+                0.62f to scheme.background,
+                1f to scheme.background,
             ),
         ),
     )

@@ -14,10 +14,13 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import com.music.wavr.ui.components.longPressMenuClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +45,11 @@ import com.music.wavr.ui.components.ShimmerBox
 import com.music.wavr.ui.components.WavrIce
 import com.music.wavr.ui.components.WavrIceBright
 import com.music.wavr.ui.components.WavrIceDeep
+import com.music.wavr.ui.components.wavrGlass
+import com.music.wavr.ui.components.wavrGlassPill
 import com.music.wavr.ui.theme.rememberArtworkPalette
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -82,10 +88,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import kotlin.math.absoluteValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.NorthEast
 import androidx.compose.material.icons.rounded.Storage
 import com.music.wavr.ui.icons.WavrIcons
 import com.music.wavr.data.model.CARD_ART_PX
@@ -201,7 +211,18 @@ fun HomeScreen(
     val heroShelf = (state as? UiState.Success<List<HomeShelf>>)?.data
         ?.sortedBy { if (it.title.contains("new releases", ignoreCase = true)) 0 else 1 }
         ?.firstOrNull { shelf -> shelf.items.any { !it.thumbnailUrl.isNullOrBlank() } }
-    val heroItem = heroShelf?.items?.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
+    val heroItems = remember(heroShelf) {
+        heroShelf?.items
+            ?.filter { !it.thumbnailUrl.isNullOrBlank() }
+            ?.distinctBy { it.videoId ?: it.browseId ?: it.title }
+            ?.take(6)
+            .orEmpty()
+    }
+    var activeHeroIndex by remember { mutableStateOf(0) }
+    val ambientArtUrl = heroItems.getOrNull(activeHeroIndex)?.thumbnailUrl
+        ?: heroItems.firstOrNull()?.thumbnailUrl
+        ?: currentSong?.thumbnailUrl
+    val ambientPalette = rememberArtworkPalette(ambientArtUrl, artPx = CARD_ART_PX)
     // Music / Podcasts / Audiobooks open at once: the shelves are already
     // here, so a tap only narrows what is drawn — no fetch, no spinner,
     // and no Explore page coming back to hold them.
@@ -230,14 +251,30 @@ fun HomeScreen(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.background,
+                    colorStops = arrayOf(
+                        0f to ambientPalette.wash.copy(alpha = 0.56f),
+                        0.32f to ambientPalette.background.copy(alpha = 0.65f),
+                        0.66f to MaterialTheme.colorScheme.background,
+                        1f to MaterialTheme.colorScheme.background,
                     ),
                 ),
             ),
     ) {
+        // Subtle dual ambient glow orbs so frosted glass cards visibly refract tone.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            ambientPalette.accent.copy(alpha = 0.16f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(220f, 180f),
+                        radius = 780f,
+                    ),
+                ),
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -252,38 +289,35 @@ fun HomeScreen(
                 } else {
                     contentPadding.calculateTopPadding()
                 },
-                bottom = contentPadding.calculateBottomPadding() + 76.dp,
+                bottom = contentPadding.calculateBottomPadding() + 88.dp,
             ),
         ) {
             if (title != null) {
                 item(key = "home-title") { HomeTitle(title, replayYear) }
             }
-            // Immersive hero: the lead shelf's first cover, full-bleed and
-            // artwork-coloured, before any chips or shelves. While the feed
-            // loads, a same-shaped shimmer holds its place so nothing jumps.
+            // Immersive glass hero carousel (inspired by layered floating glass cards).
             if (homeSection == "All" || homeSection == "Music") {
                 val shelf = heroShelf
-                val hero = heroItem
                 when {
-                    shelf != null && hero != null -> item(key = "home-hero") {
-                        HomeHero(
+                    shelf != null && heroItems.isNotEmpty() -> item(key = "home-hero") {
+                        HomeHeroCarousel(
                             shelfTitle = shelf.title,
-                            item = hero,
-                            isCurrent = currentSong != null &&
-                                hero.videoId != null && hero.videoId == currentSong.videoId,
+                            items = heroItems,
+                            currentSong = currentSong,
                             isPlaying = isPlaying,
-                            onClick = { onItemClick(hero, shelf.title) },
-                            onLongPress = onItemLongPress?.let { { it(hero) } },
+                            onActiveIndexChanged = { activeHeroIndex = it },
+                            onItemClick = { clicked -> onItemClick(clicked, shelf.title) },
+                            onItemLongPress = onItemLongPress,
                         )
                     }
                     state is UiState.Loading -> item(key = "home-hero-skeleton") {
                         ShimmerBox(
                             modifier = Modifier
-                                .padding(horizontal = PAGE_GUTTER)
+                                .padding(horizontal = 32.dp)
                                 .padding(top = 6.dp, bottom = 22.dp)
                                 .fillMaxWidth()
                                 .aspectRatio(HERO_ASPECT),
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(32.dp),
                         )
                     }
                 }
@@ -298,32 +332,27 @@ fun HomeScreen(
                 ) {
                     listOf("All", "Music", "Podcasts", "Audiobooks").forEach { section ->
                         val active = homeSection == section
+                        val interaction = remember(section) { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val pressScale by animateFloatAsState(
+                            if (pressed) 0.94f else 1f, tween(130), label = "section-press",
+                        )
                         Text(
                             text = section,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (active) Color(0xFF0B1622) else MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                            ),
+                            color = if (active) Color(0xFF071019) else Color.White.copy(alpha = 0.92f),
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    brush = if (active) {
-                                        Brush.horizontalGradient(
-                                            listOf(Color.White, WavrIceBright, WavrIce),
-                                        )
-                                    } else {
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color.White.copy(alpha = 0.12f),
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                            ),
-                                        )
-                                    },
+                                .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                                .wavrGlassPill(
+                                    shape = CircleShape,
+                                    selected = active,
+                                    accent = ambientPalette.accent,
                                 )
-                                .border(
-                                    1.dp,
-                                    if (active) WavrIceBright else WavrIce.copy(alpha = 0.28f),
-                                    CircleShape,
-                                )
-                                .clickable { homeSection = section }
+                                .clickable(interactionSource = interaction, indication = null) {
+                                    homeSection = section
+                                }
                                 .padding(horizontal = 18.dp, vertical = 10.dp),
                         )
                     }
@@ -347,54 +376,34 @@ fun HomeScreen(
                             "Party" to "party hits",
                         )
                         topics.forEach { (label, query) ->
-                            // Ice-glass pills: top-lit translucent wash and a
-                            // hairline ice rim; the tapped topic stays lit
-                            // ice-white so it is clear what is playing.
                             val selected = selectedTopic == label
                             val interaction = remember(label) { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
                             val pressScale by animateFloatAsState(
-                                if (pressed) 0.94f else 1f, tween(140), label = "topic-press",
+                                if (pressed) 0.94f else 1f, tween(130), label = "topic-press",
                             )
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                ),
                                 color = if (selected) {
-                                    Color(0xFF0B1622)
+                                    Color(0xFF071019)
                                 } else {
-                                    MaterialTheme.colorScheme.onBackground
+                                    Color.White.copy(alpha = 0.88f)
                                 },
                                 modifier = Modifier
                                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
-                                    .clip(CircleShape)
-                                    .background(
-                                        brush = if (selected) {
-                                            Brush.horizontalGradient(
-                                                listOf(Color.White, WavrIceBright, WavrIce),
-                                            )
-                                        } else {
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.10f),
-                                                    WavrIceDeep.copy(alpha = 0.22f),
-                                                ),
-                                            )
-                                        },
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (selected) {
-                                            WavrIceBright.copy(alpha = 0.9f)
-                                        } else {
-                                            WavrIce.copy(alpha = 0.30f)
-                                        },
-                                        CircleShape,
+                                    .wavrGlassPill(
+                                        shape = CircleShape,
+                                        selected = selected,
+                                        accent = ambientPalette.accent,
                                     )
                                     .clickable(interactionSource = interaction, indication = null) {
                                         selectedTopic = label
                                         onTopicChipTap(query)
                                     }
-                                    .padding(horizontal = 20.dp, vertical = 11.dp),
+                                    .padding(horizontal = 18.dp, vertical = 9.dp),
                             )
                         }
                     }
@@ -637,19 +646,9 @@ fun CompactTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (isCurrent) 0.14f else 0.07f),
-                        WavrIceDeep.copy(alpha = if (isCurrent) 0.30f else 0.14f),
-                    ),
-                ),
-            )
-            .border(
-                1.dp,
-                if (isCurrent) WavrIce.copy(alpha = 0.55f) else WavrIce.copy(alpha = 0.14f),
-                RoundedCornerShape(18.dp),
+            .wavrGlass(
+                shape = RoundedCornerShape(20.dp),
+                accent = if (isCurrent) WavrIceBright else null,
             )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
@@ -674,7 +673,7 @@ fun CompactTrackRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
+                color = if (isCurrent) WavrIceBright else MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -693,79 +692,141 @@ fun CompactTrackRow(
 }
 
 /**
- * Wavr's own mark: an ice-silver W drawn as one frequency stroke, in place of
- * the old wordmark artwork. Shared by Home, Top Picks and Mixes so the brand
- * reads the same wherever it is stamped on a card.
+ * Wavr's exact metallic beveled silver W logo mark extracted from the brand
+ * asset. Shared by Home, Top Picks and Mixes so the brand stays razor-sharp
+ * everywhere.
  */
 @Composable
 internal fun WavrMark(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        // Krishna's real logo: sharp silver W, pointed left spike and a
-        // long right spike. Same polygon as the launcher icon drawables.
-        val pts = listOf(
-            50f to 30f, 33.3f to 44.5f, 40.1f to 60f, 52.1f to 35f,
-            61f to 54.9f, 98f to 16f, 59f to 71.1f, 51.9f to 55f,
-            39.9f to 80f, 22.7f to 41.5f,
-        )
-        val path = Path().apply {
-            pts.forEachIndexed { i, (x, y) ->
-                val px = size.width * (x - 20f) / 80f
-                val py = size.height * (y - 14f) / 68f
-                if (i == 0) moveTo(px, py) else lineTo(px, py)
-            }
-            close()
-        }
-        drawPath(
-            path = path,
-            brush = Brush.linearGradient(
-                colors = listOf(Color.White, WavrIceBright, WavrIce, WavrIceDeep),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-            ),
-        )
-    }
+    Image(
+        painter = painterResource(Res.drawable.wavr_mark_silver),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = modifier,
+    )
 }
 
-/** Width over height of the immersive hero: a tall, artwork-first frame. */
-private const val HERO_ASPECT = 1.08f
+/** Width over height of the immersive hero carousel cards. */
+private const val HERO_ASPECT = 0.88f
 
 /**
- * The immersive hero: the lead shelf's first cover filling a tall frame, its
- * own colours washing the glass caption that floats over its foot. Tapping
- * opens/plays exactly what the same card in its shelf does.
+ * Layered floating glass Hero Carousel inspired by the reference deck:
+ * the focused card sits tall and crisp in the center with side cards peeking
+ * cleanly on both edges, while each card wears a refractive frosted bottom
+ * overlay carrying the title, subtitle, and inner translucent glass pills.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun HomeHero(
+private fun HomeHeroCarousel(
+    shelfTitle: String,
+    items: List<ShelfItem>,
+    currentSong: Song?,
+    isPlaying: Boolean,
+    onActiveIndexChanged: (Int) -> Unit,
+    onItemClick: (ShelfItem) -> Unit,
+    onItemLongPress: ((ShelfItem) -> Unit)?,
+) {
+    val pagerState = rememberPagerState(initialPage = 0) { items.size }
+    LaunchedEffect(pagerState.currentPage) {
+        onActiveIndexChanged(pagerState.currentPage)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = if (items.size > 1) 42.dp else PAGE_GUTTER),
+            pageSpacing = 14.dp,
+            beyondViewportPageCount = 1,
+            modifier = Modifier.fillMaxWidth(),
+        ) { page ->
+            val item = items[page]
+            val pageOffset = (
+                (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+            ).absoluteValue.coerceIn(0f, 1f)
+            val cardScale = lerp(1f, 0.89f, pageOffset)
+            val cardAlpha = lerp(1f, 0.72f, pageOffset)
+            HomeHeroCard(
+                shelfTitle = shelfTitle,
+                item = item,
+                isCurrent = currentSong != null &&
+                    item.videoId != null && item.videoId == currentSong.videoId,
+                isPlaying = isPlaying,
+                focused = pageOffset < 0.35f,
+                onClick = { onItemClick(item) },
+                onLongPress = onItemLongPress?.let { { it(item) } },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        scaleX = cardScale
+                        scaleY = cardScale
+                        alpha = cardAlpha
+                    },
+            )
+        }
+        if (items.size > 1) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(items.size) { idx ->
+                    val selected = idx == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .height(4.dp)
+                            .width(if (selected) 20.dp else 6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) WavrIceBright else Color.White.copy(alpha = 0.28f),
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeHeroCard(
     shelfTitle: String,
     item: ShelfItem,
     isCurrent: Boolean,
     isPlaying: Boolean,
+    focused: Boolean,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(32.dp)
     Box(
-        modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER)
-            .padding(top = 6.dp, bottom = 22.dp)
-            .fillMaxWidth()
+        modifier = modifier
             .aspectRatio(HERO_ASPECT)
-            // Wide windows cap the hero instead of blowing it up to a poster.
-            .heightIn(max = 560.dp)
+            .heightIn(max = 430.dp)
+            .shadow(
+                elevation = if (focused) 28.dp else 10.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = palette.accent.copy(alpha = 0.42f),
+                spotColor = palette.accent.copy(alpha = 0.48f),
+            )
             .clip(shape)
             .background(palette.wash)
             .border(
-                1.dp,
-                Brush.verticalGradient(
+                width = 1.dp,
+                brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.35f),
-                        palette.accent.copy(alpha = 0.45f),
-                        WavrIce.copy(alpha = 0.25f),
+                        Color.White.copy(alpha = 0.56f),
+                        palette.accent.copy(alpha = 0.42f),
+                        Color.White.copy(alpha = 0.16f),
                     ),
                 ),
-                shape,
+                shape = shape,
             )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -776,100 +837,173 @@ private fun HomeHero(
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
-        // Artwork-adaptive foot: the cover's own wash deepens into the
-        // caption, so the glass below belongs to this picture, not a theme.
+        // Smooth optical vignette + refractive frosted foot carrying caption & glass pills.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.18f),
-                        0.42f to Color.Transparent,
-                        0.78f to palette.background.copy(alpha = 0.55f),
-                        1f to Color.Black.copy(alpha = 0.82f),
+                        colorStops = arrayOf(
+                            0f to Color.Black.copy(alpha = 0.16f),
+                            0.36f to Color.Transparent,
+                            0.62f to palette.wash.copy(alpha = 0.28f),
+                            0.84f to palette.background.copy(alpha = 0.78f),
+                            1f to palette.background.copy(alpha = 0.94f),
+                        ),
                     ),
                 ),
         )
+        // Top-left frosted badge with the metallic silver W mark.
         Row(
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(16.dp)
+                .padding(14.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.38f))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.22f),
+                            Color.Black.copy(alpha = 0.34f),
+                        ),
+                    ),
+                )
+                .border(
+                    0.8.dp,
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.48f), Color.White.copy(alpha = 0.12f)),
+                    ),
+                    CircleShape,
+                )
+                .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WavrMark(Modifier.size(width = 20.dp, height = 14.dp))
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(7.dp))
             Text(
                 text = localizeShelfTitle(shelfTitle).uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = WavrIceBright,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.7.sp,
+                ),
+                color = Color.White.copy(alpha = 0.94f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // Bottom glass caption panel with translucent inner action pills.
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(14.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.14f),
+                            palette.background.copy(alpha = 0.46f),
+                        ),
+                    ),
+                )
+                .border(
+                    0.85.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.42f),
+                            palette.accent.copy(alpha = 0.22f),
+                            Color.White.copy(alpha = 0.10f),
+                        ),
+                    ),
+                    RoundedCornerShape(24.dp),
+                )
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.4).sp,
+                ),
                 color = Color.White,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val subtitle = localizeCardSubtitle(item.subtitle)
             if (subtitle.isNotBlank()) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White.copy(alpha = 0.82f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.80f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
+            Spacer(Modifier.height(12.dp))
             Row(
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(listOf(Color.White, WavrIceBright, WavrIce)),
-                    )
-                    .clickable(onClick = onClick)
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (isCurrent && isPlaying) {
-                    SearchPlayingBars()
-                } else {
-                    Icon(
-                        imageVector = WavrIcons.Play,
-                        contentDescription = null,
-                        tint = Color(0xFF0B1622),
-                        modifier = Modifier.size(18.dp),
+                Row(
+                    modifier = Modifier
+                        .wavrGlassPill(
+                            shape = CircleShape,
+                            selected = true,
+                            accent = palette.accent,
+                        )
+                        .clickable(onClick = onClick)
+                        .padding(horizontal = 15.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isCurrent && isPlaying) {
+                        SearchPlayingBars()
+                    } else {
+                        Icon(
+                            imageVector = WavrIcons.Play,
+                            contentDescription = null,
+                            tint = Color(0xFF071019),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (item.videoId != null) "Play" else "Open",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF071019),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (item.videoId != null) "Play" else "Open",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = Color(0xFF0B1622),
+                    text = if (item.videoId != null) "Featured" else "Release",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = Color.White.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .wavrGlassPill(shape = CircleShape, accent = palette.accent)
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
                 )
+                Spacer(Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .wavrGlassPill(shape = CircleShape, accent = palette.accent)
+                        .clickable(onClick = { onLongPress?.invoke() ?: onClick() }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NorthEast,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Home's heading as it was before the redesign: the cursive wordmark
- * centred at the top with the Replay pill beside it, then the tagline.
- * Only the home tab carries it.
+ * Home's heading: metallic silver W emblem paired cleanly with the cursive
+ * wordmark and the Replay pill in a tight centered lockup.
  */
 @Composable
 private fun HomeTitle(
@@ -881,12 +1015,23 @@ private fun HomeTitle(
     val logoHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
         (style.fontSize * LOGO_TO_FONT).toDp()
     }
-    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 8.dp)) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            WavrMark(
+                modifier = Modifier
+                    .height(logoHeight * 1.45f)
+                    .aspectRatio(1.48f),
+            )
+            Spacer(Modifier.width(8.dp))
             Icon(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = null,
@@ -896,22 +1041,28 @@ private fun HomeTitle(
                     .aspectRatio(LOGO_ASPECT),
             )
             if (replayYear != null) {
-                Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f)
+                Spacer(Modifier.width(12.dp))
+                ReplayYearButton(replayYear, height = logoHeight * 0.85f)
             }
         }
-        Text(
-            text = "Your sound. Your universe.",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color(0xFFF4FAFF),
-            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
-        )
-        Text(
-            text = "FEEL EVERY FREQUENCY",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFC9D6E2).copy(alpha = 0.75f),
-            modifier = Modifier.padding(bottom = 10.dp),
-        )
+        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+            Text(
+                text = "Your sound. Your universe.",
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = (-0.5).sp,
+                ),
+                color = Color(0xFFF5FAFF),
+            )
+            Text(
+                text = "FEEL EVERY FREQUENCY",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    letterSpacing = 1.4.sp,
+                ),
+                color = WavrIceBright.copy(alpha = 0.68f),
+                modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+            )
+        }
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
         }
@@ -989,12 +1140,10 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
         if (onShowAll != null) {
             Text(
                 text = stringResource(Res.string.show_all),
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                 color = WavrIceBright,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(WavrIceDeep.copy(alpha = 0.30f))
-                    .border(1.dp, WavrIce.copy(alpha = 0.45f), CircleShape)
+                    .wavrGlassPill(shape = CircleShape, accent = WavrIceBright)
                     .clickable(onClick = onShowAll)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
@@ -1481,8 +1630,26 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .shadow(
+                            elevation = if (isCurrent) 16.dp else 10.dp,
+                            shape = RoundedCornerShape(22.dp),
+                            clip = false,
+                            ambientColor = Color.Black.copy(alpha = 0.42f),
+                            spotColor = if (isCurrent) WavrIceBright.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.35f),
+                        )
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            width = 0.85.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = if (isCurrent) 0.55f else 0.28f),
+                                    WavrIce.copy(alpha = 0.14f),
+                                    Color.White.copy(alpha = 0.06f),
+                                ),
+                            ),
+                            shape = RoundedCornerShape(22.dp),
+                        ),
                 ) {
                     DotArtworkImage(
                         model = item.thumbnailUrl.artworkAt(CARD_ART_PX),

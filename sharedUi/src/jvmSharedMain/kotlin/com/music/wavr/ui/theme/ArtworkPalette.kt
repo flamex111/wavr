@@ -325,39 +325,36 @@ private const val PLAYER_STATUS_SCRIM_MAX_ALPHA = 0.65f
 
 private fun Seed.toPalette(dark: Boolean): ArtworkPalette = if (dark) {
     ArtworkPalette(
-        // Deep enough that white body text clears contrast on any sleeve, but
-        // not so deep the hue is gone — the whole point is that the page is
-        // recognisably *this* record's colour.
+        // Rich, velvety record-coloured ground deep enough for crisp contrast
+        // while staying unmistakably saturated like the reference album pages.
         background = dominant.withHsl(
-            saturation = { adaptedArtworkSaturation(it, minimum = 0.20f, maximum = 0.62f) },
-            lightness = { 0.13f },
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.28f, maximum = 0.70f) },
+            lightness = { 0.16f },
         ),
-        // Follows the edge's own brightness within a band that stays clear of
-        // white body text at the top and of [background] at the bottom: a
-        // sleeve that ends dark hands over almost invisibly, one that ends
-        // bright leaves a page that is visibly lit from under the artwork.
+        // Luminous upper wash directly below the artwork fade, carrying the
+        // sleeve's glow seamlessly down across the header and action controls.
         wash = edge.withHsl(
-            saturation = { adaptedArtworkSaturation(it, minimum = 0.18f, maximum = 0.58f) },
-            lightness = { it.coerceIn(0.14f, 0.24f) },
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.28f, maximum = 0.72f) },
+            lightness = { it.coerceIn(0.22f, 0.34f) },
         ),
         elevated = dominant.withHsl(
-            saturation = { adaptedArtworkSaturation(it, minimum = 0.20f, maximum = 0.62f) },
-            lightness = { 0.22f },
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.26f, maximum = 0.68f) },
+            lightness = { 0.26f },
         ),
+        // Vibrant pastel-luminous accent for titles, badges, Play circle and dots.
         accent = vibrant.withHsl(
-            saturation = { adaptedArtworkSaturation(it, minimum = 0.55f, maximum = 1f) },
-            lightness = { it.coerceIn(0.62f, 0.78f) },
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.62f, maximum = 1f) },
+            lightness = { it.coerceIn(0.70f, 0.85f) },
         ),
         onBackground = Color.White,
-        // A pale tint of the page's own hue rather than a translucent white —
-        // Apple Music's secondary lines are the sleeve's colour, lifted, so a
-        // blue record's credits read light blue on its blue page. Bright
-        // enough that it still clears contrast on [background].
         onBackgroundVariant = dominant.withHsl(
-            saturation = { adaptedArtworkSaturation(it, minimum = 0.22f, maximum = 0.50f) },
-            lightness = { 0.80f },
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.24f, maximum = 0.54f) },
+            lightness = { 0.84f },
         ),
-        divider = Color.White.copy(alpha = 0.12f),
+        divider = vibrant.withHsl(
+            saturation = { adaptedArtworkSaturation(it, minimum = 0.20f, maximum = 0.45f) },
+            lightness = { 0.72f },
+        ).copy(alpha = 0.22f),
     )
 } else {
     ArtworkPalette(

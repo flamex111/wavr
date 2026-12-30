@@ -1,5 +1,6 @@
 package com.music.wavr.ui.onboarding
 
+import com.music.wavr.ui.player.MeshGradientBackground
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -150,8 +151,17 @@ fun OnboardingScreen(
 
 
     Box(modifier.fillMaxSize().background(Ink)) {
+        val onboardingPalette = remember {
+            com.music.wavr.ui.player.MeshPalette(
+                listOf(Color(0xFF0A111A), Color(0xFF162436), Color(0xFF0E1722), Color(0xFF060A0F)),
+            )
+        }
         MeshGradientBackground(
-            Modifier.fillMaxSize(),
+            palette = onboardingPalette,
+            trackKey = "onboarding",
+            modifier = Modifier.fillMaxSize(),
+            continuous = true,
+            blurRadius = 32.dp,
         )
         // The mesh carries its own light scrim; the opening's black fabric
         // ground is carried into the login below: a pool

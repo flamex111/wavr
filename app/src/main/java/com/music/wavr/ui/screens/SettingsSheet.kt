@@ -482,8 +482,35 @@ fun SettingsScreen(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0f to Color(0xFF142131).copy(alpha = 0.72f),
+                        0.32f to MaterialTheme.colorScheme.background,
+                        1f to MaterialTheme.colorScheme.background,
+                    ),
+                ),
+            ),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFC9D6E2).copy(alpha = 0.12f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(180f, 140f),
+                        radius = 720f,
+                    ),
+                ),
+        )
+    Column(
+        modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(scrollState)
             .padding(contentPadding),
@@ -2345,6 +2372,7 @@ fun SettingsScreen(
         )
         }
     }
+    }
 
     // Everything in the Cached songs folder goes with it, so say so first.
     if (confirmClearSongCache) {
@@ -3003,42 +3031,42 @@ internal fun SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
-            .shadow(10.dp, GroupShape, clip = false),
+            .shadow(
+                elevation = 16.dp,
+                shape = GroupShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.45f),
+                spotColor = Color(0xFF8FA5B8).copy(alpha = 0.16f),
+            ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(GroupShape)
                 .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                            Color.Black.copy(alpha = 0.28f),
+                    Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0f to Color.White.copy(alpha = 0.13f),
+                            0.45f to Color(0xFF141E2B).copy(alpha = 0.62f),
+                            1f to Color(0xFF0A1018).copy(alpha = 0.72f),
                         ),
                     ),
                 ),
         ) {
             content()
         }
-        // Glass rim and top sheen over the card. An overlay rather than
-        // modifiers on the Column, so the clip/background pair above stays
-        // exactly as the CI glass patch expects to find it.
+        // Fine directional specular glass rim matching Home & Album surfaces.
         Box(
             Modifier
                 .matchParentSize()
                 .clip(GroupShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                    ),
-                )
                 .border(
-                    0.8.dp,
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.38f),
-                            Color.White.copy(alpha = 0.06f),
+                    0.85.dp,
+                    Brush.linearGradient(
+                        colorStops = arrayOf(
+                            0f to Color.White.copy(alpha = 0.42f),
+                            0.42f to Color(0xFFC9D6E2).copy(alpha = 0.18f),
+                            1f to Color.White.copy(alpha = 0.06f),
                         ),
                     ),
                     GroupShape,
@@ -3064,7 +3092,7 @@ internal fun RowDivider() {
     HorizontalDivider(
         modifier = Modifier.padding(start = TEXT_INSET),
         thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+        color = Color.White.copy(alpha = 0.09f),
     )
 }
 
@@ -3124,7 +3152,7 @@ internal fun SettingsRow(
             .fillMaxWidth()
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.45f)
-            .heightIn(min = 52.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = ROW_INSET, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3134,19 +3162,24 @@ internal fun SettingsRow(
             Box(
                 modifier = Modifier
                     .size(ICON_TILE)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(11.dp))
                     .background(
-                        Brush.verticalGradient(
+                        Brush.linearGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.14f),
-                                Color.White.copy(alpha = 0.05f),
+                                Color.White.copy(alpha = 0.20f),
+                                Color(0xFFC9D6E2).copy(alpha = 0.08f),
                             ),
                         ),
                     )
                     .border(
-                        0.7.dp,
-                        Color.White.copy(alpha = 0.14f),
-                        RoundedCornerShape(10.dp),
+                        0.8.dp,
+                        Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.36f),
+                                Color.White.copy(alpha = 0.08f),
+                            ),
+                        ),
+                        RoundedCornerShape(11.dp),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
@@ -3154,14 +3187,14 @@ internal fun SettingsRow(
                     Icon(
                         painter = iconPainter,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = Color(0xFFF2F7FC),
                         modifier = Modifier.size(19.dp),
                     )
                 } else if (icon != null) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
+                        tint = Color(0xFFF2F7FC),
                         modifier = Modifier.size(19.dp),
                     )
                 }
@@ -3174,7 +3207,7 @@ internal fun SettingsRow(
                     text = title,
                     color = MaterialTheme.colorScheme.onBackground,
                     dot = 2.3.dp,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (badge != null) {
@@ -3289,12 +3322,24 @@ internal fun SettingsSubRow(
 internal fun Badge(text: String) {
     Text(
         text = text.uppercase(Locale.ROOT),
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        color = Color(0xFFEAF3FC),
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.10f),
+                    ),
+                ),
+            )
+            .border(
+                0.7.dp,
+                Color.White.copy(alpha = 0.30f),
+                RoundedCornerShape(999.dp),
+            )
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     )
 }
 

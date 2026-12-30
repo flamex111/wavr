@@ -394,7 +394,27 @@ private fun GlassNowPlaying(
                 scaleY = pressScale
             }
             .then(modifier)
-            .background(miniPalette.background.copy(alpha = 0.42f), RoundedCornerShape(percent = 50))
+            .background(
+                androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(
+                        miniPalette.wash.copy(alpha = 0.36f),
+                        miniPalette.background.copy(alpha = 0.42f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
+                RoundedCornerShape(percent = 50),
+            )
+            .border(
+                width = 0.9.dp,
+                brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.45f),
+                        miniPalette.accent.copy(alpha = 0.24f),
+                        Color.White.copy(alpha = 0.12f),
+                    ),
+                ),
+                shape = RoundedCornerShape(percent = 50),
+            )
             .clickable(
                 interactionSource = pressSource,
                 indication = null,
@@ -455,7 +475,7 @@ private fun GlassNowPlaying(
             // row shares its width with the tab pill and the Search circle, so
             // a long line fades out at its end, as Apple's does.
             Column(Modifier.weight(1f)) {
-                val secondary = contentColor.copy(alpha = 0.62f)
+                val secondary = contentColor.copy(alpha = 0.68f)
                 ExplicitSongTitle(
                     song = song,
                     style = titleStyle,
@@ -521,16 +541,6 @@ private fun GlassNowPlaying(
             }
         }
     }
-    // Settled, brushable snow on the pill's top edge, overflowing
-    // above it (Claude-style, Krishna 2026-12-25/26). Sibling of the
-    // clipped pill box, never inside it. Christmas layer only,
-    // auto-off 2027-01-05.
-    SnowCap(
-        Modifier
-            .align(Alignment.TopCenter)
-            .padding(horizontal = 16.dp)
-            .zIndex(1f),
-    )
     }
 }
 

@@ -40,7 +40,6 @@ import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.random.Random
-import kotlin.random.Random
 
 /**
  * Christmas theme: layered falling snow, a thin gold sparkle edge

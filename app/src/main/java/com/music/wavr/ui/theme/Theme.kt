@@ -69,23 +69,23 @@ val WavrRoyalGoldBright = WavrIceBright
 // rim are fixed values rather than scheme roles.
 object WavrGlass {
     /** Frost ink for glyphs and labels sitting on dark glass. */
-    val contentDark = Color(0xFFF2F7FC)
+    val contentDark = Color(0xFFF6FAFF)
     /** Ink for glyphs and labels sitting on light glass. */
-    val contentLight = Color(0xFF0B1118)
-    /** Dark glass body: blue-black, never neutral grey. */
-    val tintDark = Color(0xFF0B1118)
+    val contentLight = Color(0xFF0A1018)
+    /** Dark glass body: deep obsidian sapphire, never flat grey. */
+    val tintDark = Color(0xFF090F17)
     /** Light glass body: cold mist white. */
     val tintLight = Color(0xFFF4F8FC)
     /** The lit rim along a glass edge. */
-    val edge = Color(0xFFDCE9F4).copy(alpha = 0.22f)
-    val edgeWidth = 0.75.dp
-    /** Selected-tab lift inside dark glass: ice, a step brighter than the bar. */
-    val indicatorDark = Color(0xFFC9D6E2).copy(alpha = 0.20f)
+    val edge = Color(0xFFEAF3FC).copy(alpha = 0.28f)
+    val edgeWidth = 0.85.dp
+    /** Selected-tab lift inside dark glass: crisp ice glow. */
+    val indicatorDark = Color(0xFFDCEBF8).copy(alpha = 0.24f)
     /** Selected-tab lift inside light glass. */
-    val indicatorLight = Color.White.copy(alpha = 0.55f)
+    val indicatorLight = Color.White.copy(alpha = 0.62f)
     /** Onboarding / login sheet body, translucent over the scene behind it. */
-    val sheet = Color(0xFF0D131B)
-    val sheetEdge = Color(0xFFC9D6E2).copy(alpha = 0.24f)
+    val sheet = Color(0xFF0B1119)
+    val sheetEdge = Color(0xFFDCEBF8).copy(alpha = 0.28f)
 }
 
 private val DarkColors = darkColorScheme(
@@ -126,18 +126,6 @@ private val DarkColors = darkColorScheme(
     surfaceContainer = Color(0xFF101823).copy(alpha = 0.88f),
     surfaceContainerHigh = Color(0xFF182330).copy(alpha = 0.90f),
     surfaceContainerHighest = Color(0xFF212E3E).copy(alpha = 0.92f),
-    primaryFixed = WavrIceBright,
-    primaryFixedDim = WavrIce,
-    onPrimaryFixed = WavrObsidian,
-    onPrimaryFixedVariant = Color(0xFF2C3E50),
-    secondaryFixed = WavrSteelLight,
-    secondaryFixedDim = WavrSteel,
-    onSecondaryFixed = WavrObsidian,
-    onSecondaryFixedVariant = Color(0xFF35424F),
-    tertiaryFixed = WavrSilverWhite,
-    tertiaryFixedDim = WavrSteelLight,
-    onTertiaryFixed = WavrObsidian,
-    onTertiaryFixedVariant = Color(0xFF3A4654),
 )
 
 
@@ -179,18 +167,6 @@ private val LightColors = lightColorScheme(
     surfaceContainer = Color(0xFFEDF2F7),
     surfaceContainerHigh = Color(0xFFE3EBF2),
     surfaceContainerHighest = Color(0xFFD8E2EC),
-    primaryFixed = Color(0xFFD8E2EC),
-    primaryFixedDim = WavrIce,
-    onPrimaryFixed = Color(0xFF1C2833),
-    onPrimaryFixedVariant = Color(0xFF354A5E),
-    secondaryFixed = Color(0xFFDCE2EC),
-    secondaryFixedDim = WavrSteel,
-    onSecondaryFixed = Color(0xFF232833),
-    onSecondaryFixedVariant = Color(0xFF414D5C),
-    tertiaryFixed = WavrSilverWhite,
-    tertiaryFixedDim = WavrSteelLight,
-    onTertiaryFixed = WavrObsidian,
-    onTertiaryFixedVariant = Color(0xFF3A4654),
 )
 
 /**

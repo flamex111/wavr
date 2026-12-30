@@ -26,6 +26,13 @@ internal val LocalPlayerChrome = compositionLocalOf { false }
 internal val LocalChromeSoftened = compositionLocalOf { false }
 
 /**
+ * True only while the Legacy player theme is active, enabling extra glassmorphic
+ * pills, discs, and capsule chrome around the player controls without altering
+ * Poster, Dial, Dot Matrix, or the Lyrics panel.
+ */
+internal val LocalLegacyGlass = compositionLocalOf { false }
+
+/**
  * How strong a control's "full" white is while the blend is on. Solid white comes
  * out of [additiveChrome] as solid white, with none of the backdrop in it.
  */
