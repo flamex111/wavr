@@ -8,7 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import com.music.wavr.ui.components.isHolidaySeason
+import com.music.wavr.ui.components.WavrIce
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
@@ -81,7 +80,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.GridCells
 import com.music.wavr.ui.components.SHELF_CARD_WIDTH
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -120,8 +118,6 @@ import com.music.wavr.ui.components.SectionHeaderSkeleton
 import com.music.wavr.ui.components.ShimmerBox
 import com.music.wavr.ui.components.contextClick
 import com.music.wavr.ui.components.longPressMenuClickable
-import com.music.wavr.ui.components.thumbnailBorder
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.PI
 import kotlin.math.abs
@@ -143,12 +139,12 @@ import kotlin.math.sin
 private const val TOP_PICK_RATIO = 0.75f
 
 /** Share of the row a card takes, so the next one shows past it. */
-private const val TOP_PICK_FRACTION = 0.60f
+private const val TOP_PICK_FRACTION = 0.68f
 
 /** Held back on a tablet, so a card doesn't blow up into a poster. */
-private val TOP_PICK_MAX_WIDTH = 280.dp
+private val TOP_PICK_MAX_WIDTH = 300.dp
 
-private val TopPickShape = RoundedCornerShape(12.dp)
+private val TopPickShape = RoundedCornerShape(24.dp)
 
 private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTION, TOP_PICK_MAX_WIDTH)
 
@@ -171,7 +167,7 @@ internal fun TopPicksShelf(
         snapshotFlow { rowState.isScrollInProgress to clipOwner(rowState.layoutInfo, hasClip) }
             .collect { (scrolling, next) -> if (!scrolling) owner = next }
     }
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 34.dp)) {
         SectionHeader(stringResource(Res.string.top_picks_for_you))
         BoxWithConstraints {
             val cardWidth = topPickWidth(maxWidth)
@@ -206,7 +202,7 @@ internal fun TopPicksShelf(
 /** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
 fun LazyListScope.topPicksSkeleton() {
     item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
+        Column(Modifier.padding(bottom = 34.dp)) {
             SectionHeaderSkeleton()
             BoxWithConstraints {
                 val cardWidth = topPickWidth(maxWidth)
@@ -292,26 +288,18 @@ private fun TopPickCard(
         modifier = modifier
             .aspectRatio(TOP_PICK_RATIO)
             .clip(TopPickShape)
-            .then(
-                // A whisper of gold rim light on the cards in season only;
-                // after 5 January the cards are exactly as they were.
-                if (remember { isHolidaySeason() }) {
-                    Modifier.border(
-                        1.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                Color(0xFFC9D6E2).copy(alpha = 0.55f),
-                                Color(0xFFC62828).copy(alpha = 0.28f),
-                                Color.White.copy(alpha = 0.10f),
-                            ),
-                        ),
-                        TopPickShape,
-                    )
-                } else {
-                    Modifier
-                },
+            // Permanent ice-glass rim, top-lit, in every season.
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.38f),
+                        WavrIce.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f),
+                    ),
+                ),
+                TopPickShape,
             )
-            .thumbnailBorder(TopPickShape)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .longPressMenuClickable(onClick = { onClick(pick, text.title) }, onLongClick = longPress)
             .contextClick(longPress),
@@ -381,16 +369,17 @@ private fun TopPickCard(
             }
         }
         if (branded) {
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = Color.White,
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 12.dp, end = 12.dp)
-                    .height(8.dp)
-                    .aspectRatio(58f / 12.4f),
-            )
+                    .padding(top = 14.dp, end = 14.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+            ) {
+                WavrMark(Modifier.size(width = 22.dp, height = 15.dp))
+            }
         }
         CardCaption(text, eyebrowColor, Modifier.align(Alignment.BottomStart))
     }
@@ -401,7 +390,11 @@ private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            .padding(12.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.Black.copy(alpha = 0.38f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Text(
             text = text.eyebrow,
@@ -413,9 +406,9 @@ private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier)
         Text(
             text = text.title,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp,
+                lineHeight = 23.sp,
+                fontWeight = FontWeight.Bold,
             ),
             color = Color.White,
             maxLines = 2,
@@ -946,7 +939,8 @@ private fun TopPickMood.style(): MoodStyle = when (this) {
     TopPickMood.SOCIAL -> MoodStyle(Color(0xFFE0507A), Color(0xFFFFD0DE), 3_000)
     TopPickMood.SPORTS -> MoodStyle(Color(0xFF1C6CD0), Color(0xFFB8D8FF), 3_000)
     TopPickMood.SUMMERTIME -> MoodStyle(Color(0xFFFF8C00), Color(0xFFFFE6A8), 8_000)
-    TopPickMood.HOLIDAY -> MoodStyle(Color(0xFFC62828), Color(0xFFFFC8C8), 8_000)
+    // Ice, not festive red: Wavr's winter is silver-blue.
+    TopPickMood.HOLIDAY -> MoodStyle(Color(0xFF1D4E6B), Color(0xFFE8F1F8), 8_000)
     TopPickMood.WEEKEND -> MoodStyle(Color(0xFF7A3CC2), Color(0xFFE2CCFF), 2_400)
     TopPickMood.WELLBEING -> MoodStyle(Color(0xFF36A98A), Color(0xFFC6F7E6), 5_000)
     TopPickMood.WORK -> MoodStyle(Color(0xFF3E63C9), Color(0xFFC4D2FF), 2_000)
@@ -1600,7 +1594,7 @@ private fun spiral(path: Path, f: Frame) {
 @Composable
 internal fun FindYourMoodShelf(onClick: (TopPickMood, String) -> Unit, onShowAll: () -> Unit) {
     val rowState = rememberLazyListState()
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 34.dp)) {
         SectionHeader(stringResource(Res.string.find_your_mood), onShowAll = onShowAll)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -1630,7 +1624,11 @@ fun MoodGridPage(
         LazyVerticalGrid(
             columns = GridCells.Fixed(grid.columns),
             state = gridState,
-            contentPadding = contentPadding,
+            // Extra foot room so the last row clears the mini-player glass.
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            ),
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier.padding(horizontal = PAGE_GUTTER),
@@ -1642,41 +1640,49 @@ fun MoodGridPage(
     }
 }
 
-/** A mood's square tile and its name under it, sized like a [ShelfCard]. */
+/** A mood's full-artwork square tile, name in glass on its foot, sized like a [ShelfCard]. */
 @Composable
 private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, modifier: Modifier) {
     val title = stringResource(mood.titleRes())
-    Column(modifier.clickable { onClick(mood, title) }) {
+    Box(
+        modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, WavrIce.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+            .clickable { onClick(mood, title) },
+    ) {
+        // Still. A shelf of tiles each breathing on its own loop kept the
+        // page under the glass bars redrawing — and the bars' blur with
+        // it — for as long as the shelf was in view; the motion is Top
+        // Picks' own, one card at a time.
+        MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
         Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(12.dp))
-                .thumbnailBorder(RoundedCornerShape(12.dp)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 12.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.30f))
+                .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+                .padding(horizontal = 9.dp, vertical = 6.dp),
         ) {
-            // Still. A shelf of tiles each breathing on its own loop kept the
-            // page under the glass bars redrawing — and the bars' blur with
-            // it — for as long as the shelf was in view; the motion is Top
-            // Picks' own, one card at a time.
-            MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true, still = true)
-            Icon(
-                painter = painterResource(Res.drawable.ic_logo),
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
-                    .height(6.5.dp)
-                    .aspectRatio(58f / 12.4f),
-            )
+            WavrMark(Modifier.size(width = 20.dp, height = 14.dp))
         }
-        Spacer(Modifier.height(10.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        1f to Color.Black.copy(alpha = 0.72f),
+                    ),
+                )
+                .padding(start = 14.dp, end = 14.dp, top = 26.dp, bottom = 13.dp),
         )
     }
 }

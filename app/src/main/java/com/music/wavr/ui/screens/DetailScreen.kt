@@ -653,7 +653,9 @@ fun DetailScreen(
                 // the narrow one it was written for.
                 val artHeight = (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * 0.66f)
                 val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
-                val fullBleedSleeve = (fullBleedArtwork || page.type == BrowseType.ALBUM) && maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
+                val fullBleedSleeve = (fullBleedArtwork || page.type == BrowseType.ALBUM ||
+                    (page.type == BrowseType.PLAYLIST && !page.browseId.startsWith("local:"))) &&
+                    maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
                 val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2).columns
@@ -835,15 +837,18 @@ fun DetailScreen(
 
             val description = page.description
 
-            if (songs.isNotEmpty() && isArtist) {
+            if (isArtist) {
                 item(key = "actions") {
                     ActionRow(
                         onPlay = { onPlay(songs) },
                         onShuffle = { onShuffle(songs) },
-                        subscription = page.subscription?.takeIf { onToggleSubscription != null },
+                        playEnabled = songs.isNotEmpty(),
+                        subscription = page.subscription,
                         onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
-                        playColor = appleArt?.keyColor?.let { Color(it) },
+                        playColor = appleArt?.keyColor?.let { Color(it) } ?: palette.accent,
+                        accent = palette.accent,
+                        onAccent = palette.wash,
                     )
                 }
             }
@@ -1210,7 +1215,7 @@ private fun ReleaseHeader(
             .fillMaxWidth()
             // Clear of the floating bar, which only a full-bleed sleeve runs under.
             .padding(top = if (bleed) 0.dp else topBarContentPadding(), bottom = 18.dp),
-        horizontalAlignment = if (isAlbum) Alignment.Start else Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.Start,
     ) {
         if (bleed) {
             Box(
@@ -1281,6 +1286,7 @@ private fun ReleaseHeader(
             }
         } else Box(
             Modifier
+                .align(Alignment.CenterHorizontally)
                 .graphicsLayer {
                     alpha = 1f - foldFraction * 0.7f
                     scaleX = 1f - foldFraction * 0.22f
@@ -1325,51 +1331,117 @@ private fun ReleaseHeader(
             }
         }
 
-        Spacer(Modifier.height(if (isAlbum) 4.dp else 20.dp))
+        Spacer(Modifier.height(if (bleed) 4.dp else 20.dp))
         Text(
             text = titleOverride ?: page.title,
             style = MaterialTheme.typography.headlineLarge.copy(
+                fontSize = 36.sp,
+                lineHeight = 38.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = (-0.8).sp,
             ),
             color = palette.onBackground,
-            textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
+            textAlign = TextAlign.Start,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = HEADER_GUTTER),
         )
+        // Glass pills for what the page actually states: its kind
+        // (Single / Album / EP / Playlist, off the subtitle) and Lossless
+        // only while the listener's own quality ceiling is Lossless — the
+        // catalogue states no genre or per-release quality here, so neither
+        // is invented.
+        val qualityWifi by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
+        val qualityCellular by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
+        val qualityMetered by AppSettings.meteredConnection.collectAsStateWithLifecycle()
+        val losslessCeiling = AppSettings.ceilingFor(
+            wifi = qualityWifi,
+            cellular = qualityCellular,
+            metered = qualityMetered,
+            override = null,
+        ).name == "LOSSLESS"
+        val kindLabel = page.releaseKindLabel()
+        if (kindLabel != null || (losslessCeiling && isAlbum)) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                kindLabel?.let { DetailGlassPill(it, palette) }
+                if (losslessCeiling && isAlbum) DetailGlassPill("Lossless", palette)
+            }
+        }
         if (credit.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = credit,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 19.sp,
-                ),
-                color = if (isAlbum) palette.onBackground else palette.accent,
-                textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .padding(horizontal = HEADER_GUTTER)
-                    .let { m ->
-                        val id = artist?.artistId
-                        if (id == null || onArtistClick == null) {
-                            m
-                        } else {
-                            m.clip(RoundedCornerShape(6.dp))
-                                .clickable { onArtistClick(id, artist.artist) }
+            Spacer(Modifier.height(12.dp))
+            if (page.browseId.startsWith("local:")) {
+                Text(
+                    text = credit,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp,
+                    ),
+                    color = palette.onBackground,
+                    textAlign = TextAlign.Start,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                )
+            } else {
+                // Artist row: initial avatar (no artist-photo or verified
+                // field exists on DetailPage/Song, so neither is faked) and
+                // the credit, opening the artist where an id is known.
+                Row(
+                    modifier = Modifier
+                        .padding(horizontal = HEADER_GUTTER)
+                        .clip(RoundedCornerShape(12.dp))
+                        .let { m ->
+                            val id = artist?.artistId
+                            if (!isAlbum || id == null || onArtistClick == null) {
+                                m
+                            } else {
+                                m.clickable { onArtistClick(id, artist.artist) }
+                            }
                         }
-                    },
-            )
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(palette.accent.copy(alpha = 0.22f), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = credit.trim().firstOrNull()?.uppercase() ?: "",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.onBackground,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = credit,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 19.sp,
+                        ),
+                        color = palette.onBackground,
+                        textAlign = TextAlign.Start,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
         if (meta.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = meta,
                 style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
                 color = palette.onBackgroundVariant,
-                textAlign = if (isAlbum) TextAlign.Start else TextAlign.Center,
+                textAlign = TextAlign.Start,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = HEADER_GUTTER),
@@ -1389,9 +1461,9 @@ private fun ReleaseHeader(
                 horizontalArrangement = Arrangement.spacedBy(RELEASE_ACTION_GAP),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isAlbum) {
-                    // Apple Music album row: star (library) + download on the
-                    // left, shuffle + big white play on the right.
+                if (!page.browseId.startsWith("local:")) {
+                    // JoiTunes row: star (library) + download/check on the
+                    // left, shuffle + big accent play on the right.
                     CircleIconButton(
                         icon = if (library?.saved == true) WavrIcons.StarFilled else WavrIcons.Star,
                         contentDescription = if (library?.saved == true) {
@@ -1404,11 +1476,19 @@ private fun ReleaseHeader(
                         size = RELEASE_SIDE_BUTTON,
                         enabled = library != null,
                     )
-                    onDownloadAll?.let {
+                    if (onDownloadAll != null) {
                         CircleIconButton(
                             icon = Icons.Rounded.Download,
                             contentDescription = stringResource(R.string.download_all),
-                            onClick = it,
+                            onClick = onDownloadAll,
+                            size = RELEASE_SIDE_BUTTON,
+                        )
+                    } else if (library?.saved == true) {
+                        CircleIconButton(
+                            icon = WavrIcons.Check,
+                            contentDescription = stringResource(R.string.remove_from_library),
+                            onClick = { onToggleLibrary?.invoke() },
+                            haptic = Haptic.ToggleOff,
                             size = RELEASE_SIDE_BUTTON,
                         )
                     }
@@ -1424,7 +1504,7 @@ private fun ReleaseHeader(
                         onClick = onPlay,
                         size = ARTIST_PLAY_BUTTON,
                         iconScale = ARTIST_PLAY_ICON_SCALE,
-                        containerColor = Color.White,
+                        containerColor = palette.accent,
                     )
                     return@Row
                 }
@@ -1784,8 +1864,8 @@ private fun ArtistHeader(
                 Text(
                     text = page.title,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 54.sp,
-                        lineHeight = 56.sp,
+                        fontSize = 60.sp,
+                        lineHeight = 62.sp,
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = (-1).sp,
                     ),
@@ -1970,11 +2050,16 @@ private fun ActionRow(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     bottomSpace: Dp = 22.dp,
-    /** The artist header's subscribe state, or null where it isn't offered. */
+    /** False while the artist's songs have not landed; Follow still works. */
+    playEnabled: Boolean = true,
+    /** The artist header's subscribe state, or null where it isn't stated. */
     subscription: SubscriptionState? = null,
     onToggleSubscription: (() -> Unit)? = null,
-    /** Apple's fill for the Play circle; null leaves it white. */
+    /** Artwork-derived fill for the Play circle. */
     playColor: Color? = null,
+    accent: Color = Color.White,
+    /** Content colour on [accent] — the page colour the accent is corrected against. */
+    onAccent: Color = Color.Black,
 ) {
     Row(
         modifier = Modifier
@@ -1984,36 +2069,46 @@ private fun ActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Follow is the subscribe toggle, named as listeners expect it here.
+        // It is tappable whenever the caller supplied a handler, even when
+        // the page stated no subscription state: gating the tap on that
+        // state (the old behaviour) left a greyed pill that looked like a
+        // button and did nothing on every page whose header omitted it.
+        // With no handler at all (signed out) no pill is shown, rather than
+        // a dead one.
         val followHaptics = rememberHaptics()
         val following = subscription?.subscribed == true
-        Row(
-            modifier = Modifier
-                .height(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                .liquidGlassRim(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
-                .alpha(if (subscription != null) 1f else DISABLED_ACTION_ALPHA)
-                .clickable(enabled = subscription != null) {
-                    followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
-                    onToggleSubscription?.invoke()
-                }
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (following) "Following" else "Follow",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+        if (onToggleSubscription != null) {
+            Row(
+                modifier = Modifier
+                    .height(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (following) accent else Color.White.copy(alpha = LIGHT_FILL_ALPHA),
+                        CircleShape,
+                    )
+                    .liquidGlassRim(CircleShape)
+                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+                    .clickable {
+                        followHaptics.play(if (following) Haptic.ToggleOff else Haptic.ToggleOn)
+                        onToggleSubscription.invoke()
+                    }
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = if (following) Icons.Rounded.Check else Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = if (following) onAccent else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(17.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (following) "Following" else "Follow",
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (following) onAccent else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
         }
 
         Spacer(Modifier.weight(1f))
@@ -2024,14 +2119,17 @@ private fun ActionRow(
             onClick = onShuffle,
             haptic = Haptic.Resume,
             size = ARTIST_SIDE_BUTTON,
+            enabled = playEnabled,
         )
 
-        PlayCircle(
-            onClick = onPlay,
-            size = ARTIST_PLAY_BUTTON,
-            iconScale = ARTIST_PLAY_ICON_SCALE,
-            containerColor = playColor ?: Color.White,
-        )
+        Box(Modifier.alpha(if (playEnabled) 1f else DISABLED_ACTION_ALPHA)) {
+            PlayCircle(
+                onClick = { if (playEnabled) onPlay() },
+                size = ARTIST_PLAY_BUTTON,
+                iconScale = ARTIST_PLAY_ICON_SCALE,
+                containerColor = playColor ?: accent,
+            )
+        }
     }
     Spacer(Modifier.height(bottomSpace))
 }
@@ -2492,6 +2590,15 @@ private fun CompactSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        song.durationText?.takeIf { it.isNotBlank() }?.let { duration ->
+            Text(
+                text = duration,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.onBackgroundVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(end = 4.dp),
+            )
+        }
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
@@ -2817,7 +2924,7 @@ private fun ArtistShelfGridPage(
             state = gridState,
             contentPadding = PaddingValues(
                 top = topBarContentPadding(),
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = contentPadding.calculateBottomPadding() + 88.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING),
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -2836,6 +2943,36 @@ private fun ArtistShelfGridPage(
             }
         }
     }
+}
+
+/** A small glass pill in the release header — Single, Album, Lossless. */
+@Composable
+private fun DetailGlassPill(label: String, palette: ArtworkPalette) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+        color = palette.onBackground,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
+            .liquidGlassRim(CircleShape)
+            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
+/**
+ * What kind of release this is, as the subtitle states it ("Single • …"),
+ * falling back to the page type. Null for a device folder, whose credit
+ * already says where its tracks live.
+ */
+@Composable
+private fun DetailPage.releaseKindLabel(): String? {
+    if (browseId.startsWith("local:")) return null
+    val stated = subtitle.split("•", "·").map { it.trim() }
+        .firstOrNull { it.lowercase(Locale.ROOT) in KIND_WORDS }
+    return (stated ?: type.localizedLabel())?.capitalizeWords()
 }
 
 /**
@@ -2863,8 +3000,10 @@ private fun DetailPage.headerLines(trackCount: Int, playtime: String? = null): P
         LocalGroups.isDirectory(browseId) -> stringResource(R.string.folder)
         else -> null
     }
+    // Kind is shown as a glass pill by the header, not repeated here; a
+    // device folder gets no pill, so its kind stays on this line.
     val meta = listOfNotNull(
-        (kind ?: localKind ?: type.localizedLabel())?.capitalizeWords(),
+        localKind?.capitalizeWords(),
         year,
         trackCount.takeIf { it > 0 }?.let {
             pluralStringResource(R.plurals.track_count_plural, it, it).capitalizeWords()

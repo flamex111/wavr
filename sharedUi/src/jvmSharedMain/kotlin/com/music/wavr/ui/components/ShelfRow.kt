@@ -51,9 +51,9 @@ fun ShelfRow(
 ) {
     LocalShelfRowChrome.current.Wrap(state) {
         LazyRow(
-            // A little vertical room, so a card's shadow and glass rim
-            // are not sheared off by the row's own bounds.
-            modifier = modifier.padding(vertical = 4.dp),
+            // Vertical room, so a large artwork card's shadow and ice
+            // glass rim are not sheared off by the row's own bounds.
+            modifier = modifier.padding(vertical = 8.dp),
             state = state,
             contentPadding = contentPadding,
             horizontalArrangement = horizontalArrangement,

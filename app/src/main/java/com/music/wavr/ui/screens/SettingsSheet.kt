@@ -1198,21 +1198,26 @@ fun SettingsScreen(
                 )
             }
             // Player theme sits second in Appearance, right under Theme:
-            // buried ~13th it read as missing (Poster, 1.11.34/35), and
-            // Poster is the second segment of this control.
+            // buried ~13th it read as missing (Poster, 1.11.34/35). Each
+            // style is its own row opening its own settings page — the old
+            // single segmented control had no per-style page at all, so
+            // opening Dial's settings landed on the shared/Legacy-looking
+            // control instead of a Dial page.
             val playerThemeTitle = stringResource(R.string.player_theme)
-            row(playerThemeTitle, "background", "player", "theme", "poster", "dot", "matrix", "nothing", "mesh", "gradient", "legacy", "simple", "minimal", "blur") {
+            row(playerThemeTitle, "background", "player", "theme", "poster", "dot", "matrix", "nothing", "mesh", "gradient", "legacy", "simple", "minimal", "dial", "blur") {
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = playerThemeTitle,
                     subtitle = playerTheme.description(),
                 )
-                SegmentedControl(
-                    options = PlayerTheme.entries.map { it.localizedLabel() },
-                    selectedIndex = PlayerTheme.entries.indexOf(playerTheme),
-                    onSelect = { AppSettings.setPlayerTheme(PlayerTheme.entries[it]) },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
-                )
+                PlayerTheme.entries.forEach { style ->
+                    SettingsRow(
+                        title = style.localizedLabel(),
+                        subtitle = style.description(),
+                        value = if (style == playerTheme) stringResource(R.string.selected) else null,
+                        onClick = { onOpenChoice(style.choiceKind()) },
+                    )
+                }
             }
             row("Winter theme", "christmas", "new year", "snow", "winter", "lights") {
                 SettingsRow(
@@ -2210,9 +2215,9 @@ fun SettingsScreen(
                                 .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            // A glass foreground holds the finished icon in its own shape on the
-                            // central 72 of 108 dp: scaled 1.5× it fills the tile as designed.
-                            // Only the default goes through an adaptive mask.
+                            // Every alias carries the ice-silver W adaptive icon now, so
+                            // previews render that adaptive icon directly; a variant
+                            // foreground, if one returns, is scaled 1.5× to fill the tile.
                             val preview = option.previewRes
                             if (preview == null) {
                                 AndroidView(
@@ -2638,6 +2643,7 @@ private fun PlayerTheme.localizedLabel(): String = stringResource(
         PlayerTheme.POSTER -> R.string.player_theme_poster
         PlayerTheme.DOT_MATRIX -> R.string.player_theme_dot_matrix
         PlayerTheme.SIMPLE -> R.string.player_theme_simple
+        PlayerTheme.MINIMAL -> R.string.player_theme_minimal
         PlayerTheme.DIAL -> R.string.player_theme_dial
     },
 )
@@ -2650,6 +2656,7 @@ private fun PlayerTheme.description(): String = stringResource(
         PlayerTheme.POSTER -> R.string.player_theme_poster_subtitle
         PlayerTheme.DOT_MATRIX -> R.string.player_theme_dot_matrix_subtitle
         PlayerTheme.SIMPLE -> R.string.player_theme_simple_subtitle
+        PlayerTheme.MINIMAL -> R.string.player_theme_minimal_subtitle
         PlayerTheme.DIAL -> R.string.player_theme_dial_subtitle
     },
 )
@@ -3465,6 +3472,39 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+
+    // One page per player style, titled by that style — never a shared
+    // page that reads as another style's (Dial opening as Legacy).
+    PLAYER_DEFAULT(R.string.player_theme_default),
+    PLAYER_POSTER(R.string.player_theme_poster),
+    PLAYER_DOT_MATRIX(R.string.player_theme_dot_matrix),
+    PLAYER_LEGACY(R.string.player_theme_legacy),
+    PLAYER_SIMPLE(R.string.player_theme_simple),
+    PLAYER_MINIMAL(R.string.player_theme_minimal),
+    PLAYER_DIAL(R.string.player_theme_dial),
+}
+
+/** The settings page belonging to this player style, and no other. */
+private fun PlayerTheme.choiceKind(): SettingsChoiceKind = when (this) {
+    PlayerTheme.DEFAULT -> SettingsChoiceKind.PLAYER_DEFAULT
+    PlayerTheme.POSTER -> SettingsChoiceKind.PLAYER_POSTER
+    PlayerTheme.DOT_MATRIX -> SettingsChoiceKind.PLAYER_DOT_MATRIX
+    PlayerTheme.LEGACY -> SettingsChoiceKind.PLAYER_LEGACY
+    PlayerTheme.SIMPLE -> SettingsChoiceKind.PLAYER_SIMPLE
+    PlayerTheme.MINIMAL -> SettingsChoiceKind.PLAYER_MINIMAL
+    PlayerTheme.DIAL -> SettingsChoiceKind.PLAYER_DIAL
+}
+
+/** The player style this choice page belongs to, or null for other pages. */
+private fun SettingsChoiceKind.playerThemeOrNull(): PlayerTheme? = when (this) {
+    SettingsChoiceKind.PLAYER_DEFAULT -> PlayerTheme.DEFAULT
+    SettingsChoiceKind.PLAYER_POSTER -> PlayerTheme.POSTER
+    SettingsChoiceKind.PLAYER_DOT_MATRIX -> PlayerTheme.DOT_MATRIX
+    SettingsChoiceKind.PLAYER_LEGACY -> PlayerTheme.LEGACY
+    SettingsChoiceKind.PLAYER_SIMPLE -> PlayerTheme.SIMPLE
+    SettingsChoiceKind.PLAYER_MINIMAL -> PlayerTheme.MINIMAL
+    SettingsChoiceKind.PLAYER_DIAL -> PlayerTheme.DIAL
+    else -> null
 }
 
 /** The main page's list of categories: a glyph and a name each, and a chevron into it. */
@@ -3584,6 +3624,17 @@ fun SettingsChoicePage(
                 }
             }
 
+            SettingsChoiceKind.PLAYER_DEFAULT,
+            SettingsChoiceKind.PLAYER_POSTER,
+            SettingsChoiceKind.PLAYER_DOT_MATRIX,
+            SettingsChoiceKind.PLAYER_LEGACY,
+            SettingsChoiceKind.PLAYER_SIMPLE,
+            SettingsChoiceKind.PLAYER_MINIMAL,
+            SettingsChoiceKind.PLAYER_DIAL -> {
+                // Non-null by construction: only the player kinds land here.
+                PlayerStyleSettingsPage(choice.playerThemeOrNull()!!, onChosen)
+            }
+
             SettingsChoiceKind.FONT -> {
                 val selected by AppSettings.appFont.collectAsStateWithLifecycle()
                 ChoiceGroup(
@@ -3599,6 +3650,51 @@ fun SettingsChoicePage(
             }
         }
         Spacer(Modifier.height(32.dp))
+    }
+}
+
+/**
+ * One player style's own settings page: whether this style is the one in
+ * use (tapping applies it and leaves, like every choice page), what the
+ * style is, and the player-wide switches that genuinely apply under it.
+ * The style itself — Legacy's mesh and lyrics included — is not touched
+ * here; this page only routes to the right style and writes the existing
+ * settings.
+ */
+@Composable
+private fun PlayerStyleSettingsPage(style: PlayerTheme, onChosen: () -> Unit) {
+    val current by AppSettings.playerTheme.collectAsStateWithLifecycle()
+    val syncedLyrics by AppSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val hideStatusBar by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
+    ChoiceGroup(
+        options = listOf(style),
+        selected = current,
+        label = { stringResource(R.string.player_style_use, it.localizedLabel()) },
+        detail = { it.description() },
+        footer = when (style) {
+            PlayerTheme.POSTER, PlayerTheme.DOT_MATRIX, PlayerTheme.DIAL ->
+                stringResource(R.string.player_style_portrait_note)
+            else -> null
+        },
+    ) { picked ->
+        AppSettings.setPlayerTheme(picked)
+        onChosen()
+    }
+    SettingsGroup(header = stringResource(R.string.player_theme)) {
+        Spacer(Modifier.height(10.dp))
+        SettingsSubRow(
+            title = stringResource(R.string.synced_lyrics),
+            subtitle = stringResource(R.string.synced_lyrics_subtitle),
+            checked = syncedLyrics,
+            onCheckedChange = AppSettings::setSyncedLyrics,
+        )
+        RowDivider()
+        SettingsSubRow(
+            title = stringResource(R.string.hide_status_bar_in_player),
+            subtitle = stringResource(R.string.hide_status_bar_in_player_subtitle),
+            checked = hideStatusBar,
+            onCheckedChange = AppSettings::setHideStatusBarInPlayer,
+        )
     }
 }
 

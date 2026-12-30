@@ -6,24 +6,11 @@ import com.music.wavr.ui.player.rememberDotMatrixTheme
 import com.music.wavr.ui.player.DotArtworkImage
 
 import com.music.wavr.ui.components.trackArtSize
-import com.music.wavr.ui.components.PartyHat
-import com.music.wavr.ui.components.SantaCap
-import com.music.wavr.ui.components.isNewYearWindow
-import com.music.wavr.ui.components.Snowfall
-import com.music.wavr.ui.components.isHolidaySeason
-import com.music.wavr.ui.components.CAP_BRIM_WIDTH
-import com.music.wavr.ui.components.CAP_BRIM_X
-import com.music.wavr.ui.components.CAP_BRIM_Y
-import com.music.wavr.ui.components.CAP_UNITS_H
-import com.music.wavr.ui.components.CAP_UNITS_W
 import com.music.wavr.ui.components.contextClick
-import com.music.wavr.ui.AppUi
 import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.DrawableResource
-import androidx.compose.foundation.Image
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,13 +29,23 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.wavr.ui.components.ShelfRow
-import com.music.wavr.ui.components.WavrChampagne
+import com.music.wavr.ui.components.ShimmerBox
+import com.music.wavr.ui.components.WavrIce
+import com.music.wavr.ui.components.WavrIceBright
+import com.music.wavr.ui.components.WavrIceDeep
+import com.music.wavr.ui.theme.rememberArtworkPalette
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -58,26 +55,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,11 +84,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Storage
 import com.music.wavr.ui.icons.WavrIcons
-import coil3.compose.AsyncImage
 import com.music.wavr.data.model.CARD_ART_PX
+import com.music.wavr.data.model.HEADER_ART_PX
 import com.music.wavr.data.model.HomeShelf
 import com.music.wavr.data.model.ROW_ART_PX
 import com.music.wavr.data.model.ShelfItem
@@ -198,26 +182,24 @@ fun HomeScreen(
     artworkMotion: Boolean = true,
     /** The Replay year story's button beside the wordmark, or null for none. See [ReplayYearButton]. */
     replayYear: ReplayYearBadge? = null,
-    /** Over Christmas the wordmark wears a Santa cap; tapping it plays Christmas music. */
+    /**
+     * Kept for caller compatibility only. Home no longer wears seasonal
+     * decoration — no cap, snow or festive chip — so this is never invoked.
+     */
     onSantaCapTap: (() -> Unit)? = null,
-    /** The winter-theme toggle. Off means no cap, hat or festive chip either. */
+    /** Kept for caller compatibility only; see [onSantaCapTap]. */
     holidayDecoration: Boolean = true,
     /** A Home topic chip was tapped: play songs for that topic. Query text is passed. */
     onTopicChipTap: ((String) -> Unit)? = null,
 ) {
-    val holiday = holidayDecoration && remember { isHolidaySeason() }
-    // New Year window: the same decoration layer swaps its pieces - party
-    // hat, confetti, Party chip first - over the unchanged app.
-    val newYear = holiday && remember { isNewYearWindow() }
-    var snowBurst by remember { mutableIntStateOf(0) }
-    val capTap: (() -> Unit)? = onSantaCapTap?.takeIf { holiday }?.let { tap ->
-        {
-            snowBurst++
-            // The hat plays party music through the same topic mechanism the
-            // chips use; the cap plays Christmas as before.
-            if (newYear && onTopicChipTap != null) onTopicChipTap("party hits") else tap()
-        }
-    }
+    // The immersive hero leads with real feed data: the first item of the
+    // lead shelf (New releases first, as the feed itself is ordered), with
+    // artwork to fill the frame. The shelf below still shows it in place —
+    // the hero is a doorway into the same item, not a replacement shelf.
+    val heroShelf = (state as? UiState.Success<List<HomeShelf>>)?.data
+        ?.sortedBy { if (it.title.contains("new releases", ignoreCase = true)) 0 else 1 }
+        ?.firstOrNull { shelf -> shelf.items.any { !it.thumbnailUrl.isNullOrBlank() } }
+    val heroItem = heroShelf?.items?.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }
     // Music / Podcasts / Audiobooks open at once: the shelves are already
     // here, so a tap only narrows what is drawn — no fetch, no spinner,
     // and no Explore page coming back to hold them.
@@ -253,42 +235,84 @@ fun HomeScreen(
                 .background(MaterialTheme.colorScheme.background),
             // The heading sits higher than the other tabs' first row: pull the
             // whole feed up by [HOME_TITLE_LIFT] with it.
-            contentPadding = if (title != null) {
-                PaddingValues(
-                    top = (contentPadding.calculateTopPadding() - HOME_TITLE_LIFT).coerceAtLeast(0.dp),
-                    bottom = contentPadding.calculateBottomPadding(),
-                )
-            } else {
-                contentPadding
-            },
+            // Bottom: the caller's inset already clears the mini-player and
+            // the Liquid Glass bar; the extra room keeps the last shelf's
+            // captions from ever sliding under that glass.
+            contentPadding = PaddingValues(
+                top = if (title != null) {
+                    (contentPadding.calculateTopPadding() - HOME_TITLE_LIFT).coerceAtLeast(0.dp)
+                } else {
+                    contentPadding.calculateTopPadding()
+                },
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            ),
         ) {
             if (title != null) {
-                item { HomeTitle(title, replayYear, onSantaCapTap = null, newYear = false, festive = false) }
+                item(key = "home-title") { HomeTitle(title, replayYear) }
+            }
+            // Immersive hero: the lead shelf's first cover, full-bleed and
+            // artwork-coloured, before any chips or shelves. While the feed
+            // loads, a same-shaped shimmer holds its place so nothing jumps.
+            if (homeSection == "All" || homeSection == "Music") {
+                val shelf = heroShelf
+                val hero = heroItem
+                when {
+                    shelf != null && hero != null -> item(key = "home-hero") {
+                        HomeHero(
+                            shelfTitle = shelf.title,
+                            item = hero,
+                            isCurrent = currentSong != null &&
+                                hero.videoId != null && hero.videoId == currentSong.videoId,
+                            isPlaying = isPlaying,
+                            onClick = { onItemClick(hero, shelf.title) },
+                            onLongPress = onItemLongPress?.let { { it(hero) } },
+                        )
+                    }
+                    state is UiState.Loading -> item(key = "home-hero-skeleton") {
+                        ShimmerBox(
+                            modifier = Modifier
+                                .padding(horizontal = PAGE_GUTTER)
+                                .padding(top = 6.dp, bottom = 22.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(HERO_ASPECT),
+                            shape = RoundedCornerShape(28.dp),
+                        )
+                    }
+                }
             }
             item(key = "home-sections") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
+                        .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     listOf("All", "Music", "Podcasts", "Audiobooks").forEach { section ->
                         val active = homeSection == section
-                        val gold = Color(0xFFE8F1F8)
                         Text(
                             text = section,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.Black else MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (active) Color(0xFF0B1622) else MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    if (active) gold
-                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    brush = if (active) {
+                                        Brush.horizontalGradient(
+                                            listOf(Color.White, WavrIceBright, WavrIce),
+                                        )
+                                    } else {
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.12f),
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            ),
+                                        )
+                                    },
                                 )
                                 .border(
                                     1.dp,
-                                    if (active) gold else Color.White.copy(alpha = 0.16f),
+                                    if (active) WavrIceBright else WavrIce.copy(alpha = 0.28f),
                                     CircleShape,
                                 )
                                 .clickable { homeSection = section }
@@ -303,31 +327,21 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val topics = buildList {
-                            if (newYear) {
-                                add("Party" to "party hits")
-                            } else if (holiday) {
-                                add("Christmas" to "Christmas hits")
-                            }
-                            add("Energize" to "energize hits")
-                            add("Feel good" to "feel good hits")
-                            add("Romance" to "romantic hits")
-                            add("Focus" to "focus music")
-                            add("Relax" to "chill hits")
-                            if (!newYear) add("Party" to "party hits")
-                        }
+                        val topics = listOf(
+                            "Energize" to "energize hits",
+                            "Feel good" to "feel good hits",
+                            "Romance" to "romantic hits",
+                            "Focus" to "focus music",
+                            "Relax" to "chill hits",
+                            "Party" to "party hits",
+                        )
                         topics.forEach { (label, query) ->
-                            // Premium glass pills in wavr obsidian ice-silver: a soft
-                            // top-light gradient, a hairline ice rim in
-                            // season, and the tapped topic stays lit ice-white so
-                            // it is clear what is playing. Christmas wears a
-                            // deep ice-blue gradient, never flat red.
-                            val gold = Color(0xFFE8F1F8)
-                            val christmas = label == "Christmas"
-                            val partyGold = newYear && label == "Party"
+                            // Ice-glass pills: top-lit translucent wash and a
+                            // hairline ice rim; the tapped topic stays lit
+                            // ice-white so it is clear what is playing.
                             val selected = selectedTopic == label
                             val interaction = remember(label) { MutableInteractionSource() }
                             val pressed by interaction.collectIsPressedAsState()
@@ -335,42 +349,36 @@ fun HomeScreen(
                                 if (pressed) 0.94f else 1f, tween(140), label = "topic-press",
                             )
                             Text(
-                                text = if (christmas || partyGold) "✦  $label" else label,
+                                text = label,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = when {
-                                    christmas -> Color(0xFFF4FAFF)
-                                    partyGold -> Color.Black
-                                    selected -> Color.Black
-                                    else -> MaterialTheme.colorScheme.onBackground
+                                color = if (selected) {
+                                    Color(0xFF0B1622)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
                                 },
                                 modifier = Modifier
                                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                                     .clip(CircleShape)
                                     .background(
-                                        brush = when {
-                                            christmas -> Brush.horizontalGradient(
-                                                listOf(Color(0xFF0E2A3F), Color(0xFF1D4E6B), Color(0xFF8FA8BC)),
+                                        brush = if (selected) {
+                                            Brush.horizontalGradient(
+                                                listOf(Color.White, WavrIceBright, WavrIce),
                                             )
-                                            partyGold -> Brush.horizontalGradient(
-                                                listOf(Color(0xFFFFFFFF), gold, Color(0xFF8FA8BC)),
-                                            )
-                                            selected -> Brush.horizontalGradient(
-                                                listOf(Color(0xFFFFFFFF), gold, Color(0xFF8FA8BC)),
-                                            )
-                                            else -> Brush.verticalGradient(
+                                        } else {
+                                            Brush.verticalGradient(
                                                 listOf(
-                                                    Color.White.copy(alpha = 0.14f),
-                                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                                    Color.White.copy(alpha = 0.10f),
+                                                    WavrIceDeep.copy(alpha = 0.22f),
                                                 ),
                                             )
                                         },
                                     )
                                     .border(
                                         1.dp,
-                                        when {
-                                            christmas || partyGold || selected -> gold.copy(alpha = 0.85f)
-                                            holiday -> gold.copy(alpha = 0.35f)
-                                            else -> Color.White.copy(alpha = 0.16f)
+                                        if (selected) {
+                                            WavrIceBright.copy(alpha = 0.9f)
+                                        } else {
+                                            WavrIce.copy(alpha = 0.30f)
                                         },
                                         CircleShape,
                                     )
@@ -475,7 +483,6 @@ fun HomeScreen(
             }
         }
     }
-    Snowfall(snowBurst, confetti = newYear)
     }
 
     }
@@ -552,8 +559,8 @@ private fun RecentShelf(
     currentSong: Song?,
     isPlaying: Boolean,
 ) {
-    Column(Modifier.padding(bottom = 30.dp)) {
-        RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
+    Column(Modifier.padding(bottom = 34.dp)) {
+        SectionHeader(title = shelf.title, subtitle = shelf.subtitle)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
             val columnWidth = trackColumnWidth(maxWidth)
@@ -562,7 +569,10 @@ private fun RecentShelf(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 items(shelf.items.chunked(RECENT_TRACKS_PER_COLUMN)) { column ->
-                    Column(Modifier.width(columnWidth)) {
+                    Column(
+                        Modifier.width(columnWidth),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         column.forEach { item ->
                             RecentTrackRow(
                                 item = item,
@@ -575,32 +585,6 @@ private fun RecentShelf(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun RecentSectionHeader(title: String, subtitle: String) {
-    Column(
-        modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 12.dp)
-            .fillMaxWidth(),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (subtitle.isNotBlank()) {
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -645,20 +629,34 @@ fun CompactTrackRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isCurrent) 0.14f else 0.07f),
+                        WavrIceDeep.copy(alpha = if (isCurrent) 0.30f else 0.14f),
+                    ),
+                ),
+            )
+            .border(
+                1.dp,
+                if (isCurrent) WavrIce.copy(alpha = 0.55f) else WavrIce.copy(alpha = 0.14f),
+                RoundedCornerShape(18.dp),
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.trackArtSize(56.dp, isVideo)) {
+        Box(Modifier.trackArtSize(60.dp, isVideo)) {
             DotArtworkImage(
                 model = thumbnailUrl.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .matchParentSize()
-                    .clip(RoundedCornerShape(12.dp))
-                    .thumbnailBorder(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .thumbnailBorder(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             )
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
@@ -687,134 +685,243 @@ fun CompactTrackRow(
 }
 
 /**
- * Listen now's large heading, with the wordmark stacked above it.
- *
- * Only the home tab carries it — the top bar no longer shows the logo, so this
- * is where the app's mark lives. Its height is taken from the heading's own
- * font size rather than a fixed dp, so the two keep their proportion under the
- * system font scale.
+ * Wavr's own mark: an ice-silver W drawn as one frequency stroke, in place of
+ * the old wordmark artwork. Shared by Home, Top Picks and Mixes so the brand
+ * reads the same wherever it is stamped on a card.
+ */
+@Composable
+internal fun WavrMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.06f, h * 0.16f)
+            lineTo(w * 0.27f, h * 0.84f)
+            lineTo(w * 0.50f, h * 0.32f)
+            lineTo(w * 0.73f, h * 0.84f)
+            lineTo(w * 0.94f, h * 0.16f)
+        }
+        drawPath(
+            path = path,
+            brush = Brush.linearGradient(
+                colors = listOf(Color.White, WavrIceBright, WavrIce, WavrIceDeep),
+                start = Offset(0f, 0f),
+                end = Offset(w, h),
+            ),
+            style = Stroke(
+                width = minOf(w, h) * 0.14f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            ),
+        )
+    }
+}
+
+/** Width over height of the immersive hero: a tall, artwork-first frame. */
+private const val HERO_ASPECT = 0.86f
+
+/**
+ * The immersive hero: the lead shelf's first cover filling a tall frame, its
+ * own colours washing the glass caption that floats over its foot. Tapping
+ * opens/plays exactly what the same card in its shelf does.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HomeHero(
+    shelfTitle: String,
+    item: ShelfItem,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongPress: (() -> Unit)?,
+) {
+    val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = Modifier
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(top = 6.dp, bottom = 22.dp)
+            .fillMaxWidth()
+            .aspectRatio(HERO_ASPECT)
+            // Wide windows cap the hero instead of blowing it up to a poster.
+            .heightIn(max = 560.dp)
+            .clip(shape)
+            .background(palette.wash)
+            .border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.35f),
+                        palette.accent.copy(alpha = 0.45f),
+                        WavrIce.copy(alpha = 0.25f),
+                    ),
+                ),
+                shape,
+            )
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .contextClick(onLongPress),
+    ) {
+        DotArtworkImage(
+            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Artwork-adaptive foot: the cover's own wash deepens into the
+        // caption, so the glass below belongs to this picture, not a theme.
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.18f),
+                        0.42f to Color.Transparent,
+                        0.78f to palette.background.copy(alpha = 0.55f),
+                        1f to Color.Black.copy(alpha = 0.82f),
+                    ),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(16.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WavrMark(Modifier.size(width = 20.dp, height = 14.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = localizeShelfTitle(shelfTitle).uppercase(Locale.ROOT),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = WavrIceBright,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(14.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.Black.copy(alpha = 0.40f))
+                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = Color.White,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val subtitle = localizeCardSubtitle(item.subtitle)
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .padding(top = 14.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.horizontalGradient(listOf(Color.White, WavrIceBright, WavrIce)),
+                    )
+                    .clickable(onClick = onClick)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isCurrent && isPlaying) {
+                    SearchPlayingBars()
+                } else {
+                    Icon(
+                        imageVector = WavrIcons.Play,
+                        contentDescription = null,
+                        tint = Color(0xFF0B1622),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (item.videoId != null) "Play" else "Open",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = Color(0xFF0B1622),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Home's editorial heading: the ice W in a glass tile, WAVR beside it, and
+ * the page title large underneath. Only the home tab carries it.
  */
 @Composable
 private fun HomeTitle(
     title: String,
     replayYear: ReplayYearBadge? = null,
-    /** The Santa cap is worn, and this is its tap. Null for no cap. */
-    onSantaCapTap: (() -> Unit)? = null,
-    /** New Year window: a gold party hat instead of the Santa cap. */
-    newYear: Boolean = false,
-    /** Festive season with the toggle on, for the Replay pill's colours. */
-    festive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.displayLarge
-    val logoHeight = with(LocalDensity.current) { (style.fontSize * LOGO_TO_FONT).toDp() }
-    val capWidth = logoHeight * LOGO_ASPECT * (CAP_BRIM_TO_LOGO / CAP_BRIM_WIDTH)
-    val capHeight = capWidth * (CAP_UNITS_H / CAP_UNITS_W)
-    val capX = logoHeight * LOGO_ASPECT * CAP_ANCHOR_X - capWidth * CAP_BRIM_X
-    val capY = logoHeight * CAP_ANCHOR_Y - capHeight * CAP_BRIM_Y
-    // Krishna: logo a little higher — 6dp less headroom above the cap.
-    val topPadding = if (onSantaCapTap != null) maxOf(2.dp, -capY - 2.dp) else 2.dp
-    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = topPadding, bottom = 8.dp)) {
-        Row(
-            modifier = Modifier.padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val scope = rememberCoroutineScope()
-            val haptics = LocalHapticFeedback.current
-            val wobble = remember { Animatable(0f) }
-            val capTap: (() -> Unit)? = onSantaCapTap?.let { tap ->
-                {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    tap()
-                    scope.launch {
-                        wobble.snapTo(0f)
-                        wobble.animateTo(0f, spring(dampingRatio = 0.28f, stiffness = 260f), initialVelocity = 420f)
-                    }
-                }
-            }
+    val logoHeight = 30.dp
+    Column(modifier = modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 6.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .then(
-                        if (capTap != null) {
-                            // A cool ice halo behind the wordmark in
-                            // season, so the cap sits in light, not on flat
-                            // black the way BitChord's does.
-                            Modifier.drawBehind {
-                                drawCircle(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color(0xFFC9D6E2).copy(alpha = 0.30f),
-                                            if (newYear) Color(0xFFC9D6E2).copy(alpha = 0.12f) else Color(0xFF1D4E6B).copy(alpha = 0.14f),
-                                            Color.Transparent,
-                                        ),
-                                        center = Offset(size.width * 0.42f, size.height * 0.55f),
-                                        radius = size.width * 0.72f,
-                                    ),
-                                    radius = size.width * 0.72f,
-                                    center = Offset(size.width * 0.42f, size.height * 0.55f),
-                                )
-                            }
-                        } else {
-                            Modifier
-                        },
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                WavrIceDeep.copy(alpha = 0.35f),
+                            ),
+                        ),
                     )
-                    .height(logoHeight)
-                    .aspectRatio(LOGO_ASPECT)
-                    .then(
-                        if (capTap != null) {
-                            Modifier.clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = capTap,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = null,
-                    tint = Color(0xFFE8F1F8),
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (capTap != null) {
-                    val label = stringResource(
-                        if (newYear) Res.string.party_hat_play else Res.string.santa_cap_play,
-                    )
-                    val hatModifier = Modifier
-                        .wrapContentSize(Alignment.TopStart, unbounded = true)
-                        .offset(capX, capY)
-                        .size(capWidth, capHeight)
-                        .graphicsLayer {
-                            rotationZ = CAP_TILT + wobble.value
-                            transformOrigin = TransformOrigin(CAP_BRIM_X, CAP_BRIM_Y)
-                        }
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClickLabel = label,
-                            onClick = capTap,
-                        )
-                    if (newYear) PartyHat(hatModifier) else SantaCap(hatModifier)
-                }
+                WavrMark(Modifier.size(width = 28.dp, height = 20.dp))
             }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = "WAVR",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = "FEEL EVERY FREQUENCY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WavrIce.copy(alpha = 0.85f),
+                )
+            }
+            Spacer(Modifier.weight(1f))
             if (replayYear != null) {
-                Spacer(Modifier.width(14.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.68f, festive = festive, newYear = newYear)
+                ReplayYearButton(replayYear, height = logoHeight, festive = false, newYear = false)
             }
         }
         Text(
-            text = "Your sound. Your universe.",
-            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color(0xFFF4FAFF),
-            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+            text = title,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 18.dp, bottom = 2.dp),
         )
         Text(
-            text = "FEEL EVERY FREQUENCY",
-            style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFFC9D6E2).copy(alpha = 0.75f),
-            modifier = Modifier.padding(bottom = 10.dp),
+            text = "Your sound. Your universe.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
         )
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
@@ -823,10 +930,8 @@ private fun HomeTitle(
 }
 
 /*
- * Build-time patch anchors (v1.3d patch 2): that step used to hide the
- * wordmark and shrink the Replay pill. The wordmark now carries the
- * Santa cap / party hat and must stay visible, so the exact old lines
- * live in this comment for the patch to rewrite instead of the code.
+ * Build-time patch anchors (v1.3d patch 2): exact old lines live in this
+ * comment for that patch step to rewrite instead of the code above.
                     .height(logoHeight)
                     .aspectRatio(LOGO_ASPECT),
                 Spacer(Modifier.width(14.dp))
@@ -835,20 +940,11 @@ private fun HomeTitle(
 Column(modifier = modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp)) {
         // The wordmark, and
  */
-/** The wordmark's height against the heading's font size. */
-private const val LOGO_TO_FONT = 0.45f
-
 /** ic_logo's viewport, 58 x 12.4. The v1.2b build patch rewrites the
- * old arcs aspect below; keep it so the patch anchor still matches. */
+ * old arcs aspect below and the old Res.drawable.ic_logo reference;
+ * keep both anchors so the patch still matches (comment only). */
 // private const val LOGO_ASPECT = 730f / 484f
 private const val LOGO_ASPECT = 58f / 12.4f
-
-/** The Santa cap's brim against the wordmark's width. */
-private const val CAP_BRIM_TO_LOGO = 0.42f
-private const val CAP_ANCHOR_X = 0.24f
-private const val CAP_ANCHOR_Y = 0.08f
-/** Worn at a jaunty angle, tipped to the left. */
-private const val CAP_TILT = -18f
 
 /**
  * Shared by the home feed, Explore and Library so headings line up across tabs.
@@ -863,14 +959,26 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
-            .padding(horizontal = PAGE_GUTTER, vertical = 14.dp)
+            .padding(horizontal = PAGE_GUTTER, vertical = 16.dp)
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Editorial ice tick: every shelf heading opens with the same
+        // frequency mark, no gold, no seasonal trim.
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(30.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.verticalGradient(listOf(Color.White, WavrIce, WavrIceDeep)),
+                ),
+        )
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 text = displayTitle,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -890,11 +998,11 @@ internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() 
             Text(
                 text = stringResource(Res.string.show_all),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = WavrIceBright,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, WavrChampagne.copy(alpha = 0.35f), CircleShape)
+                    .background(WavrIceDeep.copy(alpha = 0.30f))
+                    .border(1.dp, WavrIce.copy(alpha = 0.45f), CircleShape)
                     .clickable(onClick = onShowAll)
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
@@ -1088,7 +1196,7 @@ internal fun Shelf(
     currentSong: Song? = null,
     isPlaying: Boolean = false,
 ) {
-    Column(Modifier.padding(bottom = 26.dp)) {
+    Column(Modifier.padding(bottom = 34.dp)) {
         SectionHeader(shelf.title, shelf.subtitle)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
@@ -1146,8 +1254,12 @@ fun VideoShelfCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(VIDEO_ASPECT)
-                .clip(RoundedCornerShape(18.dp))
-                .thumbnailBorder(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .border(
+                    1.dp,
+                    if (isCurrent) WavrIce.copy(alpha = 0.65f) else WavrIce.copy(alpha = 0.18f),
+                    RoundedCornerShape(20.dp),
+                )
                 .background(placeholderColor),
         ) {
             DotArtworkImage(
@@ -1193,7 +1305,7 @@ fun VideoShelfCard(
 val VIDEO_ASPECT: Float get() = if (VideoThumbnails.square) 1f else 16f / 9f
 
 /** Wide enough that a 16:9 card stands about as tall as a square [SHELF_CARD_WIDTH] one. */
-val VIDEO_CARD_WIDTH: Dp get() = if (VideoThumbnails.square) SHELF_CARD_WIDTH else 248.dp
+val VIDEO_CARD_WIDTH: Dp get() = if (VideoThumbnails.square) SHELF_CARD_WIDTH else 276.dp
 
 /**
  * A card that isn't a thing yet — the dashed "New playlist" tile at the head
@@ -1210,23 +1322,27 @@ internal fun NewShelfCard(
     /** A full-colour mark drawn in place of [icon], for a card that stands for a brand. */
     logo: DrawableResource? = null,
 ) {
-    Column(
-        modifier = modifier.clickable(onClick = onClick),
+    // Same full-tile shape as ShelfCard, caption inside, so a row mixing
+    // this tile with covers stands one height.
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.14f),
+                        WavrIceDeep.copy(alpha = 0.35f),
+                    ),
+                ),
+            )
+            .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.14f),
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        ),
-                    ),
-                )
-                .border(1.dp, WavrChampagne.copy(alpha = 0.35f), RoundedCornerShape(24.dp)),
+                .fillMaxSize()
+                .padding(bottom = 44.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (logo != null) {
@@ -1242,26 +1358,34 @@ internal fun NewShelfCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = WavrChampagne,
+                    tint = WavrIceBright,
                     modifier = Modifier.size(38.dp),
                 )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -1277,7 +1401,7 @@ private fun ServiceCard(colors: List<Color>, trackKey: String, icon: ImageVector
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(24.dp)),
+            .clip(RoundedCornerShape(20.dp)),
         contentAlignment = Alignment.Center,
     ) {
         MeshGradientBackground(
@@ -1307,8 +1431,16 @@ internal fun ShelfCard(
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
 ) {
-    Column(
+    // Full-artwork card: the cover fills the whole tile and the caption
+    // floats on its foot in glass — no text strip under the artwork.
+    Box(
         modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .border(
+                1.dp,
+                if (isCurrent) WavrIce.copy(alpha = 0.65f) else WavrIce.copy(alpha = 0.18f),
+                RoundedCornerShape(20.dp),
+            )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
     ) {
@@ -1319,7 +1451,7 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(24.dp)),
+                        .clip(RoundedCornerShape(20.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     MeshGradientBackground(
@@ -1361,8 +1493,7 @@ internal fun ShelfCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .thumbnailBorder(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     DotArtworkImage(
@@ -1371,53 +1502,53 @@ internal fun ShelfCard(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
-                    // A cinematic foot: the cover darkens towards its
-                    // caption, and a top-light sheen keeps it glassy.
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    0f to Color.White.copy(alpha = 0.10f),
-                                    0.35f to Color.Transparent,
-                                    1f to Color.Black.copy(alpha = 0.26f),
-                                ),
-                            ),
-                    )
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isPinned) {
-                Icon(
-                    imageVector = WavrIcons.Pin,
-                    contentDescription = stringResource(Res.string.pinned),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(14.dp),
+        // Glass caption over the artwork's foot.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.35f to Color.Black.copy(alpha = 0.45f),
+                        1f to Color.Black.copy(alpha = 0.82f),
+                    ),
                 )
-                Spacer(Modifier.width(4.dp))
+                .padding(start = 14.dp, end = 14.dp, top = 30.dp, bottom = 13.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isPinned) {
+                    Icon(
+                        imageVector = WavrIcons.Pin,
+                        contentDescription = stringResource(Res.string.pinned),
+                        tint = WavrIceBright,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
             }
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+            val displaySubtitle = localizeCardSubtitle(item.subtitle)
+            if (displaySubtitle.isNotBlank()) {
+                Text(
+                    text = displaySubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        val displaySubtitle = localizeCardSubtitle(item.subtitle)
-        Text(
-            text = displaySubtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }

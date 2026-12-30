@@ -4,6 +4,11 @@ import com.music.wavr.ui.player.DotArtworkImage
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import com.music.wavr.ui.components.WavrIce
+import com.music.wavr.ui.components.WavrIceDeep
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
@@ -40,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.music.wavr.data.model.HEADER_ART_PX
 import com.music.wavr.data.model.HomeShelf
 import com.music.wavr.data.model.KeyedMix
@@ -48,7 +51,6 @@ import com.music.wavr.data.model.ShelfItem
 import com.music.wavr.data.model.UiState
 import com.music.wavr.data.model.artworkAt
 import com.music.wavr.sharedui.resources.Res
-import com.music.wavr.sharedui.resources.ic_logo
 import com.music.wavr.sharedui.resources.mixes_none
 import com.music.wavr.sharedui.resources.mixes_yours
 import com.music.wavr.sharedui.resources.retry
@@ -62,7 +64,6 @@ import com.music.wavr.ui.components.feedSkeleton
 import com.music.wavr.ui.components.longPressMenuClickable
 import com.music.wavr.ui.components.thumbnailBorder
 import com.music.wavr.ui.theme.rememberArtworkPalette
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -104,26 +105,59 @@ fun MixesScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = contentPadding,
+            // Extra foot room so the last shelf clears the mini-player glass.
+            contentPadding = PaddingValues(
+                top = contentPadding.calculateTopPadding(),
+                bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            ),
         ) {
             if (title != null) {
                 item(key = "title") {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.displayLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.5).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        // Explore's exact spacing, so the heading stays put when
-                        // switching between the tabs that carry one.
-                        modifier = Modifier.padding(
+                    Column(
+                        Modifier.padding(
                             start = PAGE_GUTTER,
                             end = PAGE_GUTTER,
-                            top = 8.dp,
-                            bottom = 18.dp,
+                            top = 6.dp,
+                            bottom = 20.dp,
                         ),
-                    )
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.16f),
+                                                WavrIceDeep.copy(alpha = 0.35f),
+                                            ),
+                                        ),
+                                    )
+                                    .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(13.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                WavrMark(Modifier.size(width = 24.dp, height = 17.dp))
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "WAVR",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = (-0.5).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
                 }
             }
             // Every mix here is made from an account's listening; signed out
@@ -188,7 +222,7 @@ private fun StationGrid(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = PAGE_GUTTER)
-            .padding(bottom = 30.dp),
+            .padding(bottom = 34.dp),
     ) {
         val columns = if (maxWidth >= WIDE_GRID_WIDTH) 6 else 3
         Column(verticalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
@@ -277,19 +311,24 @@ private fun StationTile(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(Res.drawable.ic_logo),
-                    contentDescription = null,
-                    tint = Color.White,
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth(TILE_LOGO_FRACTION)
-                        .aspectRatio(LOGO_ASPECT),
-                )
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.30f))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    WavrMark(
+                        Modifier
+                            .fillMaxWidth(TILE_LOGO_FRACTION)
+                            .aspectRatio(1.45f),
+                    )
+                }
             }
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -315,7 +354,7 @@ private fun FeatureCarousel(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: ((ShelfItem) -> Unit)?,
 ) {
-    Column(Modifier.padding(bottom = 30.dp)) {
+    Column(Modifier.padding(bottom = 34.dp)) {
         SectionHeader(title)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -343,10 +382,13 @@ private fun FeatureCard(
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
     val shape = RoundedCornerShape(FEATURE_CORNER)
-    Column(
+    // Full-artwork card: cover fills the frame, caption floats in glass
+    // tinted from the cover's own palette.
+    Box(
         modifier = modifier
+            .aspectRatio(0.82f)
             .clip(shape)
-            .thumbnailBorder(shape)
+            .border(1.dp, WavrIce.copy(alpha = 0.24f), shape)
             .background(palette.wash)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .contextClick(onLongPress),
@@ -356,22 +398,41 @@ private fun FeatureCard(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
+                .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.Transparent,
+                        0.62f to palette.background.copy(alpha = 0.45f),
+                        1f to Color.Black.copy(alpha = 0.80f),
+                    ),
+                ),
+        )
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .padding(12.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
             Text(
                 text = item.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.onBackground,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = localizeCardSubtitle(item.subtitle),
                 style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = 0.85f),
                 // Two lines held even when the credit is short, so every card
                 // in the row stands the same height.
                 minLines = 2,
@@ -498,7 +559,7 @@ private val MOOD_SUPERMIX = Regex("""^(.+?)\s+supermix$""", RegexOption.IGNORE_C
 private val NUMBERED_MIX = Regex("""^(.+?)\s+mix\s*(\d+)$""", RegexOption.IGNORE_CASE)
 
 private val TILE_SPACING = 14.dp
-private val TILE_CORNER = 20.dp
+private val TILE_CORNER = 22.dp
 private val WIDE_GRID_WIDTH = 600.dp
 
 /** Small enough that stretching it to a tile leaves only colour. */
@@ -509,12 +570,9 @@ private val TILE_BLUR_RADIUS = 24.dp
 private const val TILE_BLUR_OVERSCAN = 1.5f
 private const val TILE_VEIL_ALPHA = 0.26f
 
-/** The mark's width against the tile's. */
+/** The W mark's width against the tile's. */
 private const val TILE_LOGO_FRACTION = 0.46f
 
-/** ic_logo's viewport, 58 x 12.4 — see HomeTitle. */
-private const val LOGO_ASPECT = 58f / 12.4f
-
 /** One fixed width on every screen; about one and a half Home cards. */
-private val FEATURE_CARD_WIDTH = 264.dp
-private val FEATURE_CORNER = 24.dp
+private val FEATURE_CARD_WIDTH = 284.dp
+private val FEATURE_CORNER = 26.dp

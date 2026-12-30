@@ -162,19 +162,31 @@ val NUMBERED_ROW_DIVIDER_INSET = PAGE_GUTTER + TRACK_NUMBER_WIDTH + PAGE_GUTTER
 val FLOATING_BAR_MAX_WIDTH = 440.dp
 
 /**
- * Width of a card in the compact carousels — home shelves, library shelves and
+ * Width of a card in the artwork carousels — home shelves, library shelves and
  * the artist page's releases alike.
  *
- * Sized so a phone-width row shows two cards whole with the edge of a third
- * showing: enough to say the row scrolls without a card being half a card.
+ * Artwork-led, JoiTunes-style: big enough that the cover is the card, with the
+ * next cover peeking in past the gutter to say the row scrolls. The loading
+ * skeletons read this same value, so a shelf lands at the size it promised.
  */
-val SHELF_CARD_WIDTH = 168.dp
+val SHELF_CARD_WIDTH = 184.dp
 
-/** Ice silver, the accent the premium obsidian-glass surfaces are rimmed in. */
-val WavrChampagne = Color(0xFFC9D6E2)
+/** Ice silver — Wavr's own accent, rimming the premium glass surfaces. */
+val WavrIce = Color(0xFFC9D6E2)
 
-/** Bright ice white for filled accents. */
-val WavrGold = Color(0xFFE8F1F8)
+/** Bright ice white for filled accents and the W mark. */
+val WavrIceBright = Color(0xFFE8F1F8)
+
+/** Deep ice blue, the dark end of the Wavr glass gradient. */
+val WavrIceDeep = Color(0xFF1D4E6B)
+
+/**
+ * Legacy names for the ice colours above, kept so surfaces outside the Home
+ * slice keep compiling. They are ice, not gold — new code uses [WavrIce] /
+ * [WavrIceBright].
+ */
+val WavrChampagne = WavrIce
+val WavrGold = WavrIceBright
 
 /**
  * Premium glass for a card or field that sits on the page: a soft cinematic
@@ -203,9 +215,9 @@ fun Modifier.wavrGlass(shape: Shape = RoundedCornerShape(24.dp)): Modifier {
             width = 1.dp,
             brush = Brush.verticalGradient(
                 listOf(
-                    Color.White.copy(alpha = 0.28f),
-                    WavrChampagne.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.06f),
+                    Color.White.copy(alpha = 0.38f),
+                    WavrIce.copy(alpha = 0.30f),
+                    WavrIceDeep.copy(alpha = 0.18f),
                 ),
             ),
             shape = shape,

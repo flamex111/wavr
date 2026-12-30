@@ -424,12 +424,16 @@
     <string name="player_theme_dot_matrix">Dot Matrix</string>
     <string name="player_theme_simple">Simple</string>
     <string name="player_theme_dial">Dial</string>
+    <string name="player_theme_minimal">Minimal</string>
+    <string name="player_style_use">Use %1$s player</string>
+    <string name="player_style_portrait_note">Portrait phones only — landscape, tablet and video keep the standard player.</string>
     <string name="player_theme_default_subtitle">The cover\'s own colours carry on below it</string>
     <string name="player_theme_simple_subtitle">A soft blur of the cover behind the whole player</string>
     <string name="player_theme_poster_subtitle">Full-bleed cover, curved edge, big lyric line and a side rail</string>
     <string name="player_theme_dot_matrix_subtitle">Dot-rendered cover, dot lyrics and one red dot</string>
     <string name="player_theme_dial_subtitle">Black premium player with a circular control dial</string>
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
+    <string name="player_theme_minimal_subtitle">Plain surface — no mesh and no blurred cover</string>
     <string name="animated_cover_art">Animated cover art</string>
     <string name="artist_signatures">Artist signatures</string>
     <string name="artist_signatures_subtitle">Shows a handwritten signature when Apple Music has no title logo</string>

@@ -1396,8 +1396,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun toggleSubscription(browseId: String) {
         if (!requireSignIn()) return
+        // Artist headers sometimes omit the subscribe button (signed-out shape,
+        // header drift) even though the page is a real channel: for a UC…
+        // browse id the channel id is the browse id itself, so Follow can
+        // still work instead of silently doing nothing.
         val current = _detailStack.value
-            .firstOrNull { it.browseId == browseId }?.subscription ?: return
+            .firstOrNull { it.browseId == browseId }?.subscription
+            ?: browseId.takeIf { it.startsWith("UC") }
+                ?.let { SubscriptionState(channelId = it, subscribed = false) }
+            ?: return
         val target = !current.subscribed
         setSubscribedOnPage(browseId, target)
         viewModelScope.launch {
@@ -1414,8 +1421,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun setSubscribedOnPage(browseId: String, subscribed: Boolean) {
         _detailStack.value = _detailStack.value.map { page ->
             val subscription = page.subscription
-            if (page.browseId != browseId || subscription == null) {
+            if (page.browseId != browseId) {
                 page
+            } else if (subscription == null) {
+                // Header never stated a subscription; record the optimistic
+                // state so the Follow pill flips (and rolls back) visibly.
+                if (browseId.startsWith("UC")) {
+                    page.copy(
+                        subscription = SubscriptionState(
+                            channelId = browseId,
+                            subscribed = subscribed,
+                        ),
+                    )
+                } else {
+                    page
+                }
             } else {
                 page.copy(subscription = subscription.copy(subscribed = subscribed))
             }

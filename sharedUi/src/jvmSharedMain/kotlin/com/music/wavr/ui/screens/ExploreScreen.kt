@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +51,10 @@ import com.music.wavr.data.model.ShelfItem
 import com.music.wavr.data.model.UiState
 import com.music.wavr.ui.components.MessageState
 import com.music.wavr.ui.components.PAGE_GUTTER
+import com.music.wavr.ui.components.WavrIce
+import com.music.wavr.ui.components.WavrIceDeep
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import com.music.wavr.ui.components.PullToRefresh
 import com.music.wavr.ui.components.ShimmerBox
 import com.music.wavr.ui.components.feedSkeleton
@@ -81,27 +84,60 @@ fun ExploreScreen(
             val columns = moodColumns(maxWidth)
             LazyColumn(
                 state = listState,
-                contentPadding = contentPadding,
+                // Extra foot room so the last row clears the mini-player glass.
+                contentPadding = PaddingValues(
+                    top = contentPadding.calculateTopPadding(),
+                    bottom = contentPadding.calculateBottomPadding() + 28.dp,
+                ),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (showTitle) {
-                    item {
-                        Text(
-                            text = stringResource(Res.string.explore),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = (-0.5).sp,
-                            ),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            // 14dp under the title, the same gap Library leaves
-                            // above its first card (8dp title + 6dp Replay row).
-                            modifier = Modifier.padding(
+                    item(key = "explore-title") {
+                        Column(
+                            Modifier.padding(
                                 start = PAGE_GUTTER,
                                 end = PAGE_GUTTER,
-                                top = 8.dp,
-                                bottom = 18.dp,
+                                top = 6.dp,
+                                bottom = 20.dp,
                             ),
-                        )
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.16f),
+                                                    WavrIceDeep.copy(alpha = 0.35f),
+                                                ),
+                                            ),
+                                        )
+                                        .border(1.dp, WavrIce.copy(alpha = 0.40f), RoundedCornerShape(13.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    WavrMark(Modifier.size(width = 24.dp, height = 17.dp))
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = "WAVR",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
+                            }
+                            Text(
+                                text = stringResource(Res.string.explore),
+                                style = MaterialTheme.typography.displayMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = (-0.5).sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(top = 16.dp),
+                            )
+                        }
                     }
                 }
                 when (state) {
@@ -160,15 +196,15 @@ private fun MoodGenreCard(
         modifier = modifier
             .aspectRatio(MOOD_CARD_ASPECT)
             .clip(MOOD_CARD_SHAPE)
-            .border(1.dp, Color.White.copy(alpha = 0.14f), MOOD_CARD_SHAPE)
+            .border(1.dp, WavrIce.copy(alpha = 0.28f), MOOD_CARD_SHAPE)
             .clickable(onClick = onClick),
     )
 }
 
 /**
- * A solid stripe down the left and the category's cover filling the rest,
- * redrawn as a duotone of the stripe's colour so every card reads as one
- * tinted sleeve rather than a photo pasted onto a swatch.
+ * The category's cover filling the whole card, redrawn as a duotone of its
+ * own colour so every card reads as one tinted sleeve, with the name in
+ * glass on its foot. Full-artwork, no stripe.
  *
  * Only the artwork: the caller sizes, clips and makes it clickable, which is
  * how the TV app wraps the same sleeve in its own focus treatment.
@@ -180,34 +216,27 @@ fun MoodGenreSleeve(
     titleStyle: TextStyle = MaterialTheme.typography.titleLarge,
 ) {
     val tone = remember(item.stripeColor, item.title) { moodTone(item) }
-    Box(modifier = modifier.background(tone.stripe)) {
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .fillMaxWidth(1f - MOOD_STRIPE_FRACTION)
-                .background(tone.placeholder),
-        ) {
-            item.thumbnailUrl?.let { artwork ->
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = tone.duotone,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+    Box(modifier = modifier.background(tone.placeholder)) {
+        item.thumbnailUrl?.let { artwork ->
+            AsyncImage(
+                model = artwork,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = tone.duotone,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        // Pale stripes (Energize's cream, Feel good's mint) would swallow
-        // white type; a soft shade under the title keeps it legible.
+        // Top sheen for the glass rim, deep foot for the name: pale covers
+        // (Energize's cream, Feel good's mint) would swallow white type.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = .42f),
-                        .55f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = .30f),
+                        0f to Color.White.copy(alpha = .14f),
+                        .35f to Color.Transparent,
+                        .72f to Color.Black.copy(alpha = .38f),
+                        1f to Color.Black.copy(alpha = .78f),
                     ),
                 ),
         )
@@ -216,12 +245,13 @@ fun MoodGenreSleeve(
             style = titleStyle.copy(
                 shadow = Shadow(Color.Black.copy(alpha = .35f), offset = Offset(0f, 1f), blurRadius = 6f),
             ),
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         )
     }
@@ -275,15 +305,12 @@ private fun fallbackMoodColor(title: String): Color = when ((title.hashCode() an
 }
 
 /** Gap between mood cards, in both directions. */
-private val MOOD_SPACING = 14.dp
+private val MOOD_SPACING = 16.dp
 
-private val MOOD_CARD_SHAPE = RoundedCornerShape(24.dp)
+private val MOOD_CARD_SHAPE = RoundedCornerShape(26.dp)
 
-/** Width over height; a two-column phone row lands at about 100dp tall. */
-const val MOOD_CARD_ASPECT = 1.58f
-
-/** How much of the card the solid stripe covers before the artwork starts. */
-private const val MOOD_STRIPE_FRACTION = .22f
+/** Width over height; taller, artwork-first cards than the old stripe tiles. */
+const val MOOD_CARD_ASPECT = 1.32f
 
 /**
  * The narrowest a mood card is let get before the row drops a column.
@@ -330,18 +357,21 @@ fun MoodGenrePlaylistsScreen(
 ) {
     LazyColumn(
         state = listState,
-        contentPadding = contentPadding,
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+        ),
         modifier = modifier.fillMaxSize(),
     ) {
-        item {
+        item(key = "mood-genre-title") {
             Text(
                 text = title,
-                style = MaterialTheme.typography.displayLarge.copy(
+                style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = (-0.5).sp,
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(
                     start = PAGE_GUTTER,
