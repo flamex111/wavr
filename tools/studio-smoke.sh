@@ -34,6 +34,9 @@ def nodes():
             print("Retrying UI dump",str(e),flush=True)
             time.sleep(3)
     raise AssertionError("Cannot inspect window")
+def capture(name):
+    with open("current-"+name+".png","wb") as out:
+        out.write(adb("exec-out","screencap","-p"))
 def tap(label,expect):
     rows=nodes()
     for retry in range(3):
@@ -59,19 +62,23 @@ def tap(label,expect):
 def shows(title):
     return lambda rows:any(title.lower()==x["text"].lower() for x in rows)
 time.sleep(12)
+capture("Home")
 tap("Open preferences", shows("Playback"))
+capture("Settings")
 tap("Playback",lambda rows: not shows("Appearance")(rows) and shows("Playback")(rows))
 adb("shell","input","keyevent","4")
 time.sleep(3)
 if not shows("Audiobooks")(nodes()): adb("shell","input","keyevent","4")
 time.sleep(3)
 tap("Library", shows("Show list"))
+capture("Library")
 tap("Show list",shows("Show grid"))
 tap("Show grid",shows("Show list"))
 tap("Home",shows("Audiobooks"))
 
 time.sleep(2)
 tap("Search",lambda rows:any(x["class"].endswith("EditText") for x in rows))
+capture("Search")
 PY
 adb shell pidof "$pkg"
 adb logcat -b crash -d

@@ -138,3 +138,17 @@ jobs:
           arch: x86_64
           target: google_apis
           script: bash tools/studio-smoke.sh
+      - name: Protect captured screens from the signed-out emulator
+        if: always()
+        run: |
+          if compgen -G "current-*.png" > /dev/null; then
+            zip -q captures.zip current-*.png
+            openssl cms -encrypt -binary -aes-256-cbc -in captures.zip -outform DER -out captures.cms recipient.crt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-captures
+          path: captures.cms
+          retention-days: 1
+          if-no-files-found: ignore

@@ -320,3 +320,161 @@ s=p.read_text().replace('openDiscovery = { selectedTab = TAB_SEARCH; searchFocus
                                     }
                                 },''',1)
 p.write_text(s)
+
+# Read only the requested artist's own metadata. A related artist in the
+# same response must never supply this page's audience or follow state.
+p=Path('shared/src/jvmSharedMain/kotlin/com/music/wavr/data/spotify/SpotifyCatalog.kt')
+s=p.read_text().replace('val playCounts: Map<String, Long> = emptyMap(),','''val playCounts: Map<String, Long> = emptyMap(),
+    val audienceCount: Long? = null,
+    val relatedProfiles: List<SpotifyArtist> = emptyList(),
+    val followedHere: Boolean? = null,''',1)
+s=cut(s,'                val pickNode = findObject(root) {','                val popularReleases = albums.take(6)', '''                val profileNode = root.obj("data")?.obj("artistUnion") ?: root.obj("artistUnion")
+                    ?: findObject(root) { it.str("uri") == "spotify:artist:$artistId" && it.obj("stats") != null }
+                val pickNode = profileNode?.obj("goods")?.obj("pinnedItem")
+                    ?: profileNode?.obj("artistPick") ?: profileNode?.obj("pinnedItem")
+                val artistPick = collect(pickNode).albums.values.firstOrNull()
+''')
+s=s.replace('                    artistPick = artistPick,','''                    artistPick = artistPick,
+                    audienceCount = profileNode?.obj("stats")?.long("monthlyListeners")?.takeIf { it >= 0 },
+                    followedHere = profileNode?.obj("saved")?.bool("following") ?: profileNode?.bool("following"),
+                    relatedProfiles = collect(profileNode?.obj("relatedContent")?.obj("relatedArtists")
+                        ?: profileNode?.obj("relatedArtists")).artists.values.filter { it.id != artistId }.take(12),''',1)
+i=s.index('    suspend fun setArtistFollowed(')
+j=s.index('\n    }',i)
+s=s[:j]+''' 
+        shelfCache.remove("artistPage:$artistId")'''+s[j:]
+p.write_text(s)
+
+p=ui/'MainViewModel.kt'
+s=p.read_text()
+s=s.replace('fun toggleSubscription(browseId: String) {\n        if (!requireSignIn()) return','''fun toggleSubscription(browseId: String) {
+        val spotifyArtist = browseId.startsWith(SPOTIFY_ARTIST_PREFIX)
+        if (!spotifyArtist && !requireSignIn()) return''')
+s=s.replace('if (YtMusicRepository.setSubscribed(current.channelId, target).isSuccess) {','''val applied = if (spotifyArtist) runCatching {
+                SpotifyCatalog.setArtistFollowed(browseId.removePrefix(SPOTIFY_ARTIST_PREFIX), target)
+            }.isSuccess else YtMusicRepository.setSubscribed(current.channelId, target).isSuccess
+            if (applied) {''')
+s=cut(s,'                        val popularShelf = page.topTracks.takeIf','                        val albumShelves = listOfNotNull(','''                        val audience = page.audienceCount?.let { count ->
+                            when {
+                                count >= 1_000_000 -> "%.1fM".format(count / 1_000_000.0)
+                                count >= 1_000 -> "%.1fK".format(count / 1_000.0)
+                                else -> count.toString()
+                            }
+                        }
+                        _detailStack.value = _detailStack.value.map { detail ->
+                            if (detail.browseId != browseId) detail else detail.copy(
+                                monthlyListenerCount = audience,
+                                description = page.about?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim() },
+                                subscription = page.followedHere?.let { SubscriptionState(artistId, it) }
+                            )
+                        }
+''')
+s=s.replace('                            popularShelf,\n','')
+s=cut(s,'                            page.about?.takeIf { it.isNotBlank() }?.let { about ->','                        val albumShelf = albumShelves.firstOrNull()', '''                            page.relatedProfiles.takeIf { it.isNotEmpty() }?.let { artists ->
+                                HomeShelf("Similar artists", artists.map { other ->
+                                    ShelfItem(other.name, "Artist", other.imageUrl, null, SPOTIFY_ARTIST_PREFIX + other.id)
+                                })
+                            },
+                        )
+''')
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('onToggleSubscription = if (signedIn) {','onToggleSubscription = if (signedIn || (page.browseId.startsWith("spotify:artist:") && spotifySpdcToken.isNotBlank())) {')
+i=s.index('onSectionItemClick = { item ->')
+s=s[:i]+s[i:].replace('type = BrowseType.ALBUM,','''type = when {
+                                                    id.startsWith("UC") || id.startsWith("spotify:artist:") -> BrowseType.ARTIST
+                                                    id.startsWith("spotify:playlist:") -> BrowseType.PLAYLIST
+                                                    else -> BrowseType.ALBUM
+                                                },''',1)
+p.write_text(s)
+p=ui/'screens/DetailScreen.kt'
+s=p.read_text().replace('val topRelease = if (isArtist) page.sections.topRelease() else null','''val pickShelf = page.sections.firstOrNull { it.title == "Artist Pick" }
+            val topRelease = if (isArtist) pickShelf?.items?.firstOrNull() ?: page.sections.topRelease() else null''')
+s=s.replace('title = "Artist Pick",','title = if (pickShelf != null) "Artist Pick" else "Latest release",')
+s=s.replace('items(page.sections) { shelf ->','items(page.sections.filterNot { isArtist && it == pickShelf }) { shelf ->')
+s=s.replace('val following = subscription?.subscribed == true\n        Row(', 'val following = subscription?.subscribed == true\n        if (subscription != null && onToggleSubscription != null) Row(')
+s=s.replace('                .height(40.dp)\n                .clip(CircleShape)','                .height(48.dp)\n                .clip(CircleShape)')
+p.write_text(s)
+
+# Player touch targets remain unchanged. The disc sits behind the animated
+# play glyph and scrubber stays on the original playback clock.
+p=shared/'player/PlayerControls.kt'
+s=p.read_text().replace('val playSize = if (compact) 58.dp else 74.dp','val playSize = if (compact) 44.dp else 54.dp')
+s=s.replace('''        if (isLoading) {
+            // Same footprint''','''        Box(Modifier.size(playTouch).clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0x49FFFFFF),Color(0x12FFFFFF))))
+            .border(1.dp, Color(0x5AFFFFFF), CircleShape), contentAlignment = Alignment.Center) {
+        if (isLoading) {
+            // Same footprint''').replace('''                playPauseMotion = playPauseMotion,
+            )
+        }
+        TransportGlyph(''','''                playPauseMotion = playPauseMotion,
+            )
+        }
+        }
+        TransportGlyph(''').replace('idleHeight: Dp = 7.dp','idleHeight: Dp = 5.dp')
+p.write_text(s)
+p=shared/'screens/SearchScreen.kt'
+s=panel(p.read_text()).replace('.wavrGlass(RoundedCornerShape(24.dp))','.studioPanel(26.dp)').replace('RoundedCornerShape(8.dp)','RoundedCornerShape(12.dp)')
+s=s.replace('trackArtSize(72.dp, song.isVideo)','trackArtSize(82.dp, song.isVideo)')
+p.write_text(s)
+
+p=ui/'screens/SettingsSheet.kt'
+s=p.read_text().replace('if (!searching) CurrentShortcuts(onOpenSection)','''if (!searching) {
+                val spotifyUser by com.music.wavr.data.spotify.SpotifyProfile.displayName.collectAsStateWithLifecycle()
+                val spotifyImage by com.music.wavr.data.spotify.SpotifyProfile.avatarUrl.collectAsStateWithLifecycle()
+                val name = spotifyUser?.takeIf { spotifyConnected.isNotBlank() && it.isNotBlank() }
+                    ?: account?.name?.takeIf { it.isNotBlank() }
+                if (name != null) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                        .studioPanel(24.dp).clickable { onAccountScrobbling() }.padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (spotifyConnected.isNotBlank() && !spotifyImage.isNullOrBlank()) {
+                            coil3.compose.AsyncImage(model = spotifyImage, contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                modifier = Modifier.size(52.dp).clip(androidx.compose.foundation.shape.CircleShape))
+                        } else Icon(SfIcons.Person, null, modifier = Modifier.size(36.dp))
+                        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                            Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.account_integrations), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Chevron()
+                    }
+                }
+                CurrentShortcuts(onOpenSection)
+            }''')
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('listenerName = account?.name,','listenerName = SpotifyProfile.displayName.collectAsStateWithLifecycle().value?.takeIf { spotifySpdcToken.isNotBlank() && it.isNotBlank() } ?: account?.name,')
+p.write_text(s)
+
+# Keep daily destinations available even when a provider returns an empty feed.
+p=shared/'screens/HomeScreen.kt'
+s=panel(p.read_text()).replace('    openDiscovery: (() -> Unit)? = null,','''    shortcuts: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(),
+    openDiscovery: (() -> Unit)? = null,''',1)
+s=s.replace('            if (onTopicChipTap != null) {','''            if (homeSection == "All" && shortcuts.isNotEmpty()) {
+                item(key = "current-shortcuts") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcuts.forEach { (label, glyph, action) ->
+                            Column(Modifier.weight(1f).studioPanel(18.dp).clickable { action() }.padding(vertical = 13.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(glyph, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            if (onTopicChipTap != null) {''',1)
+p.write_text(s)
+p=app/'MainActivity.kt'
+s=p.read_text().replace('TAB_HOME -> HomeScreen(','''TAB_HOME -> HomeScreen(
+                                shortcuts = listOf(
+                                    Triple("History", Icons.Rounded.History, { navigator.push(AppRoute.History); viewModel.loadHistory(); Unit }),
+                                    Triple("Downloads", Icons.Rounded.Download, { navigator.push(AppRoute.Downloads); Unit }),
+                                    Triple("Library", Icons.Rounded.LibraryMusic, { selectedTab = TAB_LIBRARY; Unit })
+                                ),''',1)
+p.write_text(s)
