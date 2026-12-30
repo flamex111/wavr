@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -247,7 +248,8 @@ private fun WidgetPreview(entry: WidgetEntry) {
                     Image(
                         painter = painterResource(R.drawable.wavr_widget_logo),
                         contentDescription = null,
-                        modifier = Modifier.size(width = 52.dp, height = 12.dp),
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(width = 27.dp, height = 18.dp),
                     )
                     Spacer(Modifier.weight(1f))
                     PreviewTrack(titleSize = 17, artistSize = 13)
@@ -259,7 +261,8 @@ private fun WidgetPreview(entry: WidgetEntry) {
                         Image(
                             painter = painterResource(R.drawable.wavr_widget_logo),
                             contentDescription = null,
-                            modifier = Modifier.size(width = 56.dp, height = 13.dp),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(width = 27.dp, height = 18.dp),
                         )
                         Spacer(Modifier.weight(1f))
                         PreviewGlyph(R.drawable.ic_widget_star, 18)
@@ -303,7 +306,8 @@ private fun WidgetPreview(entry: WidgetEntry) {
                             Image(
                                 painter = painterResource(R.drawable.wavr_widget_logo),
                                 contentDescription = null,
-                                modifier = Modifier.size(width = 46.dp, height = 11.dp),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(width = 24.dp, height = 16.dp),
                             )
                             Spacer(Modifier.weight(1f))
                             PreviewGlyph(R.drawable.ic_widget_star, 16)
