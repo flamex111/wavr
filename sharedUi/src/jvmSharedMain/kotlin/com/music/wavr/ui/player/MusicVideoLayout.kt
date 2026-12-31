@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -186,14 +187,19 @@ internal fun FullscreenVideoPlayer(
                 Box(
                     Modifier
                         .align(Alignment.Center)
-                        .widthIn(max = 420.dp),
+                        .widthIn(max = 420.dp)
+                        .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(
+                            Color(0x55FFFFFF), Color(0x66111B28))), RoundedCornerShape(50))
+                        .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(50))
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
                 ) {
                     transport()
                 }
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
+                        .fillMaxWidth().background(Color(0x55111925), RoundedCornerShape(22.dp))
+                        .border(1.dp, Color(0x38FFFFFF), RoundedCornerShape(22.dp)).padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.Bottom,
                 ) {
                     scrubber()

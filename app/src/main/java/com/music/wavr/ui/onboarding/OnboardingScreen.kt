@@ -1,16 +1,11 @@
 package com.music.wavr.ui.onboarding
 
-import com.music.wavr.ui.player.MeshGradientBackground
 import androidx.activity.compose.BackHandler
+import com.music.wavr.sharedui.resources.spotify_logo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -19,6 +14,16 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import com.music.wavr.data.settings.AppSettings
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import kotlin.math.sin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,8 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -83,10 +86,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.Image
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import com.music.wavr.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.wavr.data.sources.SourceKind
@@ -95,38 +95,15 @@ import com.music.wavr.data.sources.lossless.LosslessProvider
 import com.music.wavr.data.spotify.SpotifyCatalog
 import com.music.wavr.ui.icons.WavrIcons
 import com.music.wavr.ui.theme.SFProDisplay
-import com.music.wavr.ui.theme.WavrGlass
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 // wavr's black-silver-ice theme (1.11.76), the opening animation's colours:
-// silver ink, ice accent, near-black ground. The album covers orbiting the
-// badge keep their own colours; only the chrome around them is silver.
+// Silver ink on a midnight base.
 private val Silver = Color(0xFFC9D6E2)
 private val SilverDeep = Color(0xFF8FA5B8)
 private val Frost = Color(0xFFEEF3F8)
 private val Slate = Color(0xFF46586A)
 private val Ink = Color(0xFF030303)
 
-private val BUNDLED_COVERS = listOf(
-    "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg",
-    "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/15/e6/e8/15e6e8a4-4190-6a8b-86c3-ab4a51b88288/190295851286.jpg/600x600bb.jpg",
-    "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/02/ed/8c/02ed8cab-c089-2fdd-7ce6-ab334a9a4e19/21UMGIM26093.rgb.jpg/600x600bb.jpg",
-    "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/67/b5/01/67b501d5-362e-797e-7dbd-942b9e273084/22UM1IM24801.rgb.jpg/600x600bb.jpg",
-    "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/2a/19/fb/2a19fb85-2f70-9e44-f2a9-82abe679b88e/886449990061.jpg/600x600bb.jpg",
-    "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/bb/23/ee/bb23eeed-0c35-4f1d-2b11-485622777ae4/8902894353007_cover.jpg/600x600bb.jpg",
-)
-
-/**
- * wavr welcome (1.11.47), exactly the reference flow: dark silver glow up top
- * with the italic wavr wordmark inside a thin silver ring that draws itself,
- * real album cards orbiting it, and a bottom sheet carrying Connect Spotify
- * -> Spotify connected (name from the account) -> Almost there -> Getting
- * things ready -> Start listening. SF Pro everywhere. No name page, no
- * background/battery popup; sign-in is Spotify's own page in the existing
- * persistent login WebView, so it happens once. No login music.
- */
 @Composable
 fun OnboardingScreen(
     signedIn: Boolean,
@@ -135,95 +112,43 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
 ) {
     var page by rememberSaveable { mutableIntStateOf(PAGE_CONNECT) }
-    // Reference intro: ring draws centre-screen, album cards drift in dim,
-    // then the sheet rises and the hero settles small. Outro mirrors it.
+    // The controls arrive during the first wave, independently of the connection.
     var introDone by remember { mutableStateOf(false) }
     var outro by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(750); introDone = true }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(100); introDone = true }
     LaunchedEffect(outro) {
         if (outro) { kotlinx.coroutines.delay(380); onFinish() }
     }
     val sheetIn by animateFloatAsState(
         targetValue = if (introDone && !outro) 1f else 0f,
-        animationSpec = tween(720, easing = FastOutSlowInEasing), label = "sheetIn",
+        animationSpec = tween(410, easing = FastOutSlowInEasing), label = "sheetIn",
     )
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
 
 
     Box(modifier.fillMaxSize().background(Ink)) {
-        val onboardingPalette = remember {
-            com.music.wavr.ui.player.MeshPalette(
-                listOf(Color(0xFF0A111A), Color(0xFF162436), Color(0xFF0E1722), Color(0xFF060A0F)),
-            )
-        }
-        MeshGradientBackground(
-            palette = onboardingPalette,
-            trackKey = "onboarding",
-            modifier = Modifier.fillMaxSize(),
-            continuous = true,
-            blurRadius = 32.dp,
-        )
-        // The mesh carries its own light scrim; the opening's black fabric
-        // ground is carried into the login below: a pool
-        // of silver light up top, album cards riding on it.
-        // Cinematic light: one silver pool over the hero, a colder ice
-        // pool low in the frame, then a vignette that melts both into
-        // the black ground the sheet rises from. Same light in all
-        // three scenes; only the sheet's page changes.
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        Silver.copy(alpha = 0.16f),
-                        Silver.copy(alpha = 0.05f),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        SilverDeep.copy(alpha = 0.10f),
-                    ),
-                ),
-            ),
-        )
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.50f),
-                    0.38f to Color.Transparent,
-                    0.72f to Color.Black.copy(alpha = 0.28f),
-                    1f to Color.Black.copy(alpha = 0.72f),
-                ),
-            ),
-        )
+        CinematicBackdrop()
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            // Hero: silver glow, ring + wordmark, orbiting real album cards.
+            // Animated silver mark.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                Hero(page = page, intro = !introDone, outro = outro)
+                WavrWave(page = page, outro = outro)
             }
             // Bottom sheet.
             Box(
-                Modifier.fillMaxWidth().fillMaxHeight(0.60f)
+                Modifier.fillMaxWidth().fillMaxHeight(if (page == PAGE_CONNECT && !signedIn) .52f else .58f)
                     .graphicsLayer {
-                        translationY = (1f - sheetIn) * 900f
+                        translationY = (1f - sheetIn) * 96.dp.toPx()
                         alpha = sheetIn
                     }
-                    .clip(RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp))
-                    // Translucent ice-black: the scene's light stays
-                    // faintly alive behind the sheet instead of the
-                    // sheet reading as a flat card pasted over it.
-                    .background(WavrGlass.sheet.copy(alpha = 0.88f))
-                    .border(
-                        1.dp, WavrGlass.sheetEdge,
-                        RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp),
-                    ),
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+                    .clip(RoundedCornerShape(34.dp))
+                    .background(Brush.linearGradient(listOf(
+                        Color(0xB31A2028), Color(0xD9080A0E), Color(0xCC0C1017)
+                    )))
+                    .border(1.dp, Brush.linearGradient(listOf(
+                        Color(0x40F2F0E8), Color(0x0AFFFFFF)
+                    )), RoundedCornerShape(34.dp)),
             ) {
-                // Lit top edge + grab handle, the glass sheet's rim.
                 Box(
                     Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
                         .size(width = 42.dp, height = 4.dp).clip(CircleShape)
@@ -268,11 +193,7 @@ fun OnboardingScreen(
                                     onBack = { page = PAGE_CONNECT },
                                     onNext = { page = PAGE_READY },
                                 )
-                                else -> GettingReadyPage(
-                                    signedIn = signedIn,
-                                    onBack = { page = PAGE_ALMOST },
-                                    onFinish = { outro = true },
-                                )
+                                else -> Unit
                             }
                         }
                     }
@@ -281,7 +202,7 @@ fun OnboardingScreen(
         }
         // Three scenes, three marks: the current one stretches into a
         // silver dash, the others stay as quiet frost dots.
-        if (introDone && !outro) {
+        if (introDone && !outro && page != PAGE_READY) {
             Row(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .systemBarsPadding().padding(top = 18.dp),
@@ -314,6 +235,9 @@ fun OnboardingScreen(
                 }
             }
         }
+        if (page == PAGE_READY) {
+            ReadyScreen(signedIn, onBack = { page = PAGE_ALMOST }, onFinish = { outro = true })
+        }
         if (outro) {
             Text(
                 text = "SPOTIFY  ·  LOSSLESS  ·  YOURS",
@@ -326,173 +250,25 @@ fun OnboardingScreen(
     }
 }
 
-/**
- * Hero: the thin silver ring draws itself around the italic wavr wordmark,
- * glow breathing behind it; on Connect, real album cards orbit the ring on
- * one shared ellipse, centred exactly on their orbit points. Later pages
- * the ring settles smaller, as in the reference.
- */
+/** The chrome emblem, powering on with each step. */
 @Composable
-private fun Hero(page: Int, intro: Boolean = false, outro: Boolean = false) {
-    val transition = rememberInfiniteTransition(label = "hero")
-    val angle by transition.animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(46_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "orbitAngle",
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(3_600, easing = LinearEasing), RepeatMode.Reverse),
-        label = "glowPulse",
-    )
-    var drawn by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { drawn = true }
-    val ringDraw by animateFloatAsState(
-        targetValue = if (drawn) 1f else 0f,
-        animationSpec = tween(1_500, easing = FastOutSlowInEasing),
-        label = "ringDraw",
-    )
-    val ringSize by animateDpAsState(
-        targetValue = if (intro || outro) 150.dp else if (page == PAGE_CONNECT) 104.dp else 84.dp,
-        animationSpec = tween(560, easing = FastOutSlowInEasing),
-        label = "ringSize",
-    )
-    val cardsAlpha by animateFloatAsState(
-        targetValue = if (intro || outro) 0.95f else if (page == PAGE_CONNECT) 0.80f else 0.30f,
-        animationSpec = tween(420),
-        label = "cardsAlpha",
-    )
-    // Real album artwork from the first frame, pre-login: bundled public
-    // chart-cover URLs (After Hours, ÷, SOUR, Midnights, Harry's House,
-    // Aashiqui 2) show immediately and are disk-cached by Coil; live
-    // Spotify covers replace them when the catalogue answers. Never a
-    // silver placeholder card.
-    var artUrls by remember { mutableStateOf(BUNDLED_COVERS) }
-    LaunchedEffect(Unit) {
-        val live = runCatching {
-            val albums = runCatching { SpotifyCatalog.newReleases(12) }.getOrDefault(emptyList())
-                .mapNotNull { it.imageUrl }
-            val playlists = runCatching { SpotifyCatalog.featuredPlaylists(12) }.getOrDefault(emptyList())
-                .mapNotNull { it.imageUrl }
-            (albums + playlists).distinct().take(10)
-        }.getOrDefault(emptyList())
-        if (live.size >= 3) artUrls = (live + BUNDLED_COVERS).distinct().take(10)
-    }
-    val cardGradients = listOf(
-        listOf(Frost, SilverDeep), listOf(Silver, Slate), listOf(Color(0xFF1A232E), SilverDeep),
-        listOf(SilverDeep, Color(0xFF141B23)), listOf(Frost, Slate), listOf(Slate, Color(0xFF0C1015)),
-    )
-    // One ellipse for every card: same centre, same radii, evenly spaced.
-    val orbitX = 150f
-    val orbitY = 88f
-    Box(Modifier.fillMaxWidth().height(252.dp), contentAlignment = Alignment.Center) {
-        // Breathing silver glow behind the ring.
-        Box(
-            Modifier.size(ringSize * (2.1f + 0.18f * pulse)).clip(CircleShape).background(
-                Brush.radialGradient(
-                    listOf(
-                        Frost.copy(alpha = 0.10f + 0.04f * pulse),
-                        Silver.copy(alpha = 0.12f + 0.05f * pulse),
-                        Color.Transparent,
-                    ),
-                ),
-            ),
-        )
-        // Faint orbit ellipse the cards travel on.
-        Canvas(Modifier.size(width = (orbitX * 2).dp, height = (orbitY * 2).dp)) {
-            drawOval(
-                color = Silver.copy(alpha = 0.18f * cardsAlpha),
-                style = Stroke(width = 1f),
-            )
-        }
-        if (cardsAlpha > 0.01f) {
-            // Ten real album covers on the one ellipse (1.11.51): bundled
-            // chart art first frame, live Spotify covers replace/add.
-            val cardCount = maxOf(artUrls.size, 6).coerceAtMost(10)
-            repeat(cardCount) { i ->
-                val colors = cardGradients[i % cardGradients.size]
-                val a = angle + i * (2 * PI / cardCount).toFloat()
-                val depth = (sin(a) + 1f) / 2f // 0 far side, 1 near side
-                val cardSize = 42f + 20f * depth
-                AlbumCard(
-                    colors = colors,
-                    imageUrl = artUrls.getOrNull(i % artUrls.size),
-                    modifier = Modifier
-                        .offset(x = (cos(a) * orbitX).dp, y = (sin(a) * orbitY).dp)
-                        .size(cardSize.dp)
-                        .graphicsLayer {
-                            alpha = cardsAlpha * (0.45f + 0.55f * depth) * ringDraw
-                            rotationZ = -6f + 12f * depth
-                        },
-                )
-            }
-        }
-        // The ring itself, drawing in, wordmark centred inside it.
-        Box(Modifier.size(ringSize), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 2.dp.toPx()
-                val inset = stroke / 2f + 1f
-                drawArc(
-                    brush = Brush.linearGradient(listOf(Frost, SilverDeep, Silver)),
-                    startAngle = -90f,
-                    sweepAngle = 360f * ringDraw,
-                    useCenter = false,
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - inset * 2, size.height - inset * 2),
-                    style = Stroke(width = stroke, cap = StrokeCap.Round),
-                )
-            }
-            // Local badge resource, first frame (1.11.55): the raw
-            // GitHub URL left a plain ring whenever it had not loaded.
-            Image(
-                painter = painterResource(R.drawable.wavr_logo_round),
-                contentDescription = "wavr",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(ringSize * 0.82f).clip(CircleShape)
-                    .graphicsLayer { alpha = ringDraw },
-            )
-            Text(
-                text = "wavr",
-                fontFamily = SFProDisplay,
-                fontStyle = FontStyle.Italic,
-                fontWeight = FontWeight.W600,
-                fontSize = if (intro || outro) 32.sp else 22.sp,
-                letterSpacing = (-0.5).sp,
-                color = Frost.copy(alpha = 0f),
-                modifier = Modifier.graphicsLayer { alpha = ringDraw },
-            )
-        }
+internal fun WavrWave(page: Int = 0, outro: Boolean = false) {
+    val t by loop(4200)
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        ChromeLogo(Modifier.fillMaxWidth(.58f).widthIn(max = 300.dp).rise(0),
+            sweep = { (t * 2.2f).coerceAtMost(1f) })
     }
 }
 
-/**
- * One orbiting card: always a real album cover (bundled chart art first,
- * live Spotify art when it arrives). No placeholder drawing exists.
- */
+/** Fades and lifts an element in after [delayMs], so the login builds top to bottom. */
 @Composable
-private fun AlbumCard(colors: List<Color>, modifier: Modifier = Modifier, imageUrl: String? = null) {
-    var url by remember(imageUrl) { mutableStateOf(imageUrl ?: BUNDLED_COVERS.first()) }
-    val context = LocalContext.current
-    Box(
-        modifier
-            .shadow(18.dp, RoundedCornerShape(14.dp), clip = false)
-            .clip(RoundedCornerShape(14.dp))
-            .background(Ink)
-            .border(1.dp, Frost.copy(alpha = 0.30f), RoundedCornerShape(14.dp)),
-    ) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(url)
-                .crossfade(true)
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-            onError = {
-                val next = BUNDLED_COVERS[(BUNDLED_COVERS.indexOf(url) + 1).mod(BUNDLED_COVERS.size)]
-                if (next != url) url = next
-            },
-        )
+private fun Modifier.rise(delayMs: Int): Modifier {
+    val reduced by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val p = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(Unit) { p.animateTo(1f, tween(520, delayMs, FastOutSlowInEasing)) }
+    return graphicsLayer {
+        alpha = p.value
+        translationY = (1f - p.value) * 24.dp.toPx()
     }
 }
 
@@ -503,14 +279,29 @@ private fun ColumnScope.ConnectPage(
     onContinue: () -> Unit,
     onSkip: () -> Unit,
 ) {
+    if (!signedIn) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 26.dp),
+            verticalArrangement = Arrangement.Bottom) {
+            Text("Your music.\nYour universe.", color = Color(0xFFF2F0E8), fontSize = 34.sp,
+                lineHeight = 39.sp, fontWeight = FontWeight.Bold, fontFamily = SFProDisplay,
+                letterSpacing = (-1).sp, modifier = Modifier.rise(80))
+            Spacer(Modifier.height(12.dp))
+            Text("Everything you love about music, beautifully connected.",
+                color = Color(0xFFA7A7A7), fontFamily = SFProDisplay, fontSize = 16.sp,
+                lineHeight = 22.sp, modifier = Modifier.rise(180))
+            Spacer(Modifier.height(30.dp))
+            Box(Modifier.rise(300)) { PillButton("Continue with Spotify", onSignIn, primary = true) }
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.rise(400)) { PillButton("Explore without signing in", onSkip, primary = false) }
+        }
+        return
+    }
     Spacer(Modifier.height(26.dp))
-    SheetTitle("Connect Spotify")
+    SheetTitle("You’re connected")
     Spacer(Modifier.height(8.dp))
-    SheetSubtitle(
-        "Sign in once — wavr stays signed in. Your playlists, Liked Songs " +
-            "and library come with you.",
-    )
+    SheetSubtitle("Your Spotify library is ready to explore.")
     if (signedIn) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
         // Spotify connected: name/avatar straight from the account.
         var accountName by remember { mutableStateOf<String?>(null) }
         var accountImage by remember { mutableStateOf<String?>(null) }
@@ -553,8 +344,8 @@ private fun ColumnScope.ConnectPage(
         Spacer(Modifier.height(22.dp))
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                .background(Color.White.copy(alpha = 0.07f))
-                .border(1.dp, Silver.copy(alpha = 0.16f), RoundedCornerShape(22.dp))
+                .background(Color.White.copy(alpha = 0.13f))
+                .border(1.dp, Silver.copy(alpha = 0.39f), RoundedCornerShape(22.dp))
                 .padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -600,54 +391,11 @@ private fun ColumnScope.ConnectPage(
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             )
         }
-        Spacer(Modifier.weight(1f))
+        }
         PillButton(label = "Continue", onClick = onContinue, primary = true)
         Spacer(Modifier.height(22.dp))
         return
     }
-    Spacer(Modifier.height(26.dp))
-    Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()),
-    ) {
-        // Every method is Spotify's own page in the existing login WebView:
-        // email+password, email code, Google and sign-up all live there.
-        // wavr never sees the password.
-        PillButton("Continue with email & password", onSignIn, primary = true)
-        Spacer(Modifier.height(12.dp))
-        PillButton("Email me a sign-in code", onSignIn, primary = false)
-        Spacer(Modifier.height(12.dp))
-        PillButton("Sign in with Spotify", onSignIn, primary = false)
-        Spacer(Modifier.height(12.dp))
-        PillButton("More ways to sign in", onSignIn, primary = false)
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Sign-in happens on Spotify's own page — wavr never sees your password.",
-            fontFamily = SFProDisplay,
-            fontSize = 12.sp, lineHeight = 16.sp,
-            color = Color.White.copy(alpha = 0.42f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "New to Spotify? Sign up on the next screen — it takes a minute.",
-            fontFamily = SFProDisplay,
-            fontSize = 14.sp, color = Color.White.copy(alpha = 0.50f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(10.dp))
-    }
-    Text(
-        text = "Skip — add Spotify later",
-        fontFamily = SFProDisplay,
-        fontSize = 14.sp, fontWeight = FontWeight.W600,
-        color = Color.White.copy(alpha = 0.50f),
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().clip(CircleShape)
-            .clickable(onClick = onSkip).padding(vertical = 14.dp),
-    )
-    Spacer(Modifier.height(12.dp))
 }
 
 @Composable
@@ -711,7 +459,7 @@ private fun ToggleRow(
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-            .background(Color.White.copy(alpha = 0.07f))
+            .background(Color.White.copy(alpha = 0.13f))
             .border(1.dp, Silver.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -751,7 +499,7 @@ private fun ToggleRow(
 }
 
 @Composable
-private fun ColumnScope.GettingReadyPage(signedIn: Boolean, onBack: () -> Unit, onFinish: () -> Unit) {
+private fun ReadyScreen(signedIn: Boolean, onBack: () -> Unit, onFinish: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     // Real states (1.11.52): rows read the actual source switches —
     // Qobuz/Tidal/Monochrome ship ON with silent session renewal, so
@@ -784,66 +532,41 @@ private fun ColumnScope.GettingReadyPage(signedIn: Boolean, onBack: () -> Unit, 
     val progress by animateFloatAsState(
         targetValue = step.toFloat() / sources.size, animationSpec = tween(460), label = "readyProgress",
     )
-    Spacer(Modifier.height(26.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            SheetTitle("Getting things ready")
-            Spacer(Modifier.height(8.dp))
-            SheetSubtitle("Lossless sources, in your play order.")
-        }
-        BackButton(onBack)
+    val t by loop(2600)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val done = step >= sources.size
+    LaunchedEffect(done) {
+        if (done) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
     }
-    Spacer(Modifier.height(22.dp))
-    Box(
-        Modifier.fillMaxWidth().height(3.dp).clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.10f)),
-    ) {
-        Box(
-            Modifier.fillMaxWidth(progress).height(3.dp).clip(CircleShape)
-                .background(Brush.horizontalGradient(listOf(SilverDeep, Frost))),
-        )
-    }
-    Spacer(Modifier.height(14.dp))
-    Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()),
-    ) {
-        sources.forEachIndexed { i, (name, state) ->
-            val settled = i < step
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp)
-                    .graphicsLayer { alpha = if (settled) 1f else 0.45f },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TickCircle(done = settled && state == "Ready")
-                Spacer(Modifier.width(15.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        name, fontFamily = SFProDisplay,
-                        fontSize = 16.sp, fontWeight = FontWeight.W700, color = Color.White,
-                    )
-                    Text(
-                        state, fontFamily = SFProDisplay,
-                        fontSize = 13.sp,
-                        color = if (state == "Ready") Silver.copy(alpha = 0.9f)
-                        else Color.White.copy(alpha = 0.50f),
-                    )
+    Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) {}) {
+        CinematicBackdrop()
+        Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp)) { BackButton(onBack) }
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(270.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawCircle(Color.White.copy(alpha = .08f), style = Stroke(1.5.dp.toPx()))
+                    drawArc(Brush.sweepGradient(listOf(SilverDeep, Color.White, SilverDeep)),
+                        -90f, 360f * progress, false, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round))
                 }
+                ChromeLogo(Modifier.width(176.dp), sweep = { t }, trace = { t })
             }
-            if (i < sources.lastIndex) {
-                Box(
-                    Modifier.fillMaxWidth().height(1.dp)
-                        .background(Color.White.copy(alpha = 0.06f)),
-                )
+            Spacer(Modifier.height(44.dp))
+            Text("Preparing your universe", color = Frost, fontSize = 26.sp,
+                fontWeight = FontWeight.W700, fontFamily = SFProDisplay, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text("Getting your music experience ready.", color = Silver, fontSize = 15.sp,
+                fontFamily = SFProDisplay, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
+            val (name, state) = sources[step.coerceAtMost(sources.lastIndex)]
+            Text("$name: $state", color = SilverDeep, fontSize = 13.sp, fontFamily = SFProDisplay)
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.height(80.dp)) {
+                if (done) PillButton("Start listening", onFinish, primary = true)
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
-    if (step >= sources.size) {
-        PillButton(label = "Start listening", onClick = onFinish, primary = true)
-    } else {
-        Spacer(Modifier.height(56.dp))
-    }
-    Spacer(Modifier.height(22.dp))
 }
 
 /** Silver tick in a ring for ready sources; quiet hollow ring otherwise. */
@@ -901,6 +624,7 @@ private fun PillButton(
     primary: Boolean,
     enabled: Boolean = true,
 ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 900f), label = "pillScale")
@@ -911,7 +635,7 @@ private fun PillButton(
             .shadow(if (primary) 16.dp else 0.dp, CircleShape, clip = false)
             .clip(CircleShape)
             .background(
-                if (primary) Brush.horizontalGradient(listOf(Frost, Silver, SilverDeep))
+                if (primary) Brush.horizontalGradient(listOf(Color(0xFFF2F0E8), Color(0xFFF2F0E8)))
                 else Brush.horizontalGradient(
                     listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.06f)),
                 ),
@@ -921,16 +645,24 @@ private fun PillButton(
                 if (primary) Frost.copy(alpha = 0.55f) else Silver.copy(alpha = 0.32f),
                 CircleShape,
             )
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label, fontFamily = SFProDisplay, fontSize = 16.sp,
-            fontWeight = FontWeight.W700,
-            color = if (primary) Color.Black else Color.White,
-            textAlign = TextAlign.Center, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+            if (label == "Continue with Spotify") Icon(
+                org.jetbrains.compose.resources.painterResource(com.music.wavr.sharedui.resources.Res.drawable.spotify_logo),
+                contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(23.dp))
+            Text(
+                text = label, fontFamily = SFProDisplay, fontSize = 16.sp,
+                fontWeight = FontWeight.W700,
+                color = if (primary) Color.Black else Color.White,
+                textAlign = TextAlign.Center, maxLines = 2, lineHeight = 18.sp,
+            )
+        }
     }
 }
 
@@ -959,15 +691,10 @@ private const val PAGE_READY = 2
 @Composable
 private fun WavrBadge(size: Dp) {
     Image(
-        painter = painterResource(R.drawable.wavr_logo_round),
-        contentDescription = "wavr",
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.size(size).clip(CircleShape)
-            .border(
-                width = 2.dp,
-                brush = Brush.linearGradient(listOf(Frost, SilverDeep, Silver)),
-                shape = CircleShape,
-            ),
+        painter = painterResource(R.drawable.wavr_mark_silver_android),
+        contentDescription = "WAVR",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(size).padding(6.dp),
     )
 }
 
@@ -981,22 +708,15 @@ fun WavrLoginHeader(onClose: () -> Unit) {
         Modifier.fillMaxWidth()
             .background(
                 Brush.verticalGradient(
-                    listOf(WavrGlass.sheet, Color.Black),
+                    listOf(Color(0xFF263D60), Color(0xFF102435)),
                 ),
             )
-            .systemBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp),
+            .systemBarsPadding().padding(horizontal = 20.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WavrBadge(size = 76.dp)
+            WavrBadge(size = 52.dp)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = "wavr",
-                    fontFamily = SFProDisplay,
-                    fontStyle = FontStyle.Italic, letterSpacing = (-0.5).sp,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.W600, color = Silver,
-                )
                 Text(
                     text = "Sign in with Spotify",
                     fontFamily = SFProDisplay,
@@ -1017,9 +737,9 @@ fun WavrLoginHeader(onClose: () -> Unit) {
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = "Once only — wavr keeps you signed in. Lossless, official video, your library.",
+            text = "Use the Spotify account you want to connect to WAVR.",
             fontFamily = SFProDisplay,
             fontSize = 14.sp,
             color = Color.White.copy(alpha = 0.68f),

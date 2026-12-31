@@ -169,7 +169,7 @@ fun PlaylistTransferSheet(onDismiss: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
             ) {
                 Text(
-                    "Paste a Spotify or Apple Music playlist link, a CSV, or one " +
+                    "Paste an Apple Music playlist link, a CSV, or one " +
                         "song per line (Artist - Title). Or import an .m3u8 / .json file.",
                     color = Color.White.copy(alpha = 0.65f),
                     fontSize = 13.sp,
@@ -188,16 +188,9 @@ fun PlaylistTransferSheet(onDismiss: () -> Unit) {
                         onClick = {
                             val text = input.trim()
                             runImport {
-                                val spotifyId = SpotifyImporter.extractPlaylistId(text)
                                 when {
-                                    spotifyId != null -> {
-                                        val (name, tracks) =
-                                            SpotifyImporter.fetchPlaylistTracks(spotifyId)
-                                        TransferPlaylist(
-                                            name,
-                                            tracks.map { TransferTrack(it.title, it.artist) },
-                                        )
-                                    }
+                                    text.contains("open.spotify.com/", true) || text.startsWith("spotify:playlist:", true) ->
+                                        error("Use an Apple Music link, a CSV file or a song list.")
                                     PlaylistTransfer.isAppleMusicPlaylistUrl(text) -> {
                                         val html = withContext(Dispatchers.IO) {
                                             val request = Request.Builder().url(text)

@@ -12,6 +12,9 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.graphics.Brush
+import com.music.wavr.ui.components.wavrGlass
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -202,20 +205,14 @@ fun SpotifyLoginScreen(
     )
     if (pageLoading) {
         Box(
-            Modifier.fillMaxSize().background(Color(0xFF050607)),
+            Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF070B19), Color(0xFF151B3E), Color(0xFF20183A)))),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(
-                    painter = painterResource(R.drawable.wavr_logo_round),
-                    contentDescription = "wavr",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(96.dp).clip(CircleShape),
-                )
-                Spacer(Modifier.height(20.dp))
-                CircularProgressIndicator(color = Color(0xFFC9D6E2))
+                Box(Modifier.size(300.dp, 230.dp)) { com.music.wavr.ui.onboarding.WavrWave() }
+                Text("Opening Spotify…", color = Color(0xFFF2F5F9))
                 Spacer(Modifier.height(16.dp))
-                Text("Connecting to Spotify…", color = Color(0xFFF2F5F9))
+                androidx.compose.material3.LinearProgressIndicator(color = Color(0xFFA6EBEF))
             }
         }
     }

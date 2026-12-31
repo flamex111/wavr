@@ -1372,6 +1372,7 @@ object AppSettings {
         // picked theme is always kept exactly as chosen.
         playerTheme.value = runCatching {
             PlayerTheme.valueOf(prefs.getString(KEY_PLAYER_THEME, null).orEmpty())
+                .let { if (it != PlayerTheme.SIMPLE && it != PlayerTheme.DIAL) PlayerTheme.LEGACY else it }
         }.getOrElse {
             if (prefs.getBoolean(KEY_LEGACY_MESH_GRADIENT, false)) PlayerTheme.LEGACY
             else PlayerTheme.LEGACY

@@ -298,7 +298,7 @@ class PlayerSheetMotion(
         val flick = abs(speed) >= flingVelocity
         // A flick decides on its own, either way; otherwise it is where the
         // finger left it.
-        val open = if (flick) speed < 0f else held < travel / 2f
+        val open = if (flick) speed < 0f else held < travel * .90f
         if (!open) {
             closing = true
             quietWindow()

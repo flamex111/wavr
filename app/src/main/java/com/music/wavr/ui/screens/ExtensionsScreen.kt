@@ -88,7 +88,7 @@ import kotlinx.coroutines.withContext
  * - WebDAV opens its own editor, JioSaavn its confirm dialog, NoteBurner
  *   its server-link editor until a link exists.
  * - Extensions wavr does not bundle (Sidify, Melzo, Culture, Ak1ra, Cyan,
- *   YouTube Music Personal) say so: Add link opens the addon editor with
+ *   Personal music server) say so: Add link opens the addon editor with
  *   the name kept, and once the listener pastes that extension's addon
  *   server link it plays in wavr and the row reads Installed. Their
  *   signed packages are not in wavr, so no tap here pretends to fetch one.
@@ -128,13 +128,13 @@ private val CATALOG = listOf(
     ExtensionEntry("Lyrics Romanizer", "Lyrics", action = ExtAction.ROMANIZER, note = "Romanizes every track's lyrics by itself in the player."),
     ExtensionEntry("JioSaavn", "Music source", action = ExtAction.SOURCE, kind = SourceKind.JIOSAAVN, note = "Built in and on. Fallback only, after lossless; it can occasionally match a different version of a song."),
     ExtensionEntry("SoundCloud", "Music source", action = ExtAction.SOURCE, kind = SourceKind.SOUNDCLOUD, note = "Built in, no link needed. Search it in Search, Sources. 128 kbps MP3."),
-    ExtensionEntry("YouTube Music Personal", "Music source", action = ExtAction.ADDON_LINK, note = "Not bundled in wavr: its backend is a separate server, so there is nothing to install here. Paste its server link once and it plays in wavr; without that link it cannot play."),
+    ExtensionEntry("Personal music server", "Music source", action = ExtAction.ADDON_LINK, note = "Not bundled in wavr: its backend is a separate server, so there is nothing to install here. Paste its server link once and it plays in wavr; without that link it cannot play."),
     ExtensionEntry("Home Server (WebDAV)", "Your library", action = ExtAction.WEBDAV, note = "Your own files over WebDAV, in your library."),
     ExtensionEntry("Melzo — Spotify Pro", "Music source", action = ExtAction.ADDON_LINK, note = "Not bundled in wavr: its backend is a separate server, so there is nothing to install here. Paste its server link once and it plays in wavr; without that link it cannot play."),
     ExtensionEntry("Melzo Upgrade", "Music source", action = ExtAction.ADDON_LINK, note = "Not bundled in wavr: its backend is a separate server, so there is nothing to install here. Paste its server link once and it plays in wavr; without that link it cannot play."),
     ExtensionEntry("Culture", "Music source", action = ExtAction.ADDON_LINK, note = "Not bundled in wavr: its backend is a separate server, so there is nothing to install here. Paste its server link once and it plays in wavr; without that link it cannot play."),
     ExtensionEntry("Fresh Home", "Home", action = ExtAction.FRESH_HOME, note = "Clean Home: hides Recents, Top Picks, Moods and home videos. Off shows them all again."),
-    ExtensionEntry("YouTube Music Downloads", "Downloads", action = ExtAction.DOWNLOADS, note = "Downloads only when you press download. Switch is Wi-Fi only."),
+    ExtensionEntry("Track downloads", "Downloads", action = ExtAction.DOWNLOADS, note = "Downloads only when you press download. Switch is Wi-Fi only."),
     ExtensionEntry("Live Radio", "Radio", action = ExtAction.RADIO, note = "Radio tab mixes. Switch is autoplay: similar music when the queue ends."),
     ExtensionEntry("Never Play", "Blocklist", action = ExtAction.NEVER_PLAY, note = "Blocked songs are skipped in queues, radio and autoplay. Tap a song directly and it still plays."),
 )

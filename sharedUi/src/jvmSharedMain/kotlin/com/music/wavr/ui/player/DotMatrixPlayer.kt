@@ -338,12 +338,20 @@ fun DotArtworkImage(
     if (rememberDotMatrixTheme()) {
         DotMatrixArtwork(model, modifier, grid = 48, circular = false)
     } else {
-        AsyncImage(
-            model = model,
-            contentDescription = contentDescription,
-            contentScale = contentScale,
-            modifier = modifier,
-        )
+        var failed by remember(model) { mutableStateOf(false) }
+        var attempt by remember(model) { mutableStateOf(0) }
+        if (failed && attempt == 0 && model?.startsWith("https://") == true) {
+            LaunchedEffect(model) {
+                kotlinx.coroutines.delay(750L)
+                attempt++
+                failed = false
+            }
+        }
+        androidx.compose.runtime.key(model, attempt) {
+            AsyncImage(model = model, contentDescription = contentDescription,
+                contentScale = contentScale, modifier = modifier,
+                onError = { if (attempt == 0) failed = true })
+        }
     }
 }
 

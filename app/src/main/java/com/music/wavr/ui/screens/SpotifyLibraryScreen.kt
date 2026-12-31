@@ -30,6 +30,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.music.wavr.ui.components.wavrGlass
+import com.music.wavr.ui.components.wavrPageBackground
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,51 +73,61 @@ fun SpotifyLibraryScreen(
     val mirrorState by com.music.wavr.data.spotify.SpotifyPlayMirror.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Cache-first (1.11.67): last list on screen instantly, refresh behind it.
-    var playlists by remember { mutableStateOf(SpotifyLibraryStore.load(context)) }
-    var loading by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableStateOf(0) }
-
+    var playlists by remember(cookie) { mutableStateOf(SpotifyLibraryStore.load(context)) }
+    var loading by remember(cookie) { mutableStateOf(false) }
+    var paused by remember(cookie) { mutableStateOf(false) }
+    var error by remember(cookie) { mutableStateOf<String?>(null) }
+    var reload by remember(cookie) { mutableStateOf(0) }
     LaunchedEffect(cookie, reload) {
         if (cookie.isBlank()) {
             playlists = emptyList()
-            error = null
             return@LaunchedEffect
         }
-        loading = true
         error = null
-        runCatching { SpotifyLibrary.playlists() }
-            .onSuccess { playlists = it; SpotifyLibraryStore.save(context, it) }
-            .onFailure {
-                // With a cached list on screen a failed refresh is silent:
-                // busy/error only when there is truly nothing to show.
-                if (playlists.isNotEmpty()) return@onFailure
-                if (it.message?.contains("429") == true ||
-                    it.message?.contains("rate-limit", ignoreCase = true) == true
-                ) {
-                    var left = SpotifyLibrary.rateLimitRemainingMs()
-                    if (left > 0L) {
-                        while (left > 0L) {
-                            val secs = (left + 999L) / 1000L
-                            error = "Spotify rate limit — auto-retrying in ${secs}s…"
-                            kotlinx.coroutines.delay(1000L)
-                            left = SpotifyLibrary.rateLimitRemainingMs()
-                        }
-                        loading = false
-                        reload++
-                        return@LaunchedEffect
-                    } else {
-                        error = "Spotify is busy right now — tap Retry in a few seconds."
+        try {
+            for (attempt in 0..1) {
+                var wait = SpotifyLibrary.rateLimitRemainingMs()
+                if (wait > 0L) {
+                    loading = false
+                    paused = true
+                    error = if (playlists.isEmpty()) "Spotify has paused library updates." else "Showing your saved library."
+                    while (wait > 0L) {
+                        kotlinx.coroutines.delay(wait + 700L)
+                        wait = SpotifyLibrary.rateLimitRemainingMs()
                     }
-                } else {
-                    error = it.message
+                }
+                paused = false
+                if (cookie != AppSettings.spotifySpdcToken.value) break
+                loading = true
+                error = null
+                try {
+                    val items = SpotifyLibrary.playlists()
+                    if (cookie == AppSettings.spotifySpdcToken.value && items.isNotEmpty()) {
+                        playlists = items.distinctBy { it.id }
+                        SpotifyLibraryStore.save(context, playlists)
+                    }
+                    break
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (SpotifyLibrary.rateLimitRemainingMs() == 0L || attempt == 1) {
+                        loading = false
+                        paused = SpotifyLibrary.rateLimitRemainingMs() > 0L
+                        error = if (playlists.isEmpty()) "Couldn’t sync your playlists." else "Showing your saved library."
+                        while (SpotifyLibrary.rateLimitRemainingMs() > 0L)
+                            kotlinx.coroutines.delay(SpotifyLibrary.rateLimitRemainingMs() + 300L)
+                        paused = false
+                        break
+                    }
                 }
             }
-        loading = false
+        } finally {
+            loading = false
+        }
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().wavrPageBackground(),
         contentPadding = contentPadding,
     ) {
         item {
@@ -138,7 +150,7 @@ fun SpotifyLibraryScreen(
             }
         }
         item {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).wavrGlass().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -236,7 +248,7 @@ fun SpotifyLibraryScreen(
                 }
             }
         } else {
-            if (loading) {
+            if (loading && playlists.isEmpty()) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -248,10 +260,10 @@ fun SpotifyLibraryScreen(
                     Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                         Text(
                             text = message,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
-                        Button(onClick = { reload++ }) { Text("Retry") }
+                        if (!paused && !loading) TextButton(onClick = { reload++ }) { Text("Retry") }
                     }
                 }
             }
@@ -267,13 +279,15 @@ fun SpotifyLibraryScreen(
             // sorted to the top as a hero. The library fetch prepends it, so
             // it is moved after the account's own playlists (stable order).
             items(
-                playlists.sortedBy { it.id == SpotifyLibrary.LIKED_ID },
+                playlists.ifEmpty { listOf(SpotifyPlaylist(SpotifyLibrary.LIKED_ID, "Liked Songs", null, null)) }
+                    .distinctBy { it.id }.sortedBy { it.id == SpotifyLibrary.LIKED_ID },
                 key = { it.id },
             ) { item ->
                 LibraryRow(
                     title = item.name,
                     subtitle = item.owner.orEmpty(),
-                    imageUrl = item.imageUrl,
+                    imageUrl = if (item.id == SpotifyLibrary.LIKED_ID) null else item.imageUrl,
+                    liked = item.id == SpotifyLibrary.LIKED_ID,
                     onClick = { onOpenPlaylist(item) },
                 )
             }
@@ -286,6 +300,7 @@ private fun LibraryRow(
     title: String,
     subtitle: String,
     imageUrl: String?,
+    liked: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
@@ -296,7 +311,13 @@ private fun LibraryRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        DotArtworkImage(
+        if (liked) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
+                contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.size(52.dp).wavrGlass(RoundedCornerShape(15.dp)).padding(7.dp),
+            )
+        } else DotArtworkImage(
             model = imageUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,

@@ -115,19 +115,21 @@ object SpotifyLibrary {
      * Retry-After when it sent one, else exponential backoff
      * (2s, 4s, 8s, ... capped at 60s) across consecutive 429s.
      */
+    @Synchronized
     internal fun noteRateLimited(retryAfterMs: Long?): Long {
-        val attempt = ++consecutive429
+        // Several outstanding calls can all hit the same window. Count it once.
+        val remaining = rateLimitRemainingMs()
+        if (remaining == 0L) consecutive429++
+        val attempt = consecutive429.coerceAtLeast(1)
         val exponential = minOf(60_000L, 2_000L shl minOf(attempt - 1, 5))
-        // Cap Retry-After too: an uncapped hour-long header parked
-        // every Spotify call (Home included) dead on cold start.
-        val cooldown = minOf(maxOf(retryAfterMs ?: 0L, exponential), 60_000L)
+        val cooldown = maxOf(remaining, retryAfterMs?.takeIf { it > 0 } ?: exponential)
         rateLimitedUntilMs = System.currentTimeMillis() + cooldown
         Log.w(TAG, "Spotify 429 #$attempt: cooling down ${cooldown}ms (Retry-After=${retryAfterMs}ms)")
         return cooldown
     }
 
     private fun noteSuccess() {
-        if (consecutive429 != 0) consecutive429 = 0
+        if (rateLimitRemainingMs() == 0L && consecutive429 != 0) consecutive429 = 0
     }
 
     /** Throws [SpotifyRateLimitedException] without touching the network while cooling down. */
@@ -424,47 +426,24 @@ object SpotifyLibrary {
         }
     }
 
-    // 1.11.54 pacing: Home fires a dozen shelves at once; back-to-back
-    // Pathfinder starts tripped Spotify's 429 (libraryV3 screenshot).
-    // Reserve start slots 250ms apart; calls still overlap in flight.
+    // All blocking catalogue requests run on IO. Space actual starts, not reservations.
+    // Check the gate again after waiting since an earlier call may have just failed.
     private val paceLock = Any()
-    private var nextSlotMs = 0L
-
-    private fun pace() {
-        val wait = synchronized(paceLock) {
-            val now = System.currentTimeMillis()
-            val start = maxOf(now, nextSlotMs)
-            nextSlotMs = start + 250L
-            start - now
+    private var lastStartNs = 0L
+    internal fun pace(operation: String, urgent: Boolean = false) {
+        throwIfRateLimited(operation)
+        synchronized(paceLock) {
+            throwIfRateLimited(operation)
+            val interval = if (urgent) 350L else 600L
+            val wait = interval - (System.nanoTime() - lastStartNs) / 1_000_000L
+            if (lastStartNs != 0L && wait in 1..interval) Thread.sleep(wait)
+            throwIfRateLimited(operation)
+            lastStartNs = System.nanoTime()
         }
-        if (wait > 0) Thread.sleep(wait)
     }
 
     private fun gql(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>, urgent: Boolean = false): JsonObject {
-        // One in-place 429 retry: wait out a short cooldown and ask
-        // again instead of surfacing "rate-limited; retry in 6s" raw.
-        var retried = false
-        while (true) {
-            try {
-                return gqlOnce(operation, hash, variables, headers, urgent)
-            } catch (limited: SpotifyRateLimitedException) {
-                if (urgent || retried || limited.retryAfterMs > 10_000L) throw limited
-                retried = true
-                Log.w(TAG, "$operation 429; waiting ${limited.retryAfterMs}ms, one retry")
-                Thread.sleep(limited.retryAfterMs + 250L)
-            }
-        }
-    }
-
-    private fun gqlOnce(operation: String, hash: String, variables: JsonObject, headers: Map<String, String>, urgent: Boolean = false): JsonObject {
-        // Urgent = typing suggestions, the Spotishit way: no 250ms pace
-        // slot and no shared-cooldown gate. A keystroke answer that waits
-        // behind Home shelves or a cooldown is the slow search Krishna
-        // sees; a refused suggestion just leaves the prefix rows up.
-        if (!urgent) {
-            throwIfRateLimited(operation)
-            pace()
-        }
+        pace(operation, urgent)
         val body = buildJsonObject {
             put("variables", variables)
             put("operationName", operation)
@@ -483,13 +462,6 @@ object SpotifyLibrary {
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
             if (response.code == 429) {
-                if (urgent) {
-                    // A refused suggestion must not park the whole app.
-                    throw SpotifyRateLimitedException(
-                        retryAfterMs(response.header("Retry-After")) ?: 2_000L,
-                        "Spotify $operation rate-limited (HTTP 429)",
-                    )
-                }
                 val cooldown = noteRateLimited(retryAfterMs(response.header("Retry-After")))
                 throw SpotifyRateLimitedException(
                     cooldown,

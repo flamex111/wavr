@@ -87,11 +87,15 @@ fun HistoryScreen(
 
     LaunchedEffect(Unit) { revealed = true }
 
-    LaunchedEffect(refresh) {
+    LaunchedEffect(refresh, currentSong?.videoId, isPlaying) {
         while (true) {
-            entries = ListeningStats.historyEntries()
-            summary = runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }.getOrNull()
-            delay(5_000L)
+            val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ListeningStats.historyEntries() to runCatching { ListeningStats.summary(ReplayPeriod.ALL_TIME) }.getOrNull()
+            }
+            entries = snapshot.first
+            summary = snapshot.second
+            if (!isPlaying) break
+            delay(30_000L)
         }
     }
 
@@ -123,13 +127,10 @@ fun HistoryScreen(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to if (isDark) Color(0xFF18283B).copy(alpha = 0.72f) else Color(0xFFDCE7F2).copy(alpha = 0.78f),
-                        0.35f to MaterialTheme.colorScheme.background,
-                        1f to MaterialTheme.colorScheme.background,
-                    ),
-                ),
+                Brush.linearGradient(
+                    if (isDark) listOf(Color(0xFF1A3046), Color(0xFF151627), Color(0xFF0B2028))
+                    else listOf(Color(0xFFD5EDFC), Color(0xFFE4DEFB), Color(0xFFC7EAE9), Color(0xFFF1F6FF)),
+                )
             ),
     ) {
         LazyColumn(
@@ -227,9 +228,21 @@ fun HistoryScreen(
                                     .padding(vertical = 6.dp),
                             ) {
                                 topArtists.forEachIndexed { index, artist ->
-                                    val artistThumb = entries.firstOrNull {
-                                        it.artist.contains(artist.title, ignoreCase = true)
-                                    }?.thumbnailUrl
+                                    val matchingTracks = remember(entries, artist.title) {
+                                        entries.filter { play ->
+                                            play.artist.split(',', '&').any { it.trim().equals(artist.title, true) }
+                                        }
+                                    }
+                                    var portrait by remember(artist.title) { mutableStateOf<String?>(null) }
+                                    LaunchedEffect(artist.title, matchingTracks.size) {
+                                        val titles = matchingTracks.map { it.title } +
+                                            summary?.songs.orEmpty().map { it.song }.filter {
+                                                it.artist.split(',', '&').any { name -> name.trim().equals(artist.title, true) }
+                                            }.map { it.title }
+                                        portrait = com.music.wavr.data.AppleArtistPhotos.photoFor(artist.title) { titles }
+                                    }
+                                    val artistThumb = portrait ?: artist.artworkUrl?.takeIf { it.isNotBlank() }
+                                        ?: matchingTracks.firstNotNullOfOrNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -239,7 +252,7 @@ fun HistoryScreen(
                                         Text(
                                             text = "${index + 1}",
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = if (index == 0) WavrIceBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.width(24.dp),
                                         )
                                         Box(
@@ -316,7 +329,7 @@ fun HistoryScreen(
                                         Text(
                                             text = "${index + 1}",
                                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                            color = if (index == 0) WavrIceBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = if (index == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.width(24.dp),
                                         )
                                         AsyncImage(

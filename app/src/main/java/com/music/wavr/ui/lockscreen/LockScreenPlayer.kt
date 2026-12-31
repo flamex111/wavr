@@ -1046,7 +1046,10 @@ private fun MediaCard(
         modifier = modifier
             .clip(CardShape)
             .lockGlass(haze, cardGlassStyle)
-            .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.12f))), CardShape)
+            .background(Brush.linearGradient(listOf(
+                Color.White.copy(alpha = .19f), Color(0x151E4568), Color(0x30233352)
+            )), CardShape)
+            .border(0.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = .23f))), CardShape)
             .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 6.dp),
     )
 }

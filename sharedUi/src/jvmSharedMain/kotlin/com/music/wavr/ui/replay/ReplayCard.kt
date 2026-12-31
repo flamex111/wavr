@@ -1,6 +1,9 @@
 package com.music.wavr.ui.replay
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
+import com.music.wavr.ui.player.DotArtworkImage
+import com.music.wavr.ui.theme.rememberArtworkPalette
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,50 +46,7 @@ import com.music.wavr.ui.player.MeshGradientBackground
 import com.music.wavr.ui.player.rememberArtworkColors
 import java.util.Locale
 
-/**
- * One headline number, as a card you could keep in a wallet.
- *
- * ## Why a card
- *
- * A Replay's four headline facts — minutes, artist, song, album — are four
- * unlike things, and a grid of tiles gives no clue that they are peers or that
- * any of them leads anywhere. A card is a thing people already know how to read:
- * it holds one fact, it has a *front* you look at rather than a list you scan,
- * and a row of them says "there are four of these" without a heading saying so.
- * Tapping one opens Replay at the chart it summarises, which is the other half
- * of why it is a card — a card is an object, and objects can be picked up.
- *
- * ## Why it is built like a real one
- *
- * Every part of the anatomy is doing the job its real counterpart does, which is
- * what stops this reading as a rounded rectangle with a chip sticker on it:
- *
- *  - the **proportions** are the real ones, 85.6 × 54mm, so 1.586:1 — this alone
- *    accounts for most of the recognition;
- *  - the **cardholder line and member-since date** are the part that makes it
- *    *yours*. A card with nobody's name on it is a graphic; with a name on it,
- *    it is an artefact of an account, which is exactly what a year of listening
- *    is. There is no chip: a contact plate is the one piece of card anatomy
- *    that exists to be *inserted into something*, and on a card that is only
- *    ever looked at it reads as a sticker;
- *  - the **embossing** — a monospaced face, wide tracking, a dark offset shadow
- *    under a pale gradient fill — is how a real card's raised type catches the
- *    light, and it is why those lines read as pressed into the card rather than
- *    printed on it;
- *  - the **logo sits top-right**, opposite what the card is for, so the two
- *    corners of the head each carry one fact and neither is a caption for the
- *    other.
- *
- * ## Why the background is the player's own mesh
- *
- * Sampled from the artwork this card is about, so no two people's cards look
- * alike and each one is lit by the record it is describing. It is drawn once
- * and held still — [MeshGradientBackground]'s `animated = false` — rather
- * than crossfading or drifting, since a row of these redrawing a blurred
- * layer every time a card is opened or swiped past is the expensive case the
- * class note there warns about, multiplied by however many cards are on
- * screen.
- */
+/** A clickable listening summary with a full-bleed sleeve and frosted caption. */
 @Composable
 fun ReplayCreditCard(
     label: String,
@@ -100,153 +60,47 @@ fun ReplayCreditCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = rememberArtworkColors(artworkUrl)
+    val palette = rememberArtworkPalette(artworkUrl, dark = true)
+    val fallback = listOf(Color(0xFF225870), Color(0xFF514781), Color(0xFF82474F), Color(0xFF175756))
+    val tone = if (artworkUrl.isNullOrBlank()) fallback[label.hashCode() and 3] else palette.wash
     Box(
-        modifier = modifier
-            .aspectRatio(CARD_RATIO)
-            .shadow(16.dp, CardShape, clip = false)
-            .clip(CardShape)
-            .clickable(onClick = onClick),
+        modifier.aspectRatio(1.68f).clip(CardShape)
+            .background(Brush.linearGradient(listOf(tone, Color(0xFF132332))))
+            .border(.85.dp, Brush.linearGradient(listOf(
+                Color.White.copy(alpha = .56f), Color.Transparent, Color.White.copy(alpha = .24f)
+            )), CardShape).clickable(onClick = onClick)
     ) {
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = artworkUrl ?: label,
-            blurRadius = 34.dp,
-            animated = false,
-        )
-        // Deepened towards the foot, where the embossed lines are: the mesh is
-        // built to be bright and those lines are pale, and without this the
-        // cardholder name lands on whichever blob happened to drift under it.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.18f),
-                        0.55f to Color.Black.copy(alpha = 0.30f),
-                        1.0f to Color.Black.copy(alpha = 0.55f),
-                    ),
-                ),
-        )
-
-        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
-            // The two things a card says about itself, at the two corners a card
-            // says them from: what it is on the left, whose it is on the right.
-            // The wordmark that used to sit here is gone — the logo says it, and
-            // saying it twice on an object this small is the difference between
-            // a card and an advert.
-            Row(verticalAlignment = Alignment.Top) {
-                Text(
-                    text = stringResource(Res.string.your_listening_experience).uppercase(Locale.getDefault()),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.W700,
-                    letterSpacing = 1.4.sp,
-                    lineHeight = 13.sp,
-                    color = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(10.dp))
-                androidx.compose.foundation.Image(
-                    painter = painterResource(Res.drawable.wavr_mark_silver),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(width = 30.dp, height = 20.dp),
-                )
+        if (!artworkUrl.isNullOrBlank()) {
+            DotArtworkImage(model = artworkUrl, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
+            tone, tone.copy(alpha = .86f), Color.Transparent
+        ))).background(Brush.verticalGradient(listOf(
+            Color(0x28000000), Color(0x60000000), Color(0xB4090E18)
+        ))))
+        Column(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = MaterialTheme.typography.labelLarge, color = Color.White,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                androidx.compose.foundation.Image(painterResource(Res.drawable.wavr_mark_silver),
+                    null, modifier = Modifier.size(28.dp, 18.dp))
             }
-
             Spacer(Modifier.weight(1f))
-
-            Text(
-                text = value,
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 27.sp,
-                    lineHeight = 30.sp,
-                    fontWeight = FontWeight.W800,
-                    brush = PolishedInk,
-                    shadow = EmbossShadow,
-                ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label.uppercase(Locale.ROOT),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.W700,
-                letterSpacing = 1.8.sp,
-                color = Color.White.copy(alpha = 0.65f),
-            )
-
-            // Weighted either side rather than pinned to the foot, so the figure
-            // sits where a card's number sits — across the middle — instead of
-            // leaving the whole upper half of a full-width card empty.
-            Spacer(Modifier.weight(0.85f))
-            Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Embossed(
-                        text = holder.ifBlank { stringResource(Res.string.default_replay_holder) }
-                            .uppercase(Locale.getDefault()),
-                        size = 13.sp,
-                    )
-                    if (detail != null) {
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.6f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (memberSince != null) {
-                    Spacer(Modifier.width(10.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = stringResource(Res.string.member_since).uppercase(Locale.getDefault()),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 7.sp,
-                            lineHeight = 8.sp,
-                            letterSpacing = 0.8.sp,
-                            color = Color.White.copy(alpha = 0.55f),
-                            // Both lines to the right edge, not just the block.
-                            // Column alignment places the text *box*; inside it
-                            // the two lines still set from the left, which left
-                            // "MEMBER / SINCE" hanging a few pixels off the date
-                            // under it — the one misalignment on the card that
-                            // catches the eye every time.
-                            textAlign = TextAlign.End,
-                        )
-                        Embossed(text = memberSince, size = 12.sp)
-                    }
-                }
-            }
+            Text(value, fontWeight = FontWeight.Bold, fontSize = if (value.length < 8) 37.sp else 23.sp,
+                lineHeight = if (value.length < 8) 40.sp else 25.sp,
+                color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            val capsule = RoundedCornerShape(50)
+            Text(detail?.takeIf(String::isNotBlank) ?: holder.ifBlank { stringResource(Res.string.default_replay_holder) },
+                color = Color.White, style = MaterialTheme.typography.labelMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clip(capsule).background(Color.White.copy(alpha = .13f))
+                    .border(.7.dp, Color.White.copy(alpha = .26f), capsule)
+                    .padding(horizontal = 11.dp, vertical = 5.dp))
         }
     }
-}
-
-/**
- * A line pressed into the card rather than printed on it.
- *
- * Monospaced and widely tracked because that is what a card embosser produces —
- * fixed-pitch dies on a fixed-pitch wheel — and it is more of the recognition
- * than the shadow is. The shadow supplies the rest: dark, offset down, under a
- * fill that is brightest at the top edge, which is a raised surface lit from
- * above.
- */
-@Composable
-private fun Embossed(text: String, size: TextUnit) {
-    Text(
-        text = text,
-        style = TextStyle(
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.W600,
-            fontSize = size,
-            letterSpacing = 1.6.sp,
-            brush = PolishedInk,
-            shadow = EmbossShadow,
-        ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 /**
@@ -293,21 +147,4 @@ fun InitialTile(text: String, size: Dp, shape: Shape) {
     }
 }
 
-/** The fill on every raised line: bright along the top edge, cooler below. */
-private val PolishedInk = Brush.verticalGradient(
-    listOf(Color(0xFFFFFFFF), Color(0xFFF3F4F8), Color(0xFFC9CCD6)),
-)
-
-/** What makes the fill above read as raised rather than merely pale. */
-private val EmbossShadow = Shadow(
-    color = Color(0x99000000),
-    offset = Offset(0f, 2.5f),
-    blurRadius = 4f,
-)
-
-private val CardShape = RoundedCornerShape(20.dp)
-
-/** Whose card it is when there is no signed-in account to name. */
-
-/** 85.6mm × 54mm, which is what makes the shape read as a card. */
-private const val CARD_RATIO = 1.586f
+private val CardShape = RoundedCornerShape(25.dp)

@@ -117,7 +117,11 @@ object CanvasRepository {
         // A lossless audition owns the bandwidth: answer from cache
         // only, the network lookup waits for a later pass.
         if (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive()) {
-            return cached(song)
+            cached(song)?.let { return it }
+            // A transient quality switch is not a missing cover.
+            while (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive()) {
+                kotlinx.coroutines.delay(350L)
+            }
         }
         // Only skip when there is no catalogue identity to search on.
         if (song.videoId.isBlank() && (song.localUri != null || song.localPath != null)) return null
@@ -266,7 +270,8 @@ object CanvasRepository {
 
         val spotifyFirst = AppSettings.effectivePrioritizeSpotifyCanvas.value
         val spotifyDisabled = AppSettings.disableSpotifyCanvas.value
-        return resolve(cacheKey("album|$name|$credit", spotifyFirst, spotifyDisabled), withAlbum = true) {
+        return resolve(cacheKey("album|$name|$credit", spotifyFirst, spotifyDisabled),
+            withAlbum = true, missTtlMs = { TIMEOUT_MISS_TTL_MS }) {
             if (spotifyFirst) {
                 firstHit(
                     { if (AppSettings.disableSpotifyCanvas.value) null else SpotifyCanvas.searchAlbum(name, credit) },
@@ -330,8 +335,8 @@ object CanvasRepository {
     // A provider timeout is not an answered miss, but leaving it
     // uncached made every PlayerState retry re-pay Apple's full 12s
     // cap (bloodline searching for most of the song). Short-cache it:
-    // retries settle fast, the provider is re-asked after a minute.
-    private const val TIMEOUT_MISS_TTL_MS = 60_000L
+    // the next player retry can recheck the provider after four seconds.
+    private const val TIMEOUT_MISS_TTL_MS = 3_500L
     // Was 9s. The player waits on this call for the cover it is about to draw,
     // and a cold Apple scrape plus a cold Spotify session never fit in it: the
     // log showed 8s and 12s timeouts on every track, then a static cover anyway.

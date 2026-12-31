@@ -96,7 +96,7 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = rootProject.extra["wavrVersionCode"] as Int
+        versionCode = (rootProject.extra["wavrVersionCode"] as Int) + if (providers.gradleProperty("wavr.glassBuild").orNull == "true") 6 else 0
         versionName = rootProject.extra["wavrVersionName"] as String
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -150,7 +150,7 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.music.wavr.dev"
-            resValue("string", "app_name", "wavr Dev")
+            resValue("string", "app_name", if (providers.gradleProperty("wavr.glassBuild").orNull == "true") "WAVR" else "wavr Dev")
         }
         create("prod") {
             dimension = "env"
@@ -220,6 +220,12 @@ android {
             initWith(getByName("release"))
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".benchmark"
+            if (providers.gradleProperty("wavr.glassBuild").orNull == "true") {
+                applicationIdSuffix = ".glass4"
+                versionNameSuffix = "-glass11"
+                isMinifyEnabled = false
+                isShrinkResources = false
+            }
             matchingFallbacks += listOf("release")
         }
     }

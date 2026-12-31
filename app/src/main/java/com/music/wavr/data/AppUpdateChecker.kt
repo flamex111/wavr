@@ -85,10 +85,29 @@ object AppUpdateChecker {
             val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
             val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val asset = selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
+            // Glass APKs use a separate application ID and signing lineage.
+            val glass = BuildConfig.VERSION_NAME.substringAfterLast("-glass", "").toIntOrNull()
+            val asset = if (glass != null) {
+                val candidate = release["assets"]?.jsonArray.orEmpty().filterIsInstance<JsonObject>()
+                    .mapNotNull { entry ->
+                        val name = entry["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val number = Regex("WAVR-v([0-9]+)-arm64[.]apk", RegexOption.IGNORE_CASE)
+                            .matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+                        if (number <= glass || entry["state"]?.jsonPrimitive?.contentOrNull != "uploaded") return@mapNotNull null
+                        val href = entry["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                        val hash = entry["digest"]?.jsonPrimitive?.contentOrNull?.removePrefix("sha256:") ?: return@mapNotNull null
+                        if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@mapNotNull null
+                        number to UpdateAsset(name, href, hash, entry["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull())
+                    }.maxByOrNull { it.first }?.second
+                if (candidate == null) {
+                    _available.value = null
+                    return@runCatching
+                }
+                candidate
+            } else selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
             val notes = release["body"]?.jsonPrimitive?.contentOrNull
-            val latest = tag.removePrefix("v")
-            if (isNewer(latest, BuildConfig.VERSION_NAME)) {
+            val latest = if (glass != null) asset!!.name.drop(6).substringBefore("-") else tag.removePrefix("v")
+            if (glass != null || isNewer(latest, BuildConfig.VERSION_NAME)) {
                 _available.value = UpdateInfo(
                     version = latest,
                     releaseUrl = url,
@@ -284,6 +303,22 @@ object AppUpdateChecker {
             file.delete()
             _download.value = DownloadState.Failed("Downloaded APK is not ${context.packageName}")
             return
+        }
+        if (BuildConfig.VERSION_NAME.contains("-glass")) {
+            @Suppress("DEPRECATION")
+            val compatible = runCatching {
+                val pm = context.packageManager
+                val flags = android.content.pm.PackageManager.GET_SIGNATURES
+                val installed = pm.getPackageInfo(context.packageName, flags)
+                val incoming = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return@runCatching false
+                val signers = installed.signatures?.toSet().orEmpty()
+                signers.isNotEmpty() && signers == incoming.signatures?.toSet() && incoming.versionCode > installed.versionCode
+            }.getOrDefault(false)
+            if (!compatible) {
+                file.delete()
+                _download.value = DownloadState.Failed("This update needs a newer WAVR build with the same signing certificate.")
+                return
+            }
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         context.startActivity(

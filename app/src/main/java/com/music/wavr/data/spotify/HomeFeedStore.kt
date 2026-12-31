@@ -30,7 +30,7 @@ object HomeFeedStore {
     }
 
     // Never persist a credential. A changed session must miss the previous snapshot.
-    private fun scope(session: String): String =
+    internal fun scope(session: String): String =
         java.security.MessageDigest.getInstance("SHA-256").digest(session.toByteArray())
             .joinToString("") { "%02x".format(it) }
 
@@ -45,10 +45,10 @@ object HomeFeedStore {
         return now
     }
 
-    fun load(session: String): List<HomeShelf> {
+    fun load(session: String, slot: String = ""): List<HomeShelf> {
         if (!this::prefs.isInitialized) return emptyList()
-        if (prefs.getString("scope", null) != scope(session)) return emptyList()
-        val raw = prefs.getString(KEY, null) ?: return emptyList()
+        if (prefs.getString(slot + "scope", null) != scope(session)) return emptyList()
+        val raw = prefs.getString(slot + KEY, null) ?: return emptyList()
         return runCatching {
             val shelves = JSONArray(raw)
             (0 until shelves.length()).mapNotNull { i ->
@@ -78,7 +78,7 @@ object HomeFeedStore {
         }.getOrDefault(emptyList())
     }
 
-    fun save(shelves: List<HomeShelf>, session: String) {
+    fun save(shelves: List<HomeShelf>, session: String, slot: String = "") {
         if (!this::prefs.isInitialized || shelves.isEmpty()) return
         runCatching {
             val out = JSONArray()
@@ -103,7 +103,7 @@ object HomeFeedStore {
                     put("items", items)
                 })
             }
-            prefs.edit().putString("scope", scope(session)).putString(KEY, out.toString()).apply()
+            prefs.edit().putString(slot + "scope", scope(session)).putString(slot + KEY, out.toString()).apply()
         }
     }
 

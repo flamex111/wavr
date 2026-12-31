@@ -309,6 +309,7 @@ object ListeningStats {
     private const val RECENT_LIMIT = 200
     private const val RECENT_FILE = "recent.json"
     private val recentLock = Any()
+    val recentRevision = MutableStateFlow(0L)
     private val recent = ArrayDeque<RecentPlay>()
     private var recentLoaded = false
 
@@ -360,6 +361,7 @@ object ListeningStats {
             while (recent.size > RECENT_LIMIT) recent.removeLast()
             recent.toList()
         }
+        recentRevision.value = entry.playedAtMs
         writer.launch { writeLock.withLock { runCatching { writeRecent(snapshot) } } }
     }
 

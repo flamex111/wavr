@@ -406,7 +406,7 @@ fun MiniPlayer(
     val shape = RoundedCornerShape(percent = 50)
     // Album-colour pill: the mini player wears the playing cover's
     // palette, like the album page and the reference layout.
-    val miniPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
+    val miniPalette = com.music.wavr.ui.player.rememberDockPalette(rememberRemoteArtworkUrl(song))
     Box(modifier = modifier.padding(horizontal = BAR_GUTTER)) {
     Box(
         modifier = Modifier

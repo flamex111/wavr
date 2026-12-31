@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.res.stringResource
 import com.music.wavr.R
+import com.music.wavr.ui.components.wavrGlass
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.music.wavr.data.model.Account
 import com.music.wavr.data.settings.AppSettings
 import androidx.compose.foundation.layout.Arrangement
@@ -86,9 +92,22 @@ fun AccountAndScrobblingScreen(
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
 
+    val light = MaterialTheme.colorScheme.background.red > .5f
+    val sky = if (light) listOf(Color(0xFFD7EAFB), Color(0xFFE2DDF9), Color(0xFFC6E7F0), Color(0xFFF7F9FF))
+        else listOf(Color(0xFF121D31), Color(0xFF201934), Color(0xFF0F2732), Color(0xFF090D15))
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .background(Brush.linearGradient(sky))
+            .drawWithCache {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height
+                val orchid = Brush.radialGradient(listOf(if (light) Color(0x65BE96FF) else Color(0x605B439C),
+                    Color.Transparent), Offset(.07f*w,.34f*h), w*.89f)
+                val aqua = Brush.radialGradient(listOf(if (light) Color(0x8089EADA) else Color(0x6A0B6B76),
+                    Color.Transparent), Offset(w,.72f*h), w*.89f)
+                onDrawBehind { drawRect(orchid); drawRect(aqua) }
+            }
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
@@ -128,7 +147,7 @@ fun AccountAndScrobblingScreen(
 
         SettingsGroup(
             header = stringResource(R.string.spotify),
-            footer = stringResource(R.string.spotify_connect_subtitle),
+            footer = if (spotifyConnected.isBlank()) stringResource(R.string.spotify_connect_subtitle) else null,
         ) {
             // The listener's own face where the app has one, the Spotify mark
             // otherwise: this row is the account, and a logo is what a row shows
@@ -384,7 +403,8 @@ private fun SpotifyProfileHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .wavrGlass(RoundedCornerShape(26.dp)).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -392,7 +412,12 @@ private fun SpotifyProfileHeader(
                 .size(56.dp)
                 .clip(CircleShape),
         ) {
-            if (avatarUrl != null) {
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().wavrGlass(CircleShape).padding(8.dp),
+            )
+            if (!avatarUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = avatarUrl,
                     contentDescription = null,
@@ -441,13 +466,19 @@ private fun SpotifyPublicPlaylistsRow(playlists: List<SpotifyPlaylist>) {
     ) {
         items(playlists.take(12)) { playlist ->
             Column(modifier = Modifier.width(120.dp)) {
-                AsyncImage(
+                if (playlist.id == SpotifyLibrary.LIKED_ID || playlist.imageUrl.isNullOrBlank()) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
+                        contentDescription = null,
+                        modifier = Modifier.size(120.dp).wavrGlass(RoundedCornerShape(24.dp)).padding(21.dp),
+                    )
+                } else AsyncImage(
                     model = playlist.imageUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(120.dp)
-                        .clip(RoundedCornerShape(14.dp)),
+                        .clip(RoundedCornerShape(24.dp)),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -463,5 +494,5 @@ private fun SpotifyPublicPlaylistsRow(playlists: List<SpotifyPlaylist>) {
 /** A hairline across the whole card, for setting a destructive row apart from the rows above it. */
 @Composable
 private fun FullWidthDivider() {
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = .09f))
 }

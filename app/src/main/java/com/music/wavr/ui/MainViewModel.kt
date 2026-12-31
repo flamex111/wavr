@@ -1,5 +1,7 @@
 package com.music.wavr.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -28,6 +30,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlin.coroutines.cancellation.CancellationException
 import com.music.wavr.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.wavr.data.model.SPOTIFY_PENDING_PREFIX
@@ -45,6 +48,7 @@ import com.music.wavr.data.spotify.SpotifyImporter
 import com.music.wavr.data.spotify.SpotifyLibrary
 import com.music.wavr.data.spotify.SpotifyProfile
 import com.music.wavr.data.spotify.SpotifyTrack
+import com.music.wavr.data.spotify.SpotifyAlbum as ArtistRelease
 import com.music.wavr.data.lyrics.EmbeddedLyrics
 import com.music.wavr.data.lyrics.LyricLine
 import com.music.wavr.data.lyrics.LyricsRepository
@@ -257,7 +261,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
-    val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
+    val home: StateFlow<UiState<List<HomeShelf>>> = _home.map { state ->
+        if (state !is UiState.Success) state else {
+            val clean = state.data.mapNotNull { shelf ->
+                val items = shelf.items.filterNot {
+                    it.browseId == SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID ||
+                        (it.title.equals("Liked Songs", true) && it.videoId.isNullOrBlank())
+                }
+                if (items.isEmpty()) null else shelf.copy(items = items)
+            }.sortedBy { if (it.title.equals("Recently played", true)) 0 else 1 }
+            if (clean.isEmpty()) UiState.Error(if (AppSettings.spotifySpdcToken.value.isBlank())
+                text(R.string.spotify_sign_in) else "Home will refresh when Spotify is available. Your library is still accessible.")
+            else UiState.Success(clean)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     /**
      * Token for the next page of Home shelves; null once there's nothing
@@ -1084,9 +1101,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var libraryLastSuccess = 0L
     private var sessionGeneration = 0L
     private var listenerSince = HomeFeedStore.sessionStart(AppSettings.spotifySpdcToken.value)
-    private fun localRecents() = ListeningStats.recentlyPlayed(50)
-        .filter { it.playedAtMs >= listenerSince }.map { it.asShelfItem() }
+    private var remoteHistory = emptyList<SpotifyTrack>()
+    private fun localRecents(): List<ShelfItem> {
+        val local = ListeningStats.recentlyPlayed(50).filter { it.playedAtMs >= listenerSince }
+            .map { it.playedAtMs to it.asShelfItem() }
+        val remote = remoteHistory.map { (it.playedAtMs ?: 0L) to it.asShelfItem() }
+        return uniqueHistory((local + remote).sortedByDescending { it.first }.map { it.second })
+    }
+
+    private fun uniqueHistory(items: List<ShelfItem>): List<ShelfItem> = items
+        .distinctBy { it.videoId ?: it.spotifyId ?: it.title }
+        .distinctBy { it.title.lowercase() to it.subtitle.substringBefore(" · ").lowercase() }
+        .take(50)
     private var homeRequest: Job? = null
+    private var homeRetry: Job? = null
+    private val pageSnapshots = object : LinkedHashMap<String, DetailPage>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DetailPage>) = size > 12
+    }
+
+    private fun scheduleHomeRecovery() {
+        if (homeRetry?.isActive == true || SpotifyLibrary.rateLimitRemainingMs() <= 0L) return
+        val session = sessionGeneration
+        homeRetry = viewModelScope.launch {
+            // A second 429 may extend the deadline. Never retry early.
+            while (SpotifyLibrary.rateLimitRemainingMs() > 0L) delay(SpotifyLibrary.rateLimitRemainingMs() + 500L)
+            if (session == sessionGeneration && homeRequest?.isActive != true) {
+                homeRequest = viewModelScope.launch { loadSpotifyHomeNow(false) }
+                homeRequest?.join()
+            }
+        }
+    }
     private val _library = MutableStateFlow<UiState<LibraryPage>>(UiState.Loading)
     val library: StateFlow<UiState<LibraryPage>> = _library.asStateFlow()
 
@@ -2282,25 +2326,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         HomeFeedStore.load(AppSettings.spotifySpdcToken.value).takeIf { it.isNotEmpty() }?.let { cached ->
             if (_home.value !is UiState.Success) _home.value = UiState.Success(cached)
         }
-        loadHome()
+        // A brand-new install has no catalogue to display behind the sign-in sheet.
+        // Wait for Skip or Continue, including when the token changes during onboarding.
+        viewModelScope.launch {
+            AppSettings.onboardingComplete.first { it }
+            loadHome()
+        }
         // Profile photo+name now, not behind the 4s library delay below:
         // seeded from disk first, refreshed by this one shared read.
-        viewModelScope.launch { SpotifyProfile.ensureLoaded() }
+        viewModelScope.launch {
+            AppSettings.onboardingComplete.first { it }
+            homeRequest?.join()
+            SpotifyProfile.ensureLoaded()
+        }
         // Library/playlists wait behind Home (1.11.67): firing them with
         // Home's dozen shelves at launch tripped Spotify's 429 gate and
         // the whole app sat busy for the 30-40s cooldown, bottom bar
         // included. Home first; the rest follows once it has had the
         // wire to itself. Cached lists cover the gap on screen.
         viewModelScope.launch {
+            AppSettings.onboardingComplete.first { it }
             delay(4_000L)
             homeRequest?.join()
             if (_signedIn.value) {
                 loadLibrary()
                 loadAccount()
-                loadPlaylists()
+                if (!spotifyPrimary()) loadPlaylists()
             } else if (spotifyPrimary()) {
                 loadLibrary()
-                loadPlaylists()
+                if (!spotifyPrimary()) loadPlaylists()
             }
         }
         viewModelScope.launch {
@@ -2316,7 +2370,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (token != session) {
                         session = token
                         listenerSince = HomeFeedStore.sessionStart(token)
+                        remoteHistory = emptyList()
                         sessionGeneration++
+                        pageSnapshots.clear()
+                        artistPages.clear()
+                        pageRecovery?.cancel()
+                        lastManualHomeRefresh = -60_000L
+                        homeRetry?.cancel()
                         homeLoadGeneration.incrementAndGet()
                         homeRequest?.cancel()
                         likesRequest?.cancel()
@@ -2327,16 +2387,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         sessionLikedSongs = emptyList()
                         _playlists.value = emptyList()
                         _library.value = UiState.Loading
-                        _home.value = UiState.Loading
+                        val cached = HomeFeedStore.load(token)
+                        _home.value = if (cached.isEmpty()) UiState.Loading else UiState.Success(cached)
                         SpotifyCatalog.retireFeed()
                     }
+                    if (!AppSettings.onboardingComplete.value) return@collect
                     loadHome()
                     val generation = sessionGeneration
                     viewModelScope.launch {
                         homeRequest?.join()
                         if (generation == sessionGeneration) {
                             loadLibrary()
-                            loadPlaylists()
+                            if (!spotifyPrimary()) loadPlaylists()
                         }
                     }
                 }
@@ -2345,7 +2407,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         recoverPendingAccountTransition()
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
-            PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
+            ListeningStats.recentRevision.collect { if (spotifyPrimary()) refreshHomeRecents() }
         }
         viewModelScope.launch {
             BoundedContextRequests.snapshot.collect { snapshot ->
@@ -2407,7 +2469,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!homeStale) return
         homeStale = false
         // A first load already in flight will pick the new play up by itself.
-        if (_home.value is UiState.Success) refreshHomeRecents()
+        refreshHomeRecents()
     }
 
     /**
@@ -2425,7 +2487,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val before = (_home.value as? UiState.Success)?.data.orEmpty()
                     val old = before.firstOrNull { it.title == "Recently played" }?.items.orEmpty()
                     _home.value = UiState.Success(listOf(HomeShelf("Recently played",
-                        (recent + old).distinctBy { it.videoId }.take(50))) +
+                        uniqueHistory(recent + old))) +
                         before.filterNot { it.title == "Recently played" })
                 }
             }
@@ -2730,7 +2792,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * name and real message, and is collected in [errors] so an all-empty
      * page can show the real reason instead of a silent blank/sign-in card.
      */
-    private val shelfReads = Semaphore(3)
+    private val shelfReads = Semaphore(2)
 
     private suspend fun <T> shelfOrEmpty(
         name: String,
@@ -2751,13 +2813,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun loadSpotifyHome(refresh: Boolean) {
-        if (homeRequest?.isActive == true && !refresh) return
+        if (!AppSettings.onboardingComplete.value || homeRequest?.isActive == true) return
         homeRequest = viewModelScope.launch { loadSpotifyHomeNow(refresh) }
     }
 
     /** What a page says when Spotify's 429 cooldown is what is holding it up. */
     private fun rateLimitedMessage(cooldownMs: Long): String =
-        "Spotify is rate limiting this page. Try again in ${(cooldownMs + 999) / 1000}s."
+        "Spotify paused new requests. Try again after " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(System.currentTimeMillis() + cooldownMs + 1000L))
 
     /**
      * How long the whole home gather may take before the page publishes what it
@@ -2765,7 +2827,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * never answers used to leave Home on its skeleton for as long as the
      * screen stayed open.
      */
-    private val HOME_LOAD_DEADLINE_MS = 25_000L
+    private val HOME_LOAD_DEADLINE_MS = 15_000L
 
     /** The same deadline for a category page - Podcasts is one. */
     private val PAGE_LOAD_DEADLINE_MS = 20_000L
@@ -2775,10 +2837,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * started (and its timeout can cancel it) instead of returning
      * instantly while the shelves load detached.
      */
+    private var lastManualHomeRefresh = -60_000L
+
+    private fun libraryShortcut(): HomeShelf = HomeShelf(
+        YtMusicRepository.PLAYLISTS_SHELF,
+        listOf(ShelfItem("Liked Songs", "Spotify", null, null, SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID)),
+    )
+
     private suspend fun loadSpotifyHomeNow(refresh: Boolean) {
         val generation = homeLoadGeneration.incrementAndGet()
         val session = AppSettings.spotifySpdcToken.value
-        val previousShelves = (_home.value as? UiState.Success)?.data.orEmpty()
+        val onScreen = (_home.value as? UiState.Success)?.data.orEmpty()
+        val libraryRows = (_library.value as? UiState.Success)?.data?.shelves.orEmpty()
+        val initialRows = onScreen.ifEmpty {
+            withContext(Dispatchers.IO) {
+                (HomeFeedStore.load(session) + catalogueRows() + libraryRows +
+                    HomeFeedStore.load(session, "library:")).filter { it.items.isNotEmpty() }.distinctBy { it.title }
+            }
+        }
+        val localHistory = localRecents()
+        val previousShelves = if (localHistory.isEmpty()) initialRows else {
+            val past = initialRows.firstOrNull { it.title == "Recently played" }?.items.orEmpty()
+            listOf(HomeShelf("Recently played", uniqueHistory(localHistory + past))) +
+                initialRows.filterNot { it.title == "Recently played" }
+        }
+        if (generation != homeLoadGeneration.get() || session != AppSettings.spotifySpdcToken.value) return
+        if (onScreen.isEmpty() && previousShelves.isNotEmpty()) _home.value = UiState.Success(previousShelves)
         // A provider in cooldown is not asked. Firing the twelve shelves into a
         // 429 is how one rate limit became a screen that kept hammering: the
         // feed already in hand stays, and the retry waits for the cooldown.
@@ -2795,16 +2879,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (previousShelves.isEmpty() && _home.value !is UiState.Success) {
-                _home.value = UiState.Error(rateLimitedMessage(coolingDownMs))
+                _home.value = if (session.isNotBlank()) UiState.Success(listOf(libraryShortcut()))
+                    else UiState.Error(rateLimitedMessage(coolingDownMs))
             }
             _homeRecentlyPlayedLoading.value = false
+            scheduleHomeRecovery()
             return
         }
         // Never blank a page that already has shelves: the slowest of the
         // twelve requests used to hold first paint even when a cached copy was
         // on screen. A cold start with nothing to show still gets its skeleton.
         if (!refresh && previousShelves.isEmpty()) _home.value = UiState.Loading
-        if (refresh) SpotifyCatalog.expireShelfCaches()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (refresh && now - lastManualHomeRefresh >= 45_000L) {
+            lastManualHomeRefresh = now
+            SpotifyCatalog.expireShelfCaches()
+        }
         homeContinuation = null
         _homeLoadingMore.value = false
         // Skeleton only when no Recently played shelf is on screen yet;
@@ -2823,33 +2913,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val recent = async {
                         val tracks = shelfOrEmpty("Recently played", shelfErrors) { SpotifyCatalog.recentlyPlayed(50) }
                         if (tracks.isNotEmpty() && generation == homeLoadGeneration.get() &&
-                            previousShelves.none { it.title == "Recently played" }) {
-                            val head = HomeShelf("Recently played", tracks.map { it.asShelfItem() })
-                            _home.value = UiState.Success(listOf(head) + previousShelves)
+                            session == AppSettings.spotifySpdcToken.value) {
+                            remoteHistory = tracks
+                            val head = HomeShelf("Recently played", localRecents())
+                            _home.value = UiState.Success(listOf(head) + previousShelves.filterNot { it.title == head.title })
                             _homeRecentlyPlayedLoading.value = false
                         }
                         tracks
                     }
+                    // Give recent plays the first permit before discovery starts.
                     val madeForYou = async { shelfOrEmpty("Made For You", shelfErrors) { SpotifyCatalog.madeForYou() } }
-                    // Slow shelves (libraryV3 walks / REST top) are capped
-                    // (1.11.68): Home publishes when the one shared home-feed
-                    // request lands, not when the slowest walk finishes.
-                    // Spotishit's Home is that single home request, seeded
-                    // from cache; a capped shelf keeps its previous copy
-                    // via the merge below instead of holding first paint.
-                    suspend fun <T> cappedShelf(
-                        name: String,
-                        block: suspend () -> List<T>,
-                    ): List<T> = withTimeoutOrNull(6_000L) {
-                        shelfOrEmpty(name, shelfErrors) { block() }
-                    } ?: run {
-                        shelfErrors.add("$name: slow, kept previous")
-                        emptyList()
-                    }
-                    val top = async { cappedShelf("Top artists & tracks") { SpotifyCatalog.topTracks(50) } }
-                    val playlists = async { cappedShelf("Your Spotify playlists") { SpotifyLibrary.playlists() } }
-                    val albums = async { cappedShelf("Saved albums") { SpotifyCatalog.savedAlbums(50) } }
-                    val artists = async { cappedShelf("Artists you follow") { SpotifyCatalog.followedArtists(50) } }
+                    // The remaining discovery rows share the same Home payload. Library
+                    // owns personal collections so starting Home cannot trigger a second sync.
                     val newReleases = async { shelfOrEmpty("New releases for you", shelfErrors) { SpotifyCatalog.newReleases() } }
                     val trending = async { shelfOrEmpty("Charts", shelfErrors) { SpotifyCatalog.featuredPlaylists() } }
                     val podcasts = async { shelfOrEmpty("Podcasts", shelfErrors) { SpotifyCatalog.podcasts() } }
@@ -2864,9 +2939,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         // empty shelf is dropped - which is why Recently
                         // played disappeared from the top of the feed instead
                         // of showing what had just been played.
-                        val recentItems = recent.await().map { it.asShelfItem() }.ifEmpty {
-                            localRecents()
-                        }
+                        recent.await()
+                        val recentItems = uniqueHistory(localRecents() +
+                            previousShelves.firstOrNull { it.title == "Recently played" }?.items.orEmpty())
                         recentItems.takeIf { it.isNotEmpty() }?.let { items ->
                             add(HomeShelf("Recently played", items))
                         }
@@ -2876,45 +2951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     playlist.imageUrl, null, SPOTIFY_PAGE_PREFIX + playlist.id)
                             }))
                         }
-                        top.await().takeIf { it.isNotEmpty() }?.let { tracks ->
-                            add(HomeShelf("Top artists & tracks", tracks.map { it.asShelfItem() }))
-                        }
-                        // Liked Songs is a normal Library row, never the Home
-                        // hero/first shelf item.
-                        playlists.await()
-                            .filterNot { it.id == SpotifyLibrary.LIKED_ID }
-                            .takeIf { it.isNotEmpty() }?.let { list ->
-                            add(
-                                HomeShelf(
-                                    "Your Spotify playlists",
-                                    list.map { playlist ->
-                                        ShelfItem(
-                                            title = playlist.name,
-                                            subtitle = playlist.owner.orEmpty(),
-                                            thumbnailUrl = playlist.imageUrl,
-                                            videoId = null,
-                                            browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
-                                        )
-                                    },
-                                ),
-                            )
-                        }
-                        albums.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(
-                                HomeShelf(
-                                    "Saved albums",
-                                    list.map { album ->
-                                        ShelfItem(
-                                            title = album.name,
-                                            subtitle = album.artist,
-                                            thumbnailUrl = album.imageUrl,
-                                            videoId = null,
-                                            browseId = SPOTIFY_ALBUM_PREFIX + album.id,
-                                        )
-                                    },
-                                ),
-                            )
-                        }
+                        addAll(libraryRows)
                         newReleases.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(HomeShelf("New releases for you", list.map { album ->
                                 ShelfItem(album.name, album.artist, album.imageUrl, null,
@@ -2945,35 +2982,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     SPOTIFY_ARTIST_PREFIX + artist.id)
                             }))
                         }
-                        artists.await().takeIf { it.isNotEmpty() }?.let { list ->
-                            add(
-                                HomeShelf(
-                                    "Artists you follow",
-                                    list.map { artist ->
-                                        ShelfItem(
-                                            title = artist.name,
-                                            subtitle = "Artist",
-                                            thumbnailUrl = artist.imageUrl,
-                                            videoId = null,
-                                            browseId = SPOTIFY_ARTIST_PREFIX + artist.id,
-                                        )
-                                    },
-                                ),
-                            )
-                        }
                     }
                 }
             }.getOrNull()
             }
             if (generation != homeLoadGeneration.get()) return
             if (shelves.isNullOrEmpty()) {
+                val fallback = withContext(Dispatchers.Default) { catalogueRows() }
+                if (generation != homeLoadGeneration.get() || session != AppSettings.spotifySpdcToken.value) return
+                val local = localRecents()
+                val retained = (_home.value as? UiState.Success)?.data.orEmpty()
+                val visible = buildList {
+                    if (local.isNotEmpty() && retained.none { it.title == "Recently played" })
+                        add(HomeShelf("Recently played", local))
+                    addAll(retained)
+                    addAll(fallback)
+                }
+                if (visible.isNotEmpty()) _home.value = UiState.Success(visible.distinctBy { it.title })
                 Log.w("Wavr", "Spotify home empty; shelf errors: $shelfErrors")
                 // Terminal, whatever the reason: a feed that keeps a skeleton
                 // up after its request has ended is worse than one that says
                 // there is nothing here.
                 if (_home.value !is UiState.Success) {
                     val cooldownMs = SpotifyLibrary.rateLimitRemainingMs()
-                    _home.value = UiState.Error(
+                    _home.value = if (cooldownMs > 0 && session.isNotBlank()) UiState.Success(listOf(libraryShortcut()))
+                    else UiState.Error(
                         when {
                             cooldownMs > 0 -> rateLimitedMessage(cooldownMs)
                             shelfErrors.isNotEmpty() ->
@@ -2992,7 +3025,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // previous copy in place instead of silently vanishing —
             // Recently played especially. Only a clean, error-free
             // load may legitimately drop a shelf.
-            val merged = if (shelfErrors.isEmpty()) {
+            val merged = if (shelfErrors.isEmpty() && SpotifyLibrary.rateLimitRemainingMs() == 0L) {
                 shelves
             } else {
                 val freshTitles = shelves.map { it.title }.toSet()
@@ -3011,9 +3044,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             val extras = withContext(Dispatchers.Default) {
-                SpotifyCatalog.cachedHomeTracks().map { (title, tracks) ->
-                    HomeShelf(title, tracks.map { it.asShelfItem() })
-                }
+                catalogueRows()
             }
             if (generation != homeLoadGeneration.get() || session != AppSettings.spotifySpdcToken.value) return
             val combined = (merged + extras).groupBy { it.title }.values.map { rows ->
@@ -3022,12 +3053,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             homeSeenTitles.clear()
             homeSeenTitles.addAll(combined.map { it.title.lowercase(Locale.ROOT) })
             _home.value = UiState.Success(combined)
-            HomeFeedStore.save(combined, session)
+            if (combined.isNotEmpty() && SpotifyLibrary.rateLimitRemainingMs() == 0L)
+                withContext(Dispatchers.IO) { HomeFeedStore.save(combined, session) }
         } finally {
+            if (generation == homeLoadGeneration.get()) scheduleHomeRecovery()
             if (generation == homeLoadGeneration.get()) {
                 _homeRecentlyPlayedLoading.value = false
             }
         }
+    }
+
+    private fun catalogueRows() = SpotifyCatalog.cachedHomeSections().map { (title, row) ->
+        HomeShelf(title, buildList {
+            addAll(row.tracks.map { it.asShelfItem() })
+            row.albums.forEach { add(ShelfItem(it.name, it.artist, it.imageUrl, null, SPOTIFY_ALBUM_PREFIX + it.id)) }
+            row.playlists.forEach { add(ShelfItem(it.name, it.owner.orEmpty(), it.imageUrl, null, SPOTIFY_PAGE_PREFIX + it.id)) }
+            row.artists.forEach { add(ShelfItem(it.name, "Artist", it.imageUrl, null, SPOTIFY_ARTIST_PREFIX + it.id)) }
+        })
     }
 
     private fun loadHomeYouTubeFallback() {
@@ -3217,10 +3259,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) {
-        if (spotifyPrimary()) {
-            loadSpotifyHomeNow(refresh = true)
+        // Even a cache hit or a cooldown must yield a frame with refreshing=true.
+        // Material's pull indicator otherwise misses the state change and stays at threshold.
+        if (homeRequest?.isActive != true && homeRetry?.isActive != true) loadSpotifyHome(refresh = true)
+        refreshHomeRecents()
+        delay(220L)
+        withTimeoutOrNull(900L) { homeRequest?.join() }
+        val wait = SpotifyLibrary.rateLimitRemainingMs()
+        if (wait > 0L) {
+            android.widget.Toast.makeText(getApplication<Application>(),
+                "Saved view · Spotify paused updates for " + ((wait + 999) / 1000) + "s",
+                android.widget.Toast.LENGTH_SHORT).show()
         }
-        // Signed out: nothing to refresh; Home shows Spotify sign-in.
     }
 
     private suspend fun refreshHomeYouTube(identity: String?) = coroutineScope {
@@ -3273,7 +3323,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (spotifyPrimary()) {
             if (_library.value is UiState.Success &&
                 android.os.SystemClock.elapsedRealtime() - libraryLastSuccess < 30_000L) return
-            if (_library.value !is UiState.Success) _library.value = UiState.Loading
+            if (_library.value !is UiState.Success) {
+                val saved = HomeFeedStore.load(AppSettings.spotifySpdcToken.value, "library:")
+                _library.value = if (saved.isEmpty()) UiState.Loading
+                    else UiState.Success(LibraryPage(emptyList(), emptyList(), saved))
+            }
             viewModelScope.launch { fetchSpotifyLibrary() }
             return
         }
@@ -3302,7 +3356,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         likesRequest = request
-        return request.await()
+        val result = request.await()
+        val owner = AppSettings.spotifySpdcToken.value
+        if (generation == sessionGeneration && owner.isNotBlank()) {
+            val snapshot = result.take(60).map { it.asShelfItem().copy(subtitle = it.artist) }
+            withContext(Dispatchers.IO) {
+                HomeFeedStore.save(listOf(HomeShelf("Liked Songs", snapshot)), owner, "likes:")
+            }
+        }
+        return result
     }
 
     /** Startup, pull-to-refresh and retry share a single read for this session. */
@@ -3319,11 +3381,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         fun coolingDown(): Boolean {
             val wait = SpotifyLibrary.rateLimitRemainingMs()
             if (wait <= 0L) return false
-            if (_library.value !is UiState.Success) _library.value = UiState.Error(
-                if (retry) "Spotify is busy. Retrying shortly…" else "Spotify is busy. Try again later.")
+            if (_library.value !is UiState.Success) {
+                val saved = (_home.value as? UiState.Success)?.data.orEmpty().filter {
+                    it.title in setOf("Your Spotify playlists", "Saved albums", "Artists you follow")
+                }
+                val fallback = saved.ifEmpty { HomeFeedStore.load(AppSettings.spotifySpdcToken.value, "library:") }
+                _library.value = UiState.Success(LibraryPage(withSessionLikes(emptyList()), emptyList(),
+                    fallback.ifEmpty { listOf(libraryShortcut()) }))
+            }
             if (retry && libraryRetry?.isActive != true) {
                 libraryRetry = viewModelScope.launch {
-                    delay(wait + 350L)
+                    while (generation == sessionGeneration && spotifyPrimary()) {
+                        val left = SpotifyLibrary.rateLimitRemainingMs()
+                        if (left <= 0L) break
+                        delay(left + 500L)
+                    }
+                    delay(2500L)
                     if (generation == sessionGeneration && libraryFetch?.isActive != true && spotifyPrimary()) {
                         libraryFetch = viewModelScope.launch { readLibrary(generation, retry = false) }
                     }
@@ -3341,16 +3414,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val top = async {
+                    delay(1800L)
                     shelfOrEmpty("Top tracks", shelfErrors) { SpotifyCatalog.topTracks(50) }
                 }
                 // Liked Songs stays in this list as a normal playlist row.
                 val playlists = async {
-                    shelfOrEmpty("Playlists", shelfErrors) { SpotifyLibrary.playlists() }
+                    delay(450L)
+                    shelfOrEmpty("Playlists", shelfErrors) {
+                        SpotifyLibrary.playlists().also { rows ->
+                            if (generation == sessionGeneration) {
+                                _playlists.value = rows.filterNot { it.id == SpotifyLibrary.LIKED_ID }.map {
+                                    UserPlaylist(playlistId = "spotify:" + it.id, title = it.name,
+                                        subtitle = it.owner.orEmpty(), thumbnailUrl = it.imageUrl)
+                                }
+                            }
+                        }
+                    }
                 }
                 val albums = async {
+                    delay(900L)
                     shelfOrEmpty("Albums", shelfErrors) { SpotifyCatalog.savedAlbums(50) }
                 }
                 val artists = async {
+                    delay(1350L)
                     shelfOrEmpty("Artists", shelfErrors) { SpotifyCatalog.followedArtists(50) }
                 }
                 val loadedLikes = liked.await()
@@ -3432,6 +3518,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (shelfErrors.isEmpty()) {
+            HomeFeedStore.save(page.shelves, AppSettings.spotifySpdcToken.value, "library:")
             libraryLastSuccess = android.os.SystemClock.elapsedRealtime()
             libraryRetry?.cancel()
             _library.value = UiState.Success(page)
@@ -3703,7 +3790,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // so stale prefix rows never lead the list.
         val typedWords = newValue.trim().lowercase(Locale.ROOT)
             .split(Regex("\\s+")).filter { it.isNotEmpty() }
-        (searchCache.get(instantKey)?.rows ?: prefixMatch(newValue.trim(), _filter.value)
+        val cachedMatches = (searchCache.get(instantKey)?.rows ?: prefixMatch(newValue.trim(), _filter.value)
             ?.filter { row ->
                 val haystack = when (row) {
                     is SearchResult.TopTrack -> "${row.song.title} ${row.song.artist}"
@@ -3713,10 +3800,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 typedWords.all { it in haystack }
             })
             ?.takeIf { it.isNotEmpty() }
-            ?.let {
-                _results.value = UiState.Success(it)
-                _typeaheadResults.value = it.take(TYPEAHEAD_MAX_RESULTS)
-            }
+        val immediate = cachedMatches ?: if (_filter.value == SearchFilter.ALL || _filter.value == SearchFilter.SONGS) {
+            val library = (_library.value as? UiState.Success)?.data
+            val recent = (_home.value as? UiState.Success)?.data.orEmpty()
+                .firstOrNull { it.title == "Recently played" }?.items.orEmpty().asSequence().mapNotNull { item ->
+                    val id = item.videoId ?: return@mapNotNull null
+                    Song(id, item.title, item.subtitle.substringBefore(" · "), item.thumbnailUrl,
+                        spotifyId = item.spotifyId, durationText = item.durationText)
+                }
+            (recent + library?.likedSongs.orEmpty().asSequence() + library?.librarySongs.orEmpty().asSequence())
+                .take(600).filter { song -> typedWords.all { word ->
+                    song.title.contains(word, true) || song.artist.contains(word, true)
+                } }.distinctBy { it.spotifyId ?: it.videoId }.take(TYPEAHEAD_MAX_RESULTS)
+                .map { SearchResult.Track(it) }.toList()
+        } else emptyList()
+        _typeaheadResults.value = immediate.take(TYPEAHEAD_MAX_RESULTS)
+        _results.value = if (immediate.isEmpty()) UiState.Loading else UiState.Success(immediate)
         _suggestions.value = (listOf(newValue) + _suggestions.value.drop(1))
             .filter { it.isNotBlank() }
             .distinctBy { it.lowercase(Locale.ROOT) }
@@ -3971,7 +4070,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (_searchSource.value == SearchSource.SPOTIFY) {
                     // Signed-out search works on the anonymous token.
                     val searchResult = runCatching {
-                        spotifySearchRowsRetryingBusy(query, request.filter)
+                        withTimeoutOrNull(6_000L) { spotifySearchRowsRetryingBusy(query, request.filter) }
+                            ?: error("Search timed out")
                     }
                     searchResult.onFailure { failure ->
                         if (failure is CancellationException) throw failure
@@ -3995,7 +4095,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // Keep any rows already on screen; with nothing to show,
                     // a plain message — never the raw busy/429 text.
                     if (cached.isNullOrEmpty()) {
-                        _results.value = UiState.Error(text(R.string.no_results))
+                        _results.value = UiState.Error(searchResult.exceptionOrNull()?.friendly() ?: text(R.string.no_results))
                     }
                     return@collectLatest
                 }
@@ -4055,16 +4155,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * suggestions standing — no raw busy/429 ever reaches the screen; it
      * never reopens over a committed search.
      */
+    @OptIn(FlowPreview::class)
     private fun startSpotifyTypeaheadPipeline() = viewModelScope.launch {
-        // Spotishit mechanism (credit to Spotishit by obeliskbots, with
-        // permission; reimplemented): NO debounce. Every keystroke asks
-        // at once, at most two suggestion requests fly together, and
-        // ONE waiting slot holds only the latest text - a newer
-        // keystroke overwrites it, so skipped letters are never
-        // requested. The previous Semaphore(2) version launched a
-        // coroutine per keystroke into an unbounded queue and then
-        // still ran every queued prefix, so the latest text waited
-        // behind "t", "te", "ter"... - the busy search returning.
+        // Local matches appear immediately. Coalesce rapid typing before remote lookup.
         val lock = Any()
         var running = 0
         var waiting: String? = null
@@ -4087,7 +4180,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val rows = searchCache.get(key)?.rows ?: run {
                 // Signed-out typeahead works on the anonymous token.
                 val fetched = try {
-                    spotifySearchRowsRetryingBusy(q, filter, fast = true)
+                    withTimeoutOrNull(4_500L) { spotifySearchRowsRetryingBusy(q, filter, fast = true) }
+                        ?: error("Search timed out")
                 } catch (failure: CancellationException) {
                     throw failure
                 } catch (failure: Exception) {
@@ -4100,6 +4194,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // a busy/refused moment must recover by itself,
                     // never sit on screen as an error. Rows already
                     // up stay up meanwhile.
+                    if (!searchSubmitted && _query.value.trim() == q && _filter.value == filter &&
+                        _results.value is UiState.Loading) _results.value = UiState.Error(failure.friendly())
                     if (synchronized(lock) { retried.add(q.lowercase(Locale.ROOT)) }) {
                         viewModelScope.launch {
                             delay(2_000L)
@@ -4118,7 +4214,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             // The field is live throughout: drop answers typed past,
             // and never repopulate over a committed search.
-            if (searchSubmitted || _query.value.trim() != q) return
+            if (searchSubmitted || _query.value.trim() != q || _filter.value != filter || _searchSource.value != SearchSource.SPOTIFY) return
             _typeaheadResults.value = rows.take(TYPEAHEAD_MAX_RESULTS)
             if (rows.isNotEmpty()) {
                 _results.value = UiState.Success(rows)
@@ -4155,7 +4251,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
-        suggestRequests.collect { input ->
+        suggestRequests.debounce(TYPEAHEAD_DEBOUNCE_MS).collect { input ->
             val startNow = synchronized(lock) {
                 if (running < 2) {
                     running++
@@ -4494,7 +4590,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          */
         // 90ms coalesces a burst of letters into one request; firing a
         // full search per letter is what earned the 429 + skeleton.
-        const val TYPEAHEAD_DEBOUNCE_MS = 0L
+        const val TYPEAHEAD_DEBOUNCE_MS = 180L
 
         /**
          * How long typing settles before a search is asked for. Long enough that
@@ -4806,6 +4902,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun canRetrySpotifyPage(id: String) = id.startsWith(SPOTIFY_PAGE_PREFIX) ||
         id.startsWith(SPOTIFY_ALBUM_PREFIX) || id.startsWith(SPOTIFY_ARTIST_PREFIX)
 
+    /** Replace just the release, so Back returns to the original shelf. */
+    fun swipeAlbum(from: String, to: ShelfItem) {
+        val stack = _detailStack.value
+        val current = stack.lastOrNull() ?: return
+        val id = to.browseId ?: return
+        if (current.browseId != from || current.type != BrowseType.ALBUM || id == from) return
+        if (!id.startsWith(SPOTIFY_ALBUM_PREFIX) && browseTypeOf(id) != BrowseType.ALBUM) return
+        _detailStack.value = stack.dropLast(1)
+        openDetail(id, to.title, to.subtitle, to.thumbnailUrl, BrowseType.ALBUM)
+    }
+
     fun retrySpotifyPage(id: String) {
         val page = _detailStack.value.lastOrNull() ?: return
         if (page.browseId == id && page.songs is UiState.Error && canRetrySpotifyPage(id)) {
@@ -4813,13 +4920,135 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // Only the selected artist can request further pages. Keep a cursor per open page,
+    // separate from playback IDs, so retries resume at the first unfinished release.
+    class ArtistCursor {
+        val albums = linkedMapOf<String, ArtistRelease>()
+        val scanned = mutableSetOf<String>()
+        var offset: Int? = 0
+        var busy by androidx.compose.runtime.mutableStateOf(false)
+        var moreReleases by androidx.compose.runtime.mutableStateOf(true)
+        var moreSongs by androidx.compose.runtime.mutableStateOf(true)
+        var issue by androidx.compose.runtime.mutableStateOf<String?>(null)
+    }
+    private val artistPages = androidx.compose.runtime.mutableStateMapOf<String, ArtistCursor>()
+    fun artistCursor(id: String) = artistPages[id]
+
+    fun loadArtistBatch(id: String, songs: Boolean) {
+        val cursor = artistPages[id] ?: return
+        fun active() = artistPages[id] === cursor && _detailStack.value.lastOrNull()?.browseId == id
+        if (!active() || cursor.busy) return
+        cursor.busy = true
+        cursor.issue = null
+        viewModelScope.launch {
+            fun publish(additions: List<Song> = emptyList()) {
+                if (!active()) return
+                val page = _detailStack.value.last()
+                val groups = listOf("Albums", "Singles & EPs", "Compilations", "Appears on")
+                val releases = cursor.albums.values.groupBy {
+                    when (it.releaseType) {
+                        "SINGLE", "EP" -> groups[1]
+                        "COMPILATION" -> groups[2]
+                        "APPEARS_ON" -> groups[3]
+                        else -> groups[0]
+                    }
+                }
+                val rows = groups.mapNotNull { name ->
+                    releases[name]?.let { albums ->
+                        HomeShelf(name, albums.map {
+                            ShelfItem(it.name, it.artist, it.imageUrl, null, SPOTIFY_ALBUM_PREFIX + it.id)
+                        })
+                    }
+                }
+                val before = page.sections.filter { it.title == "Artist Pick" || it.title == "Popular releases" }
+                val after = page.sections.filterNot { it.title in groups || it in before }
+                val found = (page.songs as? UiState.Success)?.data.orEmpty()
+                val combined = (found + additions).distinctBy { it.spotifyId ?: it.videoId }
+                val updated = page.copy(sections = before + rows + after,
+                    songs = if (combined.isEmpty()) page.songs else UiState.Success(combined))
+                _detailStack.value = _detailStack.value.dropLast(1) + updated
+                pageSnapshots[id] = updated
+            }
+            try {
+                suspend fun extend() {
+                    val offset = cursor.offset ?: return
+                    val (added, next) = SpotifyCatalog.artistReleases(id.removePrefix(SPOTIFY_ARTIST_PREFIX), offset)
+                    if (!active()) return
+                    added.forEach { cursor.albums.putIfAbsent(it.id, it) }
+                    cursor.offset = next
+                    publish()
+                }
+                if (!songs) {
+                    // Drain pages sequentially. Stop on navigation, a repeated page or a provider cooldown.
+                    do {
+                        val previous = cursor.offset ?: break
+                        val count = cursor.albums.size
+                        extend()
+                        if (!active() || (cursor.offset ?: break) <= previous ||
+                            (previous > 0 && cursor.albums.size == count) || SpotifyLibrary.rateLimitRemainingMs() > 0) break
+                        delay(1200L)
+                    } while (active() && SpotifyLibrary.rateLimitRemainingMs() == 0L)
+                } else {
+                    if (cursor.albums.keys.all { it in cursor.scanned }) extend()
+                    val batch = cursor.albums.values.filterNot { it.id in cursor.scanned }.take(4)
+                    var unavailable = false
+                    for (release in batch) {
+                        if (!active()) break
+                        val tracks = try {
+                            SpotifyCatalog.albumTracks(release.id, release.name, release.imageUrl)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failed: Exception) {
+                            if (SpotifyLibrary.rateLimitRemainingMs() > 0) throw failed
+                            unavailable = true
+                            cursor.albums.remove(release.id)
+                            cursor.albums[release.id] = release
+                            continue
+                        }
+                        if (!active()) break
+                        val artistName = _detailStack.value.last().title
+                        val own = if (release.releaseType in setOf("COMPILATION","APPEARS_ON"))
+                            tracks.filter { it.artist.contains(artistName, ignoreCase = true) } else tracks
+                        cursor.scanned += release.id
+                        publish(own.map { it.asPendingSong() })
+                    }
+                    if (unavailable) cursor.issue = "Some releases didn’t load. Try again or open an album below."
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                val wait = SpotifyLibrary.rateLimitRemainingMs()
+                cursor.issue = if (wait > 0L) rateLimitedMessage(wait) else
+                    "More releases are unavailable right now. You can still open the albums shown."
+            } finally {
+                cursor.moreReleases = cursor.offset != null
+                cursor.moreSongs = cursor.moreReleases || cursor.albums.keys.any { it !in cursor.scanned }
+                cursor.busy = false
+            }
+        }
+    }
+
+    private var pageRecovery: Job? = null
+
     private fun openSpotifyPage(
-        browseId: String, title: String, subtitle: String, thumbnailUrl: String?, retry: Boolean = false,
+        browseId: String, title: String, subtitle: String, thumbnailUrl: String?, retry: Boolean = false, autoRecovery: Boolean = false,
     ) {
         val generation = sessionGeneration
-        val savedLikes = if (browseId == SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID)
-            (_library.value as? UiState.Success)?.data?.likedSongs.orEmpty() else emptyList()
-        val initial = DetailPage(
+        val savedLikes = if (browseId == SPOTIFY_PAGE_PREFIX + SpotifyLibrary.LIKED_ID) {
+            withSessionLikes((_library.value as? UiState.Success)?.data?.likedSongs.orEmpty().ifEmpty {
+                HomeFeedStore.load(AppSettings.spotifySpdcToken.value, "likes:").firstOrNull()?.items.orEmpty().mapNotNull { item ->
+                    val key = item.spotifyId ?: return@mapNotNull null
+                    Song(videoId = SPOTIFY_PENDING_PREFIX + key, title = item.title, artist = item.subtitle.orEmpty(),
+                        thumbnailUrl = item.thumbnailUrl, durationText = item.durationText, spotifyId = key)
+                }
+            })
+        } else emptyList()
+        val restored = pageSnapshots[browseId]
+        if (restored != null && !retry && artistPages[browseId] != null) {
+            _detailStack.value += restored
+            return
+        }
+        val initial = restored ?: DetailPage(
             browseId = browseId,
             title = title,
             subtitle = subtitle,
@@ -4832,8 +5061,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
         )
         _detailStack.value = if (retry) _detailStack.value.dropLast(1) + initial else _detailStack.value + initial
+        pageRecovery?.cancel()
         viewModelScope.launch {
             val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
+            fun recoverAfterLimit() {
+                if (autoRecovery || SpotifyLibrary.rateLimitRemainingMs() <= 0L) return
+                pageRecovery?.cancel()
+                pageRecovery = viewModelScope.launch {
+                    while (SpotifyLibrary.rateLimitRemainingMs() > 0L)
+                        delay(SpotifyLibrary.rateLimitRemainingMs() + 300L)
+                    if (generation == sessionGeneration && _detailStack.value.lastOrNull()?.browseId == browseId)
+                        openSpotifyPage(browseId, title, subtitle, thumbnailUrl, retry = true, autoRecovery = true)
+                }
+            }
             fun open() = generation == sessionGeneration && _detailStack.value.any { it.browseId == browseId }
             fun setSongs(songs: UiState<List<Song>>) {
                 if (!open()) return
@@ -4856,10 +5096,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // artist cards already carry their art.
             val cooldown = SpotifyLibrary.rateLimitRemainingMs()
             if (cooldown > 0L) {
-                if (savedLikes.isEmpty()) setSongs(UiState.Error(rateLimitedMessage(cooldown)))
+                recoverAfterLimit()
+                if (restored == null && savedLikes.isEmpty()) setSongs(UiState.Error(rateLimitedMessage(cooldown)))
                 return@launch
             }
-            if (browseId.startsWith(SPOTIFY_PAGE_PREFIX) && playlistId != SpotifyLibrary.LIKED_ID) {
+            if (thumbnailUrl.isNullOrBlank() && browseId.startsWith(SPOTIFY_PAGE_PREFIX) && playlistId != SpotifyLibrary.LIKED_ID) {
                 launch {
                     val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull()
                         ?: return@launch
@@ -4948,24 +5189,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                         SPOTIFY_PAGE_PREFIX + playlist.id)
                                 })
                             }
-                        val popularShelf = page.topTracks.takeIf { it.isNotEmpty() }?.let { tracks ->
-                            HomeShelf("Popular", tracks.map { track ->
-                                val plays = page.playCounts[track.id]
-                                ShelfItem(
-                                    title = track.title,
-                                    subtitle = listOfNotNull(
-                                        track.artist.takeIf { it.isNotBlank() },
-                                        plays?.let { "%,d plays".format(it) },
-                                    ).joinToString(" · "),
-                                    thumbnailUrl = track.imageUrl,
-                                    videoId = null,
-                                    browseId = null,
-                                )
-                            })
-                        }
                         val albumShelves = listOfNotNull(
                             releaseShelf("Artist Pick", listOfNotNull(page.artistPick)),
-                            popularShelf,
                             releaseShelf("Popular releases", page.popularReleases),
                             releaseShelf("Albums", page.albums.filter {
                                 it.releaseType == null || it.releaseType == "ALBUM"
@@ -4984,28 +5209,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 )))
                             },
                         )
-                        val albumShelf = albumShelves.firstOrNull()
-                        if (albumShelves.isNotEmpty()) setSections(albumShelves)
-                        launch {
-                            val videos = YtMusicRepository.artistOfficialVideos(title)
-                                .getOrDefault(emptyList())
-                            Log.d(
-                                "Wavr",
-                                "artist '$title' official videos count=${videos.size}",
-                            )
-                            if (videos.isNotEmpty() && open()) {
-                                val videoShelf = HomeShelf("Videos", videos.map { video ->
-                                    ShelfItem(
-                                        title = video.title,
-                                        subtitle = video.artist,
-                                        thumbnailUrl = video.thumbnailUrl,
-                                        videoId = video.videoId,
-                                        browseId = null,
-                                        isVideo = true,
-                                        durationText = video.durationText,
-                                    )
-                                })
-                                setSections(albumShelves + videoShelf)
+                        if (open()) {
+                            val cursor = ArtistCursor()
+                            page.albums.forEach { cursor.albums[it.id] = it }
+                            artistPages.keys.filter { old -> _detailStack.value.none { it.browseId == old } }
+                                .forEach { artistPages.remove(it) }
+                            artistPages[browseId] = cursor
+                            setSections(albumShelves)
+                            if (page.allTracks.isEmpty() && cursor.albums.isNotEmpty()) {
+                                loadArtistBatch(browseId, songs = true)
                             }
                         }
                         page.allTracks
@@ -5021,6 +5233,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Never the raw Spotify timeout/429 text on screen.
                 TrackLog.w("Wavr", "Spotify page $browseId failed: ${it.message}")
                 if (it is CancellationException) throw it
+                if (open()) recoverAfterLimit()
                 val current = _detailStack.value.lastOrNull { page -> page.browseId == browseId }
                 if ((current?.songs as? UiState.Success)?.data.isNullOrEmpty()) {
                     val remaining = SpotifyLibrary.rateLimitRemainingMs()
@@ -5030,9 +5243,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             if (tracks.isEmpty()) {
-                setSongs(UiState.Error(text(R.string.spotify_empty_tracks)))
+                if (artistPages[browseId]?.albums?.isNotEmpty() == true) return@launch
+                if (open()) recoverAfterLimit()
+                if (restored != null || savedLikes.isNotEmpty()) return@launch
+                val left = SpotifyLibrary.rateLimitRemainingMs()
+                setSongs(UiState.Error(if (left > 0L) rateLimitedMessage(left) else text(R.string.spotify_empty_tracks)))
                 return@launch
             }
+            fun rememberPage() {
+                if (open() && (playlistId != SpotifyLibrary.LIKED_ID)) {
+                    _detailStack.value.lastOrNull { it.browseId == browseId }?.let { pageSnapshots[browseId] = it }
+                }
+            }
+            rememberPage()
             val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
             // A full discography is hundreds of rows; matching every one
             // eagerly is a request storm. The first rows (top tracks
@@ -5049,14 +5272,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         gate.withPermit {
                             if (!open()) return@withPermit
                             val match = runCatching { SpotifyImporter.matchTrack(track) }.getOrNull()
-                            val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
+                            val found = match?.copy(thumbnailUrl = track.imageUrl ?: match.thumbnailUrl)
                                 ?.also(::registerSpotifyId)
                                 ?: track.asPendingSong().let {
                                     it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
                                 }
+                            if (!open()) return@withPermit
                             _detailStack.value = _detailStack.value.map { page ->
                                 val list = (page.songs as? UiState.Success<List<Song>>)?.data
-                                if (page.browseId == browseId && list != null && index < list.size) {
+                                if (page.browseId == browseId && list != null && index < list.size && list[index].spotifyId == track.id) {
                                     page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
                                 } else page
                             }
@@ -5064,6 +5288,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+            rememberPage()
         }
     }
 

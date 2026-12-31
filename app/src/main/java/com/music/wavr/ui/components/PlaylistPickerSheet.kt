@@ -206,11 +206,6 @@ fun PlaylistPickerSheet(
                         .uppercase(Locale.getDefault()),
                 )
 
-                ActionRow(
-                    icon = WavrIcons.Plus,
-                    label = stringResource(R.string.new_playlist),
-                    onClick = { creating = true },
-                )
 
                 when {
                     // Only while there is nothing to show: re-fetching under a

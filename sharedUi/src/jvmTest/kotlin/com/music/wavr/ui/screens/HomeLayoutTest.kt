@@ -45,4 +45,20 @@ class HomeLayoutTest {
         assertEquals((1..3).map(::track), layout.visible())
         assertTrue(layout.shelves.isEmpty())
     }
+
+    @Test fun retainsCollectionsAndAvoidsLibraryDuplicates() {
+        val album = ShelfItem("Release", "Artist", "a", null, "album/1")
+        val artist = ShelfItem("Artist", "Artist", "b", null, "artist/1")
+        val mix = ShelfItem("Mix", "", "c", null, "list/2")
+        val lib = LibraryPage(emptyList(), emptyList(), listOf(HomeShelf("Library", listOf(album, artist, mix))))
+        val layout = homeLayout(listOf(HomeShelf("Recent", listOf(album))), lib)
+        assertEquals(listOf(album, artist, mix), layout.visible())
+    }
+
+    @Test fun limitsSidewaysScrollingWithoutDroppingSongs() {
+        val items = (1..80).map(::track)
+        val layout = homeLayout(listOf(HomeShelf("Tracks", items)), null)
+        assertEquals(items, layout.visible())
+        assertTrue(layout.shelves.size > 1 && layout.shelves.all { it.items.size <= 16 })
+    }
 }

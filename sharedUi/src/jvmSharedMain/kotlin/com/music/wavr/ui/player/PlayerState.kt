@@ -223,7 +223,7 @@ fun rememberCanvasArtwork(song: Song, displayAllowed: Boolean = true): CanvasArt
         var retries = 0
         while (canvas == null && retries < 1) {
             retries++
-            delay(1_500L * retries)
+            delay(4_000L * retries)
             canvas = adoptCanvas(
                 canvas, PlayerPlatform.host.canvasFor(song), song, disableSpotifyCanvas,
             )
@@ -559,11 +559,8 @@ internal class PlayerScrub {
     /** Where the handle is drawn. */
     fun shown(positionMs: Long, durationMs: Long): Float {
         val fraction = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f
-        return when {
-            scrubbing -> value
-            pendingSeek != null -> pendingSeek!!
-            else -> fraction.coerceIn(0f, 1f)
-        }
+        val shown = if (scrubbing) value else pendingSeek ?: fraction
+        return if (shown.isFinite()) shown.coerceIn(0f, 1f) else 0f
     }
 
     fun drag(to: Float) {

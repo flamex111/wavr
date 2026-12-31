@@ -151,8 +151,8 @@ fun <T : Any> HeldContextMenu(
     // frost rather than the surface greys reading as a flat slab over it. With
     // no blur behind there is nothing for that to frost, so the plate firms up
     // to stay legible over the bare scrim.
-    val plate = (if (dark) Color.Black else Color.White).copy(alpha = if (reduceDynamicBlur) 0.85f else 0.5f)
-    val hairline = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+    val plate = MaterialTheme.colorScheme.surface.copy(alpha = if (reduceDynamicBlur) .92f else .48f)
+    val hairline = Color.White.copy(alpha = if (dark) .23f else .72f)
     // The scrim does less work when the blur is there to push the page back,
     // and more when it is the only thing doing it.
     val scrimColor = when {
@@ -211,10 +211,13 @@ fun <T : Any> HeldContextMenu(
             // item's own bounds plus the plate's margin.
             Box(
                 Modifier
-                    .then(if (reduceMotion) Modifier else Modifier.shadow(20.dp, cardShape, clip = false))
                     .pointerInput(Unit) {}
                     .clip(cardShape)
                     .background(plate)
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(
+                        Color.White.copy(alpha = if (dark) .14f else .45f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = .08f),
+                        Color.Transparent)))
                     .border(0.5.dp, hairline, cardShape)
                     .then(
                         if (onPreviewClick != null) {

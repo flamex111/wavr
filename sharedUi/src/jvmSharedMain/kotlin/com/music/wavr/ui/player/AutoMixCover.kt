@@ -476,3 +476,23 @@ private fun SongChangeReveal(
         )
     }
 }
+
+// Follow the same visual window as AutoMixCover, even after the audio owner changes.
+@Composable
+fun rememberDockPalette(url: String?): com.music.wavr.ui.theme.ArtworkPalette {
+    val base = com.music.wavr.ui.theme.rememberArtworkPalette(url, dockTransition = true)
+    val feed = PlayerPlatform.host.autoMixVisualState ?: return base
+    val state = feed.collectAsState().value ?: return base
+    val gate = autoMixArtworkGate(mini = true)
+    if (!gate.allows(state.generation) || state.phase != AutoMixVisualPhase.MIXING) return base
+    val previous = state.outgoing.artworkUrl ?: return base
+    val next = state.incoming.artworkUrl ?: return base
+    val a = com.music.wavr.ui.theme.rememberArtworkPalette(previous)
+    val b = com.music.wavr.ui.theme.rememberArtworkPalette(next)
+    val amount = if (state.artworkWindow == null) 0f else
+        AutoMixArtworkTuning.revealProgress(AutoMixRevealClock.progress(state, state.artworkProgress))
+    fun blend(x: androidx.compose.ui.graphics.Color, y: androidx.compose.ui.graphics.Color) =
+        androidx.compose.ui.graphics.lerp(x, y, amount)
+    return a.copy(background = blend(a.background, b.background), wash = blend(a.wash, b.wash),
+        elevated = blend(a.elevated, b.elevated), accent = blend(a.accent, b.accent))
+}

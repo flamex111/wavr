@@ -19,11 +19,12 @@ object SpotifyLibraryStore {
 
     private const val PREF = "wavr_spotify_library"
     private const val KEY = "playlists_json"
+    private fun owner() = HomeFeedStore.scope(com.music.wavr.data.settings.AppSettings.spotifySpdcToken.value)
 
     fun load(context: Context): List<SpotifyPlaylist> {
         val raw = context.applicationContext
             .getSharedPreferences(PREF, Context.MODE_PRIVATE)
-            .getString(KEY, null) ?: return emptyList()
+            .takeIf { it.getString("owner", null) == owner() }?.getString(KEY, null) ?: return emptyList()
         return runCatching {
             val items = JSONArray(raw)
             (0 until items.length()).mapNotNull { i ->
@@ -54,7 +55,7 @@ object SpotifyLibraryStore {
             }
             context.applicationContext
                 .getSharedPreferences(PREF, Context.MODE_PRIVATE)
-                .edit().putString(KEY, out.toString()).apply()
+                .edit().putString("owner", owner()).putString(KEY, out.toString()).apply()
         }
     }
 }

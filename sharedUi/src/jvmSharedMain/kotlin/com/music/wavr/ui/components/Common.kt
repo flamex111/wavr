@@ -209,11 +209,11 @@ fun Modifier.wavrGlass(
     val bottomFill = if (dark) {
         Color(0xFF243443).copy(alpha = 0.26f)
     } else {
-        Color(0xFFE7EFF7).copy(alpha = 0.50f)
+        (accent ?: Color(0xFFA3C5ED)).copy(alpha = if (accent == null) .27f else .14f)
     }
     val rimTop = if (dark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.90f)
     val rimMid = (accent ?: WavrIce).copy(alpha = if (dark) 0.20f else 0.35f)
-    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.38f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color(0x475076A3)
     return this
         .clip(shape)
         .background(
@@ -683,7 +683,8 @@ private fun SongRowContent(
         modifier = modifier
             .fillMaxWidth()
             .alpha(if (unavailable) 0.45f else 1f)
-            .background(activeBackground)
+            .then(if (albumStyle) Modifier.clip(RoundedCornerShape(16.dp)) else Modifier)
+            .background(if (albumStyle && isCurrent) activeTint.copy(alpha = .095f) else activeBackground)
             .longPressMenuClickable(
                 onClick = onClick,
                 onLongClick = onLongPress,

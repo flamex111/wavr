@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object PlayerDeepLink {
 
-    /** Set on the widget's artwork intent. Nothing else sets it. */
+    /** Set on the widget artwork and media session intents. */
     const val EXTRA_OPEN_PLAYER = "wavr.openPlayer"
 
     private val _pending = MutableStateFlow(false)

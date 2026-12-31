@@ -102,7 +102,6 @@ import androidx.compose.ui.composed
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
@@ -208,13 +207,6 @@ internal fun PlaybackOriginCaption(
             .then(
                 if (legacyGlass) {
                     Modifier
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.35f),
-                            spotColor = Color.White.copy(alpha = 0.22f),
-                        )
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
@@ -718,13 +710,6 @@ fun TransportRow(
             .then(
                 if (legacyGlass) {
                     Modifier
-                        .shadow(
-                            elevation = 16.dp,
-                            shape = CircleShape,
-                            clip = false,
-                            ambientColor = Color.Black.copy(alpha = 0.42f),
-                            spotColor = Color.White.copy(alpha = 0.24f),
-                        )
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
@@ -747,7 +732,7 @@ fun TransportRow(
                             ),
                             CircleShape,
                         )
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
                 } else {
                     Modifier
                 },
@@ -761,21 +746,6 @@ fun TransportRow(
             modifier = if (legacyGlass) {
                 Modifier
                     .size(if (compact) 52.dp else 58.dp)
-                    .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.30f))
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
-                        ),
-                        CircleShape,
-                    )
-                    .border(
-                        0.9.dp,
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.14f)),
-                        ),
-                        CircleShape,
-                    )
             } else {
                 Modifier
             },
@@ -796,21 +766,14 @@ fun TransportRow(
             )
         }
         val playDiscModifier = if (legacyGlass) {
-            val discSize = if (compact) 68.dp else 80.dp
+            val discSize = if (compact) 62.dp else 74.dp
             Modifier
                 .size(discSize)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = Color.White.copy(alpha = 0.28f),
-                    spotColor = Color.White.copy(alpha = 0.38f),
-                )
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.42f),
+                            Color.White.copy(alpha = 0.29f),
                             Color.White.copy(alpha = 0.20f),
                             Color.White.copy(alpha = 0.12f),
                         ),
@@ -821,7 +784,7 @@ fun TransportRow(
                     1.2.dp,
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.85f),
+                            Color.White.copy(alpha = 0.57f),
                             Color.White.copy(alpha = 0.26f),
                         ),
                     ),
@@ -844,7 +807,7 @@ fun TransportRow(
                     icon = if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
                     contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
                     size = if (legacyGlass) playSize * 0.78f else playSize,
-                    touchSize = if (legacyGlass) (if (compact) 68.dp else 80.dp) else playTouch,
+                    touchSize = if (legacyGlass) (if (compact) 62.dp else 74.dp) else playTouch,
                     onClick = onPlayPause,
                     haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
                     playPauseMotion = playPauseMotion,
@@ -855,21 +818,6 @@ fun TransportRow(
             modifier = if (legacyGlass) {
                 Modifier
                     .size(if (compact) 52.dp else 58.dp)
-                    .shadow(8.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.30f))
-                    .clip(CircleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.22f), Color.White.copy(alpha = 0.08f)),
-                        ),
-                        CircleShape,
-                    )
-                    .border(
-                        0.9.dp,
-                        Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.58f), Color.White.copy(alpha = 0.14f)),
-                        ),
-                        CircleShape,
-                    )
             } else {
                 Modifier
             },
@@ -892,7 +840,7 @@ fun TransportRow(
 }
 
 /** ThinSlider's fixed touch target at the volume bar's size: 10dp + 22dp. */
-internal val VOLUME_ROW_HEIGHT = 32.dp
+internal val VOLUME_ROW_HEIGHT = 42.dp
 
 /** The volume bar between its two speaker glyphs. */
 @Composable
@@ -913,7 +861,6 @@ internal fun VolumeRow(
             .then(
                 if (legacyGlass) {
                     Modifier
-                        .shadow(10.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.35f))
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(
@@ -935,7 +882,7 @@ internal fun VolumeRow(
                             ),
                             CircleShape,
                         )
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
                 } else {
                     Modifier
                 },
@@ -1024,7 +971,6 @@ internal fun PlayerActionRow(
                 .then(
                     if (legacyGlass) {
                         Modifier
-                            .shadow(14.dp, CircleShape, clip = false, ambientColor = Color.Black.copy(alpha = 0.40f))
                             .clip(CircleShape)
                             .background(
                                 Brush.verticalGradient(
@@ -1047,7 +993,7 @@ internal fun PlayerActionRow(
                                 ),
                                 CircleShape,
                             )
-                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 5.dp)
+                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 3.dp)
                     } else {
                         Modifier.padding(horizontal = edgeInset)
                     },
@@ -1383,7 +1329,7 @@ private val DiscPairShape = GenericShape { size, _ ->
 internal fun Modifier.glassRim(shape: Shape): Modifier = border(
     width = 1.dp,
     brush = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = 0.42f),
+        0f to Color.White.copy(alpha = 0.29f),
         1f to Color.White.copy(alpha = 0.14f),
     ),
     shape = shape,

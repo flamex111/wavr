@@ -4915,8 +4915,9 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun sessionActivity(): PendingIntent = PendingIntent.getActivity(
         this,
-        0,
+        7111,
         Intent(this, MainActivity::class.java)
+            .putExtra(PlayerDeepLink.EXTRA_OPEN_PLAYER, true)
             .setAction(Intent.ACTION_MAIN)
             .addCategory(Intent.CATEGORY_LAUNCHER)
             // MainActivity is singleTask, so this resumes the existing task
@@ -7052,7 +7053,8 @@ class PlaybackService : MediaLibraryService() {
         // buffer (and wait) against a position this song had not reached.
         val livePosition = player?.takeIf { it.currentMediaItem?.mediaId == mediaId }
             ?.currentPosition
-        val wantedThrough = (livePosition ?: auditionFromMs) + UPGRADE_PREBUFFER_MS
+        val safetyMs = if (stream.format.isLossless == true) 24_000L else UPGRADE_PREBUFFER_MS
+        val wantedThrough = (livePosition ?: auditionFromMs) + safetyMs
         // The only reason to settle for less: there is no more track to buffer.
         //
         // `isLoading` was tried here as a second escape — "the loader has
@@ -7079,6 +7081,8 @@ class PlaybackService : MediaLibraryService() {
         // proved FLAC was discarded for buffering at playback speed
         // instead of faster; the swap lands on cached bytes and the
         // loader keeps ahead from there, which beats staying on opus.
+        // A slow lossless stream should never take over with a shorter buffer.
+        if (stream.format.isLossless == true) return Audition.Waiting
         val live = livePosition ?: auditionFromMs
         if (auditionElapsedMs >= 6_000L &&
             bytesLoaded >= MIN_PROVEN_LOAD_BYTES &&
@@ -8248,6 +8252,10 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        if (!player.isPlaying) {
+            cancelPrefetch()
+            return
+        }
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.
@@ -8263,9 +8271,18 @@ class PlaybackService : MediaLibraryService() {
                 val songs = (directNext..end).map(player::getMediaItemAt)
                     .filterNot(MusicOnlyPlayback::wants).map { it.toSong() }
                 AudioCache.noteSongs(songs)
+                val currentId = player.currentMediaItem?.mediaId
                 AudioCache.prefetchLookahead(
                     songs.map { AudioCache.Upcoming(it.videoId, TrackMatcher.targetOf(it)) },
-                )
+                ) {
+                    // Only read the Media3 player on its application thread.
+                    withContext(Dispatchers.Main) {
+                        this@PlaybackService.player === player && player.isPlaying &&
+                            player.currentMediaItem?.mediaId == currentId &&
+                            player.bufferedPosition - player.currentPosition >= 42_000L &&
+                            !QualityUpgrade.auditionPriorityActive()
+                    }
+                }
             }
             return
         }
@@ -8706,6 +8723,7 @@ class PlaybackService : MediaLibraryService() {
             /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
             /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
         )
+        .setPrioritizeTimeOverSizeThresholds(true)
         .setTargetBufferBytes(FAR_BUFFER_BYTES)
         .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
         .build()
@@ -11846,7 +11864,7 @@ class PlaybackService : MediaLibraryService() {
         const val START_PLAYBACK_MS = 500
 
         /** More room after a stall than at the start — see the load control. */
-        const val RESUME_PLAYBACK_MS = 8_000
+        const val RESUME_PLAYBACK_MS = 7_500
 
         /**
          * Outer cap on stream resolution. Individual client calls and probes

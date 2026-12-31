@@ -189,7 +189,8 @@ fun HomeScreen(
     val feed = (state as? UiState.Success)?.data.orEmpty()
     val layout = remember(feed, library) { homeLayout(feed, library) }
     var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
-    val ambientArtUrl = layout.quick.firstOrNull()?.item?.thumbnailUrl
+    var focusedCover by remember(feed) { mutableStateOf<String?>(null) }
+    val ambientArtUrl = focusedCover ?: layout.quick.firstOrNull()?.item?.thumbnailUrl
         ?: layout.shelves.firstOrNull()?.items?.firstOrNull()?.thumbnailUrl
         ?: currentSong?.thumbnailUrl
     val ambientPalette = rememberArtworkPalette(ambientArtUrl, artPx = CARD_ART_PX)
@@ -218,9 +219,9 @@ fun HomeScreen(
             .background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0f to ambientPalette.wash.copy(alpha = if (light) 0.17f else 0.46f),
-                        0.32f to ambientPalette.background.copy(alpha = if (light) 0.04f else 0.50f),
-                        0.66f to MaterialTheme.colorScheme.background,
+                        0f to ambientPalette.wash.copy(alpha = if (light) 0.42f else 0.90f),
+                        0.32f to ambientPalette.background.copy(alpha = if (light) 0.48f else 0.92f),
+                        0.82f to androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, ambientPalette.background, .54f),
                         1f to MaterialTheme.colorScheme.background,
                     ),
                 ),
@@ -233,7 +234,7 @@ fun HomeScreen(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            ambientPalette.accent.copy(alpha = 0.16f),
+                            ambientPalette.accent.copy(alpha = if (light) .12f else .22f),
                             Color.Transparent,
                         ),
                         center = Offset(220f, 180f),
@@ -263,7 +264,22 @@ fun HomeScreen(
             }
             if (layout.quick.isNotEmpty()) {
                 item(key = "quick-tracks") {
-                    QuickTracks(layout.quick, currentSong, onItemClick, onItemLongPress)
+                    if (layout.quick.first().source == "Recently played") {
+                        val pages = remember(layout.quick) { layout.quick.chunked(8) }
+                        val pager = androidx.compose.foundation.pager.rememberPagerState { pages.size }
+                        val first = layout.quick.first().item.videoId
+                        LaunchedEffect(first) { pager.scrollToPage(0) }
+                        Column(Modifier.fillMaxWidth()) {
+                            SectionHeader("Recently played", if (pages.size > 1)
+                                "Page " + (pager.currentPage + 1).coerceAtMost(pages.size) + " of " + pages.size else "")
+                            androidx.compose.foundation.pager.HorizontalPager(
+                                state = pager, modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.Top,
+                            ) { index ->
+                                QuickTracks(pages[index], currentSong, onItemClick, onItemLongPress)
+                            }
+                        }
+                    } else QuickTracks(layout.quick, currentSong, onItemClick, onItemLongPress)
                 }
             }
             if (!signedIn && onSignIn != null) {
@@ -301,6 +317,7 @@ fun HomeScreen(
             } else {
                 itemsIndexedShelves(
                     shelves = layout.shelves,
+                    focusCover = { focusedCover = it },
                     expanded = expanded,
                     toggle = { key -> expanded = if (expanded == key) null else key },
                     onItemClick = onItemClick,
@@ -339,6 +356,7 @@ fun HomeScreen(
 
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
 private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
+    focusCover: (String) -> Unit,
     expanded: String?,
     toggle: (String) -> Unit,
     shelves: List<HomeShelf>,
@@ -380,6 +398,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
             } else {
                 Shelf(
                     shelf = shelf,
+                    focusCover = focusCover,
                     onItemClick = openItem,
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
@@ -609,24 +628,12 @@ private fun HomeTitle(
             .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WavrMark(
-                modifier = Modifier
-                    .then(if (MaterialTheme.colorScheme.background.red > .5f)
-                        Modifier.background(Brush.radialGradient(listOf(Color(0x332E6099), Color.Transparent)), CircleShape)
-                        else Modifier)
-                    .height(logoHeight * 1.75f)
-                    .aspectRatio(1.48f),
-            )
-            if (replayYear != null) {
-                Spacer(Modifier.width(12.dp))
-                ReplayYearButton(replayYear, height = logoHeight * 0.90f)
-            }
+        WavrMark(Modifier.height(logoHeight * 2.35f).aspectRatio(1.48f))
+        if (replayYear != null) {
+            Spacer(Modifier.height(4.dp))
+            ReplayYearButton(replayYear, height = logoHeight * .86f)
         }
+        Spacer(Modifier.height(10.dp))
         if (rememberDotMatrixTheme()) {
             DotHeading("Music", modifier = Modifier.padding(bottom = 6.dp))
         }
@@ -656,7 +663,7 @@ private const val LOGO_TO_FONT = 0.45f
 /** Shared by Home, Explore and Library. Long lists can be unfolded in place. */
 @Composable
 internal fun SectionHeader(title: String, subtitle: String = "", onShowAll: (() -> Unit)? = null, expanded: Boolean = false) {
-    val displayTitle = localizeShelfTitle(title)
+    val displayTitle = if (title == "Recently played") title else localizeShelfTitle(title)
     val displaySubtitle = localizeShelfSubtitle(subtitle)
     Row(
         modifier = Modifier
@@ -817,6 +824,9 @@ internal fun localizeShelfTitle(title: String): String {
 }
 @Composable
 internal fun localizeShelfSubtitle(subtitle: String): String {
+    if (subtitle.contains("YouTube Music", true) || subtitle.contains("YouTube Video", true))
+        return subtitle.replace(Regex("(?i)youtube (music|video)s?"), "").trim(' ', '·', '•', '-', '|')
+
     val trimmed = subtitle.trim()
     return when {
         trimmed.equals("TOP TUNES RIGHT NOW", ignoreCase = true) ||
@@ -838,6 +848,9 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
 
 @Composable
 internal fun localizeCardSubtitle(subtitle: String): String {
+    if (subtitle.contains("YouTube Music", true) || subtitle.contains("YouTube Video", true))
+        return subtitle.replace(Regex("(?i)youtube (music|video)s?"), "").trim(' ', '·', '•', '-', '|')
+
     if (subtitle.isBlank()) return subtitle
     val delimiter = " • "
     val parts = subtitle.split(delimiter)
@@ -894,11 +907,28 @@ internal fun Shelf(
     leadingCard: (@Composable () -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    focusCover: ((String) -> Unit)? = null,
 ) {
-    Column(Modifier.padding(bottom = 34.dp)) {
+    val row = androidx.compose.foundation.lazy.rememberLazyListState()
+    val onFocus by rememberUpdatedState(focusCover)
+    if (focusCover != null) LaunchedEffect(row, shelf.items) {
+        snapshotFlow {
+            if (!row.isScrollInProgress) null else {
+                val info = row.layoutInfo
+                val middle = (info.viewportEndOffset + info.viewportStartOffset) / 2
+                info.visibleItemsInfo.minByOrNull {
+                    kotlin.math.abs(it.offset + it.size / 2 - middle)
+                }?.index
+            }
+        }.collect { index ->
+            index?.let { shelf.items.getOrNull(it)?.thumbnailUrl }?.let { onFocus?.invoke(it) }
+        }
+    }
+    Column(Modifier.padding(bottom = 22.dp)) {
         SectionHeader(shelf.title, shelf.subtitle)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
+            state = row,
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -1264,7 +1294,7 @@ internal fun ShelfCard(
         item.browseId?.startsWith("VL") == true || item.browseId?.contains("playlist", ignoreCase = true) == true -> "Playlist"
         item.subtitle.contains("playlist", ignoreCase = true) -> "Playlist"
         item.subtitle.contains("single", ignoreCase = true) -> "Single"
-        item.subtitle.contains("ep", ignoreCase = true) -> "EP"
+        item.subtitle.split(" ", "·").any { it.equals("EP", true) } -> "EP"
         item.subtitle.contains("artist", ignoreCase = true) -> "Artist"
         else -> "Album"
     }

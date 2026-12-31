@@ -118,6 +118,7 @@ internal fun PosterPlayer(
     /** Hold prev/next to seek -/+15s, same as the main transport. */
     onSeekRelative: (Long) -> Unit = {},
     onOpenLyrics: () -> Unit,
+    panel: (@Composable () -> Unit)?,
     /** The existing bottom action row (lyrics / queue / shuffle / repeat / output). */
     actions: @Composable () -> Unit,
     /** The existing scrubber, so seeking keeps its exact behaviour. */
@@ -240,6 +241,12 @@ internal fun PosterPlayer(
                 )
             }
         }
+        if (panel != null) Box(
+            Modifier.fillMaxWidth().height(artHeight).statusBarsPadding()
+                .padding(start = 12.dp, end = 74.dp, top = 16.dp, bottom = 44.dp)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                .background(Color.Black.copy(alpha = .65f)).padding(vertical = 10.dp)
+        ) { panel() }
         // Vertical rail on the right: like / menu / prev / play / next.
         Column(
             modifier = Modifier

@@ -151,7 +151,6 @@ object SpotifyCatalog {
     private const val BROWSE_PAGE_LIMIT = 4
     private const val RECENT_TTL_MS = 2 * 60 * 1000L
     private const val ARTIST_TTL_MS = 30 * 60 * 1000L
-    private const val ARTIST_TRACK_CAP = 300
     private const val API = "https://api.spotify.com/v1"
     private const val WEB_PLAYER = "https://open.spotify.com/"
     private const val USER_AGENT =
@@ -212,12 +211,12 @@ object SpotifyCatalog {
         SpotifyLibrary.retirePlaylistSnapshot()
     }
 
-    /** Read tracks already delivered on Home without another API call. */
-    fun cachedHomeTracks(): List<Pair<String, List<SpotifyTrack>>> {
+    /** Keep all music rows the catalogue returned, including its untitled collections. */
+    fun cachedHomeSections(): List<Pair<String, SpotifySearchResults>> {
         val root = feed.homeCache?.second ?: return emptyList()
         return homeSectionsOf(root).mapNotNull { section ->
-            val tracks = collect(section.items).tracks.values.toList()
-            if (tracks.isEmpty()) null else section.title.ifBlank { "More music" } to tracks
+            val row = collect(section.items).results(50)
+            if (row.total() == 0) null else section.title.ifBlank { "More music" } to row
         }
     }
 
@@ -257,7 +256,7 @@ object SpotifyCatalog {
                 return block()
             } catch (limited: SpotifyRateLimitedException) {
                 attempt++
-                if (attempt > maxAttempts) throw limited
+                if (attempt > minOf(1, maxAttempts)) throw limited
                 // Never retry inside the window Spotify just named (1.11.63).
                 // The wait used to be clamped to [maxWaitMs], so a 40-second
                 // cooldown was retried after 15 - inside the cooldown, which
@@ -266,7 +265,7 @@ object SpotifyCatalog {
                 // screen that retries adds to the window instead of waiting it
                 // out. Callers all have a stale copy to serve, so failing here
                 // is the cheaper answer.
-                if (limited.retryAfterMs > maxWaitMs) {
+                if (limited.retryAfterMs > minOf(1500L, maxWaitMs)) {
                     Log.w(
                         TAG,
                         "$operation 429 for ${limited.retryAfterMs}ms; not retrying inside it, serving what we have",
@@ -283,7 +282,11 @@ object SpotifyCatalog {
     fun expireShelfCaches() {
         val snapshot = feed
         val shelfCache = snapshot.shelves
-        shelfCache.keys.forEach { key -> shelfCache[key]?.let { shelfCache[key] = ShelfEntry(0L, it.value) } }
+        // Refreshing Home must not invalidate artist pages and the entire Library.
+        shelfCache.keys.filter { key ->
+            listOf("recentlyPlayed", "madeForYou", "newReleases", "featured", "radio", "homeArtists")
+                .any { key.startsWith(it) }
+        }.forEach { key -> shelfCache.computeIfPresent(key) { _, old -> ShelfEntry(0L, old.value) } }
         snapshot.homeCache = snapshot.homeCache?.let { 0L to it.second }
         Log.d(TAG, "shelf caches expired for refresh (stale copies kept)")
     }
@@ -296,7 +299,7 @@ object SpotifyCatalog {
     ): T {
         val shelfCache = feed.shelves
         shelfCache[key]?.let { entry ->
-            if (System.currentTimeMillis() - entry.atMs < ttlMs) return entry.value as T
+            if (System.currentTimeMillis() - entry.atMs < ttlMs || SpotifyLibrary.rateLimitRemainingMs() > 0L) return entry.value as T
         }
         // Single-flight per shelf: eight Home shelves loading at once
         // must not turn into eight copies of the same request.
@@ -502,11 +505,6 @@ object SpotifyCatalog {
             // search waits at most ~8s. Cached/prefix rows cover the gap.
             val primary = runCatching {
                 val answer = if (fast) {
-                    // Typing fallback is urgent like the suggestions it
-                    // stands in for: no 250ms pace slot, no shared 429
-                    // gate, no cooldown wait. Spotishit has no gate on
-                    // this path at all; parking typing behind Home's
-                    // cooldown is the busy skeleton Krishna reported.
                     withTimeoutOrNull(3_000L) {
                         gql("searchDesktop", variables, urgent = true)
                     } ?: throw IllegalStateException("searchDesktop fast timeout")
@@ -522,35 +520,11 @@ object SpotifyCatalog {
                     Log.w(TAG, "searchDesktop failed (${it.message}); tab-search fallback")
                 }
                 .getOrNull()
-            // A 429 must not fan out into four more tab searches, and must
-            // not read as "No results" either. Spotishit waits the full
-            // cooldown out inside the search and retries, so the listener
-            // only ever sees results a little later - never a busy error.
-            // retryOn429 above already waited and retried three times; if
-            // Spotify is still cooling down, wait what is left and ask once
-            // more before giving up. The wait is cancellable, so typing on
-            // abandons it instead of queueing behind it.
-            if (rateLimited) {
-                // Fast typing: surface the refusal so the caller keeps
-                // the rows on screen and retries once quietly. An empty
-                // answer here read as "No results" - busy in disguise.
-                if (fast) throw SpotifyRateLimitedException(
-                    2_000L,
-                    "Spotify search rate-limited (HTTP 429)",
-                )
-                val left = SpotifyLibrary.rateLimitRemainingMs().coerceAtMost(8_000L)
-                if (left > 0) delay(left + 250L)
-                val retried = runCatching {
-                    collect(retryOn429("searchDesktop", maxWaitMs = 8_000L, maxAttempts = 2) {
-                        gql("searchDesktop", variables)
-                    }).results(capped)
-                }.getOrNull()
-                if (retried != null && retried.total() > 0) return@withContext retried
-                // Still nothing after the full wait: an empty answer, not a
-                // busy error on screen. cachedShelf keeps any stale copy of
-                // this query over this empty one.
-                return@withContext SpotifySearchResults(emptyList(), emptyList(), emptyList(), emptyList())
-            }
+            // Local results stay visible while the shared cooldown is active.
+            if (rateLimited) throw SpotifyRateLimitedException(
+                SpotifyLibrary.rateLimitRemainingMs().coerceAtLeast(500L),
+                "Spotify search rate-limited (HTTP 429)",
+            )
             if (primary != null && primary.total() > 0) {
                 Log.d(
                     TAG,
@@ -777,11 +751,8 @@ object SpotifyCatalog {
                     .filter { it.title.containsAny("radio") }
                     .flatMap { collect(it.items).playlists.values }
                     .distinctBy { it.id }
-                val playlists = titled.ifEmpty {
-                    sections.flatMap { collect(it.items).playlists.values }
-                        .filter { it.name.containsAny("radio") }
-                        .distinctBy { it.id }
-                }
+                val playlists = (titled + sections.flatMap { collect(it.items).playlists.values }
+                    .filter { it.name.containsAny("radio") }).distinctBy { it.id }
                 Log.d(TAG, "radio via home count=${playlists.size} titled=${titled.size}")
                 playlists.take(limit.coerceIn(1, 50))
             }
@@ -1178,15 +1149,28 @@ object SpotifyCatalog {
         rest
     }
 
-    /**
-     * Full Spotify artist page from ONE queryArtistOverview (Pathfinder,
-     * cached, stale-on-429): top tracks, the discography releases under
-     * `discography`, and every track on those releases (getAlbum per
-     * release, sequentially and each cached, so opening an artist is a
-     * handful of calls once — not a burst on every visit). A 429 midway
-     * through the discography stops the walk and returns what is
-     * already in hand rather than emptying the page.
-     */
+    /** Each page is cacheable independently. Never discard an earlier page on a refusal. */
+    suspend fun artistReleases(artistId: String, offset: Int): Pair<List<SpotifyAlbum>, Int?> {
+        require(offset >= 0 && artistId.matches(Regex("[A-Za-z0-9]{22}")))
+        return cachedShelf("releases:$artistId:$offset", ARTIST_TTL_MS) {
+            withContext(Dispatchers.IO) {
+                val root = get("$API/artists/$artistId/albums?include_groups=album,single,compilation,appears_on&limit=50&offset=$offset")
+                val items = root.arr("items") ?: error("Missing releases")
+                val albums = items.mapNotNull { item ->
+                    val obj = item as? JsonObject ?: return@mapNotNull null
+                    val id = obj.str("id") ?: return@mapNotNull null
+                    val parsed = parseAlbum(obj, id) ?: return@mapNotNull null
+                    if (obj.str("album_group") == "appears_on") parsed.copy(releaseType = "APPEARS_ON") else parsed
+                }.distinctBy { it.id }
+                val next = (offset + items.size).takeIf { end ->
+                    end > offset && (root.str("next")?.startsWith("https://") == true || end < (root.int("total") ?: 0))
+                }
+                albums to next
+            }
+        }
+    }
+
+    /** Paint the overview immediately. Album paging belongs to the visible artist screen. */
     suspend fun artistPage(artistId: String, artistName: String? = null): SpotifyArtistPage =
         cachedShelf("artistPage:$artistId", ARTIST_TTL_MS) {
             withContext(Dispatchers.IO) {
@@ -1211,7 +1195,7 @@ object SpotifyCatalog {
                 }
                 val topNode = findObject(root) { it.obj("topTracks")?.arr("items") != null }
                     ?.obj("topTracks")
-                val top = collect(topNode ?: root).tracks.values.toList().take(10)
+                val top = collect(topNode ?: root).tracks.values.toList()
                 val discography = findObject(root) { it.obj("discography") != null }
                     ?.obj("discography")
                 var albums = discographyAlbums(discography)
@@ -1223,49 +1207,8 @@ object SpotifyCatalog {
                 albums = albums.distinctBy { it.id }
                 val all = LinkedHashMap<String, SpotifyTrack>()
                 top.forEach { all.putIfAbsent(it.id, it) }
-                // 1.11.54 fast artist: parallel walk of the newest
-                // releases under a hard deadline. The old sequential
-                // walk of EVERY album (+350ms pacing, 15s 429 waits)
-                // was the 20-25s artist page. All releases still show
-                // in the Albums / Singles & EPs shelves; opening one
-                // loads its tracks then.
-                // Eight releases, two at a time. Twelve in parallel fours was
-                // itself part of what earned the 429s: a cold artist page used
-                // to fire a dozen album reads in the first second, and the next
-                // page opened into the cooldown it had just caused. Every album
-                // read is cached, so the rest of the discography fills in on
-                // later visits without another burst.
-                val walk = albums.take(8)
-                val gate = Semaphore(2)
-                val walkedTracks = withTimeoutOrNull(7_000L) {
-                    coroutineScope {
-                        walk.map { album ->
-                            async {
-                                gate.withPermit {
-                                    runCatching {
-                                        retryOn429(
-                                            "artistPage album ${album.id}",
-                                            maxWaitMs = 3_000L,
-                                            maxAttempts = 1,
-                                        ) {
-                                            albumTracks(album.id, album.name, album.imageUrl)
-                                        }
-                                    }.onFailure {
-                                        Log.w(TAG, "artistPage album ${album.id} failed: ${it.message}")
-                                    }.getOrDefault(emptyList())
-                                }
-                            }
-                        }.awaitAll()
-                    }
-                } ?: emptyList()
-                walkedTracks.flatten().forEach { all.putIfAbsent(it.id, it) }
-                Log.d(
-                    TAG,
-                    "artistPage $artistId via queryArtistOverview top=${top.size} " +
-                        "albums=${albums.size} singlesEps=" +
-                        "${albums.count { it.releaseType in setOf("SINGLE", "EP") }} " +
-                        "walked=${walk.size} tracks=${all.size}",
-                )
+                // No timed fan-out here. Keep every track returned with the artist.
+                collect(discography).tracks.values.forEach { all.putIfAbsent(it.id, it) }
                 // Spotify artist sections from the same overview
                 // payload (1.11.55): Artist Pick, Popular releases,
                 // Featuring playlists, About, Popular play counts.
@@ -1305,7 +1248,7 @@ object SpotifyCatalog {
                 scanCounts(root, 0)
                 Log.d(TAG, "artistPage sections pick=${artistPick?.name} popular=${popularReleases.size} featuring=${featuring.size} about=${about != null} playCounts=${playCounts.size}")
                 SpotifyArtistPage(
-                    top, all.values.toList().take(ARTIST_TRACK_CAP), albums,
+                    top, all.values.toList(), albums,
                     artistPick = artistPick,
                     popularReleases = popularReleases,
                     featuring = featuring,
@@ -1778,7 +1721,8 @@ object SpotifyCatalog {
         if (cached != null && cached.first != 0L && now - cached.first < SHELF_TTL_MS) {
             return@withLock cached.second
         }
-        if (cached == null && snapshot.homeFailureAt != 0L && now - snapshot.homeFailureAt < 30_000L) {
+        if (snapshot.homeFailureAt != 0L && now - snapshot.homeFailureAt < 30_000L) {
+            if (cached != null) return@withLock cached.second
             throw IllegalStateException(
                 "Spotify home feed recently failed; not re-asking yet",
             )
@@ -1794,6 +1738,7 @@ object SpotifyCatalog {
         }
         try {
             val root = gql("home", variables)
+            if (homeSectionsOf(root).isEmpty() && cached != null) return@withLock cached.second
             snapshot.homeCache = System.currentTimeMillis() to root
             snapshot.homeFailureAt = 0L
             val sections = homeSectionsOf(root)
@@ -1805,7 +1750,9 @@ object SpotifyCatalog {
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            snapshot.homeFailureAt = System.currentTimeMillis()
+            // The shared limiter already holds the server deadline. An extra 30s
+            // negative cache swallowed the first recovery after a short cooldown.
+            snapshot.homeFailureAt = if (failure is SpotifyRateLimitedException) 0L else System.currentTimeMillis()
             if (cached != null) {
                 Log.w(TAG, "home refresh failed (${failure.message}); serving stale home feed")
                 cached.second
@@ -2097,12 +2044,20 @@ object SpotifyCatalog {
     private fun JsonObject.imageUrl(): String? {
         str("avatar")?.takeIf { it.startsWith("http") }?.let { return it }
         val candidates = mutableListOf<Pair<String, Int>>()
+        fun coverUrl(raw: String?): String? {
+            val value = raw?.trim() ?: return null
+            if (value.startsWith("https://") || value.startsWith("http://")) return value
+            if (value.startsWith("spotify:image:")) {
+                val id = value.removePrefix("spotify:image:")
+                if (id.length == 40 && id.all { it.digitToIntOrNull(16) != null }) return "https://i.scdn.co/image/$id"
+            }
+            return null
+        }
         fun addSources(sources: JsonArray?) {
             sources?.forEach { element ->
                 val source = runCatching { element.jsonObject }.getOrNull()
                     ?: return@forEach
-                val url = (source.str("url") ?: source.str("uri"))
-                    ?.takeIf { it.startsWith("http") } ?: return@forEach
+                val url = coverUrl(source.str("url")) ?: coverUrl(source.str("uri")) ?: return@forEach
                 candidates += url to (source.int("width") ?: source.int("maxWidth") ?: 0)
             }
         }
@@ -2112,10 +2067,15 @@ object SpotifyCatalog {
             if (container == null) return
             addSources(container.arr("sources"))
             addSources(container.obj("data")?.arr("sources"))
-            (container.str("url") ?: container.obj("data")?.str("url"))
+            (coverUrl(container.str("url")) ?: coverUrl(container.str("uri"))
+                ?: coverUrl(container.obj("data")?.str("url")) ?: coverUrl(container.obj("data")?.str("uri")))
                 ?.takeIf { it.startsWith("http") }
                 ?.let { candidates += it to 0 }
         }
+        addSources(arr("images"))
+        addContainer(obj("albumOfTrack")?.obj("coverArt"))
+        addContainer(obj("visualIdentity")?.obj("image"))
+        addContainer(obj("picture"))
         addContainer(obj("coverArt"))
         addContainer(obj("artwork"))
         addContainer(obj("visuals")?.obj("avatarImage"))
@@ -2150,7 +2110,7 @@ object SpotifyCatalog {
         addContainer(obj("images"))
         arr("images")?.firstImageUrl()?.let { candidates += it to 0 }
         arr("icons")?.firstImageUrl()?.let { candidates += it to 0 }
-        return candidates.maxByOrNull { it.second }?.first
+        return candidates.filter { it.second in 300..720 }.minByOrNull { kotlin.math.abs(it.second - 480) }?.first ?: candidates.maxByOrNull { it.second }?.first
     }
 
     private fun findObject(
@@ -2198,6 +2158,7 @@ object SpotifyCatalog {
         val request = builder
             .apply { headers().forEach { (name, value) -> header(name, value) } }
             .build()
+        SpotifyLibrary.pace("REST")
         val endpoint = "${request.method} ${request.url.encodedPath}"
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()

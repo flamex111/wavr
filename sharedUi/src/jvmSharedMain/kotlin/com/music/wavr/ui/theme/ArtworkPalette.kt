@@ -102,18 +102,20 @@ fun rememberArtworkPalette(
      */
     artPx: Int = CARD_ART_PX,
     keyColors: ArtworkKeyColors? = null,
+    dockTransition: Boolean = false,
 ): ArtworkPalette {
     val scheme = MaterialTheme.colorScheme
     val reduceAnimation by PlayerPlatform.host.settings.reduceAnimation.collectAsStateWithLifecycle()
     // Always asked, so the composable call is unconditional; handed nothing to
     // read when the colours are already in hand.
     val decoded = rememberArtworkSeed(if (keyColors == null) imageUrl else null, artPx)
-    val seed = keyColors?.toSeed() ?: decoded
-    // Whether the colours were there from the first frame. If they were, there
-    // is nothing to crossfade *from* and animating would only put a delay in
-    // front of a surface that could already be right.
-    val knownUpFront = remember(imageUrl) { decoded != null }
-
+    val resolved = keyColors?.toSeed() ?: decoded
+    // Keep the current wash during an image change instead of flashing the theme.
+    var previous by remember { mutableStateOf<Seed?>(null) }
+    androidx.compose.runtime.SideEffect {
+        if (resolved != null || imageUrl == null) previous = resolved
+    }
+    val seed = resolved ?: previous.takeIf { imageUrl != null }
     val target = seed?.toPalette(dark) ?: ArtworkPalette(
         background = scheme.background,
         wash = scheme.background,
@@ -124,10 +126,13 @@ fun rememberArtworkPalette(
         divider = scheme.outline,
     )
 
-    val spec: AnimationSpec<Color> = if (reduceAnimation || knownUpFront) {
+    val spec: AnimationSpec<Color> = if (reduceAnimation) {
         snap()
     } else {
-        tween(TINT_FADE_MS)
+        if (dockTransition) tween(350, easing = androidx.compose.animation.core.Easing { p ->
+            val eased = p * p * (3f - 2f * p)
+            eased + (p - eased) * 0.25f
+        }) else tween(TINT_FADE_MS)
     }
     return ArtworkPalette(
         background = animateColorAsState(target.background, spec, label = "tintBackground").value,
@@ -327,13 +332,13 @@ private fun Seed.toPalette(dark: Boolean): ArtworkPalette = if (dark) {
     ArtworkPalette(
         // Rich, velvety record-coloured ground deep enough for crisp contrast
         // while staying unmistakably saturated like the reference album pages.
-        background = dominant.withHsl(
+        background = androidx.compose.ui.graphics.lerp(dominant, vibrant, 0.56f).withHsl(
             saturation = { adaptedArtworkSaturation(it, minimum = 0.28f, maximum = 0.70f) },
             lightness = { 0.16f },
         ),
         // Luminous upper wash directly below the artwork fade, carrying the
         // sleeve's glow seamlessly down across the header and action controls.
-        wash = edge.withHsl(
+        wash = androidx.compose.ui.graphics.lerp(edge, vibrant, 0.55f).withHsl(
             saturation = { adaptedArtworkSaturation(it, minimum = 0.28f, maximum = 0.72f) },
             lightness = { it.coerceIn(0.22f, 0.34f) },
         ),
@@ -358,11 +363,11 @@ private fun Seed.toPalette(dark: Boolean): ArtworkPalette = if (dark) {
     )
 } else {
     ArtworkPalette(
-        background = dominant.withHsl(
+        background = androidx.compose.ui.graphics.lerp(dominant, vibrant, 0.56f).withHsl(
             saturation = { adaptedArtworkSaturation(it, minimum = 0.14f, maximum = 0.50f) },
             lightness = { 0.91f },
         ),
-        wash = edge.withHsl(
+        wash = androidx.compose.ui.graphics.lerp(edge, vibrant, 0.55f).withHsl(
             saturation = { adaptedArtworkSaturation(it, minimum = 0.12f, maximum = 0.46f) },
             lightness = { it.coerceIn(0.78f, 0.90f) },
         ),

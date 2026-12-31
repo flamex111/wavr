@@ -66,6 +66,12 @@ private val DialMuted = Color(0xFF9AA7B4)
 internal fun DialPlayer(
     song: Song,
     artworkUrl: String?,
+    artMotion: Modifier,
+    backdrop: @Composable () -> Unit,
+    mixFrames: AutoMixCoverFrames?,
+    video: (@Composable () -> Unit)?,
+    canvas: com.music.wavr.data.canvas.CanvasArtwork?,
+    openArtist: () -> Unit,
     isPlaying: Boolean,
     isLoading: Boolean,
     likeStatus: LikeStatus,
@@ -78,12 +84,17 @@ internal fun DialPlayer(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onOpenLyrics: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    panel: (@Composable () -> Unit)?,
     actions: @Composable () -> Unit,
     scrubber: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    Box(modifier.fillMaxSize()) {
+    backdrop()
     Column(
-        modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16202B), DialBg, Color(0xFF0B1118))))
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x48101622), Color(0x89101925), Color(0xB009101A))))
             .statusBarsPadding().navigationBarsPadding()
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -91,16 +102,25 @@ internal fun DialPlayer(
         Spacer(Modifier.height(18.dp))
         Text("Now Playing", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(18.dp))
-        AsyncImage(
-            model = artworkUrl,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth(0.92f).aspectRatio(1f)
-                .clip(RoundedCornerShape(28.dp)).background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(28.dp)),
-        )
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        if (panel != null) Box(
+            Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(DialCard)
+                .border(1.dp, DialHairline, RoundedCornerShape(28.dp)).padding(horizontal = 18.dp, vertical = 12.dp)
+        ) { panel() } else if (video != null) Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(22.dp)).border(1.dp, DialHairline, RoundedCornerShape(22.dp))) {
+            video()
+        } else Box(Modifier.fillMaxWidth(0.92f).aspectRatio(1f).then(artMotion).clip(RoundedCornerShape(28.dp))
+            .background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(28.dp))) {
+            AutoMixCover(mixFrames, Modifier.fillMaxSize(), blur = false, revealKey = artworkUrl) { art ->
+                AsyncImage(model = artworkUrl, contentDescription = song.title,
+                    contentScale = ContentScale.Crop, modifier = art)
+            }
+            if (canvas != null) androidx.compose.runtime.key(song.videoId, canvas.url) {
+                CanvasArtworkPlayer(canvas = canvas, isPlaying = isPlaying, modifier = Modifier.fillMaxSize(), nowPlaying = true)
+            }
+        }
+        }
         Spacer(Modifier.height(18.dp))
-        // Artist / title card with a Follow-style pill (opens the menu,
-        // where artist actions already live — no invented backend call).
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
                 .background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(24.dp))
@@ -118,10 +138,10 @@ internal fun DialPlayer(
                 Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFC9D6E2))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = null, onClick = onOpenMenu,
+                        indication = null, onClick = openArtist,
                     ).padding(horizontal = 14.dp, vertical = 6.dp),
             ) {
-                Text("Follow", color = Color(0xFF0B0E12), fontSize = 13.sp,
+                Text("Artist", color = Color(0xFF0B0E12), fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold)
             }
         }
@@ -136,10 +156,10 @@ internal fun DialPlayer(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 DialRoundButton(Icons.Rounded.MoreHoriz, "More", onOpenMenu)
-                DialRoundButton(WavrIcons.Repeat, "Repeat and shuffle", onOpenLyrics)
+                DialRoundButton(WavrIcons.Repeat, "Repeat", onCycleRepeat)
             }
             Box(
-                Modifier.size(216.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
+                Modifier.weight(1f, fill = false).size(202.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
                     .border(1.dp, DialHairline, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -186,12 +206,12 @@ internal fun DialPlayer(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                DialRoundButton(WavrIcons.Queue, "Queue", onOpenLyrics)
+                DialRoundButton(WavrIcons.Queue, "Queue", onOpenQueue)
                 DialRoundButton(WavrIcons.LyricsQuote, "Lyrics", onOpenLyrics)
             }
         }
         Spacer(Modifier.height(10.dp))
-        actions()
+        }
         Spacer(Modifier.height(12.dp))
     }
 }

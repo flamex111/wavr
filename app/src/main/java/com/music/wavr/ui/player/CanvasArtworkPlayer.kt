@@ -232,6 +232,12 @@ internal fun AndroidCanvasArtworkPlayer(
     val context = LocalContext.current
 
     var url by remember(canvas) { mutableStateOf(canvas.url) }
+    var retries by remember(canvas) { mutableIntStateOf(0) }
+    val handleFailure by androidx.compose.runtime.rememberUpdatedState<(PlaybackException) -> Unit>({ error ->
+        val alternate = canvas.fallbackUrl
+        if (alternate != null && alternate != url) url = alternate
+        else if (retries < 1 && error.errorCode in 2000..2002) retries++
+    })
     var rendered by remember(canvas) { mutableStateOf(false) }
     // Aspect of the clip itself. Zero until the decoder reports it, which is
     // also the signal that there is nothing sensible to crop to yet.
@@ -321,15 +327,12 @@ internal fun AndroidCanvasArtworkPlayer(
                 // One retry, at the other rendition. If that is the one that
                 // just failed there is nowhere left to go: leave the still
                 // art up rather than looping through a broken URL.
-                val alternate = canvas.fallbackUrl
                 if (nowPlaying) {
                     pendingTextureFrame = null
                     lastMediaTimestamp = textureView?.surfaceTexture?.timestamp ?: 0L
                 }
                 rendered = false
-                if (alternate != null && alternate != url) {
-                    url = alternate
-                }
+                handleFailure(error)
             }
         }
         player.addListener(listener)
@@ -351,13 +354,14 @@ internal fun AndroidCanvasArtworkPlayer(
         }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, retries) {
+        if (retries > 0) delay(900L)
         if (nowPlaying) lastMediaTimestamp = textureView?.surfaceTexture?.timestamp ?: 0L
         rendered = false
         clipAspect = 0f
         reportAspect(0f)
         val item = MediaItem.Builder().setUri(url)
-        (canvas.mimeType ?: mimeTypeOf(url))?.let { item.setMimeType(it) }
+        (canvas.mimeType?.takeIf { url == canvas.url } ?: mimeTypeOf(url))?.let { item.setMimeType(it) }
         // From where a still of this clip was taken, if there is one, so the
         // first frame painted is that still and takes over from it unseen.
         // A still's position wins; otherwise start at the clip's loop

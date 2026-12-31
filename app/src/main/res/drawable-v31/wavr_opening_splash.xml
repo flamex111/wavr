@@ -1,0 +1,40 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="288dp" android:height="288dp"
+            android:viewportWidth="288" android:viewportHeight="288">
+            <group android:name="mark" android:pivotX="144" android:pivotY="144">
+                <path android:pathData="M81,133 L129,121 L100,141 L113,165 L137,133 L148,154 L207,103 L146,179 L134,155 L109,185 Z"
+                    android:strokeColor="#A4EBF9FF" android:strokeWidth="0.55">
+                    <aapt:attr name="android:fillColor">
+                        <gradient android:startX="142" android:startY="106" android:endX="148" android:endY="185">
+                            <item android:color="#B3D5FC" android:offset="0"/>
+                            <item android:color="#FBFDFF" android:offset="0.4"/>
+                            <item android:color="#8199B4" android:offset="0.8"/>
+                            <item android:color="#DBEBFF" android:offset="1"/>
+                        </gradient>
+                    </aapt:attr>
+                </path>
+                <clip-path android:pathData="M81,133 L129,121 L100,141 L113,165 L137,133 L148,154 L207,103 L146,179 L134,155 L109,185 Z"/>
+                <group android:name="glint">
+                    <path android:pathData="M33,194 L65,94 H89 L57,194 Z" android:fillColor="#DFFFFFFF"/>
+                    <path android:pathData="M22,194 L54,94 H60 L28,194 Z" android:fillColor="#96C7F5FF"/>
+                </group>
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="mark">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="scaleX" android:valueFrom="0.67" android:valueTo="1" android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+                <objectAnimator android:propertyName="scaleY" android:valueFrom="0.67" android:valueTo="1" android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-9" android:valueTo="0" android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in"/>
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="glint">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="translateX" android:valueFrom="-18" android:valueTo="195" android:valueType="floatType" android:startOffset="140" android:duration="840" android:interpolator="@android:interpolator/linear"/>
+        </aapt:attr>
+    </target>
+</animated-vector>

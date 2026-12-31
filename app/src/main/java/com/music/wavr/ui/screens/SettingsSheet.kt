@@ -130,7 +130,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
-import com.music.wavr.AppIcon
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -504,9 +503,9 @@ fun SettingsScreen(
                         radius = size.minDimension * .92f,
                     ))
                 }
-                halo(.08f, .04f, sky, .40f)
-                halo(1.05f, .48f, iris, .26f)
-                halo(.12f, .94f, sea, .25f)
+                halo(.08f, .04f, sky, .65f)
+                halo(1.05f, .48f, iris, .51f)
+                halo(.12f, .94f, sea, .48f)
             })
     CompositionLocalProvider(LocalAppBackdrop provides settingsLayer, LocalSettingsFrost provides frost) {
     Column(
@@ -1234,13 +1233,21 @@ fun SettingsScreen(
             // opening Dial's settings landed on the shared/Legacy-looking
             // control instead of a Dial page.
             val playerThemeTitle = stringResource(R.string.player_theme)
-            row(playerThemeTitle, "background", "player", "theme", "poster", "dot", "matrix", "nothing", "mesh", "gradient", "legacy", "simple", "minimal", "dial", "blur") {
+            row(playerThemeTitle, "background", "player", "theme", "poster", "mesh", "gradient", "legacy", "simple", "minimal", "dial", "blur") {
                 SettingsRow(
                     icon = SfIcons.Gradient,
                     title = playerThemeTitle,
                     subtitle = playerTheme.description(),
                 )
-                PlayerTheme.entries.forEach { style ->
+                val lite by com.music.wavr.PlayerRecovery.enabled.collectAsStateWithLifecycle()
+                SettingsRow(
+                    title = "Lightweight player",
+                    subtitle = "Use basic playback controls without video, blur or moving artwork.",
+                    trailing = {
+                        IosSwitch(checked = lite, onCheckedChange = { com.music.wavr.PlayerRecovery.set(it) })
+                    },
+                )
+                listOf(PlayerTheme.LEGACY, PlayerTheme.DIAL, PlayerTheme.SIMPLE).forEach { style ->
                     SettingsRow(
                         title = style.localizedLabel(),
                         subtitle = style.description(),
@@ -2011,11 +2018,11 @@ fun SettingsScreen(
                     onClick = { confirmImport = true },
                 )
             }
-            row("Playlist transfer", "playlist", "m3u8", "json", "apple", "spotify", "csv", "import", "export") {
+            row("Playlist transfer", "playlist", "m3u8", "json", "apple", "csv", "import", "export") {
                 SettingsRow(
                     icon = SfIcons.PlaylistPlay,
                     title = "Playlist transfer",
-                    subtitle = "Spotify / Apple Music / M3U8 / JSON / CSV in, M3U8 / JSON out",
+                    subtitle = "Apple Music / M3U8 / JSON / CSV in, M3U8 / JSON out",
                     onClick = { showPlaylistTransfer = true },
                 )
             }
@@ -2221,67 +2228,6 @@ fun SettingsScreen(
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
                 )
             }
-            val appIconTitle = stringResource(R.string.app_icon)
-            row(appIconTitle, "icon", "launcher", "logo") {
-                var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
-                SettingsRow(icon = SfIcons.Apps, title = appIconTitle)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    AppIcon.entries.forEach { option ->
-                        val selected = option == selectedIcon
-                        Column(
-                            modifier = Modifier
-                                .width(84.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    selectedIcon = option
-                                    AppIcon.apply(context, option)
-                                }
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            // Every alias carries the ice-silver W adaptive icon now, so
-                            // previews render that adaptive icon directly; a variant
-                            // foreground, if one returns, is scaled 1.5× to fill the tile.
-                            val preview = option.previewRes
-                            if (preview == null) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        android.widget.ImageView(ctx).apply { setImageResource(option.iconRes) }
-                                    },
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(RoundedCornerShape(22.dp)),
-                                )
-                            } else {
-                                Image(
-                                    painter = painterResource(preview),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .scale(1.5f),
-                                )
-                            }
-                            Text(
-                                text = stringResource(option.labelRes),
-                                textAlign = TextAlign.Center,
-                                maxLines = 2,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(top = 6.dp),
-                            )
-                        }
-                    }
-                }
-            }
         }
 
         if (shows(SettingsCategory.LANGUAGE)) SearchableSettingsGroup(search, header = stringResource(R.string.language)) {
@@ -2310,7 +2256,7 @@ fun SettingsScreen(
             row("About", "wavr", "version") {
                 SettingsRow(
                     icon = SfIcons.Apps,
-                    title = "wavr $version",
+                    title = "WAVR $version",
                     subtitle = "Free, open-source music player",
                 )
             }
@@ -2338,7 +2284,7 @@ fun SettingsScreen(
         if (section == null && searchQuery.isBlank()) {
         Text(
             text = buildAnnotatedString {
-                append("wavr $version  ")
+                append("WAVR $version  ")
                 val linkStyles = TextLinkStyles(
                     style = SpanStyle(
                         color = MaterialTheme.colorScheme.primary,
@@ -2360,11 +2306,6 @@ fun SettingsScreen(
                 withLink(LinkAnnotation.Url("https://flamex111.github.io/wavr/", linkStyles)) {
                     append("Website")
                 }
-                // CI footer patch anchor: the build replaces this whole footer
-                // block (version line through the line below) with the wavr
-                // GitHub/Discord/Website/licences footer, so the text below
-                // never reaches the built app. Do not rename it.
-                append("\n~YouTube Music & Listen Together Backend")
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2995,8 +2936,10 @@ internal fun SettingsPageTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.displayLarge.copy(
+            fontSize = if (text.length > 15) 30.sp else 38.sp,
+            lineHeight = if (text.length > 15) 34.sp else 42.sp,
             fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.5).sp,
+            letterSpacing = (-0.8).sp,
         ),
         color = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 14.dp),
@@ -3036,22 +2979,24 @@ internal fun SettingsGroup(
     val dark = MaterialTheme.colorScheme.background.red < .5f
     val frost = LocalSettingsFrost.current
     val tint = if (dark) Color(0xFF101927) else Color(0xFFF7FAFF)
-    val glass = if (frost) Modifier.liquidGlass(GroupShape, tint.copy(alpha = if (dark) .36f else .26f))
-        else Modifier.background(tint.copy(alpha = .70f), GroupShape)
+    val glass = if (frost) Modifier.liquidGlass(GroupShape, tint.copy(alpha = if (dark) .20f else .10f))
+        else Modifier.background(tint.copy(alpha = if (dark) .24f else .12f), GroupShape)
     val rim = Brush.linearGradient(listOf(
-        Color.White.copy(alpha = if (dark) .37f else .95f),
-        Color.White.copy(alpha = .07f),
-        Color.White.copy(alpha = if (dark) .17f else .52f),
+        Color.White.copy(alpha = if (dark) .69f else .99f),
+        Color.White.copy(alpha = .17f),
+        if (dark) Color(0x4270A7CD) else Color(0x50718CAE),
+        Color.White.copy(alpha = if (dark) .37f else .92f),
     ))
     Column(
         Modifier.fillMaxWidth().padding(horizontal = GROUP_INSET)
             .clip(GroupShape).then(glass)
             .background(Brush.linearGradient(listOf(
-                Color.White.copy(alpha = if (dark) .115f else .49f),
-                tint.copy(alpha = if (dark) .24f else .08f),
-                Color.White.copy(alpha = if (dark) .04f else .22f),
+                Color.White.copy(alpha = if (dark) .20f else .37f),
+                Color.White.copy(alpha = if (dark) .05f else .13f),
+                if (dark) Color(0x10559BD6) else Color(0x117EAFE4),
+                Color.White.copy(alpha = if (dark) .08f else .24f),
             )))
-            .border(.8.dp, rim, GroupShape)
+            .border(1.dp, rim, GroupShape)
             .padding(vertical = 4.dp),
     ) { content() }
     if (footer != null) {

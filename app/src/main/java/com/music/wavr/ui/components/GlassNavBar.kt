@@ -107,7 +107,7 @@ fun GlassNavBar(
     // lambda, which the tab bar sees as a changed argument and recomposes on.
     val pillShape = remember { RoundedCornerShape(percent = 50) }
     val contentColor = glassContentColor()
-    val navPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
+    val navPalette = com.music.wavr.ui.player.rememberDockPalette(rememberRemoteArtworkUrl(song) ?: song?.thumbnailUrl)
     val haptics = rememberHaptics()
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
 
@@ -118,8 +118,8 @@ fun GlassNavBar(
     val glassSurface: @Composable () -> Modifier = { Modifier.liquidGlass(shape = pillShape) }
     val dark = contentColor.luminance() > .5f
     val accent = when {
-        !dark -> Color(0xFF1C4077)
-        song != null && navPalette.accent.luminance() >= .46f -> navPalette.accent
+        !dark -> if (song != null) navPalette.accent else Color(0xFF1C4077)
+        song != null -> navPalette.accent
         else -> Color(0xFFD7EAFF)
     }
     val inline = scrollConnection.isInline && song != null
@@ -128,7 +128,7 @@ fun GlassNavBar(
     val fraction by animateFloatAsState(
         targetValue = if (inline) 1f else 0f,
         animationSpec = if (reduced || !animationsActive) androidx.compose.animation.core.snap()
-            else spring(dampingRatio = .89f, stiffness = 390f),
+            else spring(dampingRatio = .94f, stiffness = 300f),
         label = "dock fold",
     )
     val fold = if (song == null) 0f else fraction.coerceIn(0f, 1f)
@@ -168,7 +168,7 @@ fun GlassNavBar(
             Box(Modifier.align(Alignment.TopStart).fillMaxWidth()
                 .padding(start = 60.dp * fold, top = 2.dp * fold)) {
                 GlassNowPlaying(
-                    song = song, fold = fold, isPlaying = isPlaying, isLoading = isLoading,
+                    song = song, fold = fold, miniPalette = navPalette, isPlaying = isPlaying, isLoading = isLoading,
                     animationsActive = animationsActive, contentColor = contentColor,
                     onPlayPause = onPlayPause, onNext = onNext, onPrevious = onPrevious,
                     onExpand = onExpand, controlsLocked = controlsLocked, onBlockedControl = onBlockedControl,
@@ -213,7 +213,7 @@ private fun WavrGlassOrbButton(
                     isSelected && isDarkGlass -> androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
                             accent.copy(alpha = 0.30f),
-                            navWash.copy(alpha = 0.36f),
+                            navWash.copy(alpha = 0.69f),
                             Color.White.copy(alpha = 0.10f),
                         ),
                     )
@@ -226,13 +226,13 @@ private fun WavrGlassOrbButton(
                     isDarkGlass -> androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
                             Color.White.copy(alpha = 0.16f),
-                            Color(0xFF0A1018).copy(alpha = 0.38f),
+                            navWash.copy(alpha = 0.59f),
                         ),
                     )
                     else -> androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
                             Color.White.copy(alpha = 0.68f),
-                            Color(0xFFD8E3EE).copy(alpha = 0.42f),
+                            navWash.copy(alpha = 0.56f),
                         ),
                     )
                 },
@@ -306,6 +306,7 @@ private fun WavrGlassOrbButton(
 private fun GlassNowPlaying(
     song: Song,
     fold: Float,
+    miniPalette: com.music.wavr.ui.theme.ArtworkPalette,
     isPlaying: Boolean,
     isLoading: Boolean,
     animationsActive: Boolean,
@@ -322,7 +323,6 @@ private fun GlassNowPlaying(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)?,
 ) {
     val haptics = rememberHaptics()
-    val miniPalette = rememberArtworkPalette(rememberRemoteArtworkUrl(song))
     val pressSource = remember { MutableInteractionSource() }
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val nextMotion = rememberPlayerSkipMotion(active = animationsActive, reduceMotion = reduceAnimation)
@@ -386,9 +386,9 @@ private fun GlassNowPlaying(
             .background(
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(
-                        miniPalette.wash.copy(alpha = if (contentColor.luminance() > .5f) .32f else .14f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = .40f),
-                        Color.White.copy(alpha = .14f),
+                        miniPalette.wash.copy(alpha = .78f),
+                        miniPalette.background.copy(alpha = .70f),
+                        miniPalette.elevated.copy(alpha = .68f),
                     ),
                 ),
                 RoundedCornerShape(percent = 50),
@@ -398,7 +398,7 @@ private fun GlassNowPlaying(
                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(
                         Color.White.copy(alpha = 0.45f),
-                        miniPalette.accent.copy(alpha = 0.24f),
+                        miniPalette.accent.copy(alpha = 0.46f),
                         Color.White.copy(alpha = 0.12f),
                     ),
                 ),

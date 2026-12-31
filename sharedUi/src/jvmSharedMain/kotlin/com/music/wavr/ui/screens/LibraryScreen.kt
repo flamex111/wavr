@@ -4,6 +4,7 @@ package com.music.wavr.ui.screens
 import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -135,7 +136,10 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     listOf(
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.primary, .18f),
+                        androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.tertiary, .09f),
                         MaterialTheme.colorScheme.background,
                     ),
                 ),
@@ -259,7 +263,9 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
             .wavrGlass(RoundedCornerShape(24.dp))
             .padding(vertical = 6.dp),
     ) {
-        links.forEach { link ->
+        links.forEachIndexed { index, link ->
+            val tint = listOf(Color(0xFF63B1FF), Color(0xFFAA8EFF), Color(0xFF61DCC8),
+                Color(0xFF64D98B))[index % 4]
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -275,8 +281,8 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = .10f))
-                            .border(.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f), CircleShape),
+                            .background(tint.copy(alpha = .19f))
+                            .border(.8.dp, tint.copy(alpha = .34f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -291,8 +297,8 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = .10f))
-                            .border(.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = .18f), CircleShape),
+                            .background(tint.copy(alpha = .19f))
+                            .border(.8.dp, tint.copy(alpha = .34f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -342,27 +348,7 @@ private fun PlaylistShelf(
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
-    val creationCards: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
-            NewShelfCard(
-                icon = WavrIcons.Plus,
-                label = stringResource(Res.string.new_playlist),
-                subtitle = stringResource(Res.string.saved_to_youtube_music),
-                onClick = onNewPlaylist,
-            )
-            if (onImportSpotifyPlaylist != null) {
-                NewShelfCard(
-                    icon = WavrIcons.Download,
-                    label = stringResource(Res.string.import_spotify),
-                    subtitle = stringResource(Res.string.import_spotify_subtitle),
-                    onClick = onImportSpotifyPlaylist,
-                    logo = Res.drawable.spotify_logo,
-                )
-            }
-        }
-    }
-
-    val hasPlaylists = shelf.items.isNotEmpty()
+    if (shelf.items.isEmpty()) return
 
     LibraryGridShelf(
         shelf = shelf,
@@ -370,8 +356,6 @@ private fun PlaylistShelf(
         onItemLongPress = onItemLongPress,
         onShowAll = onShowAll,
         pinnedPlaylists = pinnedPlaylists,
-        leadingCard = if (!hasPlaylists) creationCards else null,
-        trailingCard = if (hasPlaylists) creationCards else null,
     )
 }
 

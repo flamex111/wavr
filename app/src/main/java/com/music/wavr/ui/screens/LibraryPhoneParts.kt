@@ -67,7 +67,8 @@ fun libraryLinks(): List<LibraryLink> {
         // Opt-in from Settings → Storage: what the song cache is holding.
         // See [com.music.wavr.playback.AudioCache.cachedSongs].
         link(
-            stringResource(R.string.cached_songs),
+            androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("wavr_folder_details", 0)
+                .getString(CACHE_FOLDER_BROWSE_ID, null) ?: stringResource(R.string.cached_songs),
             stringResource(R.string.cached_songs_subtitle),
             CACHE_FOLDER_BROWSE_ID,
         ).takeIf { showCacheFolder },

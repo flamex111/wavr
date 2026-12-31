@@ -1666,8 +1666,8 @@ object AudioCache {
      * [cancel]. Starts after [PREFETCH_DELAY_MS] so the playing track's
      * opening keeps the bandwidth.
      */
-    fun prefetchLookahead(upcoming: List<Upcoming>) {
-        val ahead = upcoming.drop(1).take(QUEUE_LOOKAHEAD)
+    fun prefetchLookahead(upcoming: List<Upcoming>, canWarm: suspend () -> Boolean) {
+        val ahead = upcoming.drop(1).take(if (com.music.wavr.data.settings.AppSettings.meteredConnection.value == false) minOf(QUEUE_LOOKAHEAD, 1) else 0)
             .filter { SourceRegistry.parseTrackKey(it.mediaId) == null }
         val ids = ahead.map { it.mediaId }
         if (ids == pendingLookahead) return
@@ -1678,6 +1678,9 @@ object AudioCache {
         lookaheadJob = scope.launch {
             delay(PREFETCH_DELAY_MS)
             for (track in ahead) {
+                // The immediate next track has its own transition window. Distant
+                // items can wait indefinitely on a constrained connection.
+                while (!canWarm()) delay(2_000L)
                 warmLookaheadTrack(track.mediaId, track.target, substitutable)
                 delay(QUEUE_RESOLVE_STAGGER_MS)
             }

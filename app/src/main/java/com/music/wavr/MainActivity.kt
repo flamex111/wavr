@@ -474,6 +474,7 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawableResource(R.drawable.wavr_launch_window)
         enableEdgeToEdge()
         // Volume keys control music, not the ringtone, whenever this
         // activity is in front; in the background the media session
@@ -566,7 +567,9 @@ class MainActivity : AppCompatActivity() {
                 // longer exists and a page squeezed to a sliver to pay for it.
                 // A measured constraint cannot be stale — it is the very width
                 // the split is about to be laid out in.
-                BoxWithConstraints(Modifier.fillMaxSize().wavrPageBackground()) {
+                BoxWithConstraints(Modifier.fillMaxSize().wavrPageBackground(
+                    wash = if (darkTheme) null else Color(0xFF9DBFF4)
+                )) {
                     WavrApp(
                         darkTheme = darkTheme,
                         windowWidth = maxWidth,
@@ -740,7 +743,9 @@ private fun WavrApp(
     // player and no artwork flying between the two. Everything below that
     // takes part in the docking asks for [activeDock] / this, never for the
     // dock or the motion directly.
-    val reducePlayerMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val motionOff by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val recovery by PlayerRecovery.enabled.collectAsStateWithLifecycle()
+    val reducePlayerMotion = motionOff || recovery
     val activeDock = playerDock.takeIf { !reducePlayerMotion }
     playerSheetMotion.flingVelocity = with(LocalDensity.current) { PLAYER_PULL_FLING_VELOCITY.toPx() }
     // How the app takes the player down, whatever for: a back press, or a page
@@ -905,7 +910,7 @@ private fun WavrApp(
     var browseMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     /** Rename asked for from the menu, which hands it on to a sheet holding only the form. */
     var browseRenameInSheet by remember { mutableStateOf(false) }
-    var pendingCoverBrowseId by remember { mutableStateOf<String?>(null) }
+    var pendingCoverBrowseId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val coverScope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("wavr_custom_covers", android.content.Context.MODE_PRIVATE)
@@ -925,13 +930,15 @@ private fun WavrApp(
                 runCatching {
                     val dir = java.io.File(context.filesDir, "custom_covers").apply { mkdirs() }
                     val safeName = browseId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-                    val dest = java.io.File(dir, "$safeName.jpg")
+                    val dest = java.io.File.createTempFile("cover-${safeName.take(48)}-", ".jpg", dir)
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         dest.outputStream().use { output -> input.copyTo(output) }
                     }
                     if (dest.exists() && dest.length() > 0L) {
                         val prefs = context.getSharedPreferences("wavr_custom_covers", android.content.Context.MODE_PRIVATE)
+                        val old = prefs.getString(browseId, null)
                         prefs.edit().putString(browseId, dest.absolutePath).apply()
+                        old?.let { java.io.File(it).takeIf { file -> file.parentFile == dir }?.delete() }
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
                             com.music.wavr.ui.components.CustomCovers.set(browseId, dest.absolutePath)
                         }
@@ -1041,8 +1048,8 @@ private fun WavrApp(
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
     val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
         val loaded = homeState as? UiState.Success
-        if (loaded != null && (hideHomeVideos || hideRecents)) {
-            var shelves = loaded.data
+        if (loaded != null) {
+            var shelves = spotifyHomeRows(loaded.data)
             if (hideRecents) shelves = shelves.filterNot {
                 it.title == YtMusicRepository.RECENT_TITLE || it.title.equals("Recently played", true)
             }
@@ -1050,6 +1057,23 @@ private fun WavrApp(
             UiState.Success(shelves)
         } else {
             homeState
+        }
+    }
+    val upcomingCovers = remember(visibleHomeState) {
+        (visibleHomeState as? UiState.Success)?.data.orEmpty().asSequence()
+            .filter { row -> row.items.any { it.browseId != null } }
+            .take(6).flatMap { it.items.take(3).asSequence() }
+            .mapNotNull { it.thumbnailUrl }.filter { it.startsWith("https://") }
+            .distinct().take(12).toList()
+    }
+    LaunchedEffect(upcomingCovers, selectedTab, onboardingComplete) {
+        if (selectedTab != TAB_HOME || !onboardingComplete || upcomingCovers.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(240)
+        val loader = coil3.SingletonImageLoader.get(context)
+        for (batch in upcomingCovers.chunked(3)) kotlinx.coroutines.coroutineScope {
+            for (url in batch) launch {
+                loader.execute(coil3.request.ImageRequest.Builder(context).data(url).size(480).build())
+            }
         }
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
@@ -1476,6 +1500,10 @@ private fun WavrApp(
     val libraryPull = rememberPullToRefreshState()
     val mixesPull = rememberPullToRefreshState()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
+    val homeBusy = MainViewModel.Feed.HOME in refreshing
+    LaunchedEffect(homeBusy) {
+        if (!homeBusy && homePull.distanceFraction > 0f) homePull.animateToHidden()
+    }
     val currentFeed = when {
         route != null || detail != null -> null
         selectedTab == TAB_HOME -> MainViewModel.Feed.HOME
@@ -1759,8 +1787,14 @@ private fun WavrApp(
                     song.videoId,
                 )
             }
-            val video = warmedTwin
-                ?: runCatching { YtMusicRepository.resolveVideo(song, forceRetry = true) }.getOrNull()
+            var finishedLookup = false
+            val video = warmedTwin ?: kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                try {
+                    YtMusicRepository.resolveVideo(song, forceRetry = true).also { finishedLookup = true }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) { null }
+            }
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
@@ -1796,8 +1830,7 @@ private fun WavrApp(
                 // A transient resolve failure (searchFailed) is not proof
                 // of no video: the menu must stay live so the next tap (or
                 // the warm's retry) can succeed once the extractor does.
-                val transient = video == null &&
-                    YtMusicRepository.videoResolveWasTransient(song.videoId)
+                val transient = video == null && (!finishedLookup || YtMusicRepository.videoResolveWasTransient(song.videoId))
                 val reason = when {
                     transient -> "resolve failed transiently (searchFailed); not settled as missing"
                     video == null -> "resolve returned nothing"
@@ -1807,7 +1840,7 @@ private fun WavrApp(
                 if (!noPicture && !transient && song.videoId !in missingVersions) {
                     missingVersions += song.videoId
                 }
-                if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_video_version))
+                if (stillCurrent) showQueueNotice(if (transient) "Video could not load. Try again later." else versionContext.getString(R.string.no_video_version))
                 if (stillCurrent && resumeAfterResolution) c.play()
                 return
             }
@@ -1992,63 +2025,39 @@ private fun WavrApp(
         }
     }
 
-    // Convert to video, warmed: a second into an audio track, resolve its
-    // video version and picture stream in the background, so the menu tap
-    // swaps from cache instead of paying search + stream resolution while
-    // the listener waits. Best effort only — a miss is remembered by
-    // resolveVideo itself, and the tap then answers at once. The tap joins
-    // this lookup if it is still running rather than starting its own.
-    //
-    // With the player open — the convert tap lives in its menu, so intent
-    // is likely — the alignment measurement is warmed too. That one fetches
-    // both cuts' openings, real data, so it is not spent on every track
-    // that merely plays past the mini player.
-    LaunchedEffect(player.song?.videoId, showNowPlaying) {
+    // Resolve the visible cover independently of the video conversion shortcut.
+    // The repository coalesces this with the expanded player's request.
+    val motionArtEnabled by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
+    LaunchedEffect(player.song?.videoId, player.song?.albumName, motionArtEnabled) {
         val song = player.song ?: return@LaunchedEffect
-        if (song.isVideo || song.localUri != null || song.videoId.isBlank()) {
-            return@LaunchedEffect
+        if (!motionArtEnabled || song.isVideo || song.localUri != null) return@LaunchedEffect
+        delay(450L)
+        try {
+            com.music.wavr.data.canvas.CanvasRepository.canvasFor(song)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            TrackLog.w("Canvas", "Cover lookup failed: ${e.javaClass.simpleName}", song.videoId)
         }
-        delay(350)
-        // A lossless audition owns the bandwidth; the twin warm waits.
-        var warmWaitedMs = 0L
-        while (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive() &&
-            warmWaitedMs < 45_000L
-        ) {
-            delay(500L)
-            warmWaitedMs += 500L
-        }
-        // Not runCatching: the effect is cancelled whenever the player
-        // opens/closes or the track changes, and swallowing that
-        // cancellation (ForgottenCoroutineScopeException in the log)
-        // reported a healthy warm as a failure. The resolve itself runs
-        // in the repository's own scope and still caches its answer.
-        // A transient failure (searchFailed) is retried a few times over
-        // the next seconds — the extractor/PO-token state that caused it
-        // is usually gone by then — instead of leaving the track settled
-        // as no-video until the player is reopened. A definitive miss
-        // stops at once. Cancellation (track change) still propagates.
-        var video: Song? = null
-        for (warmAttempt in 1..3) {
-            video = try {
-                YtMusicRepository.resolveVideo(song)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                TrackLog.w("Player", "video switch: resolveVideo threw " + e.javaClass.simpleName + " / " + (e.message ?: "no message") + " @ " + e.stackTrace.take(3).joinToString(" < ") { it.toString() }, song.videoId)
-                null
-            }
-            if (video != null) break
-            if (!YtMusicRepository.videoResolveWasTransient(song.videoId)) break
-            if (warmAttempt < 3) {
-                TrackLog.w(
-                    "Player",
-                    "warm: video resolve transient for '${song.title}'; retry ${warmAttempt + 1}/3",
-                    song.videoId,
-                )
-                delay(3_000L * warmAttempt)
-            }
-        }
-        val twin = video ?: return@LaunchedEffect
+    }
+
+    // Conversion is optional. Do not search for a music video nine times
+    // while the main player is still waiting for its first audio buffer.
+    LaunchedEffect(player.song?.videoId, showNowPlaying, player.isPlaying) {
+        val song = player.song ?: return@LaunchedEffect
+        if (!showNowPlaying || !player.isPlaying || song.isVideo || song.localUri != null ||
+            song.videoId.isBlank() || AppSettings.meteredConnection.value != false) return@LaunchedEffect
+        delay(8_000L)
+        if (com.music.wavr.playback.QualityUpgrade.auditionPriorityActive()) return@LaunchedEffect
+        val live = controller ?: return@LaunchedEffect
+        if (live.bufferedPosition - live.currentPosition < 15_000L) return@LaunchedEffect
+        val twin = try {
+            YtMusicRepository.resolveVideo(song)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        } ?: return@LaunchedEffect
         if (twin.videoId == song.videoId &&
             YtMusicRepository.cachedSelfVideo(song.videoId)?.videoId == twin.videoId
         ) {
@@ -3650,11 +3659,10 @@ private fun WavrApp(
                     }
                     PlaybackSourceType.EXPLORE -> selectedTab = TAB_HOME
                     PlaybackSourceType.SHARED_LINK -> {
-                        val id = sourceId ?: return@openSource
                         context.startActivity(
                             Intent(
                                 Intent.ACTION_VIEW,
-                                Uri.parse("https://music.youtube.com/watch?v=$id"),
+                                Uri.parse(displayedSong.spotifyShareUrl()),
                             ),
                         )
                     }
@@ -3866,13 +3874,7 @@ private fun WavrApp(
                                     gridState = libraryShowAllGridState,
                                     onItemClick = onLibraryItemClick,
                                     onItemLongPress = onBrowseLongPress,
-                                    // Only the Playlists shelf can grow one — see
-                                    // [PlaylistShelf].
-                                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
-                                        { creatingPlaylist = true }
-                                    } else {
-                                        null
-                                    },
+                                    onNewPlaylist = null,
                                     contentPadding = listPadding,
                                 )
                             }
@@ -4145,7 +4147,7 @@ private fun WavrApp(
                                     onRemoveFromCache = if (isCache) removeFromCache else null,
                                     tabs = if (isDevice) LocalFolderTab.DEVICE else LocalFolderTab.BASIC,
                                     playlists = if (isDevice) offlinePlaylistGroups else emptyList(),
-                                    onCreatePlaylist = if (isDevice) ({ creatingOfflinePlaylist = true }) else null,
+                                    onCreatePlaylist = null,
                                 )
                             } else {
                                 null
@@ -4258,6 +4260,35 @@ private fun WavrApp(
                             val reordering = reorderTarget?.takeIf { it.browseId == page.browseId }
                             DetailScreen(
                                 page = page,
+                                artistCursor = viewModel.artistCursor(page.browseId),
+                                onMoreArtist = { songs -> viewModel.loadArtistBatch(page.browseId, songs) },
+                                albumSiblings = remember(page.browseId, detailStack.map { it.sections },
+                                    visibleHomeState, libraryState) {
+                                    if (page.type != BrowseType.ALBUM) emptyList() else {
+                                        val rows = detailStack.asReversed().flatMap { it.sections } +
+                                            (visibleHomeState as? UiState.Success)?.data.orEmpty() +
+                                            (libraryState as? UiState.Success)?.data?.shelves.orEmpty()
+                                        rows.firstOrNull { shelf -> shelf.items.any { it.browseId == page.browseId } }
+                                            ?.items.orEmpty().filter { entry ->
+                                                val id = entry.browseId.orEmpty()
+                                                id.startsWith(com.music.wavr.data.spotify.SPOTIFY_ALBUM_PREFIX) ||
+                                                    MainViewModel.browseTypeOf(id) == BrowseType.ALBUM
+                                            }.distinctBy { it.browseId }
+                                    }
+                                },
+                                onAlbumSwipe = { viewModel.swipeAlbum(page.browseId, it) },
+                                onChooseCachePhoto = {
+                                    pendingCoverBrowseId = CACHE_FOLDER_BROWSE_ID
+                                    coverPickerLauncher.launch(androidx.activity.result.PickVisualMediaRequest(
+                                        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                },
+                                onResetCachePhoto = {
+                                    val id = CACHE_FOLDER_BROWSE_ID
+                                    val prefs = context.getSharedPreferences("wavr_custom_covers", 0)
+                                    prefs.getString(id, null)?.let { java.io.File(it).delete() }
+                                    prefs.edit().remove(id).apply()
+                                    com.music.wavr.ui.components.CustomCovers.set(id, null)
+                                },
                                 retryPage = if (viewModel.canRetrySpotifyPage(page.browseId)) {
                                     { viewModel.retrySpotifyPage(page.browseId) }
                                 } else null,
@@ -4382,6 +4413,12 @@ private fun WavrApp(
                                     val offline = OfflinePlaylists.get(page.browseId)
                                         ?.takeUnless { it.isLiked }
                                     when {
+                                        page.browseId == CACHE_FOLDER_BROWSE_ID -> ({ name: String ->
+                                            val clean = name.trim().take(90)
+                                            context.getSharedPreferences("wavr_folder_details", 0)
+                                                .edit().putString(CACHE_FOLDER_BROWSE_ID, clean).apply()
+                                            viewModel.retitleDetail(CACHE_FOLDER_BROWSE_ID, clean)
+                                        })
                                         owned != null -> ({ name: String ->
                                             viewModel.renamePlaylist(owned, name)
                                         })
@@ -4501,7 +4538,11 @@ private fun WavrApp(
                                 // Nothing on Home is seen while the greeting covers it.
                                 artworkMotion = artworkMotion,
                                 replayYear = replayYearBadge,
-                                library = (libraryState as? UiState.Success)?.data,
+                                library = remember(libraryState) {
+                                    (libraryState as? UiState.Success)?.data?.let { library ->
+                                        library.copy(shelves = spotifyHomeRows(library.shelves))
+                                    }
+                                },
                                 onSantaCapTap = {
                                     viewModel.topicSongs("Christmas hits") { songs ->
                                         if (songs.isNotEmpty()) {
@@ -4753,8 +4794,8 @@ private fun WavrApp(
                                 // album or a Liked Music card gets. Holding an artist still
                                 // does nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
-                                onNewPlaylist = { creatingPlaylist = true },
-                                onImportSpotifyPlaylist = { showSpotifyImportDialog = true },
+                                onNewPlaylist = {},
+                                onImportSpotifyPlaylist = null,
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                 replay = {
                                     LibraryReplayEntry(
@@ -4936,7 +4977,11 @@ private fun WavrApp(
                             val keyboard = LocalSoftwareKeyboardController.current
                             LaunchedEffect(searchFocusRequested) {
                                 if (searchFocusRequested) {
-                                    searchFieldFocus.requestFocus()
+                                    // Wait for the top-bar field to attach, including after a tab change.
+                                    for (frame in 1..5) {
+                                        androidx.compose.runtime.withFrameNanos { }
+                                        if (runCatching { searchFieldFocus.requestFocus() }.getOrDefault(false)) break
+                                    }
                                     keyboard?.show()
                                     searchFocusRequested = false
                                 }
@@ -5178,22 +5223,26 @@ private fun WavrApp(
                                     }
                                 }
                             }
-                            // Left of the account photo, on an artist page: iOS's
-                            // share glyph, sending the artist's channel link — the
-                            // one YouTube Music itself shares for an artist.
                             if (detail != null && !isLocalDetail && detail.type == BrowseType.ARTIST &&
-                                detailActiveShelf == null && detail.browseId.startsWith("UC")
+                                detailActiveShelf == null && detail.browseId.isNotBlank()
                             ) {
                                 IconButton(
                                     onClick = {
-                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(
-                                                Intent.EXTRA_TEXT,
-                                                "https://music.youtube.com/channel/${detail.browseId}",
-                                            )
+                                        scope.launch {
+                                            val resolved = if (detail.browseId.startsWith(SPOTIFY_ARTIST_PREFIX)) detail.browseId
+                                                else kotlinx.coroutines.withTimeoutOrNull(1400L) {
+                                                    runCatching {
+                                                        com.music.wavr.data.spotify.SpotifyCatalog.search(detail.title, limit = 10).artists
+                                                            .singleOrNull { it.name.equals(detail.title, ignoreCase = true) }
+                                                            ?.let { SPOTIFY_ARTIST_PREFIX + it.id }
+                                                    }.getOrNull()
+                                                } ?: detail.browseId
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, spotifyBrowseLink(resolved, detail.title))
+                                            }
+                                            context.startActivity(Intent.createChooser(sendIntent, detail.title))
                                         }
-                                        context.startActivity(Intent.createChooser(sendIntent, detail.title))
                                     },
                                 ) {
                                     Icon(
@@ -5955,7 +6004,20 @@ private fun WavrApp(
             )
         }
         // ---- Now Playing ----
-        if (playerRaised) {
+        if (playerRaised && recovery) {
+            RecoveryPlayer(
+                song = playerSong, playing = player.isPlaying,
+                previous = { controller?.seekToPrevious() },
+                play = { togglePlayPause() },
+                next = { controller?.seekToNextMediaItem() },
+                canSkip = player.hasNext,
+                close = { showNowPlaying = false },
+            )
+        } else if (playerRaised) {
+            DisposableEffect(Unit) {
+                PlayerRecovery.open = true
+                onDispose { PlayerRecovery.open = false }
+            }
             // What rememberModalBottomSheetState builds, but able to start open,
             // and with every hide routed through [playerSheetMotion] — a drag
             // released low, a back press, a tap on the scrim. Refused here and
@@ -6557,21 +6619,11 @@ private fun WavrApp(
                             },
                     )
                 }.takeIf { downloadable },
-                // The same link a share off YouTube Music's own overflow
-                // gives — built from the browse id rather than fetched,
-                // since nothing about it depends on the tracks or the
-                // account. Left off an artist card (Share there is a
-                // channel link, not a release, and nobody asked for it)
-                // and off anything with no real browse id behind it.
                 onShare = target.browseId
-                    ?.takeIf { remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
+                    ?.takeIf { remote && target.type != BrowseType.OTHER }
                     ?.let { id ->
                         {
-                            val url = if (target.type == BrowseType.PLAYLIST) {
-                                "https://music.youtube.com/playlist?list=${id.removePrefix("VL")}"
-                            } else {
-                                "https://music.youtube.com/browse/$id"
-                            }
+                            val url = spotifyBrowseLink(id, target.title)
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, url)
@@ -7997,3 +8049,18 @@ private const val BARS_MAX_HEIGHT_FRACTION = 0.34f
 
 /** Above this share the bars are logging, because something measured wrong. */
 private const val BARS_SUSPICIOUS_FRACTION = 0.22f
+
+
+private fun spotifyBrowseLink(id: String, title: String): String {
+    val match = Regex("spotify:(artist|album|playlist|track):([A-Za-z0-9]{22})").matchEntire(id)
+    return if (match == null) "https://open.spotify.com/search/" + Uri.encode(title.trim())
+    else "https://open.spotify.com/" + match.groupValues[1] + "/" + match.groupValues[2]
+}
+
+private fun spotifyHomeRows(rows: List<HomeShelf>): List<HomeShelf> = rows.mapNotNull { shelf ->
+    if (shelf.subtitle.equals("YouTube Music", true) || shelf.title.equals("New music videos", true)) return@mapNotNull null
+    val kept = shelf.items.filterNot {
+        it.title.trim().trimEnd('!').equals("Happy Hits", true) && it.browseId?.startsWith("spotify:playlist:") == true
+    }
+    if (kept.isEmpty()) null else shelf.copy(items = kept)
+}
