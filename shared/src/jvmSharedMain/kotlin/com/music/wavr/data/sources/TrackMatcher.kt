@@ -269,9 +269,16 @@ object TrackMatcher {
      *  through [officialLyricsVideoScore] (artist/label credit), else
      *  nothing plays as video. */
     fun isLyricsWorded(candidate: Song): Boolean {
-        val words = normalize(candidate.title).split(WORD_SPLIT)
+        val raw = normalize(candidate.title)
+        if (raw.contains("lyric video") || raw.contains("lyrics video") ||
+            raw.contains("color coded") || raw.contains("sub esp") ||
+            raw.contains("official audio") || raw.contains("audio only")
+        ) return true
+        val words = raw.split(WORD_SPLIT)
             .map { it.replace(NON_ALNUM, "") }.toSet()
-        return "lyric" in words || "lyrics" in words || "lyrical" in words
+        return "lyric" in words || "lyrics" in words || "lyrical" in words ||
+            "visualizer" in words || "visualiser" in words ||
+            "karaoke" in words || "subtitles" in words || "subtitle" in words
     }
 
     /**
@@ -618,7 +625,7 @@ object TrackMatcher {
     }
 
     /** [sharesArtist] plus channel spellings: "TheWeekndVEVO", "X - Topic", "XOfficial". */
-    private fun sharesArtistStrict(wanted: String, got: String): Boolean {
+    internal fun sharesArtistStrict(wanted: String, got: String): Boolean {
         if (got.isBlank()) return false
         if (sharesArtist(wanted, got)) return true
         val squash = { s: String ->
@@ -1248,10 +1255,25 @@ object TrackMatcher {
      * same master, and title/artist/runtime still have to do their usual work.
      */
     private fun albumScore(wanted: String?, got: String?): Int {
-        val want = albumKey(wanted) ?: return 0
+        val want = albumKey(wanted)
         val have = albumKey(got) ?: return 0
-        return if (want == have) ALBUM_EXACT else 0
+        if (want != null && want == have) return ALBUM_EXACT
+        val gotNorm = normalize(got.orEmpty())
+        val wantNorm = normalize(wanted.orEmpty())
+        val isGenericCompilation = COMPILATION_ALBUM_MARKERS.any { marker ->
+            gotNorm.contains(marker) && !wantNorm.contains(marker)
+        }
+        return if (isGenericCompilation) COMPILATION_ALBUM_PENALTY else 0
     }
+
+    private val COMPILATION_ALBUM_MARKERS = listOf(
+        "neon night", "night drive", "night pop", "de fiesta", "party mix",
+        "workout", "gym hits", "chill vibes", "summer hits", "winter hits",
+        "greatest hits", "best of", "top 40", "hip hop hits", "pop hits",
+        "road trip", "mood booster", "essential", "anthology", "soundtrack mix",
+        "tik tok", "tiktok", "viral hits", "throwback", "acoustic covers",
+    )
+    private const val COMPILATION_ALBUM_PENALTY = -28
 
     /**
      * Clean and uncensored editions can be otherwise metadata-identical. When

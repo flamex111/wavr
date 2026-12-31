@@ -3591,13 +3591,19 @@ private fun List<Song>.playtime(): String? {
 private fun SpotifyRetry(id: String, reason: String, retry: () -> Unit) {
     var wait by remember(id, reason) { mutableStateOf(SpotifyLibrary.rateLimitRemainingMs()) }
     LaunchedEffect(id, reason) {
+        val hadWait = wait > 0L
         while (wait > 0L) {
-            kotlinx.coroutines.delay(wait + 40L)
+            kotlinx.coroutines.delay(1_000L)
             wait = SpotifyLibrary.rateLimitRemainingMs()
         }
+        if (hadWait) retry()
     }
-    if (wait > 0L) MessageState(reason)
-    else MessageState(reason, actionLabel = stringResource(R.string.retry), onAction = retry)
+    if (wait > 0L) {
+        val secs = ((wait + 999L) / 1000L).coerceAtLeast(1L)
+        MessageState("Spotify is catching up — retrying in ${secs}s")
+    } else {
+        MessageState(reason, actionLabel = stringResource(R.string.retry), onAction = retry)
+    }
 }
 
 private fun isLikedCollection(id: String, image: String?) =

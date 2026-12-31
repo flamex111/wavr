@@ -86,6 +86,7 @@ internal fun DialPlayer(
     onOpenLyrics: () -> Unit,
     onOpenQueue: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onOpenLyricsProviders: (() -> Unit)? = null,
     panel: (@Composable () -> Unit)?,
     actions: @Composable () -> Unit,
     scrubber: @Composable () -> Unit,
@@ -99,9 +100,39 @@ internal fun DialPlayer(
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(18.dp))
-        Text("Now Playing", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                "Now Playing",
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            if (panel != null && onOpenLyricsProviders != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(0.9.dp, DialHairline, CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenLyricsProviders,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        "Source",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
         if (panel != null) Box(
             Modifier.fillMaxSize().clip(RoundedCornerShape(28.dp)).background(DialCard)
@@ -160,7 +191,7 @@ internal fun DialPlayer(
             }
             Box(
                 Modifier.weight(1f, fill = false).size(202.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
-                    .border(1.dp, DialHairline, CircleShape),
+                    .border(1.1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f))), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -173,7 +204,7 @@ internal fun DialPlayer(
                             indication = null, enabled = signedIn, onClick = onToggleLike,
                         ),
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DialTransport(Icons.Rounded.SkipPrevious, "Previous", previousEnabled, onPrevious)
@@ -197,12 +228,7 @@ internal fun DialPlayer(
                         }
                         DialTransport(Icons.Rounded.SkipNext, "Next", nextEnabled, onNext)
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Icon(WavrIcons.Lyrics, contentDescription = "Lyrics", tint = DialMuted,
-                        modifier = Modifier.size(24.dp).clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null, onClick = onOpenLyrics,
-                        ))
+                    Spacer(Modifier.height(16.dp))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {

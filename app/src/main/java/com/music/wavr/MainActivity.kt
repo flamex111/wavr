@@ -1004,8 +1004,8 @@ private fun WavrApp(
     LaunchedEffect(showNowPlaying) {
         if (showNowPlaying) openingDone = true
     }
-    val onboardingShown = remember { MutableTransitionState(false) }
-    onboardingShown.targetState = !onboardingComplete && openingDone
+    val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
+    onboardingShown.targetState = !onboardingComplete
     val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
 
     // ---- Navigation ----

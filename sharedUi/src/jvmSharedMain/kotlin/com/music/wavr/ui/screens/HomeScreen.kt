@@ -217,28 +217,50 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to ambientPalette.wash.copy(alpha = if (light) 0.42f else 0.90f),
-                        0.32f to ambientPalette.background.copy(alpha = if (light) 0.48f else 0.92f),
-                        0.82f to androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, ambientPalette.background, .54f),
-                        1f to MaterialTheme.colorScheme.background,
-                    ),
-                ),
+                if (light) {
+                    val mist = Color(0xFFF2F6FC)
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to androidx.compose.ui.graphics.lerp(mist, ambientPalette.accent, 0.24f),
+                            0.36f to androidx.compose.ui.graphics.lerp(mist, ambientPalette.wash, 0.14f),
+                            0.78f to androidx.compose.ui.graphics.lerp(mist, ambientPalette.accent, 0.08f),
+                            1f to MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to ambientPalette.wash.copy(alpha = 0.90f),
+                            0.32f to ambientPalette.background.copy(alpha = 0.92f),
+                            0.82f to androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, ambientPalette.background, .54f),
+                            1f to MaterialTheme.colorScheme.background,
+                        ),
+                    )
+                },
             ),
     ) {
-        // Subtle dual ambient glow orbs so frosted glass cards visibly refract tone.
+        // Subtle dual ambient glow orbs so frosted glass cards visibly refract album colour.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            ambientPalette.accent.copy(alpha = if (light) .12f else .22f),
+                            ambientPalette.accent.copy(alpha = if (light) .26f else .24f),
                             Color.Transparent,
                         ),
                         center = Offset(220f, 180f),
-                        radius = 780f,
+                        radius = 860f,
+                    ),
+                )
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            ambientPalette.accent.copy(alpha = if (light) .16f else .14f),
+                            Color.Transparent,
+                        ),
+                        center = Offset(920f, 1180f),
+                        radius = 880f,
                     ),
                 ),
         )
@@ -516,7 +538,7 @@ fun CompactTrackRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isCurrent) WavrIceBright else MaterialTheme.colorScheme.onBackground,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

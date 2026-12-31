@@ -20,7 +20,7 @@ import androidx.compose.ui.input.pointer.pointerInput
  * merely ignored, it was taken by the list and became a browse. Every shortfall
  * here is a tap somebody meant and did not get.
  */
-private const val TAP_SLOP_FACTOR = 2.5f
+private const val TAP_SLOP_FACTOR = 3.2f
 
 /**
  * Intercept a lower-half tap before a lyric row can seek; leave real drags to
@@ -55,7 +55,7 @@ internal fun Modifier.revealLyricsControlsOnTap(
         val tapSlop = viewConfiguration.touchSlop * TAP_SLOP_FACTOR
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (down.position.y < size.height / 2f) return@awaitEachGesture
+            if (down.position.y < size.height * 0.35f) return@awaitEachGesture
             if (down.type == PointerType.Mouse) {
                 var claimed = down.isConsumed
                 do {

@@ -133,19 +133,31 @@ fun GlassNavBar(
     )
     val fold = if (song == null) 0f else fraction.coerceIn(0f, 1f)
     val active = selectedIndex.coerceIn(0, tabs.lastIndex.coerceAtLeast(0))
-    BoxWithConstraints(
-        modifier = modifier.windowInsetsPadding(floatingBarInsets)
-            .padding(horizontal = NAV_BAR_GUTTER).padding(bottom = 10.dp)
-            .fillMaxWidth().height(54.dp + if (song == null) 0.dp else 60.dp * (1f - fold)),
+    val scrimBase = MaterialTheme.colorScheme.background
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0f to Color.Transparent,
+                    0.42f to scrimBase.copy(alpha = if (dark) 0.44f else 0.60f),
+                    1f to scrimBase.copy(alpha = if (dark) 0.72f else 0.82f),
+                ),
+            ),
     ) {
-        val step = ((maxWidth - 50.dp) / tabs.lastIndex.coerceAtLeast(1)).coerceIn(50.dp, 64.dp)
-        val start = (maxWidth - 50.dp - step * tabs.lastIndex) / 2
+    BoxWithConstraints(
+        modifier = Modifier.windowInsetsPadding(floatingBarInsets)
+            .padding(horizontal = NAV_BAR_GUTTER).padding(top = 6.dp, bottom = 10.dp)
+            .fillMaxWidth().height(52.dp + if (song == null) 0.dp else 58.dp * (1f - fold)),
+    ) {
+        val step = ((maxWidth - 52.dp) / tabs.lastIndex.coerceAtLeast(1)).coerceIn(52.dp, 68.dp)
+        val start = (maxWidth - 52.dp - step * tabs.lastIndex) / 2
         tabs.forEachIndexed { index, tab ->
             val selected = index == active
             val visibility = if (selected) 1f else (1f - fold * 1.75f).coerceIn(0f, 1f)
             if (visibility > 0f) {
                 val x = (start + step * index) * (1f - fold)
-                Box(Modifier.align(Alignment.BottomStart).offset(x = x, y = (-2).dp)
+                Box(Modifier.align(Alignment.BottomStart).offset(x = x)
                     .zIndex(if (selected) 1f else 0f)
                     .graphicsLayer {
                         alpha = visibility
@@ -154,7 +166,7 @@ fun GlassNavBar(
                     }) {
                     WavrGlassOrbButton(
                         tab = tab, isSelected = selected, accent = accent, contentColor = contentColor,
-                        isDarkGlass = dark, navWash = navPalette.wash, orbShape = orbShape, size = 50.dp,
+                        isDarkGlass = dark, navWash = navPalette.wash, orbShape = orbShape, size = 52.dp,
                         onClick = {
                             scrollConnection.expand()
                             if (selected) onActiveTabTap() else haptics.play(Haptic.Select)
@@ -166,18 +178,19 @@ fun GlassNavBar(
         }
         if (song != null) {
             Box(Modifier.align(Alignment.TopStart).fillMaxWidth()
-                .padding(start = 60.dp * fold, top = 2.dp * fold)) {
+                .padding(start = 62.dp * fold)) {
                 GlassNowPlaying(
                     song = song, fold = fold, miniPalette = navPalette, isPlaying = isPlaying, isLoading = isLoading,
                     animationsActive = animationsActive, contentColor = contentColor,
                     onPlayPause = onPlayPause, onNext = onNext, onPrevious = onPrevious,
                     onExpand = onExpand, controlsLocked = controlsLocked, onBlockedControl = onBlockedControl,
                     dock = dock, pull = pull,
-                    modifier = Modifier.fillMaxWidth().height(50.dp).then(glassSurface()),
+                    modifier = Modifier.fillMaxWidth().height(52.dp).then(glassSurface()),
                     autoMixArtwork = autoMixArtwork,
                 )
             }
         }
+    }
     }
 }
 
@@ -231,33 +244,33 @@ private fun WavrGlassOrbButton(
                     )
                     else -> androidx.compose.ui.graphics.Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.68f),
-                            navWash.copy(alpha = 0.56f),
+                            Color.White.copy(alpha = 0.86f),
+                            Color(0xFFD6E3F2).copy(alpha = 0.68f),
                         ),
                     )
                 },
                 shape = orbShape,
             )
             .border(
-                width = if (isSelected) 1.2.dp else 0.85.dp,
+                width = if (isSelected) 1.25.dp else 0.95.dp,
                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
                     when {
                         isSelected && isDarkGlass -> listOf(
-                            Color.White.copy(alpha = 0.82f),
-                            accent.copy(alpha = 0.75f),
-                            Color.White.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.86f),
+                            accent.copy(alpha = 0.72f),
+                            Color.White.copy(alpha = 0.22f),
                         )
                         isSelected -> listOf(
                             Color.White,
-                            accent.copy(alpha = 0.55f),
+                            accent.copy(alpha = 0.56f),
                         )
                         isDarkGlass -> listOf(
-                            Color.White.copy(alpha = 0.42f),
-                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.46f),
+                            Color.White.copy(alpha = 0.12f),
                         )
                         else -> listOf(
-                            Color.White.copy(alpha = 0.92f),
-                            Color.Black.copy(alpha = 0.10f),
+                            Color.White,
+                            Color(0xFF5D7896).copy(alpha = 0.28f),
                         )
                     },
                 ),
@@ -275,16 +288,6 @@ private fun WavrGlassOrbButton(
             tint = tint,
             modifier = Modifier.size(22.dp),
         )
-        if (isSelected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 5.dp)
-                    .size(width = 10.dp, height = 2.5.dp)
-                    .clip(orbShape)
-                    .background(accent),
-            )
-        }
     }
 }
 
@@ -384,23 +387,41 @@ private fun GlassNowPlaying(
             }
             .then(modifier)
             .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(
-                        miniPalette.wash.copy(alpha = .78f),
-                        miniPalette.background.copy(alpha = .70f),
-                        miniPalette.elevated.copy(alpha = .68f),
-                    ),
-                ),
+                if (contentColor.luminance() > 0.5f) {
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            miniPalette.wash.copy(alpha = .76f),
+                            miniPalette.background.copy(alpha = .68f),
+                            miniPalette.elevated.copy(alpha = .64f),
+                        ),
+                    )
+                } else {
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = .88f),
+                            Color(0xFFE4EEF8).copy(alpha = .78f),
+                            miniPalette.accent.copy(alpha = .18f),
+                        ),
+                    )
+                },
                 RoundedCornerShape(percent = 50),
             )
             .border(
-                width = 0.9.dp,
+                width = 1.dp,
                 brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.45f),
-                        miniPalette.accent.copy(alpha = 0.46f),
-                        Color.White.copy(alpha = 0.12f),
-                    ),
+                    if (contentColor.luminance() > 0.5f) {
+                        listOf(
+                            Color.White.copy(alpha = 0.54f),
+                            miniPalette.accent.copy(alpha = 0.44f),
+                            Color.White.copy(alpha = 0.14f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White,
+                            miniPalette.accent.copy(alpha = 0.36f),
+                            Color(0xFF5D7896).copy(alpha = 0.24f),
+                        )
+                    },
                 ),
                 shape = RoundedCornerShape(percent = 50),
             )

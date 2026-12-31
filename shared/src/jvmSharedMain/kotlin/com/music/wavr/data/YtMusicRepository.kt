@@ -890,10 +890,17 @@ object YtMusicRepository {
             // explicit SonyMusicIndiaVEVO "Full Video" search hit
             // every time. Hard rule tiering: explicit official
             // evidence outranks a bare twin wherever it came from.
-            val pairEvidence = trustedPair?.let { TrackMatcher.hasOfficialVideoEvidence(it) } == true
+            val pairEvidence = trustedPair?.let {
+                !TrackMatcher.isLyricsWorded(it) &&
+                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
+                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
+                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
+            } == true
             val foundEvidence = distinctFound?.let {
-                TrackMatcher.hasOfficialVideoEvidence(it) ||
-                    TrackMatcher.isLabelOfficialVideo(it, target)
+                !TrackMatcher.isLyricsWorded(it) &&
+                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
+                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
+                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
             } == true
             val pairScore = trustedPair?.let {
                 val strict = TrackMatcher.strictVideoScore(it, target) ?: 0
@@ -913,21 +920,12 @@ object YtMusicRepository {
             } else {
                 winner = null; winnerScore = null; winnerFailed = found.second
             }
-            // Hard rule (Krishna): 1) official music video, else
-            // 2) official lyrics video, else 3) nothing — no
-            // catalogue twin, visualizer/audio floor or third-party
-            // substitute, in convert or in the animated loop (which
-            // inherits this resolve). Provenance still beats wording
-            // within a tier: a shelf MV outranks a bare search winner
-            // (Housewife), but a bare shelf row (the catalogue twin
-            // sitting on the artist's own shelf, Bulleya 9MhxA1pafso)
-            // must not displace an explicit official search/pairing
-            // winner (wTgrZE9RWNY). Official lyrics fill only a total
-            // MV miss (TIT FOR TAT / Barbaad Reprise).
             val listed = listedAsync.await()
             val winnerEvidence = winner?.let {
-                TrackMatcher.hasOfficialVideoEvidence(it) ||
-                    TrackMatcher.isLabelOfficialVideo(it, target)
+                !TrackMatcher.isLyricsWorded(it) &&
+                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
+                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
+                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
             } == true
             TrackLog.d(
                 TAG,
@@ -938,38 +936,20 @@ object YtMusicRepository {
                 song.videoId,
             )
             when {
-                // Tier 1: an official-tier search/pairing winner (the
-                // "official music video" wording tier) outranks a shelf
-                // row: Attention's shelf held a square art-track twin
-                // with evidence wording, and it displaced the real
-                // official MV the search had found.
+                // Tier 1: BitChord-style verified official MV (explicit official + real artist/label/VEVO/OMV provenance, never lyrics).
                 winner != null && winnerEvidence && (winnerScore ?: 0) >= 3000 ->
                     winner to winnerFailed
-                // Tier 1: a shelf music video that carries official evidence.
+                // Tier 1: official MV directly from the artist's own Videos shelf.
                 listed != null && !listed.second && listed.third ->
                     return@coroutineScope listed.first to false
-                // Tier 1: an explicit official search or pairing winner.
+                // Tier 1: verified official MV from pairing or search with provenance.
                 winner != null && winnerEvidence -> winner to winnerFailed
-                // Tier 1, bare: the artist's own Videos-list music video
-                // with no official wording on the row. Shelf provenance
-                // plus the strict gates plus the square veto is the
-                // evidence; discarding it for lacking wording sent the
-                // resolve to nothing (or a square self) while the
-                // official MV sat on the artist's own list. It still
-                // loses to every explicit-official winner above, so a
-                // bare catalogue twin on the shelf cannot displace a
-                // proved official upload (Bulleya).
+                // Tier 1, bare: music video on the artist's own Videos shelf.
                 listed != null && !listed.second ->
                     return@coroutineScope listed.first to false
-                // Tier 2: official lyrics, and only on a total MV miss.
+                // Tier 2: official lyrics ONLY from the artist's own shelf on a total MV miss.
                 listed != null && listed.second ->
                     return@coroutineScope listed.first to false
-                // Nothing. A shelf row without evidence is a catalogue twin or
-                // whatever upload the artist's page happens to hold, and a bare
-                // search or pairing winner is a random upload - both used to be
-                // taken here, which is how a fan clip became "the video". The
-                // rule is official music video, else official lyrics, else no
-                // video at all.
                 else -> null to winnerFailed
             }
         }

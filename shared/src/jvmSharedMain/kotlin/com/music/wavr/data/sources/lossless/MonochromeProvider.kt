@@ -336,7 +336,7 @@ object MonochromeProvider {
             HttpRequest(
                 url = url,
                 headers = HEADERS + ("Accept" to "application/json"),
-                callTimeoutMs = 15_000L,
+                callTimeoutMs = 5_000L,
             ),
         )
         if (!response.isSuccessful) {

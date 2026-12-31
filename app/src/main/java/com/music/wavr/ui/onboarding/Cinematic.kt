@@ -28,27 +28,47 @@ internal fun loop(ms: Int): State<Float> {
     return a.asState()
 }
 
-/** Black and midnight navy with slow liquid-chrome ribbons at two depths. */
+/** Calm, zero-allocation obsidian studio backdrop (no AI-style wavy ribbons). */
 @Composable
 internal fun CinematicBackdrop(glow: () -> Float = { 1f }) {
-    val t by loop(14000)
-    Canvas(Modifier.fillMaxSize().background(Color(0xFF030406))) {
-        val g = glow()
-        drawRect(Brush.radialGradient(listOf(Color(0xFF14233A).copy(alpha = g), Color.Transparent),
-            Offset(size.width * .5f, size.height * .3f), size.width * 1.1f))
-        repeat(6) { i ->
-            val depth = if (i < 3) 1f else -1f
-            val base = size.height * (if (i < 3) .24f else .66f) + i % 3 * 18.dp.toPx()
-            val path = Path()
-            for (s in 0..48) {
-                val x = s / 48f
-                val y = base + size.height * .07f * sin(x * 5f + depth * t * 6.2832f + i % 3 * .5f)
-                if (s == 0) path.moveTo(0f, y) else path.lineTo(x * size.width, y)
-            }
-            val sheen = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFC9D6E2), Color.Transparent))
-            drawPath(path, sheen, alpha = .05f * g, style = Stroke(22.dp.toPx()))
-            drawPath(path, sheen, alpha = .2f * g, style = Stroke(1.dp.toPx()))
-        }
+    val reduced by AppSettings.reduceAnimation.collectAsState()
+    val t = if (reduced) remember { mutableFloatStateOf(0.35f) } else loop(18000)
+    Canvas(Modifier.fillMaxSize().background(Color(0xFF030407))) {
+        val g = glow().coerceIn(0f, 1f)
+        val drift = sin(t.value * 6.2831855f) * size.width * 0.06f
+        val lift = cos(t.value * 6.2831855f) * size.height * 0.025f
+        // Primary cool studio spotlight centered behind the chrome W.
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFF1A2A42).copy(alpha = 0.68f * g),
+                    Color(0xFF0B1320).copy(alpha = 0.34f * g),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.5f + drift, size.height * 0.28f + lift),
+                radius = size.maxDimension * 0.58f,
+            ),
+        )
+        // Subtle lower-right cool slate counterbalance for depth.
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFF162133).copy(alpha = 0.36f * g),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.85f - drift * 0.5f, size.height * 0.78f),
+                radius = size.width * 0.9f,
+            ),
+        )
+        // Razor-thin faint horizontal hairline horizon behind the mark.
+        drawLine(
+            brush = Brush.horizontalGradient(
+                listOf(Color.Transparent, Color(0xFFD6E2EE).copy(alpha = 0.09f * g), Color.Transparent),
+            ),
+            start = Offset(size.width * 0.08f, size.height * 0.31f),
+            end = Offset(size.width * 0.92f, size.height * 0.31f),
+            strokeWidth = 1.dp.toPx(),
+        )
     }
 }
 

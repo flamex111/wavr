@@ -23,24 +23,24 @@ fun WavrOpening(onFinished: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (!AppSettings.reduceAnimation.value) t.animateTo(1f, tween(3400, easing = LinearEasing))
+        if (!AppSettings.reduceAnimation.value) t.animateTo(1f, tween(1550, easing = LinearEasing))
         finish()
     }
-    val lit by remember { derivedStateOf { t.value > .6f } }
+    val lit by remember { derivedStateOf { t.value > .55f } }
     LaunchedEffect(lit) { if (lit) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     fun part(a: Float, b: Float) = FastOutSlowInEasing.transform(((t.value - a) / (b - a)).coerceIn(0f, 1f))
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.92f, 1f) }, contentAlignment = Alignment.Center) {
-        CinematicBackdrop(glow = { part(.08f, .8f) })
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.86f, 1f) }, contentAlignment = Alignment.Center) {
+        CinematicBackdrop(glow = { part(.04f, .62f) })
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ChromeLogo(Modifier.width(240.dp), reveal = { part(.2f, .6f) },
-                sweep = { part(.6f, .85f) }, trace = { part(.18f, .62f) })
-            Spacer(Modifier.height(28.dp))
-            Text("WAVR", color = Color(0xFFF2F0E8), fontSize = 20.sp, letterSpacing = 14.sp,
+            ChromeLogo(Modifier.width(230.dp), reveal = { part(.10f, .52f) },
+                sweep = { part(.50f, .82f) }, trace = { part(.08f, .55f) })
+            Spacer(Modifier.height(24.dp))
+            Text("WAVR", color = Color(0xFFF2F0E8), fontSize = 19.sp, letterSpacing = 14.sp,
                 fontFamily = SFProDisplay, fontWeight = FontWeight.W600,
                 modifier = Modifier.graphicsLayer {
-                    alpha = part(.64f, .82f)
-                    translationY = (1f - alpha) * 10.dp.toPx()
+                    alpha = part(.52f, .76f)
+                    translationY = (1f - alpha) * 8.dp.toPx()
                 })
         }
     }

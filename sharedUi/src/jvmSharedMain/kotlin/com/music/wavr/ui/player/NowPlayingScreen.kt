@@ -3033,6 +3033,7 @@ fun NowPlayingScreen(
                 onOpenQueue = toggleQueue,
                 onCycleRepeat = onCycleRepeat,
                 onOpenLyrics = toggleLyrics,
+                onOpenLyricsProviders = if (lyricsOpen) ({ showLyricsProviders = true }) else null,
                 panel = inlinePanel,
                 actions = playerActions,
                 scrubber = {
