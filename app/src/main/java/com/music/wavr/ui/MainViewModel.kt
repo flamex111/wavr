@@ -4195,10 +4195,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // never sit on screen as an error. Rows already
                     // up stay up meanwhile.
                     if (!searchSubmitted && _query.value.trim() == q && _filter.value == filter &&
-                        _results.value is UiState.Loading) _results.value = UiState.Error(failure.friendly())
+                        _results.value is UiState.Loading && failure !is com.music.wavr.data.spotify.SpotifyRateLimitedException) {
+                        _results.value = UiState.Error(failure.friendly())
+                    }
                     if (synchronized(lock) { retried.add(q.lowercase(Locale.ROOT)) }) {
                         viewModelScope.launch {
-                            delay(2_000L)
+                            delay(
+                                if (failure is com.music.wavr.data.spotify.SpotifyRateLimitedException) {
+                                    failure.retryAfterMs.coerceIn(1_200L, 4_000L)
+                                } else 1_800L,
+                            )
                             if (!searchSubmitted && _query.value.trim() == q) {
                                 suggestRequests.tryEmit(q)
                             }
@@ -4253,7 +4259,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         suggestRequests.debounce(TYPEAHEAD_DEBOUNCE_MS).collect { input ->
             val startNow = synchronized(lock) {
-                if (running < 2) {
+                if (running < 1) {
                     running++
                     true
                 } else {
@@ -4590,7 +4596,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
          */
         // 90ms coalesces a burst of letters into one request; firing a
         // full search per letter is what earned the 429 + skeleton.
-        const val TYPEAHEAD_DEBOUNCE_MS = 180L
+        const val TYPEAHEAD_DEBOUNCE_MS = 280L
 
         /**
          * How long typing settles before a search is asked for. Long enough that

@@ -562,11 +562,20 @@ fun CompactTrackRow(
  * everywhere.
  */
 @Composable
-internal fun WavrMark(modifier: Modifier = Modifier) {
+internal fun WavrMark(
+    modifier: Modifier = Modifier,
+    tint: Color? = null,
+) {
+    val resolvedTint = tint ?: if (MaterialTheme.colorScheme.background.red > 0.5f) {
+        Color(0xFF0A0A0D)
+    } else {
+        null
+    }
     Image(
         painter = painterResource(Res.drawable.wavr_mark_silver),
         contentDescription = null,
         contentScale = ContentScale.Fit,
+        colorFilter = resolvedTint?.let { androidx.compose.ui.graphics.ColorFilter.tint(it) },
         modifier = modifier,
     )
 }

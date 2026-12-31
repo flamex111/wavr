@@ -993,7 +993,7 @@ internal fun PlayerActionRow(
                                 ),
                                 CircleShape,
                             )
-                            .padding(horizontal = edgeInset.coerceAtLeast(10.dp), vertical = 3.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     } else {
                         Modifier.padding(horizontal = edgeInset)
                     },
@@ -1003,7 +1003,10 @@ internal fun PlayerActionRow(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset {
+                        val shift = if (legacyGlass) 0 else (closeIn.toPx() * compactness.value).roundToInt()
+                        IntOffset(shift, 0)
+                    },
             ) {
                 BottomGlyph(
                     icon = WavrIcons.LyricsQuote,
@@ -1084,7 +1087,10 @@ internal fun PlayerActionRow(
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset {
+                        val shift = if (legacyGlass) 0 else -(closeIn.toPx() * compactness.value).roundToInt()
+                        IntOffset(shift, 0)
+                    },
             ) {
                 BottomGlyph(
                     icon = WavrIcons.Queue,
@@ -1948,6 +1954,7 @@ internal fun BottomGlyph(
     // is never the one that gets swallowed.
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
     val tileChrome = LocalPlayerChrome.current
+    val legacyGlass = LocalLegacyGlass.current
     // The lit tile dodged like the glyphs around it, so lyrics or the queue
     // being up reads in the cover's colour rather than as a white patch.
     val tileDodged = tileChrome && vibrant && BOTTOM_ROW_BRIGHT
@@ -1973,8 +1980,8 @@ internal fun BottomGlyph(
                     )
                         .drawWithContent {
                             drawContent()
-                            val side = BOTTOM_ACTIVE_TILE_SIZE.toPx()
-                            val corner = BOTTOM_ACTIVE_TILE_CORNER.toPx()
+                            val side = if (legacyGlass) 38.dp.toPx() else BOTTOM_ACTIVE_TILE_SIZE.toPx()
+                            val corner = if (legacyGlass) side / 2f else BOTTOM_ACTIVE_TILE_CORNER.toPx()
                             drawRoundRect(
                                 color = tileColor,
                                 topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),

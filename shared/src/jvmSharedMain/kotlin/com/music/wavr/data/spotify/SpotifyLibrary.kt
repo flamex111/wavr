@@ -82,63 +82,78 @@ object SpotifyLibrary {
      */
     private const val LIKED_COVER = "https://flamex111.github.io/wavr/assets/1-wavr-badge.png"
     private const val LIKED = "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240"
-    /** The phone's canvas client sent this one; kept so its requests look unchanged. */
+    /** Modern WebPlayer User-Agent matching Spotishit's Chrome range. */
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/122.0.0.0 Safari/537.36"
+            "Chrome/138.0.212.0 Safari/537.36"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    // ---- 429 backoff gate (shared by Pathfinder and REST) ----
-    //
-    // One gate for every Spotify call: a 429 anywhere (the Made For You /
-    // home shelves were the visible victim) parks ALL further Spotify
-    // network calls until the cooldown ends, instead of each shelf
-    // retrying on its own and keeping the limit alive. Callers serve
-    // their stale cache while parked; nothing sleeps or hammers here.
-    @Volatile
-    private var rateLimitedUntilMs = 0L
+    // ---- 429 backoff gates (scoped per bucket so background 429s never freeze search/albums) ----
+    private class BucketState {
+        @Volatile var untilMs: Long = 0L
+        @Volatile var consecutive429: Int = 0
+    }
 
-    @Volatile
-    private var consecutive429 = 0
+    private val buckets = java.util.concurrent.ConcurrentHashMap<String, BucketState>()
+
+    internal fun bucketFor(operation: String): String = when {
+        operation.startsWith("search", ignoreCase = true) -> "search"
+        operation.equals("getAlbum", ignoreCase = true) ||
+            operation.startsWith("queryArtist", ignoreCase = true) ||
+            operation.equals("fetchPlaylist", ignoreCase = true) ||
+            operation.equals("browseAll", ignoreCase = true) -> "catalog"
+        else -> "background"
+    }
+
+    private fun bucketState(operation: String): BucketState =
+        buckets.getOrPut(bucketFor(operation)) { BucketState() }
 
     /**
-     * Milliseconds left in the 429 cooldown, 0 when calls may go out.
-     *
-     * Public so a screen can say it is rate limited instead of looking empty.
+     * Milliseconds left in the 429 cooldown for [operation] (defaults to global/background
+     * bucket when omitted), 0 when calls may go out.
      */
-    fun rateLimitRemainingMs(): Long =
-        (rateLimitedUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+    fun rateLimitRemainingMs(operation: String = "background"): Long {
+        val state = buckets[bucketFor(operation)] ?: return 0L
+        return (state.untilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+    }
 
     /**
-     * Records a 429 and returns the cooldown to honour: Spotify's
-     * Retry-After when it sent one, else exponential backoff
-     * (2s, 4s, 8s, ... capped at 60s) across consecutive 429s.
+     * Records a 429 for [operation]'s bucket and returns the cooldown to honour.
+     * Interactive buckets (`search`, `catalog`) cap backoff tighter so one brief
+     * burst never locks the user out for a full minute.
      */
     @Synchronized
-    internal fun noteRateLimited(retryAfterMs: Long?): Long {
-        // Several outstanding calls can all hit the same window. Count it once.
-        val remaining = rateLimitRemainingMs()
-        if (remaining == 0L) consecutive429++
-        val attempt = consecutive429.coerceAtLeast(1)
-        val exponential = minOf(60_000L, 2_000L shl minOf(attempt - 1, 5))
-        val cooldown = maxOf(remaining, retryAfterMs?.takeIf { it > 0 } ?: exponential)
-        rateLimitedUntilMs = System.currentTimeMillis() + cooldown
-        Log.w(TAG, "Spotify 429 #$attempt: cooling down ${cooldown}ms (Retry-After=${retryAfterMs}ms)")
+    internal fun noteRateLimited(retryAfterMs: Long?, operation: String = "background"): Long {
+        val bucket = bucketFor(operation)
+        val state = buckets.getOrPut(bucket) { BucketState() }
+        val remaining = (state.untilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+        if (remaining == 0L) state.consecutive429++
+        val attempt = state.consecutive429.coerceAtLeast(1)
+        val capMs = if (bucket == "search" || bucket == "catalog") 12_000L else 30_000L
+        val baseMs = if (bucket == "search") 1_500L else 2_000L
+        val exponential = minOf(capMs, baseMs shl minOf(attempt - 1, 4))
+        val requested = retryAfterMs?.takeIf { it > 0 }?.coerceAtMost(capMs)
+        val cooldown = maxOf(remaining, requested ?: exponential)
+        state.untilMs = System.currentTimeMillis() + cooldown
+        Log.w(TAG, "Spotify 429 [$bucket/$operation] #$attempt: cooling down ${cooldown}ms (Retry-After=${retryAfterMs}ms)")
         return cooldown
     }
 
-    private fun noteSuccess() {
-        if (rateLimitRemainingMs() == 0L && consecutive429 != 0) consecutive429 = 0
+    private fun noteSuccess(operation: String) {
+        val state = buckets[bucketFor(operation)] ?: return
+        if ((state.untilMs - System.currentTimeMillis()) <= 0L && state.consecutive429 != 0) {
+            state.consecutive429 = 0
+        }
     }
 
     /** Throws [SpotifyRateLimitedException] without touching the network while cooling down. */
     internal fun throwIfRateLimited(operation: String) {
-        val remaining = rateLimitRemainingMs()
+        val remaining = rateLimitRemainingMs(operation)
         if (remaining > 0) {
             throw SpotifyRateLimitedException(
                 remaining,
-                "Spotify $operation rate-limited (HTTP 429); retry in ${remaining / 1000}s",
+                "Spotify $operation rate-limited (HTTP 429); retry in ${(remaining + 999L) / 1000}s",
             )
         }
     }
@@ -358,13 +373,10 @@ object SpotifyLibrary {
         if (now - warmedAtMs < 60_000L) return
         warmedAtMs = now
         withContext(Dispatchers.IO) {
-            runCatching {
-                val headers = authHeaders()
-                val request = Request.Builder().url(GQL).get()
-                    .apply { headers.forEach { (name, value) -> header(name, value) } }
-                    .build()
-                Http.client.newCall(request).execute().use { it.body?.string() }
-            }.onFailure { Log.w(TAG, "search warm failed: ${it.message}") }
+            // Only warm the auth/anonymous token so we don't fire a bogus HTTP GET
+            // at the GraphQL POST endpoint and waste rate-limit budget.
+            runCatching { tokensOrAnonymous() }
+                .onFailure { Log.w(TAG, "search warm failed: ${it.message}") }
         }
     }
 
@@ -426,15 +438,15 @@ object SpotifyLibrary {
         }
     }
 
-    // All blocking catalogue requests run on IO. Space actual starts, not reservations.
-    // Check the gate again after waiting since an earlier call may have just failed.
+    // All blocking catalogue requests run on IO. Fast Spotishit-like spacing:
+    // interactive calls wait at most 80ms, background calls at most 220ms.
     private val paceLock = Any()
     private var lastStartNs = 0L
     internal fun pace(operation: String, urgent: Boolean = false) {
         throwIfRateLimited(operation)
         synchronized(paceLock) {
             throwIfRateLimited(operation)
-            val interval = if (urgent) 350L else 600L
+            val interval = if (urgent) 80L else 220L
             val wait = interval - (System.nanoTime() - lastStartNs) / 1_000_000L
             if (lastStartNs != 0L && wait in 1..interval) Thread.sleep(wait)
             throwIfRateLimited(operation)
@@ -462,10 +474,10 @@ object SpotifyLibrary {
         val text = Http.client.newCall(request).execute().use { response ->
             val payload = response.body?.string().orEmpty()
             if (response.code == 429) {
-                val cooldown = noteRateLimited(retryAfterMs(response.header("Retry-After")))
+                val cooldown = noteRateLimited(retryAfterMs(response.header("Retry-After")), operation)
                 throw SpotifyRateLimitedException(
                     cooldown,
-                    "Spotify $operation rate-limited (HTTP 429); retry in ${cooldown / 1000}s",
+                    "Spotify $operation rate-limited (HTTP 429); retry in ${(cooldown + 999L) / 1000}s",
                 )
             }
             if (!response.isSuccessful) {
@@ -483,7 +495,7 @@ object SpotifyLibrary {
             }
             payload
         }
-        noteSuccess()
+        noteSuccess(operation)
         val root = json.parseToJsonElement(text).jsonObject
         val error = root.arr("errors")?.firstOrNull()?.jsonObject?.str("message")
         if (!error.isNullOrBlank()) {

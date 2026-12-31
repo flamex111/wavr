@@ -28,46 +28,49 @@ internal fun loop(ms: Int): State<Float> {
     return a.asState()
 }
 
-/** Calm, zero-allocation obsidian studio backdrop (no AI-style wavy ribbons). */
+/** Calm, zero-allocation obsidian studio backdrop with subtle breathing glow. */
 @Composable
 internal fun CinematicBackdrop(glow: () -> Float = { 1f }) {
     val reduced by AppSettings.reduceAnimation.collectAsState()
-    val t = if (reduced) remember { mutableFloatStateOf(0.35f) } else loop(18000)
-    Canvas(Modifier.fillMaxSize().background(Color(0xFF030407))) {
+    val t = if (reduced) remember { mutableFloatStateOf(0.25f) } else loop(16000)
+    Canvas(Modifier.fillMaxSize().background(Color(0xFF040508))) {
         val g = glow().coerceIn(0f, 1f)
-        val drift = sin(t.value * 6.2831855f) * size.width * 0.06f
-        val lift = cos(t.value * 6.2831855f) * size.height * 0.025f
-        // Primary cool studio spotlight centered behind the chrome W.
+        val drift = sin(t.value * 6.2831855f) * size.width * 0.05f
+        val lift = cos(t.value * 6.2831855f) * size.height * 0.02f
+        val breathe = 0.92f + 0.08f * sin(t.value * 6.2831855f)
+        // Primary cool studio spotlight centered smoothly behind the chrome W mark.
         drawRect(
             Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF1A2A42).copy(alpha = 0.68f * g),
-                    Color(0xFF0B1320).copy(alpha = 0.34f * g),
+                    Color(0xFF21344F).copy(alpha = 0.62f * g * breathe),
+                    Color(0xFF0E1828).copy(alpha = 0.30f * g),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.5f + drift, size.height * 0.28f + lift),
-                radius = size.maxDimension * 0.58f,
+                center = Offset(size.width * 0.5f + drift, size.height * 0.27f + lift),
+                radius = size.maxDimension * 0.56f,
             ),
         )
-        // Subtle lower-right cool slate counterbalance for depth.
+        // Soft silver-ice halo directly behind the emblem so the chrome reads crisply.
         drawRect(
             Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF162133).copy(alpha = 0.36f * g),
+                    Color(0xFFD6E3F0).copy(alpha = 0.09f * g * breathe),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.85f - drift * 0.5f, size.height * 0.78f),
-                radius = size.width * 0.9f,
+                center = Offset(size.width * 0.5f + drift * 0.4f, size.height * 0.26f),
+                radius = size.width * 0.52f,
             ),
         )
-        // Razor-thin faint horizontal hairline horizon behind the mark.
-        drawLine(
-            brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, Color(0xFFD6E2EE).copy(alpha = 0.09f * g), Color.Transparent),
+        // Subtle lower slate counterbalance for depth behind the bottom login sheet.
+        drawRect(
+            Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFF142032).copy(alpha = 0.34f * g),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.78f - drift * 0.5f, size.height * 0.80f),
+                radius = size.width * 0.95f,
             ),
-            start = Offset(size.width * 0.08f, size.height * 0.31f),
-            end = Offset(size.width * 0.92f, size.height * 0.31f),
-            strokeWidth = 1.dp.toPx(),
         )
     }
 }

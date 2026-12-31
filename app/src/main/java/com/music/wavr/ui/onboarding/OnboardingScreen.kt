@@ -121,7 +121,7 @@ fun OnboardingScreen(
     }
     val sheetIn by animateFloatAsState(
         targetValue = if (introDone && !outro) 1f else 0f,
-        animationSpec = tween(410, easing = FastOutSlowInEasing), label = "sheetIn",
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 260f), label = "sheetIn",
     )
     BackHandler(enabled = page > PAGE_CONNECT) { page -= 1 }
 
@@ -129,49 +129,50 @@ fun OnboardingScreen(
     Box(modifier.fillMaxSize().background(Ink)) {
         CinematicBackdrop()
         Column(Modifier.fillMaxSize().systemBarsPadding()) {
-            // Animated silver mark.
+            // Animated silver mark + crisp SF Pro wavr wordmark.
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 WavrWave(page = page, outro = outro)
             }
-            // Bottom sheet.
+            // Seamless frosted obsidian bottom sheet (no harsh outer line or glowing dash).
             Box(
-                Modifier.fillMaxWidth().fillMaxHeight(if (page == PAGE_CONNECT && !signedIn) .52f else .58f)
+                Modifier.fillMaxWidth().fillMaxHeight(if (page == PAGE_CONNECT && !signedIn) .46f else .56f)
                     .graphicsLayer {
-                        translationY = (1f - sheetIn) * 96.dp.toPx()
-                        alpha = sheetIn
+                        translationY = (1f - sheetIn) * 72.dp.toPx()
+                        alpha = sheetIn.coerceIn(0f, 1f)
                     }
-                    .padding(horizontal = 9.dp, vertical = 5.dp)
-                    .clip(RoundedCornerShape(34.dp))
-                    .background(Brush.linearGradient(listOf(
-                        Color(0xB31A2028), Color(0xD9080A0E), Color(0xCC0C1017)
-                    )))
-                    .border(1.dp, Brush.linearGradient(listOf(
-                        Color(0x40F2F0E8), Color(0x0AFFFFFF)
-                    )), RoundedCornerShape(34.dp)),
-            ) {
-                Box(
-                    Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
-                        .size(width = 42.dp, height = 4.dp).clip(CircleShape)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Silver.copy(alpha = 0.25f),
-                                    Frost.copy(alpha = 0.75f),
-                                    Silver.copy(alpha = 0.25f),
-                                ),
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .clip(RoundedCornerShape(36.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0xCC121923),
+                                Color(0xE6090C11),
+                                Color(0xF007090D),
                             ),
                         ),
-                )
+                    )
+                    .border(
+                        0.6.dp,
+                        Brush.verticalGradient(
+                            listOf(
+                                Color(0x28F2F5FA),
+                                Color(0x08FFFFFF),
+                                Color.Transparent,
+                            ),
+                        ),
+                        RoundedCornerShape(36.dp),
+                    ),
+            ) {
                 AnimatedContent(
                     targetState = page,
                     transitionSpec = {
                         val forward = targetState > initialState
-                        val slide = tween<IntOffset>(480, easing = FastOutSlowInEasing)
-                        (slideInHorizontally(slide) { if (forward) it / 3 else -it / 3 } +
-                            fadeIn(tween(360, 120)))
+                        val slide = tween<IntOffset>(420, easing = FastOutSlowInEasing)
+                        (slideInHorizontally(slide) { if (forward) it / 4 else -it / 4 } +
+                            fadeIn(tween(320, 80)))
                             .togetherWith(
-                                slideOutHorizontally(slide) { if (forward) -it / 3 else it / 3 } +
-                                    fadeOut(tween(220)),
+                                slideOutHorizontally(slide) { if (forward) -it / 4 else it / 4 } +
+                                    fadeOut(tween(180)),
                             )
                     },
                     label = "onboardingPage",
@@ -200,9 +201,8 @@ fun OnboardingScreen(
                 }
             }
         }
-        // Three scenes, three marks: the current one stretches into a
-        // silver dash, the others stay as quiet frost dots.
-        if (introDone && !outro && page != PAGE_READY) {
+        // Subtle step indicator only once past the initial sign-in screen.
+        if (introDone && !outro && page == PAGE_ALMOST) {
             Row(
                 modifier = Modifier.align(Alignment.TopCenter)
                     .systemBarsPadding().padding(top = 18.dp),
@@ -212,8 +212,8 @@ fun OnboardingScreen(
                 repeat(3) { scene ->
                     val active = scene == page
                     val markWidth by animateDpAsState(
-                        targetValue = if (active) 26.dp else 7.dp,
-                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                        targetValue = if (active) 24.dp else 6.dp,
+                        animationSpec = tween(360, easing = FastOutSlowInEasing),
                         label = "sceneMark",
                     )
                     Box(
@@ -225,8 +225,8 @@ fun OnboardingScreen(
                                 } else {
                                     Brush.horizontalGradient(
                                         listOf(
-                                            Color.White.copy(alpha = 0.28f),
-                                            Color.White.copy(alpha = 0.28f),
+                                            Color.White.copy(alpha = 0.24f),
+                                            Color.White.copy(alpha = 0.24f),
                                         ),
                                     )
                                 },
@@ -240,23 +240,39 @@ fun OnboardingScreen(
         }
         if (outro) {
             Text(
-                text = "SPOTIFY  ·  LOSSLESS  ·  YOURS",
-                fontFamily = SFProDisplay, fontSize = 11.sp,
-                fontWeight = FontWeight.W700, letterSpacing = 3.sp,
+                text = "spotify  ·  lossless  ·  yours",
+                fontFamily = SFProDisplay, fontSize = 12.sp,
+                fontWeight = FontWeight.W600, letterSpacing = 1.6.sp,
                 color = Silver.copy(alpha = 0.85f),
-                modifier = Modifier.align(Alignment.Center).offset(y = 150.dp),
+                modifier = Modifier.align(Alignment.Center).offset(y = 148.dp),
             )
         }
     }
 }
 
-/** The chrome emblem, powering on with each step. */
+/** The chrome emblem with crisp SF Pro Display wavr wordmark. */
 @Composable
 internal fun WavrWave(page: Int = 0, outro: Boolean = false) {
-    val t by loop(4200)
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        ChromeLogo(Modifier.fillMaxWidth(.58f).widthIn(max = 300.dp).rise(0),
-            sweep = { (t * 2.2f).coerceAtMost(1f) })
+    val t by loop(5200)
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        ChromeLogo(
+            Modifier.fillMaxWidth(.46f).widthIn(max = 220.dp).rise(0),
+            sweep = { ((t * 1.9f) - 0.15f).coerceIn(0f, 1f) },
+        )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "wavr",
+            fontFamily = SFProDisplay,
+            fontSize = 30.sp,
+            fontWeight = FontWeight.W700,
+            letterSpacing = (-0.8).sp,
+            color = Color(0xFFF4F7FB),
+            modifier = Modifier.rise(90),
+        )
     }
 }
 

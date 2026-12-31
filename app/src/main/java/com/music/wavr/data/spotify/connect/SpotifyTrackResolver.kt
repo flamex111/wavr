@@ -126,7 +126,7 @@ object SpotifyTrackResolver {
         val results = SpotifyCatalog.search("${song.title} ${song.artist}".trim(), limit = 20)
         var sawCandidates = results.tracks.isNotEmpty()
         val match = results.tracks.firstOrNull { candidate -> agrees(candidate, title, artist) }
-            ?: if (SpotifyLibrary.rateLimitRemainingMs() == 0L) {
+            ?: if (SpotifyLibrary.rateLimitRemainingMs("searchDesktop") == 0L) {
                 // Title-only second ask, accepted only on exact title +
                 // runtime agreement: a byline Spotify spells differently
                 // ("feat." credits, a channel name) must not cost the

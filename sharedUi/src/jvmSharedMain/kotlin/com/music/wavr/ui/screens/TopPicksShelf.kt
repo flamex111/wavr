@@ -1665,7 +1665,7 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, 
                 .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
                 .padding(horizontal = 9.dp, vertical = 6.dp),
         ) {
-            WavrMark(Modifier.size(width = 20.dp, height = 14.dp))
+            WavrMark(Modifier.size(width = 20.dp, height = 14.dp), tint = Color.White)
         }
         Text(
             text = title,

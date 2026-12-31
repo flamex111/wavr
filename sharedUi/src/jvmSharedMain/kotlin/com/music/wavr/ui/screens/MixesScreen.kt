@@ -322,6 +322,7 @@ private fun StationTile(
                         Modifier
                             .fillMaxWidth(TILE_LOGO_FRACTION)
                             .aspectRatio(1.45f),
+                        tint = Color.White,
                     )
                 }
             }

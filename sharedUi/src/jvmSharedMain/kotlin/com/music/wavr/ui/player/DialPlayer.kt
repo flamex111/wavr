@@ -178,7 +178,13 @@ internal fun DialPlayer(
         }
         Spacer(Modifier.height(10.dp))
         scrubber()
-        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            PlaybackQualityLabel(song = song, isLoading = isLoading)
+        }
+        Spacer(Modifier.height(6.dp))
         // Dial cluster with round side buttons.
         Row(
             Modifier.fillMaxWidth(),
@@ -190,23 +196,26 @@ internal fun DialPlayer(
                 DialRoundButton(WavrIcons.Repeat, "Repeat", onCycleRepeat)
             }
             Box(
-                Modifier.weight(1f, fill = false).size(202.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
+                Modifier.weight(1f, fill = false).size(204.dp).clip(CircleShape)
+                    .background(Brush.radialGradient(listOf(Color(0xFF2A3644).copy(alpha = 0.85f), DialRing)))
                     .border(1.1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.14f))), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxSize().padding(vertical = 22.dp)) {
                     Icon(
                         if (likeStatus == LikeStatus.LIKE) WavrIcons.HeartFilled else WavrIcons.Heart,
                         contentDescription = "Like",
                         tint = if (likeStatus == LikeStatus.LIKE) Color(0xFFC9D6E2) else Color.White,
-                        modifier = Modifier.size(26.dp).clickable(
+                        modifier = Modifier.align(Alignment.TopCenter).size(26.dp).clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null, enabled = signedIn, onClick = onToggleLike,
                         ),
                     )
-                    Spacer(Modifier.height(16.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.align(Alignment.Center),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                         DialTransport(Icons.Rounded.SkipPrevious, "Previous", previousEnabled, onPrevious)
                         Box(
                             Modifier.size(68.dp).clip(CircleShape).background(Color.White)
@@ -228,7 +237,6 @@ internal fun DialPlayer(
                         }
                         DialTransport(Icons.Rounded.SkipNext, "Next", nextEnabled, onNext)
                     }
-                    Spacer(Modifier.height(16.dp))
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {

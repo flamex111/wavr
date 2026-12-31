@@ -30,18 +30,32 @@ fun WavrOpening(onFinished: () -> Unit) {
     LaunchedEffect(lit) { if (lit) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     fun part(a: Float, b: Float) = FastOutSlowInEasing.transform(((t.value - a) / (b - a)).coerceIn(0f, 1f))
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.86f, 1f) }, contentAlignment = Alignment.Center) {
-        CinematicBackdrop(glow = { part(.04f, .62f) })
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.84f, 1f) }, contentAlignment = Alignment.Center) {
+        CinematicBackdrop(glow = { 0.45f + 0.55f * part(.0f, .52f) })
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            ChromeLogo(Modifier.width(230.dp), reveal = { part(.10f, .52f) },
-                sweep = { part(.50f, .82f) }, trace = { part(.08f, .55f) })
-            Spacer(Modifier.height(24.dp))
-            Text("WAVR", color = Color(0xFFF2F0E8), fontSize = 19.sp, letterSpacing = 14.sp,
-                fontFamily = SFProDisplay, fontWeight = FontWeight.W600,
+            ChromeLogo(
+                Modifier.width(210.dp).graphicsLayer {
+                    val s = 0.94f + 0.06f * part(.04f, .56f)
+                    scaleX = s
+                    scaleY = s
+                },
+                reveal = { part(.06f, .48f) },
+                sweep = { part(.44f, .78f) },
+                trace = { 0f },
+            )
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "wavr",
+                color = Color(0xFFF4F7FB),
+                fontSize = 30.sp,
+                letterSpacing = (-0.8).sp,
+                fontFamily = SFProDisplay,
+                fontWeight = FontWeight.W700,
                 modifier = Modifier.graphicsLayer {
-                    alpha = part(.52f, .76f)
-                    translationY = (1f - alpha) * 8.dp.toPx()
-                })
+                    alpha = part(.34f, .66f)
+                    translationY = (1f - part(.34f, .66f)) * 10.dp.toPx()
+                },
+            )
         }
     }
 }

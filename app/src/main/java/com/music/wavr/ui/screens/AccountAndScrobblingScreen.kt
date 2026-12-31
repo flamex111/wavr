@@ -412,9 +412,11 @@ private fun SpotifyProfileHeader(
                 .size(56.dp)
                 .clip(CircleShape),
         ) {
+            val isLight = MaterialTheme.colorScheme.background.red > 0.5f
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
                 contentDescription = null,
+                colorFilter = if (isLight) androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF0A0A0D)) else null,
                 modifier = Modifier.fillMaxSize().wavrGlass(CircleShape).padding(8.dp),
             )
             if (!avatarUrl.isNullOrBlank()) {
@@ -459,6 +461,7 @@ private fun SpotifyProfileHeader(
 
 @Composable
 private fun SpotifyPublicPlaylistsRow(playlists: List<SpotifyPlaylist>) {
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -470,6 +473,7 @@ private fun SpotifyPublicPlaylistsRow(playlists: List<SpotifyPlaylist>) {
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
                         contentDescription = null,
+                        colorFilter = if (isLight) androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF0A0A0D)) else null,
                         modifier = Modifier.size(120.dp).wavrGlass(RoundedCornerShape(24.dp)).padding(21.dp),
                     )
                 } else AsyncImage(

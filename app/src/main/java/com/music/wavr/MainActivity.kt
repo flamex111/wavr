@@ -7522,6 +7522,9 @@ private fun WavrApp(
                                 painter = painterResource(R.drawable.wavr_mark_silver_android),
                                 contentDescription = "wavr",
                                 contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                                colorFilter = if (!isDarkDrawer) {
+                                    androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF0A0A0D))
+                                } else null,
                                 modifier = Modifier.size(width = 56.dp, height = 38.dp),
                             )
                         }

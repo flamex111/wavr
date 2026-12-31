@@ -312,9 +312,11 @@ private fun LibraryRow(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         if (liked) {
+            val isLight = MaterialTheme.colorScheme.background.red > 0.5f
             androidx.compose.foundation.Image(
                 painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
                 contentDescription = null, contentScale = ContentScale.Fit,
+                colorFilter = if (isLight) androidx.compose.ui.graphics.ColorFilter.tint(androidx.compose.ui.graphics.Color(0xFF0A0A0D)) else null,
                 modifier = Modifier.size(52.dp).wavrGlass(RoundedCornerShape(15.dp)).padding(7.dp),
             )
         } else DotArtworkImage(

@@ -155,7 +155,7 @@ object SpotifyCatalog {
     private const val WEB_PLAYER = "https://open.spotify.com/"
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/122.0.0.0 Safari/537.36"
+            "Chrome/138.0.212.0 Safari/537.36"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -171,18 +171,19 @@ object SpotifyCatalog {
         "searchAlbums" to "202cb3305e31e5a0767ba7925f28bd728cf8f8b0217e6da43909056071cd70e9",
         "searchArtists" to "7bf95d754fdbe32c8b161fbbe54d1ae50974900df4dce4c8f1afcbcad153224d",
         "searchPlaylists" to "d520014e748f9ea44f7707d8df1819867ac1205e8b7f3e28f22fe5fc858921b1",
-        "home" to "5fb7da7a03ee2776c0670856609cb85a189a3cecc36cc160b91cde79063b9cf1",
+        "home" to "23e37f2e58d82d567f27080101d36609009d8c3676457b1086cb0acc55b72a5d",
         "browseAll" to "dbd8b55e09a58afc52eab438bc228ba28fd72ac2f2148c6c26354980e4579001",
         // browsePage has no verified hash yet; it is extracted at runtime
         // from the bundle, and categoryPlaylists falls back to
         // browseSection/REST when extraction finds nothing.
-        "getAlbum" to "11c9cad9cb24c4f9e25ef9456f68621cfd6006a90f679e729c1d2f2fd70dfe16",
-        "queryArtistOverview" to "9f8134ef565e78621f1e1793555bd6633c5ac144ae0f89604ed3ae3f80b3c8e6",
-        "profileAttributes" to "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
+        "getAlbum" to "b9bfabef66ed756e5e13f68a942deb60bd4125ec1f1be8cc42769dc0259b4b10",
+        "queryArtistOverview" to "5b9e64f43843fa3a9b6a98543600299b0a2cbbbccfdcdcef2402eb9c1017ca4c",
+        "queryArtistDiscographyAll" to "5e07d323febb57b4a56a42abbf781490e58764aa45feb6e3dc0591564fc56599",
+        "profileAttributes" to "53bcb064f6cd18c23f752bc324a791194d20df612d8e1239c735144ab0399ced",
         "isCurated" to "e4ed1f91a2cc5415befedb85acf8671dc1a4bf3ca1a5b945a6386101a22e28a6",
-        "addToLibrary" to "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148",
-        "removeFromLibrary" to "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148",
-        "addToPlaylist" to "b907ad6b088d5bf7680fa81198996d58398c2d55dfcdf59fcc959e0be98a418a",
+        "addToLibrary" to "7c5a69420e2bfae3da5cc4e14cbc8bb3f6090f80afc00ffc179177f19be3f33d",
+        "removeFromLibrary" to "7c5a69420e2bfae3da5cc4e14cbc8bb3f6090f80afc00ffc179177f19be3f33d",
+        "addToPlaylist" to "47b2a1234b17748d332dd0431534f22450e9ecbb3d5ddcdacbd83368636a0990",
     )
 
     /** Hashes extracted from the live web-player bundle this session. */
@@ -299,7 +300,8 @@ object SpotifyCatalog {
     ): T {
         val shelfCache = feed.shelves
         shelfCache[key]?.let { entry ->
-            if (System.currentTimeMillis() - entry.atMs < ttlMs || SpotifyLibrary.rateLimitRemainingMs() > 0L) return entry.value as T
+            val rlOp = when { key.startsWith("search:") -> "searchDesktop"; key.startsWith("album:") -> "getAlbum"; key.startsWith("artist:") -> "queryArtistOverview"; else -> "background" }
+            if (System.currentTimeMillis() - entry.atMs < ttlMs || SpotifyLibrary.rateLimitRemainingMs(rlOp) > 0L) return entry.value as T
         }
         // Single-flight per shelf: eight Home shelves loading at once
         // must not turn into eight copies of the same request.
@@ -410,7 +412,8 @@ object SpotifyCatalog {
      */
     suspend fun search(query: String, limit: Int = 20, fast: Boolean = false): SpotifySearchResults =
         cachedShelf("search:${query.trim().lowercase()}:$limit:$fast", 180_000L) {
-            if (fast) searchSuggest(query) else searchUncached(query, limit, fast)
+            // Directly mirror Spotishit: one clean searchDesktop call with verified variables.
+            searchUncached(query, limit, fast)
         }
 
     /** Warm token + Pathfinder connection before the first letter. */
@@ -491,12 +494,12 @@ object SpotifyCatalog {
                 put("searchTerm", query)
                 put("offset", 0)
                 put("limit", capped)
-                put("numberOfTopResults", if (fast) 3 else 5)
-                put("includeAudiobooks", !fast)
-                put("includeAuthors", !fast)
-                put("includePreReleases", !fast)
-                put("includeAlbumPreReleases", false)
-                put("includeEpisodeContentRatingsV2", true)
+                put("numberOfTopResults", 5)
+                put("includeAudiobooks", true)
+                put("includeArtistHasConcertsField", false)
+                put("includePreReleases", false)
+                put("includeLocalConcertsField", false)
+                put("includeAuthors", false)
             }
             var rateLimited = false
             // Typing must answer in about a second or not at all: a 65s
@@ -505,7 +508,7 @@ object SpotifyCatalog {
             // search waits at most ~8s. Cached/prefix rows cover the gap.
             val primary = runCatching {
                 val answer = if (fast) {
-                    withTimeoutOrNull(3_000L) {
+                    withTimeoutOrNull(5_000L) {
                         gql("searchDesktop", variables, urgent = true)
                     } ?: throw IllegalStateException("searchDesktop fast timeout")
                 } else {
@@ -522,7 +525,7 @@ object SpotifyCatalog {
                 .getOrNull()
             // Local results stay visible while the shared cooldown is active.
             if (rateLimited) throw SpotifyRateLimitedException(
-                SpotifyLibrary.rateLimitRemainingMs().coerceAtLeast(500L),
+                SpotifyLibrary.rateLimitRemainingMs("searchDesktop").coerceAtLeast(500L),
                 "Spotify search rate-limited (HTTP 429)",
             )
             if (primary != null && primary.total() > 0) {
@@ -539,9 +542,9 @@ object SpotifyCatalog {
             // before believing the catalogue is empty.
             if (fast) return@withContext primary ?: SpotifySearchResults(emptyList(), emptyList(), emptyList(), emptyList())
             val bag = Bag()
-            for (operation in listOf("searchTracks", "searchAlbums", "searchArtists", "searchPlaylists")) {
-                runCatching { walk(gql(operation, variables), bag) }
-                    .onFailure { Log.w(TAG, "$operation fallback failed: ${it.message}") }
+            if (primary == null && SpotifyLibrary.rateLimitRemainingMs("searchDesktop") == 0L) {
+                runCatching { walk(gql("searchTracks", variables, urgent = true), bag) }
+                    .onFailure { Log.w(TAG, "searchTracks fallback failed: ${it.message}") }
             }
             val fallback = bag.results(capped)
             Log.d(
@@ -2166,6 +2169,7 @@ object SpotifyCatalog {
             if (response.code == 429) {
                 val cooldown = SpotifyLibrary.noteRateLimited(
                     SpotifyLibrary.retryAfterMs(response.header("Retry-After")),
+                    "REST",
                 )
                 throw SpotifyRateLimitedException(
                     cooldown,

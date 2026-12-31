@@ -1337,7 +1337,11 @@ private fun ReleaseHeader(
     // to the page's width it would only tint the top of the screen.
     val isCache = page.browseId == CACHE_FOLDER_BROWSE_ID
     val isLiked = isLikedCollection(page.browseId, page.thumbnailUrl) || page.browseId == "local:all"
-    val bleed = !isCache && !isLiked && fullBleed && (isAlbum || (page.thumbnailUrl != null && !artFailed))
+    val isMultiArtist = remember(page.browseId, page.title, page.type, songs) {
+        !isCache && !isLiked && isMultiArtistCollection(page, songs)
+    }
+    val useFanHero = isCache || isLiked || isMultiArtist
+    val bleed = !useFanHero && fullBleed && (isAlbum || (page.thumbnailUrl != null && !artFailed))
 
     Column(
         modifier = Modifier
@@ -1346,8 +1350,19 @@ private fun ReleaseHeader(
             .padding(top = if (bleed) 0.dp else topBarContentPadding(), bottom = 18.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        if (isCache || isLiked) {
-            CacheFan(songs, CustomCovers.get(page.browseId), palette, foldFraction, isLiked, onChooseCachePhoto, local = page.browseId == "local:all")
+        if (useFanHero) {
+            val fanCover = CustomCovers.get(page.browseId)
+                ?: page.thumbnailUrl?.takeIf { isMultiArtist && !page.title.startsWith("Mix ", ignoreCase = true) }
+            CacheFan(
+                songs = songs,
+                photo = fanCover,
+                palette = palette,
+                fold = foldFraction,
+                liked = isLiked,
+                choose = onChooseCachePhoto,
+                local = page.browseId == "local:all",
+                multiArtist = isMultiArtist,
+            )
         } else if (bleed) {
             Box(
                 Modifier
@@ -1502,7 +1517,7 @@ private fun ReleaseHeader(
         }
 
         Spacer(Modifier.height(if (bleed) 4.dp else 16.dp))
-        if (isCache || isLiked) {
+        if (useFanHero) {
             Text(titleOverride ?: page.title, fontSize = 29.sp, lineHeight = 32.sp,
                 fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
                 overflow = TextOverflow.Ellipsis, color = palette.onBackground,
@@ -3589,12 +3604,18 @@ private fun List<Song>.playtime(): String? {
 
 @Composable
 private fun SpotifyRetry(id: String, reason: String, retry: () -> Unit) {
-    var wait by remember(id, reason) { mutableStateOf(SpotifyLibrary.rateLimitRemainingMs()) }
+    val op = when {
+        id.startsWith("spotify:album:") -> "getAlbum"
+        id.startsWith("spotify:artist:") -> "queryArtistOverview"
+        id.startsWith("spotify:playlist:") -> "fetchPlaylist"
+        else -> "background"
+    }
+    var wait by remember(id, reason) { mutableStateOf(SpotifyLibrary.rateLimitRemainingMs(op)) }
     LaunchedEffect(id, reason) {
         val hadWait = wait > 0L
         while (wait > 0L) {
             kotlinx.coroutines.delay(1_000L)
-            wait = SpotifyLibrary.rateLimitRemainingMs()
+            wait = SpotifyLibrary.rateLimitRemainingMs(op)
         }
         if (hadWait) retry()
     }
@@ -3610,9 +3631,28 @@ private fun isLikedCollection(id: String, image: String?) =
     id == "spotify:playlist:liked" || OfflinePlaylists.isLikedPage(id) ||
         image?.contains("1-wavr-badge") == true
 
+private fun isMultiArtistCollection(page: DetailPage, songs: List<Song>): Boolean {
+    if (songs.size < 2) return false
+    val distinctCovers = songs.asSequence()
+        .mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
+        .distinct()
+        .take(3)
+        .count()
+    if (distinctCovers < 2) return false
+    val distinctArtists = songs.asSequence()
+        .flatMap { it.artist.split(',', '&', '·').asSequence() }
+        .map { it.trim().lowercase() }
+        .filter { it.isNotBlank() && it != "various artists" && it != "spotify" }
+        .distinct()
+        .take(5)
+        .count()
+    return distinctArtists >= 2 ||
+        (page.type == BrowseType.PLAYLIST && page.title.startsWith("Mix ", ignoreCase = true))
+}
+
 @Composable
 private fun CacheFan(songs: List<Song>, photo: String?, palette: ArtworkPalette, fold: Float,
-    liked: Boolean, choose: () -> Unit, local: Boolean = false) {
+    liked: Boolean, choose: () -> Unit, local: Boolean = false, multiArtist: Boolean = false) {
     val covers = remember(songs) {
         songs.asSequence().mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }.distinct().take(6).toList()
     }
@@ -3649,7 +3689,7 @@ private fun CacheFan(songs: List<Song>, photo: String?, palette: ArtworkPalette,
                 androidx.compose.ui.graphics.lerp(base, palette.accent, .28f),base,base)))
                 .border(1.1.dp, Brush.linearGradient(listOf(Color(0xDEFFFFFF),Color(0x39FFFFFF),
                     palette.accent.copy(alpha = .48f),Color(0xBFFFFFFF))),shape)
-                .then(if (liked) Modifier else Modifier.clickable(onClick = choose)),
+                .then(if (liked || multiArtist) Modifier else Modifier.clickable(onClick = choose)),
                 contentAlignment = Alignment.Center) {
                 if (photo != null) AsyncImage(model = photo.artworkAt(640), contentDescription = "Collection cover",
                     contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -3657,10 +3697,39 @@ private fun CacheFan(songs: List<Song>, photo: String?, palette: ArtworkPalette,
                     Color(0x46FFFFFF), Color(0x0FFFFFFF), Color(0x071A2B44),Color(0x2671ACF4)))))
                 if (photo == null) Icon(
                     if (local) Icons.Rounded.Folder else if (liked) Icons.Rounded.Favorite else Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = if (liked) null else "Change cache cover",
+                    contentDescription = if (liked || multiArtist) null else "Change cache cover",
                     modifier = Modifier.size(edge * .39f),
                     tint = palette.onBackground.copy(alpha = .88f),
                 )
+                // Signature Wavr corner badge: black on light glass, crisp white/silver on dark glass/photo.
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(
+                            if (photo != null || dark) Color.Black.copy(alpha = 0.42f)
+                            else Color.White.copy(alpha = 0.72f),
+                        )
+                        .border(
+                            0.6.dp,
+                            if (photo != null || dark) Color.White.copy(alpha = 0.28f)
+                            else Color.Black.copy(alpha = 0.14f),
+                            RoundedCornerShape(9.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.wavr_mark_silver_android),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
+                            if (photo != null || dark) Color.White else Color(0xFF0A0A0D),
+                        ),
+                        modifier = Modifier.size(width = 20.dp, height = 14.dp),
+                    )
+                }
             }
         }
     }
