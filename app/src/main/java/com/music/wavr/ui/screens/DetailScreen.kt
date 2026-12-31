@@ -1352,7 +1352,11 @@ private fun ReleaseHeader(
     ) {
         if (useFanHero) {
             val fanCover = CustomCovers.get(page.browseId)
-                ?: page.thumbnailUrl?.takeIf { isMultiArtist && !page.title.startsWith("Mix ", ignoreCase = true) }
+                ?: page.thumbnailUrl?.takeIf {
+                    isMultiArtist &&
+                        !page.title.startsWith("Mix ", ignoreCase = true) &&
+                        !page.title.endsWith(" Radio", ignoreCase = true)
+                }
             CacheFan(
                 songs = songs,
                 photo = fanCover,
@@ -3647,7 +3651,10 @@ private fun isMultiArtistCollection(page: DetailPage, songs: List<Song>): Boolea
         .take(5)
         .count()
     return distinctArtists >= 2 ||
-        (page.type == BrowseType.PLAYLIST && page.title.startsWith("Mix ", ignoreCase = true))
+        (page.type == BrowseType.PLAYLIST && (
+            page.title.startsWith("Mix ", ignoreCase = true) ||
+                page.title.endsWith(" Radio", ignoreCase = true)
+            ))
 }
 
 @Composable
@@ -3672,6 +3679,29 @@ private fun CacheFan(songs: List<Song>, photo: String?, palette: ArtworkPalette,
             scaleY = scaleX
         }, contentAlignment = Alignment.Center) {
             val count = covers.size
+            if (count == 0) {
+                for (i in 1 downTo 0) {
+                    val side = if (i % 2 == 0) -1f else 1f
+                    Box(
+                        Modifier.size(edge * 0.90f).graphicsLayer {
+                            val t = spread.value * (1f - fold)
+                            translationX = side * edge.toPx() * 0.30f * t
+                            translationY = edge.toPx() * 0.06f * t
+                            rotationZ = side * 14f * t
+                        }.clip(shape)
+                            .background(
+                                if (dark) Color.White.copy(alpha = 0.08f)
+                                else Color.White.copy(alpha = 0.56f),
+                            )
+                            .border(
+                                0.8.dp,
+                                if (dark) Color.White.copy(alpha = 0.18f)
+                                else Color.White.copy(alpha = 0.82f),
+                                shape,
+                            ),
+                    )
+                }
+            }
             for (i in count - 1 downTo 0) {
                 val side = if (i % 2 == 0) -1f else 1f
                 val depth = (i / 2 + 1).toFloat() / ((count + 1) / 2)

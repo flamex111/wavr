@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -173,12 +174,36 @@ private fun ToolPill(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val gold = Color(0xFFC9D6E2)
+    val isDark = palette.onBackground.red > 0.5f
+    val accentInk = if (isDark) Color(0xFFEAF2FB) else palette.accent
+    val bgBrush = if (active) {
+        Brush.verticalGradient(
+            listOf(
+                palette.accent.copy(alpha = if (isDark) 0.34f else 0.24f),
+                palette.accent.copy(alpha = if (isDark) 0.20f else 0.14f),
+            ),
+        )
+    } else if (isDark) {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.08f)),
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = 0.80f), Color.White.copy(alpha = 0.52f)),
+        )
+    }
+    val borderBrush = if (active) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.72f), palette.accent.copy(alpha = 0.55f)))
+    } else if (isDark) {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.10f)))
+    } else {
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.10f)))
+    }
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .background(if (active) gold.copy(alpha = 0.22f) else palette.elevated)
-            .border(1.dp, if (active) gold else palette.divider, CircleShape)
+            .background(bgBrush, CircleShape)
+            .border(0.9.dp, borderBrush, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,15 +212,15 @@ private fun ToolPill(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (active) gold else palette.onBackground,
+                tint = if (active) accentInk else palette.onBackground,
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (active) gold else palette.onBackground,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (active) accentInk else palette.onBackground,
             maxLines = 1,
         )
     }

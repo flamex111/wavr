@@ -5100,7 +5100,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // The list only had a thumbnail; the full-size cover replaces it
             // once this page has asked for it. Playlists only — album and
             // artist cards already carry their art.
-            val cooldown = SpotifyLibrary.rateLimitRemainingMs()
+            val pageLimitOp = when {
+                browseId.startsWith(SPOTIFY_ALBUM_PREFIX) -> "getAlbum"
+                browseId.startsWith(SPOTIFY_ARTIST_PREFIX) -> "queryArtistOverview"
+                browseId.startsWith(SPOTIFY_PAGE_PREFIX) -> "fetchPlaylist"
+                else -> "background"
+            }
+            val cooldown = SpotifyLibrary.rateLimitRemainingMs(pageLimitOp)
             if (cooldown > 0L) {
                 recoverAfterLimit()
                 if (restored == null && savedLikes.isEmpty()) setSongs(UiState.Error(rateLimitedMessage(cooldown)))
@@ -5242,7 +5248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (open()) recoverAfterLimit()
                 val current = _detailStack.value.lastOrNull { page -> page.browseId == browseId }
                 if ((current?.songs as? UiState.Success)?.data.isNullOrEmpty()) {
-                    val remaining = SpotifyLibrary.rateLimitRemainingMs()
+                    val remaining = SpotifyLibrary.rateLimitRemainingMs(pageLimitOp)
                     setSongs(UiState.Error(if (remaining > 0L) rateLimitedMessage(remaining)
                         else "Couldn’t load these tracks. Try again."))
                 }
@@ -5251,8 +5257,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (tracks.isEmpty()) {
                 if (artistPages[browseId]?.albums?.isNotEmpty() == true) return@launch
                 if (open()) recoverAfterLimit()
-                if (restored != null || savedLikes.isNotEmpty()) return@launch
-                val left = SpotifyLibrary.rateLimitRemainingMs()
+                if (restored != null || savedLikes.isEmpty().not()) return@launch
+                val left = SpotifyLibrary.rateLimitRemainingMs(pageLimitOp)
                 setSongs(UiState.Error(if (left > 0L) rateLimitedMessage(left) else text(R.string.spotify_empty_tracks)))
                 return@launch
             }

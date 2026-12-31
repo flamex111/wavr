@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
+import androidx.compose.material3.Button
 import com.music.wavr.R
+import com.music.wavr.ui.components.wavrGlass
 import com.music.wavr.data.backup.BackupFrequency
 import com.music.wavr.data.backup.DriveAuth
 import com.music.wavr.data.backup.DriveBackup
@@ -276,7 +278,6 @@ fun DriveBackupScreen(
         // ---- Account --------------------------------------------------------
         SettingsGroup(
             header = stringResource(R.string.drive_account_header),
-            footer = connectError?.let { stringResource(R.string.drive_connect_failed, it) },
         ) {
             val account = settings.account
             when {
@@ -301,6 +302,33 @@ fun DriveBackupScreen(
                     enabled = !running,
                     onClick = onConfirmDisconnect,
                 )
+            }
+        }
+        connectError?.let { err ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .wavrGlass(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+                    .padding(16.dp),
+            ) {
+                Text(
+                    text = if (err.contains("SHA-1") || err.contains("register")) {
+                        "Test build — direct Google Drive OAuth needs this build's SHA-1 added in Google Cloud Console."
+                    } else {
+                        err
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { exportPicker.launch("wavr-backup.json") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                ) {
+                    Text("Back up to Google Drive (file)")
+                }
             }
         }
 

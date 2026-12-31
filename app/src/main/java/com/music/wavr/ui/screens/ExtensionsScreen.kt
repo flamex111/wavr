@@ -1,5 +1,6 @@
 package com.music.wavr.ui.screens
 
+import com.music.wavr.ui.components.wavrGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -307,6 +308,14 @@ fun ExtensionsScreen(
     }
 
     val shown = CATALOG.filter { entry ->
+        val config = configFor(entry.kind)
+        val isUnconfiguredLinkRow = when (entry.action) {
+            ExtAction.BRIDGE -> addonConfigs().isEmpty()
+            ExtAction.ADDON_LINK -> !isInstalled(entry)
+            ExtAction.SOURCE -> config != null && !config.isComplete
+            else -> false
+        }
+        if (isUnconfiguredLinkRow) return@filter false
         val inTab = when (tab) {
             "Lossless" -> entry.lossless
             "Installed" -> isInstalled(entry)
@@ -541,21 +550,21 @@ fun ExtensionsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                    .wavrGlass(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "$rank",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(28.dp),
+                    modifier = Modifier.width(24.dp),
                 )
                 val tileColour = extensionColours[entry.name]?.let { Color(it) }
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(tileColour ?: MaterialTheme.colorScheme.primaryContainer)
+                        .wavrGlass(RoundedCornerShape(14.dp), tileColour)
                         .clickable { colourFor = entry.name },
                     contentAlignment = Alignment.Center,
                 ) {

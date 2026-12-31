@@ -23,27 +23,27 @@ fun WavrOpening(onFinished: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        if (!AppSettings.reduceAnimation.value) t.animateTo(1f, tween(1550, easing = LinearEasing))
+        if (!AppSettings.reduceAnimation.value) t.animateTo(1f, tween(950, easing = LinearEasing))
         finish()
     }
-    val lit by remember { derivedStateOf { t.value > .55f } }
+    val lit by remember { derivedStateOf { t.value > .45f } }
     LaunchedEffect(lit) { if (lit) haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
     fun part(a: Float, b: Float) = FastOutSlowInEasing.transform(((t.value - a) / (b - a)).coerceIn(0f, 1f))
 
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.84f, 1f) }, contentAlignment = Alignment.Center) {
-        CinematicBackdrop(glow = { 0.45f + 0.55f * part(.0f, .52f) })
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - part(.78f, 1f) }, contentAlignment = Alignment.Center) {
+        CinematicBackdrop(glow = { 0.72f + 0.28f * part(.0f, .45f) })
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             ChromeLogo(
                 Modifier.width(210.dp).graphicsLayer {
-                    val s = 0.94f + 0.06f * part(.04f, .56f)
+                    val s = 0.94f + 0.06f * part(.0f, .48f)
                     scaleX = s
                     scaleY = s
                 },
-                reveal = { part(.06f, .48f) },
-                sweep = { part(.44f, .78f) },
+                reveal = { 1f },
+                sweep = { part(.12f, .72f) },
                 trace = { 0f },
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(16.dp))
             Text(
                 "wavr",
                 color = Color(0xFFF4F7FB),
@@ -52,8 +52,8 @@ fun WavrOpening(onFinished: () -> Unit) {
                 fontFamily = SFProDisplay,
                 fontWeight = FontWeight.W700,
                 modifier = Modifier.graphicsLayer {
-                    alpha = part(.34f, .66f)
-                    translationY = (1f - part(.34f, .66f)) * 10.dp.toPx()
+                    alpha = part(.18f, .52f)
+                    translationY = (1f - part(.18f, .52f)) * 8.dp.toPx()
                 },
             )
         }

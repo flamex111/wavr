@@ -3034,6 +3034,7 @@ fun NowPlayingScreen(
                 onCycleRepeat = onCycleRepeat,
                 onOpenLyrics = toggleLyrics,
                 onOpenLyricsProviders = if (lyricsOpen) ({ showLyricsProviders = true }) else null,
+                onShareLyrics = if (lyricsOpen && lyricsShareEnabled && !lyrics.isNullOrEmpty()) ({ lyricPicker.beginPicking() }) else null,
                 panel = inlinePanel,
                 actions = playerActions,
                 scrubber = {

@@ -87,6 +87,7 @@ internal fun DialPlayer(
     onOpenQueue: () -> Unit,
     onCycleRepeat: () -> Unit,
     onOpenLyricsProviders: (() -> Unit)? = null,
+    onShareLyrics: (() -> Unit)? = null,
     panel: (@Composable () -> Unit)?,
     actions: @Composable () -> Unit,
     scrubber: @Composable () -> Unit,
@@ -102,6 +103,28 @@ internal fun DialPlayer(
     ) {
         Spacer(Modifier.height(14.dp))
         Box(Modifier.fillMaxWidth()) {
+            if (panel != null && onShareLyrics != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.CenterStart)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(0.9.dp, DialHairline, CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onShareLyrics,
+                        )
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        "Share",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             Text(
                 "Now Playing",
                 color = Color.White,

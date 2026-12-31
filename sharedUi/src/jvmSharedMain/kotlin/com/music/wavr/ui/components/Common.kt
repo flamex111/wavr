@@ -200,20 +200,20 @@ fun Modifier.wavrGlass(
     val dark = MaterialTheme.colorScheme.background.red < 0.5f &&
         MaterialTheme.colorScheme.background.green < 0.5f &&
         MaterialTheme.colorScheme.background.blue < 0.5f
-    val topGlow = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.72f)
+    val topGlow = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.88f)
     val midFill = if (dark) {
         (accent ?: WavrIceDeep).copy(alpha = if (accent != null) 0.14f else 0.12f)
     } else {
-        Color.White.copy(alpha = 0.42f)
+        Color.White.copy(alpha = 0.62f)
     }
     val bottomFill = if (dark) {
         Color(0xFF243443).copy(alpha = 0.26f)
     } else {
-        (accent ?: Color(0xFFA3C5ED)).copy(alpha = if (accent == null) .27f else .14f)
+        (accent ?: Color(0xFFBFD4EC)).copy(alpha = if (accent == null) 0.22f else 0.14f)
     }
-    val rimTop = if (dark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.90f)
-    val rimMid = (accent ?: WavrIce).copy(alpha = if (dark) 0.20f else 0.35f)
-    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color(0x475076A3)
+    val rimTop = if (dark) Color.White.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.96f)
+    val rimMid = (accent ?: WavrIce).copy(alpha = if (dark) 0.20f else 0.30f)
+    val rimBottom = if (dark) Color.White.copy(alpha = 0.08f) else Color(0x28475F7A)
     return this
         .clip(shape)
         .background(
