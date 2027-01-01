@@ -21,6 +21,7 @@ import com.music.wavr.playback.EqualizerPreset
 import com.music.wavr.playback.smart.CrossmixLength
 import com.music.wavr.playback.smart.CrossmixStyle
 import com.music.wavr.ui.player.AutoMixArtworkPreferences
+import com.music.wavr.ui.player.LyricsTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -606,6 +607,9 @@ object AppSettings {
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
+
+    /** Visual presentation theme for synced lyrics (Classic, Dispatch, Celestial). */
+    val lyricsTheme = MutableStateFlow(LyricsTheme.CLASSIC)
 
     /** Positive values delay synced lyrics; negative values bring them forward. */
     val lyricsOffsetMs = MutableStateFlow(0)
@@ -1344,6 +1348,7 @@ object AppSettings {
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
+        lyricsTheme.value = LyricsTheme.fromName(prefs.getString(KEY_LYRICS_THEME, null))
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)
         lyricsOffsetBySong.value = prefs.getString(KEY_LYRICS_OFFSET_BY_SONG, "").orEmpty()
@@ -2003,6 +2008,11 @@ object AppSettings {
     fun setLyricsBlur(value: Boolean) {
         lyricsBlur.value = value
         prefs.edit().putBoolean(KEY_LYRICS_BLUR, value).apply()
+    }
+
+    fun setLyricsTheme(value: LyricsTheme) {
+        lyricsTheme.value = value
+        prefs.edit().putString(KEY_LYRICS_THEME, value.name).apply()
     }
 
     fun setLyricsOffsetMs(value: Int) {
@@ -2935,6 +2945,7 @@ object AppSettings {
     private const val KEY_GLASS_PERFORMANCE = "glass_performance"
     private const val KEY_PROGRESSIVE_BLUR = "progressive_blur"
     private const val KEY_LYRICS_BLUR = "lyrics_blur"
+    private const val KEY_LYRICS_THEME = "lyrics_theme"
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_LYRICS_OFFSET_BY_SONG = "lyrics_offset_by_song"
     private const val KEY_PLAYBACK_SPEED = "playback_speed"

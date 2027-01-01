@@ -1045,6 +1045,7 @@ fun NowPlayingScreen(
     val openListenTogetherMembers: () -> Unit = { showListenTogetherMembers = true }
 
     val syncedLyricsEnabled by PlayerSettings.syncedLyrics.collectAsStateWithLifecycle()
+    val lyricsTheme by PlayerSettings.lyricsTheme.collectAsStateWithLifecycle()
     val hideLyricsPreview by PlayerSettings.hideLyricsPreview.collectAsStateWithLifecycle()
     val lyricsOffsetMs by PlayerSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
     val lyricsOffsetBySong by PlayerSettings.lyricsOffsetBySong.collectAsStateWithLifecycle()
@@ -2176,14 +2177,68 @@ fun NowPlayingScreen(
         !dialActive && !posterActive -> null
         lyricsOpen -> {
             {
-                LyricsPanel(
-                    lines = lyrics.orEmpty(), subLines = lyricsTranslation.subLines,
-                    trackKey = song.videoId, playhead = lyricsPlayhead,
-                    looking = !lyricsUnavailable, isPlaying = position.isPlaying ?: isPlaying,
-                    onSeekToLine = seekToLyric, controlsOpen = true,
-                    onRevealControls = {}, onHideControls = {}, centerFocus = true,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                val rawPaletteColor = rememberArtworkColors(remoteArt).colors.firstOrNull()
+                val lyricsAccent = if (rawPaletteColor != null) {
+                    androidx.compose.ui.graphics.lerp(rawPaletteColor, Color.White, 0.25f)
+                } else {
+                    Color(0xFF9AC8FF)
+                }
+                when {
+                    lyricPicker.picking || lyricsTheme == LyricsTheme.CLASSIC -> {
+                        Box(Modifier.fillMaxSize()) {
+                            LyricsPanel(
+                                lines = lyrics.orEmpty(), subLines = lyricsTranslation.subLines,
+                                trackKey = song.videoId, playhead = lyricsPlayhead,
+                                looking = !lyricsUnavailable, isPlaying = position.isPlaying ?: isPlaying,
+                                onSeekToLine = seekToLyric, controlsOpen = true,
+                                onRevealControls = {}, onHideControls = {}, centerFocus = true,
+                                canPick = lyricsShareEnabled,
+                                picking = lyricPicker.picking,
+                                picked = lyricPicker.picks,
+                                onPickLine = lyricPicker.pick,
+                                onTogglePick = lyricPicker.toggle,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            if (!lyricPicker.picking) {
+                                LyricsThemeChip(
+                                    current = lyricsTheme,
+                                    onCycle = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 6.dp, end = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                    lyricsTheme == LyricsTheme.DISPATCH -> {
+                        DispatchLyricsPanel(
+                            lines = lyrics.orEmpty(),
+                            trackKey = song.videoId,
+                            artist = song.artist,
+                            artworkUrl = remoteArt,
+                            accent = lyricsAccent,
+                            positionMs = lyricsPlayhead.positionMs,
+                            isPlaying = position.isPlaying ?: isPlaying,
+                            looking = !lyricsUnavailable,
+                            onSeekToLine = { line -> seekToLyric(line.timeMs) },
+                            onCycleTheme = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    else -> {
+                        CelestialLyricsPanel(
+                            lines = lyrics.orEmpty(),
+                            trackKey = song.videoId,
+                            accent = lyricsAccent,
+                            positionMs = lyricsPlayhead.positionMs,
+                            isPlaying = position.isPlaying ?: isPlaying,
+                            looking = !lyricsUnavailable,
+                            onSeekToLine = { line -> seekToLyric(line.timeMs) },
+                            onCycleTheme = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
             }
         }
         queueOpen -> {
@@ -4732,35 +4787,72 @@ fun NowPlayingScreen(
                                         // under it and not just the backdrop.
                                         .then(if (!frostOff) Modifier.hazeSource(queueHaze, zIndex = 1f) else Modifier),
                                 ) { particleProgress ->
-                                    if (playerTheme == PlayerTheme.DOT_MATRIX) {
-                                        DotLyricsPanel(
+                                    val rawPaletteColor = rememberArtworkColors(remoteArt).colors.firstOrNull()
+                                    val lyricsAccent = if (rawPaletteColor != null) {
+                                        androidx.compose.ui.graphics.lerp(rawPaletteColor, Color.White, 0.25f)
+                                    } else {
+                                        Color(0xFF9AC8FF)
+                                    }
+                                    when {
+                                        !lyricPicker.picking && lyricsTheme == LyricsTheme.DISPATCH -> {
+                                            DispatchLyricsPanel(
+                                                lines = lyrics.orEmpty(),
+                                                trackKey = song.videoId,
+                                                artist = song.artist,
+                                                artworkUrl = remoteArt,
+                                                accent = lyricsAccent,
+                                                positionMs = lyricsPlayhead.positionMs,
+                                                isPlaying = (position.isPlaying ?: isPlaying),
+                                                looking = !lyricsUnavailable,
+                                                onSeekToLine = { line -> seekToLyric(line.timeMs) },
+                                                onCycleTheme = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        !lyricPicker.picking && lyricsTheme == LyricsTheme.CELESTIAL -> {
+                                            CelestialLyricsPanel(
+                                                lines = lyrics.orEmpty(),
+                                                trackKey = song.videoId,
+                                                accent = lyricsAccent,
+                                                positionMs = lyricsPlayhead.positionMs,
+                                                isPlaying = (position.isPlaying ?: isPlaying),
+                                                looking = !lyricsUnavailable,
+                                                onSeekToLine = { line -> seekToLyric(line.timeMs) },
+                                                onCycleTheme = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        playerTheme == PlayerTheme.DOT_MATRIX -> {
+                                            DotLyricsPanel(
+                                                lines = lyrics.orEmpty(),
+                                                positionMs = { lyricsPlayhead.positionMs },
+                                                onSeekToLine = seekToLyric,
+                                                modifier = Modifier.fillMaxSize(),
+                                                artworkUrl = remoteArt,
+                                            )
+                                        }
+                                        else -> LyricsPanel(
                                             lines = lyrics.orEmpty(),
-                                            positionMs = { lyricsPlayhead.positionMs },
+                                            subLines = lyricsTranslation.subLines,
+                                            trackKey = song.videoId,
+                                            playhead = lyricsPlayhead,
+                                            looking = !lyricsUnavailable,
+                                            isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
+                                            active = lyricsPanelVisible,
                                             onSeekToLine = seekToLyric,
+                                            controlsOpen = lyricsControlsOpen,
+                                            onRevealControls = { lyricsControlsOpen = true },
+                                            onHideControls = { lyricsControlsOpen = false },
+                                            translationProgress = particleProgress,
+                                            onScrollingChange = { lyricsScrolling = it },
+                                            canPick = lyricsShareEnabled,
+                                            picking = lyricPicker.picking,
+                                            picked = lyricPicker.picks,
+                                            onPickLine = lyricPicker.pick,
+                                            onTogglePick = lyricPicker.toggle,
                                             modifier = Modifier.fillMaxSize(),
-                                            artworkUrl = remoteArt,
                                         )
-                                    } else LyricsPanel(
-                                        lines = lyrics.orEmpty(),
-                                        subLines = lyricsTranslation.subLines,
-                                        trackKey = song.videoId,
-                                        playhead = lyricsPlayhead,
-                                        looking = !lyricsUnavailable,
-                                        isPlaying = (position.isPlaying ?: isPlaying), // Laya: one audio-clock intent signal, no videoMode gate
-                                        active = lyricsPanelVisible,
-                                        onSeekToLine = seekToLyric,
-                                        controlsOpen = lyricsControlsOpen,
-                                        onRevealControls = { lyricsControlsOpen = true },
-                                        onHideControls = { lyricsControlsOpen = false },
-                                        translationProgress = particleProgress,
-                                        onScrollingChange = { lyricsScrolling = it },
-                                        canPick = lyricsShareEnabled,
-                                        picking = lyricPicker.picking,
-                                        picked = lyricPicker.picks,
-                                        onPickLine = lyricPicker.pick,
-                                        onTogglePick = lyricPicker.toggle,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    }
                                 }
 
                             // Floated over the foot of the lyrics rather than placed in
@@ -4781,6 +4873,16 @@ fun NowPlayingScreen(
                                 animationSpec = tween(if (translateShown) 220 else 160),
                                 label = "translateFade",
                             )
+                            if (translateFade > 0.01f && !lyricPicker.picking && lyricsTheme == LyricsTheme.CLASSIC) {
+                                LyricsThemeChip(
+                                    current = lyricsTheme,
+                                    onCycle = { PlayerSettings.setLyricsTheme(lyricsTheme.next()) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = HEADER_HEIGHT + 8.dp, end = 16.dp)
+                                        .graphicsLayer { alpha = translateFade },
+                                )
+                            }
                             if (translateFade > 0.01f && !lyricPicker.picking) {
                                 Box(
                                     modifier = Modifier

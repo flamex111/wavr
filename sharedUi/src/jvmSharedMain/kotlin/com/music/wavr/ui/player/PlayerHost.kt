@@ -291,6 +291,7 @@ interface PlayerSettingsSource {
     val lastPlayerScreen: StateFlow<LastPlayerScreen>
     val playerTheme: StateFlow<PlayerTheme>
     val lyricsBlur: StateFlow<Boolean>
+    val lyricsTheme: StateFlow<LyricsTheme> get() = EmptyLyricsTheme
     val lyricsOffsetMs: StateFlow<Int>
     val lyricsSourceOrder: StateFlow<List<LyricsSource>>
     val meteredConnection: StateFlow<Boolean?>
@@ -337,6 +338,7 @@ interface PlayerSettingsSource {
 
     fun setLastPlayerScreen(value: LastPlayerScreen)
     fun setLyricsOffsetMs(value: Int)
+    fun setLyricsTheme(value: LyricsTheme) {}
 
     /**
      * Per-song lyric timing nudges by video id. Defaulted empty / no-op so a
@@ -359,6 +361,8 @@ private val defaultAutoMixArtwork: StateFlow<AutoMixArtworkPreferences> = Mutabl
 private val EmptyLyricsOffsetBySong: StateFlow<Map<String, Int>> = MutableStateFlow(emptyMap())
 
 private val EmptyLyricsRomanizer: StateFlow<Boolean> = MutableStateFlow(false)
+
+private val EmptyLyricsTheme: StateFlow<LyricsTheme> = MutableStateFlow(LyricsTheme.CLASSIC)
 
 /** The lyric offset sheet's range, in milliseconds either way. */
 const val MIN_LYRICS_OFFSET_MS = -5_000

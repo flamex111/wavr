@@ -173,6 +173,7 @@ import com.music.wavr.data.sources.DeviceCodecs
 import com.music.wavr.data.settings.AudioQuality
 import com.music.wavr.data.settings.DownloadQuality
 import com.music.wavr.data.settings.ThemeMode
+import com.music.wavr.ui.player.LyricsTheme
 import com.music.wavr.data.settings.AppFont
 import com.music.wavr.data.settings.PlayerTheme
 import com.music.wavr.data.stats.Backup
@@ -271,6 +272,7 @@ fun SettingsScreen(
     val liquidGlassSupported = isGlassSupported()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val lyricsBlur by AppSettings.lyricsBlur.collectAsStateWithLifecycle()
+    val lyricsTheme by AppSettings.lyricsTheme.collectAsStateWithLifecycle()
     val animatedCanvas by AppSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by AppSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val signatureApiEnabled by AppSettings.signatureApiEnabled.collectAsStateWithLifecycle()
@@ -1552,6 +1554,28 @@ fun SettingsScreen(
             // sources are third-party services being reached on the user's
             // connection — which is the part worth being able to narrow.
             if (syncedLyrics) {
+                row("Lyrics theme", "lyrics", "theme", "dispatch", "celestial", "classic", "style") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    ) {
+                        SettingsRow(
+                            icon = SfIcons.AutoAwesome,
+                            title = "Lyrics theme",
+                            subtitle = lyricsTheme.subtitle,
+                            onClick = { AppSettings.setLyricsTheme(lyricsTheme.next()) },
+                        )
+                        SegmentedControl(
+                            options = LyricsTheme.entries.map { it.label },
+                            selectedIndex = lyricsTheme.ordinal,
+                            onSelect = { idx -> AppSettings.setLyricsTheme(LyricsTheme.entries[idx]) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 val lyricsBlurTitle = stringResource(R.string.blur_unfocused_lyrics)
                 row(lyricsBlurTitle, "lyrics", "blur") {
                     SettingsRow(
