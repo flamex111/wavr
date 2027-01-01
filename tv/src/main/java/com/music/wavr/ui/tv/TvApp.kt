@@ -12,6 +12,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -584,15 +585,15 @@ private fun TvTopBar(
             .fillMaxWidth()
             .padding(top = 18.dp, start = 38.dp, end = 38.dp),
     ) {
-        // The mark only, as the phone's Home heading shows it.
-        Icon(
-            painter = painterResource(R.drawable.ic_logo_tv),
+        // Sharp chrome Wavr mark, matching mobile's Liquid Glass identity.
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.wavr_mark_chrome),
             contentDescription = "wavr",
-            tint = TvGlass.TextPrimary,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .height(21.dp)
-                .aspectRatio(730f / 484f),
+                .height(26.dp)
+                .aspectRatio(734f / 497f),
         )
         TvAvatarButton(
             imageUrl = if (signedIn) avatarUrl else null,
@@ -687,19 +688,27 @@ fun TvAppMark(modifier: Modifier = Modifier, size: androidx.compose.ui.unit.Dp =
     Box(
         modifier = modifier
             .size(size)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.225f))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(size * 0.24f))
             .background(
-                Brush.linearGradient(listOf(Color(0xFF8250FF), Color(0xFF00D6FF))),
+                Brush.radialGradient(
+                    listOf(Color(0xFF1C2735), Color(0xFF0C1118), Color(0xFF05070A)),
+                ),
+            )
+            .border(
+                width = 1.2.dp,
+                brush = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.36f), Color.White.copy(alpha = 0.08f)),
+                ),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(size * 0.24f),
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_logo_tv),
+        androidx.compose.foundation.Image(
+            painter = painterResource(R.drawable.wavr_mark_chrome),
             contentDescription = "wavr",
-            tint = Color.White,
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
             modifier = Modifier
-                .height(size * 0.38f)
-                .aspectRatio(730f / 484f),
+                .size(width = size * 0.72f, height = size * 0.49f),
         )
     }
 }

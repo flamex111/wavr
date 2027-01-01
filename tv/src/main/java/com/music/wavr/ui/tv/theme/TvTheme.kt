@@ -80,36 +80,36 @@ data class TvColorPalette(
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TvDarkPalette = TvColorPalette(
-    accentRed = Color(0xFFD6C39A),
-    accentRedGlow = Color(0x66FFFFFF),
-    accentPink = Color(0xFFE5E5EA),
-    accentPurple = Color(0xFFD1D1D6),
-    accentBlue = Color(0xFFD6C39A),
+    accentRed = Color(0xFFC9D6E2),
+    accentRedGlow = Color(0x668FA8BC),
+    accentPink = Color(0xFFE8F1F8),
+    accentPurple = Color(0xFFB7C4D0),
+    accentBlue = Color(0xFF8FA8BC),
 
-    background = Color(0xFF08080B),
-    backgroundElevated = Color(0xFF101015),
-    surface = Color(0xFF17171E),
-    surfaceVariant = Color(0xFF22222C),
-    surfaceFocused = Color(0xFF323242),
-    surfaceSelected = Color(0xFF2E2716),
+    background = Color(0xFF05070A),
+    backgroundElevated = Color(0xFF0B1018),
+    surface = Color(0xFF101620),
+    surfaceVariant = Color(0xFF192230),
+    surfaceFocused = Color(0xFF253244),
+    surfaceSelected = Color(0xFF1B2738),
 
-    textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFA0A0AB),
-    textMuted = Color(0xFF6E6E7A),
+    textPrimary = Color(0xFFF6F9FC),
+    textSecondary = Color(0xFFA2B0BE),
+    textMuted = Color(0xFF6B7888),
 
-    borderSubtle = Color(0xFF282834),
-    borderFocused = Color(0xFFD6C39A),
+    borderSubtle = Color(0xFF222D3D),
+    borderFocused = Color(0xFFC9D6E2),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xCC000000),
-    glassOverlay = Color(0x3320202E),
+    glassOverlay = Color(0x33141E2C),
     glassOverlayFocused = Color(0x44FFFFFF),
 
     backgroundGradient = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF150D18),
-            Color(0xFF0A090D),
-            Color(0xFF050507),
+            Color(0xFF121A26),
+            Color(0xFF090D14),
+            Color(0xFF05070A),
         ),
     ),
 
@@ -121,25 +121,25 @@ val TvDarkPalette = TvColorPalette(
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TvOledPalette = TvColorPalette(
-    accentRed = Color(0xFFD6C39A),
+    accentRed = Color(0xFFC9D6E2),
     accentRedGlow = Color(0x66FFFFFF),
-    accentPink = Color(0xFFE5E5EA),
-    accentPurple = Color(0xFFD1D1D6),
-    accentBlue = Color(0xFFD6C39A),
+    accentPink = Color(0xFFE8F1F8),
+    accentPurple = Color(0xFFB7C4D0),
+    accentBlue = Color(0xFF8FA8BC),
 
     background = Color(0xFF000000),
-    backgroundElevated = Color(0xFF080808),
-    surface = Color(0xFF0E0E0E),
-    surfaceVariant = Color(0xFF161616),
-    surfaceFocused = Color(0xFF282828),
-    surfaceSelected = Color(0xFF202020),
+    backgroundElevated = Color(0xFF080A0E),
+    surface = Color(0xFF0D1117),
+    surfaceVariant = Color(0xFF151C26),
+    surfaceFocused = Color(0xFF222C3B),
+    surfaceSelected = Color(0xFF1B2533),
 
     textPrimary = Color(0xFFFFFFFF),
-    textSecondary = Color(0xFFA5A5B0),
-    textMuted = Color(0xFF666670),
+    textSecondary = Color(0xFFA5B0BC),
+    textMuted = Color(0xFF66717E),
 
-    borderSubtle = Color(0xFF1A1A1A),
-    borderFocused = Color(0xFFD6C39A),
+    borderSubtle = Color(0xFF1A222D),
+    borderFocused = Color(0xFFC9D6E2),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xFA000000),
@@ -165,16 +165,16 @@ val TvOledPalette = TvColorPalette(
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TvMidnightPalette = TvColorPalette(
-    accentRed = Color(0xFF0A84FF),
-    accentRedGlow = Color(0x660A84FF),
-    accentPink = Color(0xFF5E5CE6),
-    accentPurple = Color(0xFFBF5AF2),
-    accentBlue = Color(0xFF64D2FF),
+    accentRed = Color(0xFFC9D6E2),
+    accentRedGlow = Color(0x6664B5F6),
+    accentPink = Color(0xFFE2EEFA),
+    accentPurple = Color(0xFF9AC2E8),
+    accentBlue = Color(0xFF7CB9E8),
 
-    background = Color(0xFF070B14),
-    backgroundElevated = Color(0xFF0D1424),
-    surface = Color(0xFF121B30),
-    surfaceVariant = Color(0xFF1B2844),
+    background = Color(0xFF060B14),
+    backgroundElevated = Color(0xFF0C1424),
+    surface = Color(0xFF121C30),
+    surfaceVariant = Color(0xFF1B2944),
     surfaceFocused = Color(0xFF283B64),
     surfaceSelected = Color(0xFF172B4D),
 
@@ -183,7 +183,7 @@ val TvMidnightPalette = TvColorPalette(
     textMuted = Color(0xFF657595),
 
     borderSubtle = Color(0xFF1E2E50),
-    borderFocused = Color(0xFFD6C39A),
+    borderFocused = Color(0xFFC9D6E2),
     borderFocusedWhite = Color(0xFFFFFFFF),
 
     scrimDark = Color(0xCC000000),
@@ -483,29 +483,29 @@ object TvDimensions {
  */
 object TvGlass {
     /** Resting fill for buttons, rows, the tab bar's capsule. */
-    val Fill = Color.White.copy(alpha = 0.10f)
+    val Fill = Color.White.copy(alpha = 0.11f)
     /** Resting fill for a primary button, a touch brighter than [Fill]. */
-    val FillStrong = Color.White.copy(alpha = 0.18f)
+    val FillStrong = Color.White.copy(alpha = 0.20f)
     /** The selected-but-unfocused tab or segment. */
-    val FillSelected = Color.White.copy(alpha = 0.28f)
+    val FillSelected = Color(0xFFC9D6E2).copy(alpha = 0.30f)
     /** The tab bar's own capsule. */
-    val Bar = Color.White.copy(alpha = 0.08f)
+    val Bar = Color(0xFF0D1420).copy(alpha = 0.72f)
     /** Placeholder behind artwork that hasn't loaded. */
-    val Placeholder = Color(0xFF2E2F33)
-    val Hairline = Color.White.copy(alpha = 0.10f)
+    val Placeholder = Color(0xFF1A222E)
+    val Hairline = Color(0xFFC9D6E2).copy(alpha = 0.18f)
 
     /** The focused platter: tvOS inverts a focused control to white. */
-    val Platter = Color.White
-    val OnPlatter = Color(0xFF0C0C0E)
-    val OnPlatterSecondary = Color(0xFF0C0C0E).copy(alpha = 0.60f)
+    val Platter = Color(0xFFF6F9FC)
+    val OnPlatter = Color(0xFF080B10)
+    val OnPlatterSecondary = Color(0xFF080B10).copy(alpha = 0.62f)
 
-    val TextPrimary = Color.White
-    val TextSecondary = Color.White.copy(alpha = 0.60f)
-    val TextTertiary = Color.White.copy(alpha = 0.38f)
+    val TextPrimary = Color(0xFFF6F9FC)
+    val TextSecondary = Color(0xFFD2DCE6).copy(alpha = 0.68f)
+    val TextTertiary = Color(0xFFB7C4D0).copy(alpha = 0.44f)
 
-    /** Apple Music red, kept for the few places that mean "music": playing, liked. */
-    val AppleRed = Color(0xFFFA2D48)
-    val Destructive = Color(0xFFFF453A)
+    /** Wavr ice-silver accent for active playback/liked states on TV. */
+    val AppleRed = Color(0xFFC9D6E2)
+    val Destructive = Color(0xFFFF5F57)
 }
 
 /** The 10-foot type ramp, in the dp space of a 1080p panel (960 × 540 dp). */

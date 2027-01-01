@@ -1,7 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- wavr TV banner: black, gold cursive wordmark centred. -->
+<!-- Wavr TV banner: obsidian radial glass with sharp chrome W mark. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><shape><solid android:color="#FF080808"/></shape></item>
-    <item android:gravity="center" android:width="320dp" android:height="180dp"
-        android:drawable="@drawable/ic_logo_tv" />
+    <item>
+        <shape>
+            <gradient
+                android:type="radial"
+                android:gradientRadius="260dp"
+                android:centerX="0.5"
+                android:centerY="0.45"
+                android:startColor="#FF1C2735"
+                android:centerColor="#FF0B1018"
+                android:endColor="#FF05070A" />
+        </shape>
+    </item>
+    <item
+        android:gravity="center"
+        android:width="180dp"
+        android:height="122dp"
+        android:drawable="@drawable/wavr_mark_chrome" />
 </layer-list>

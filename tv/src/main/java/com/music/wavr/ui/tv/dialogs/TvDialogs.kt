@@ -14,6 +14,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -1040,40 +1042,172 @@ private fun TvPinDialog(
 /** A code for the phone to open; the TV serves a page there that takes the session. */
 @Composable
 private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
-    var url by remember { mutableStateOf<String?>(null) }
+    var serverInfo by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var code by remember { mutableStateOf((100000 + kotlin.random.Random.nextInt(900000)).toString()) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
         scope.launch {
             TvAuthServer.start { cookie ->
                 scope.launch(Dispatchers.Main) { viewModel.onSignedIn(cookie) }
-            }?.let { (port, ip) -> url = "http://$ip:$port/" }
+            }?.let { info -> serverInfo = info }
         }
         onDispose { TvAuthServer.stop() }
     }
+    val ip = serverInfo?.second
+    val port = serverInfo?.first ?: 8765
+    val qrPayload = ip?.let { "wavr://pair?kind=tv&host=$it:$port&code=$code" }
 
-    TvDialog(title = "Sign In with Your Phone", width = 576.dp, onDismissRequest = onBack) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(29.dp),
-            verticalAlignment = Alignment.CenterVertically,
+    Dialog(
+        onDismissRequest = onBack,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF172233), Color(0xFF0A0F17), Color(0xFF05070A)),
+                    ),
+                )
+                .padding(horizontal = 48.dp, vertical = 34.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(160.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Color.White),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFF0E141E).copy(alpha = 0.86f))
+                    .border(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.06f)),
+                        ),
+                        RoundedCornerShape(28.dp),
+                    )
+                    .padding(horizontal = 40.dp, vertical = 34.dp),
+                horizontalArrangement = Arrangement.spacedBy(38.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                val link = url
-                if (link != null) TvQrCodeView(content = link, size = 147.dp) else TvActivityIndicator(color = Color.Black)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(11.dp)) {
-                TvStep(1, "Connect your phone to the same Wi-Fi as this TV.")
-                TvStep(2, "Scan the code, or open ${url ?: "the address shown here"}.")
-                TvStep(3, "Follow the steps on your phone. This TV signs in by itself.")
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.music.wavr.R.drawable.wavr_mark_chrome),
+                            contentDescription = "wavr",
+                            modifier = Modifier.size(width = 34.dp, height = 24.dp),
+                        )
+                        Text(
+                            text = "wavr",
+                            style = TvType.Headline,
+                            color = Color.White,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFC9D6E2))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = "TV",
+                                style = TvType.Caption,
+                                color = Color(0xFF080B10),
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Link your phone",
+                        style = TvType.LargeTitle,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Sync your Spotify library from mobile over the same Wi-Fi.",
+                        style = TvType.Callout,
+                        color = TvGlass.TextSecondary,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    TvStep(1, "Join the same Wi-Fi as this TV.")
+                    TvStep(2, "Scan the QR code with your phone camera.")
+                    TvStep(3, "Or enter this code in Settings › Link TV & Windows:")
+                    Spacer(Modifier.height(2.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        code.forEach { digit ->
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 40.dp, height = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(1.dp, Color(0xFFC9D6E2).copy(alpha = 0.42f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = digit.toString(),
+                                    style = TvType.Title,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (ip != null) Color(0xFF4ADE80) else Color(0xFF9AA7B4)),
+                        )
+                        Text(
+                            text = if (ip != null) "Waiting for your phone · $ip:$port" else "Starting local link server…",
+                            style = TvType.Caption,
+                            color = TvGlass.TextSecondary,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        TvButton(
+                            text = "New code",
+                            onClick = { code = (100000 + kotlin.random.Random.nextInt(900000)).toString() },
+                        )
+                        TvButton(
+                            text = "Back",
+                            onClick = onBack,
+                            modifier = Modifier.tvInitialFocus(),
+                        )
+                    }
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(214.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White)
+                            .border(2.dp, Color(0xFFC9D6E2), RoundedCornerShape(22.dp))
+                            .padding(12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (qrPayload != null) {
+                            TvQrCodeView(content = qrPayload, size = 190.dp)
+                        } else {
+                            TvActivityIndicator(color = Color.Black)
+                        }
+                    }
+                    Text(
+                        text = "Point your phone camera here",
+                        style = TvType.Caption,
+                        color = TvGlass.TextSecondary,
+                    )
+                }
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
-        TvDialogButton(text = "Back", onClick = onBack, initialFocus = true, modifier = Modifier.width(256.dp))
     }
 }
 
