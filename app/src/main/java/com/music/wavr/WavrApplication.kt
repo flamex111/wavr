@@ -280,15 +280,15 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
         // of live files — still sees a fully loaded one.
         val recordInit = thread(name = "startup-records") {
             Downloads.init(this)
+            // Listening record, home-feed learning and artist facts: file/
+            // prefs opens the first frame does not draw from. They run beside
+            // the main thread's remaining init instead of serially on it;
+            // recordInit is joined below, before onCreate returns, so no
+            // reader can see them half open.
+            ListeningStats.init(this)
+            com.music.wavr.data.home.HomeSignalStore.init(this)
+            ArtistFacts.init(this)
         }
-        // The device's own listening record. Opened here rather than in
-        // PlaybackService because the Replay page reads it from the UI side and
-        // both live in this process — one owner, one directory.
-        ListeningStats.init(this)
-        // Home-feed learning from full plays vs skips; local only.
-        com.music.wavr.data.home.HomeSignalStore.init(this)
-        // After AppSettings, whose switch decides whether half of it runs.
-        ArtistFacts.init(this)
         // One cache directory can only be opened once per process, and
         // PlaybackService shares this one — so it's opened here, not there.
         AudioCache.init(this)

@@ -64,6 +64,11 @@ object LastFM {
 
     private val client by lazy {
         HttpClient(OkHttp) {
+            install(io.ktor.client.plugins.HttpTimeout) {
+                requestTimeoutMillis = 20_000
+                connectTimeoutMillis = 10_000
+                socketTimeoutMillis = 20_000
+            }
             install(ContentNegotiation) {
                 json(json)
             }

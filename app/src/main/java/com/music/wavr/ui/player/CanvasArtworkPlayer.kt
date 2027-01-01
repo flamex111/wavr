@@ -1150,7 +1150,7 @@ internal fun mimeTypeOf(url: String): String? {
 }
 
 /** Shared by the displayed clip and the AutoMix standby; silent and no audio focus. */
-internal fun newCanvasDecoder(context: Context): ExoPlayer {
+internal fun newCanvasDecoder(context: Context, maxVideoSize: Int = 720): ExoPlayer {
     val player = ExoPlayer.Builder(context)
         .setMediaSourceFactory(
             DefaultMediaSourceFactory(CanvasCache.dataSourceFactory(OkHttpDataSource.Factory(Http.client))),
@@ -1169,7 +1169,7 @@ internal fun newCanvasDecoder(context: Context): ExoPlayer {
             // excluded the 1080x1920 / 1080x1440 variants outright and
             // the player settled for 720-wide — full-screen on a phone,
             // that read as kharab quality however sharp the source was.
-            .setMaxVideoSize(1920, 1920)
+            .setMaxVideoSize(maxVideoSize, maxVideoSize)
             .setForceHighestSupportedBitrate(true)
             .apply { CanvasPlaybackLimits.maxFrameRate?.let(::setMaxVideoFrameRate) }
             .build()

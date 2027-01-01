@@ -28,6 +28,15 @@ internal class ShapeProvider(val shapeBlock: () -> Shape) {
     val innerShape
         get() = shapeBlock()
 
+    // A fresh ShapeProvider is built on every recomposition; without value
+    // equality every glass element compares unequal and its blur chain is
+    // rebuilt each frame while the bar folds. Shapes themselves are value
+    // types (RoundedCornerShape etc.), so compare what the block returns.
+    override fun equals(other: Any?): Boolean =
+        other is ShapeProvider && runCatching { shapeBlock() == other.shapeBlock() }.getOrDefault(false)
+
+    override fun hashCode(): Int = runCatching { shapeBlock().hashCode() }.getOrDefault(0)
+
     val shape = object : Shape {
 
         override fun createOutline(

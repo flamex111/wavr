@@ -8771,7 +8771,12 @@ class PlaybackService : MediaLibraryService() {
             /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
             /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
         )
-        .setPrioritizeTimeOverSizeThresholds(true)
+        // Byte cap is real now: time-over-size ignored adaptiveFarBufferBytes
+        // and a FLAC track could buffer ~130MB per deck (x2 in crossfade),
+        // which is what got the process LMK-killed in the background. The
+        // adaptive cap (12/20/28MB) still holds minutes of lossy audio and
+        // ~30-60s of FLAC; loading simply resumes as playback consumes.
+        .setPrioritizeTimeOverSizeThresholds(false)
         .setTargetBufferBytes(adaptiveFarBufferBytes())
         .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
         .build()

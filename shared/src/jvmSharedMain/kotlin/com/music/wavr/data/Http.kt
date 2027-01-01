@@ -179,6 +179,16 @@ object Http {
     val transportClient: OkHttpClient = baseClient
 
     /**
+     * For short API calls only — never media streaming, whose bodies are
+     * legitimately long-lived. The shared clients set no callTimeout (a
+     * stream must not be cut mid-song), so a slow API server could hold a
+     * dispatcher slot indefinitely; this bounds the whole call.
+     */
+    val apiClient: OkHttpClient = baseClient.newBuilder()
+        .callTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    /**
      * The shared client plus the WebDAV credential for requests aimed at the
      * configured server. WebDAV listings, its media fetches and WebDAV cover
      * loads use this client; addon and module endpoints use [transportClient].

@@ -22,7 +22,7 @@ internal object NowPlayingCanvasDecoders {
 
     fun open(context: Context): Lease? {
         if (inUse.value >= MAX_DECODERS) return null
-        val player = runCatching { newCanvasDecoder(context) }.getOrNull() ?: return null
+        val player = runCatching { newCanvasDecoder(context, maxVideoSize = 1920) }.getOrNull() ?: return null
         inUse.value++
         return Lease(player) { inUse.value-- }
     }

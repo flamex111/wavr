@@ -396,7 +396,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
                 SectionHeader(title = shelf.title, subtitle = shelf.subtitle,
                     expanded = true, onShowAll = { toggle(shelfKey) })
             }
-            items(shelf.items) { entry ->
+            items(
+                shelf.items,
+                key = { entry -> entry.videoId ?: entry.browseId ?: entry.spotifyId ?: entry.title },
+                contentType = { "home-list-row" },
+            ) { entry ->
                 Box(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 4.dp)) {
                     RecentTrackRow(item = entry, onClick = { openItem(entry) },
                         onLongPress = onItemLongPress?.let { { it(entry) } },
@@ -450,7 +454,11 @@ private fun RecentShelf(
                 contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(shelf.items.chunked(RECENT_TRACKS_PER_COLUMN)) { column ->
+                items(
+                    shelf.items.chunked(RECENT_TRACKS_PER_COLUMN),
+                    key = { column -> column.firstOrNull()?.let { it.videoId ?: it.browseId ?: it.title } ?: "empty" },
+                    contentType = { "home-recent-column" },
+                ) { column ->
                     Column(
                         Modifier.width(columnWidth),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -979,7 +987,11 @@ internal fun Shelf(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             leadingCard?.let { card -> item(key = "leading") { card() } }
-            items(shelf.items) { item ->
+            items(
+                shelf.items,
+                key = { item -> item.videoId ?: item.browseId ?: item.spotifyId ?: item.title },
+                contentType = { item -> if (item.isVideo) "home-video-card" else "home-card" },
+            ) { item ->
                 if (shelf.layout == ShelfLayout.VIDEO) {
                     VideoShelfCard(
                         item = item,

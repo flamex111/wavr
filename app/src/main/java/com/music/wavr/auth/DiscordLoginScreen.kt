@@ -409,6 +409,12 @@ fun DiscordLoginScreen(
                 loadUrl("https://discord.com/login")
             }
         },
+        onRelease = { view ->
+            view.stopLoading()
+            view.webViewClient = WebViewClient()
+            view.destroy()
+            if (webView === view) webView = null
+        },
     )
 
     BackHandler(enabled = canGoBack) {

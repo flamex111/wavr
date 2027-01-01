@@ -183,7 +183,19 @@ object Downloads {
 
     fun init(context: Context) {
         appContext = context.applicationContext
-        prefs = context.getSharedPreferences("wavr_settings", Context.MODE_PRIVATE)
+        // Own file: the saved-library JSON used to live in wavr_settings, so
+        // every download change rewrote the whole settings XML too. Migrate
+        // once from the old file; the old copy is left in place as a backup
+        // and simply stops being written.
+        prefs = context.getSharedPreferences("wavr_downloads", Context.MODE_PRIVATE)
+        if (!prefs.contains(KEY_SAVED)) {
+            val legacy = context.getSharedPreferences("wavr_settings", Context.MODE_PRIVATE)
+            val migrated = listOf(KEY_SAVED, KEY_SAVED_METADATA, KEY_SAVED_COLLECTIONS, KEY_PENDING_JOBS)
+                .mapNotNull { key -> legacy.getString(key, null)?.let { key to it } }
+            if (migrated.isNotEmpty()) {
+                prefs.edit().apply { migrated.forEach { (key, value) -> putString(key, value) } }.commit()
+            }
+        }
         _saved.value = runCatching {
             json.decodeFromString(serializer, prefs.getString(KEY_SAVED, null) ?: "{}")
         }.getOrDefault(emptyMap())

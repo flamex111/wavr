@@ -30,6 +30,24 @@ class UpdateAssetSelectionTest {
     }
 
     @Test
+    fun `the real release naming with short ABI is selected`() {
+        val real = Json.parseToJsonElement(
+            """
+            {"assets":[
+              {"name":"wavr-mobile-v1.12.10.apk","browser_download_url":"https://x/universal","state":"uploaded","size":109},
+              {"name":"wavr-mobile-v1.12.10-arm64.apk","browser_download_url":"https://x/arm64","state":"uploaded","size":68},
+              {"name":"wavr-tv-v1.12.10.apk","browser_download_url":"https://x/tv","state":"uploaded","size":90}
+            ]}
+            """.trimIndent(),
+        ).jsonObject
+        val asset = AppUpdateChecker.selectUpdateApk(real, listOf("arm64-v8a", "armeabi-v7a"), "wavr-mobile-")
+        assertEquals("wavr-mobile-v1.12.10-arm64.apk", asset?.name)
+        // No matching ABI: universal, never the arm64 split.
+        val fallback = AppUpdateChecker.selectUpdateApk(real, listOf("x86_64"), "wavr-mobile-")
+        assertEquals("wavr-mobile-v1.12.10.apk", fallback?.name)
+    }
+
+    @Test
     fun `the universal APK is the fallback when no ABI matches`() {
         val asset = AppUpdateChecker.selectUpdateApk(release, listOf("x86_64"), "Wavr-")
         assertEquals("Wavr-v1.9.1.apk", asset?.name)

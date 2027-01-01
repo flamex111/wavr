@@ -118,6 +118,14 @@ fun YtMusicLoginScreen(
                 loadUrl(if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/")
             }
         },
+        onRelease = { view ->
+            // Without destroy() the Chromium renderer and its JS timers
+            // outlive the login screen for the rest of the process.
+            view.stopLoading()
+            view.webViewClient = WebViewClient()
+            view.destroy()
+            if (webView === view) webView = null
+        },
     )
 }
 

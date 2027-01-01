@@ -717,7 +717,11 @@ object MusicVideoEngine {
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(30_000, 90_000, 1_500, 8_000)
-                .setPrioritizeTimeOverSizeThresholds(true)
+                // Byte cap is real: time-over-size let 90s of 1080p hold
+                // 60-110MB with no ceiling. 48MB still holds ~35-60s at
+                // typical 720p/1080p bitrates, past the 30s min buffer.
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setTargetBufferBytes(48 * 1024 * 1024)
                 .setBackBuffer(15_000, true)
                 .build(),
         )

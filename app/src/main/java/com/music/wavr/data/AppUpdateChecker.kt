@@ -82,8 +82,18 @@ object AppUpdateChecker {
     @Volatile
     private var downloadCancelled = false
 
-    suspend fun check(force: Boolean = false) = withContext(Dispatchers.IO) {
+    private const val CHECK_TTL_MS = 6L * 60 * 60 * 1000
+
+    suspend fun check(force: Boolean = false, context: Context? = null) = withContext(Dispatchers.IO) {
         if (_checking.value) return@withContext
+        // Automatic checks at most once per TTL across cold starts; the
+        // Settings button passes force=true and always checks.
+        val prefs = context?.getSharedPreferences("wavr_update_check", Context.MODE_PRIVATE)
+        if (!force && prefs != null) {
+            val last = prefs.getLong("last_check_ms", 0L)
+            if (System.currentTimeMillis() - last < CHECK_TTL_MS) return@withContext
+        }
+        prefs?.edit()?.putLong("last_check_ms", System.currentTimeMillis())?.apply()
         _checking.value = true
         if (force) _lastCheckStatus.value = "Checking GitHub Releases…"
         try {
@@ -93,7 +103,7 @@ object AppUpdateChecker {
                     .header("Accept", "application/vnd.github+json")
                     .header("User-Agent", "wavr-android/${BuildConfig.VERSION_NAME}")
                     .build()
-                val body = Http.client.newCall(request).execute().use { response ->
+                val body = Http.apiClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         if (force) _lastCheckStatus.value = "Update check failed (HTTP ${response.code})"
                         null
@@ -198,12 +208,25 @@ object AppUpdateChecker {
             }
             .orEmpty()
 
+        // Release assets are named wavr-mobile-vX.Y.Z-arm64.apk (short ABI,
+        // hyphen), older ones Wavr-vX.Y.Z_arm64-v8a.apk. Accept both, or the
+        // arm64 phone silently downloads the much larger universal APK.
+        val shortAbi = mapOf(
+            "arm64-v8a" to "arm64",
+            "armeabi-v7a" to "armeabi",
+            "x86_64" to "x86_64",
+            "x86" to "x86",
+        )
         supportedAbis.forEach { abi ->
-            apks.firstOrNull { it.name.substringBeforeLast('.').endsWith("_$abi", ignoreCase = true) }
-                ?.let { return it }
+            val names = listOfNotNull(abi, shortAbi[abi]).distinct()
+            apks.firstOrNull { asset ->
+                val stem = asset.name.substringBeforeLast('.')
+                names.any { stem.endsWith("_$it", ignoreCase = true) || stem.endsWith("-$it", ignoreCase = true) }
+            }?.let { return it }
         }
         return apks.firstOrNull { asset ->
-            asset.name.substringBeforeLast('.').substringAfter(prefix).none { it == '_' }
+            val stem = asset.name.substringBeforeLast('.').substringAfter(prefix)
+            stem.none { it == '_' } && shortAbi.values.none { stem.endsWith("-$it", ignoreCase = true) }
         }
     }
 
