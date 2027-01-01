@@ -777,6 +777,7 @@ fun DetailScreen(
                         fullBleed = fullBleedSleeve,
                         canvas = visibleCanvas,
                         songs = displaySongs,
+                        isLoading = songsLoading,
                         onPlay = { onPlay(displaySongs) },
                         onShuffle = { onShuffle(displaySongs) },
                         // A folder's credit says where its tracks live, not who made them.
@@ -1316,6 +1317,7 @@ private fun ReleaseHeader(
     foldFraction: Float = 0f,
     /** A rename not yet landed upstream, shown at once. */
     titleOverride: String? = null,
+    isLoading: Boolean = false,
 ) {
     val (byline, meta) = page.headerLines(songs.size, songs.playtime())
     val credit = byline.ifBlank { if (page.type == BrowseType.ALBUM) songs.firstOrNull()?.artist.orEmpty() else "" }
@@ -1331,11 +1333,16 @@ private fun ReleaseHeader(
     // to the page's width it would only tint the top of the screen.
     val isCache = page.browseId == CACHE_FOLDER_BROWSE_ID
     val isLiked = isLikedCollection(page.browseId, page.thumbnailUrl) || page.browseId == "local:all"
-    val isMultiArtist = remember(page.browseId, page.title, page.type, songs) {
-        !isCache && !isLiked && isMultiArtistCollection(page, songs)
+    val isMultiArtist = remember(page.browseId, page.title, page.subtitle, page.type, songs, isLoading) {
+        !isCache && !isLiked && isMultiArtistCollection(page, songs, isLoading)
     }
     val useFanHero = isCache || isLiked || isMultiArtist
     val bleed = !useFanHero && fullBleed && (isAlbum || (page.thumbnailUrl != null && !artFailed))
+    val heroMode = when {
+        useFanHero -> 0
+        bleed -> 1
+        else -> 2
+    }
 
     Column(
         modifier = Modifier
@@ -1344,7 +1351,14 @@ private fun ReleaseHeader(
             .padding(top = if (bleed) 0.dp else topBarContentPadding(), bottom = 18.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        if (useFanHero) {
+        AnimatedContent(
+            targetState = heroMode,
+            transitionSpec = {
+                fadeIn(tween(240)) togetherWith fadeOut(tween(160))
+            },
+            label = "releaseHeroMode",
+        ) { mode ->
+        if (mode == 0) {
             val fanCover = CustomCovers.get(page.browseId)
                 ?: page.thumbnailUrl?.takeIf {
                     isMultiArtist &&
@@ -1361,7 +1375,7 @@ private fun ReleaseHeader(
                 local = page.browseId == "local:all",
                 multiArtist = isMultiArtist,
             )
-        } else if (bleed) {
+        } else if (mode == 1) {
             Box(
                 Modifier
                     .graphicsLayer {
@@ -1438,9 +1452,8 @@ private fun ReleaseHeader(
                     }
                 }
             }
-        } else Box(
+        } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Box(
             Modifier
-                .align(Alignment.CenterHorizontally)
                 .graphicsLayer {
                     alpha = 1f - foldFraction * 0.7f
                     scaleX = 1f - foldFraction * 0.22f
@@ -1512,6 +1525,7 @@ private fun ReleaseHeader(
                     modifier = Modifier.matchParentSize(),
                 )
             }
+        } }
         }
 
         Spacer(Modifier.height(if (bleed) 4.dp else 16.dp))
@@ -3646,14 +3660,31 @@ private fun isLikedCollection(id: String, image: String?) =
     id == "spotify:playlist:liked" || OfflinePlaylists.isLikedPage(id) ||
         image?.contains("1-wavr-badge") == true
 
-private fun isMultiArtistCollection(page: DetailPage, songs: List<Song>): Boolean {
-    if (songs.size < 2) return false
+private fun isMultiArtistCollection(page: DetailPage, songs: List<Song>, isLoading: Boolean = false): Boolean {
+    val looksMultiArtistByMeta = page.type == BrowseType.PLAYLIST && (
+        page.title.endsWith(" Radio", ignoreCase = true) ||
+            page.title.contains(" Radio", ignoreCase = true) ||
+            page.title.startsWith("Mix ", ignoreCase = true) ||
+            page.title.endsWith(" Mix", ignoreCase = true) ||
+            page.title.contains("Daily Mix", ignoreCase = true) ||
+            page.title.contains("Discover Weekly", ignoreCase = true) ||
+            page.title.contains("Release Radar", ignoreCase = true) ||
+            page.title.contains("Repeat Rewind", ignoreCase = true) ||
+            page.title.contains("On Repeat", ignoreCase = true) ||
+            page.title.contains("Made for", ignoreCase = true) ||
+            page.title.contains("This Is ", ignoreCase = true) ||
+            page.title.contains("Best of ", ignoreCase = true) ||
+            page.browseId.startsWith("RD") ||
+            (isLoading && page.browseId.startsWith("spotify:playlist:") &&
+                page.subtitle.contains("Spotify", ignoreCase = true))
+        )
+    if (songs.size < 2) return looksMultiArtistByMeta
     val distinctCovers = songs.asSequence()
         .mapNotNull { it.thumbnailUrl?.takeIf(String::isNotBlank) }
         .distinct()
         .take(3)
         .count()
-    if (distinctCovers < 2) return false
+    if (distinctCovers < 2) return looksMultiArtistByMeta
     val distinctArtists = songs.asSequence()
         .flatMap { it.artist.split(',', '&', '·').asSequence() }
         .map { it.trim().lowercase() }
@@ -3661,11 +3692,7 @@ private fun isMultiArtistCollection(page: DetailPage, songs: List<Song>): Boolea
         .distinct()
         .take(5)
         .count()
-    return distinctArtists >= 2 ||
-        (page.type == BrowseType.PLAYLIST && (
-            page.title.startsWith("Mix ", ignoreCase = true) ||
-                page.title.endsWith(" Radio", ignoreCase = true)
-            ))
+    return distinctArtists >= 2 || looksMultiArtistByMeta
 }
 
 @Composable

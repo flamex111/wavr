@@ -577,8 +577,14 @@ private const val FULL_BLUR_PASSES = 3
 /** A handful of recent covers; each entry is only 64 KiB at 128x128 ARGB. */
 internal fun cachedFullArtworkBlur(imageUrl: String?): ImageBitmap? = imageUrl?.let(fullBlurCache::get)
 
+/** Frees cached blur bitmaps and mesh color tables under memory pressure. */
+fun clearArtworkBackdropCaches() {
+    fullBlurCache.clear()
+    meshCache.clear()
+}
+
 private val fullBlurCache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f, true) {
-    override fun removeEldestEntry(eldest: Map.Entry<String, ImageBitmap>) = size > 8
+    override fun removeEldestEntry(eldest: Map.Entry<String, ImageBitmap>) = size > 5
 }
 
 /** Three small box passes approximate a broad Gaussian blur at thumbnail scale. */

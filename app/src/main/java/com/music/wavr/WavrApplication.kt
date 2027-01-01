@@ -412,21 +412,49 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
                 add(OkHttpNetworkFetcherFactory(callFactory = { coilHttpClient }))
             }
             .memoryCache {
+                val am = context.getSystemService(android.app.ActivityManager::class.java)
+                val lowRam = am == null || am.isLowRamDevice || am.memoryClass <= 192
                 MemoryCache.Builder()
-                    .maxSizePercent(context, 0.20)
+                    .maxSizePercent(context, if (lowRam) 0.08 else 0.12)
                     .build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
+                    .maxSizeBytes(64L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as
-            // it scrolls; a short fade reads as them developing.
-            .crossfade(80)
+            // it scrolls; a short fade reads as them developing (off on low-RAM
+            // devices to avoid holding two bitmap buffers per tile).
+            .crossfade(
+                run {
+                    val am = context.getSystemService(android.app.ActivityManager::class.java)
+                    if (am == null || am.isLowRamDevice || am.memoryClass <= 192) 0 else 60
+                },
+            )
             .allowHardware(!emulatedGpu)
             .build()
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        val shouldClear = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
+        if (shouldClear) {
+            runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+            runCatching { com.music.wavr.ui.player.clearArtworkBackdropCaches() }
+            runCatching { com.music.wavr.ui.player.clearArtworkPaletteCache() }
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
+        runCatching { com.music.wavr.ui.player.clearArtworkBackdropCaches() }
+        runCatching { com.music.wavr.ui.player.clearArtworkPaletteCache() }
+    }
 
     /**
      * Whether graphics here go through an emulator's GL translator rather than

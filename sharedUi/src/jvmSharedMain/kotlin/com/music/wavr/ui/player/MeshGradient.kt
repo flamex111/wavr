@@ -378,6 +378,11 @@ private val artworkPaletteCache = object : LinkedHashMap<String, MeshPalette>(0,
     override fun removeEldestEntry(eldest: Map.Entry<String, MeshPalette>) = size > 8
 }
 
+/** Frees cached artwork color palettes under memory pressure. */
+fun clearArtworkPaletteCache() {
+    artworkPaletteCache.clear()
+}
+
 internal fun cachedArtworkPalette(imageUrl: String?): MeshPalette? = imageUrl?.let(artworkPaletteCache::get)
 
 internal suspend fun prefetchArtworkPalette(context: PlatformContext, imageUrl: String): MeshPalette? {

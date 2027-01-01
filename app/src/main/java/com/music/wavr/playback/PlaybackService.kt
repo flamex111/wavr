@@ -2114,6 +2114,7 @@ class PlaybackService : MediaLibraryService() {
             MediaLibraryCallback(),
         )
             .setId(SESSION_ID)
+            .setBitmapLoader(WavrBitmapLoader(this))
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
             .build()
@@ -4957,6 +4958,8 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        lastPublishedSubtitle = null
+        exoPlayer.playlistMetadata = MediaMetadata.EMPTY
         syncBoundedContextCursor(exoPlayer, mediaItem)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             saveBoundedContextSnapshot(exoPlayer)
@@ -7151,7 +7154,7 @@ class PlaybackService : MediaLibraryService() {
                     /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
                     /* bufferForPlaybackAfterRebufferMs = */ START_PLAYBACK_MS,
                 )
-                .setTargetBufferBytes(AUDITION_BUFFER_BYTES)
+                .setTargetBufferBytes(adaptiveAuditionBufferBytes())
                 .build(),
         )
         .build()
@@ -8716,6 +8719,26 @@ class PlaybackService : MediaLibraryService() {
      *    is genuinely struggling, and coming back with a second of audio in
      *    hand only buys the next stall.
      */
+    private fun adaptiveFarBufferBytes(): Int {
+        val am = getSystemService(android.app.ActivityManager::class.java)
+        val memMb = am?.memoryClass ?: 256
+        return when {
+            am?.isLowRamDevice == true || memMb <= 192 -> 12 * 1024 * 1024
+            memMb <= 384 -> 20 * 1024 * 1024
+            else -> FAR_BUFFER_BYTES
+        }
+    }
+
+    private fun adaptiveAuditionBufferBytes(): Int {
+        val am = getSystemService(android.app.ActivityManager::class.java)
+        val memMb = am?.memoryClass ?: 256
+        return if (am?.isLowRamDevice == true || memMb <= 192) {
+            10 * 1024 * 1024
+        } else {
+            AUDITION_BUFFER_BYTES
+        }
+    }
+
     private fun farBufferingLoadControl() = DefaultLoadControl.Builder()
         .setBufferDurationsMs(
             DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
@@ -8724,7 +8747,7 @@ class PlaybackService : MediaLibraryService() {
             /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
         )
         .setPrioritizeTimeOverSizeThresholds(true)
-        .setTargetBufferBytes(FAR_BUFFER_BYTES)
+        .setTargetBufferBytes(adaptiveFarBufferBytes())
         .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
         .build()
 
@@ -11846,19 +11869,13 @@ class PlaybackService : MediaLibraryService() {
         // cushion at 4.6Mbit/s and ~30s even at double it. It is a cap,
         // allocated only as bytes actually arrive, and opus tracks simply
         // hold the whole song as before.
-        const val FAR_BUFFER_BYTES = 96 * 1024 * 1024
+        const val FAR_BUFFER_BYTES = 28 * 1024 * 1024
 
         /**
-         * Thirty seconds of history: a seek back a little must not buffer.
-         * This shares the byte ceiling above, but at 96MB thirty seconds
-         * even at Hi-Res 4.6Mbit/s is ~17MB, leaving ample forward cushion.
-         * Seeking further back than this is a disk-cache read for the
-         * rendition that played those bytes — except the part before a
-         * lossless upgrade swapped in, which the FLAC entry never held;
-         * the wider window covers the nudge-back people actually make
-         * there too.
+         * Twelve seconds of history: keeps instant nudge-back without hoarding
+         * ~17MB of past Hi-Res FLAC in RAM alongside AudioCache on disk.
          */
-        const val BACK_BUFFER_MS = 30 * 1000
+        const val BACK_BUFFER_MS = 12 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500
@@ -12043,7 +12060,7 @@ class PlaybackService : MediaLibraryService() {
          */
         const val AUDITION_BUFFER_MS = 40_000
 
-        const val AUDITION_BUFFER_BYTES = 48 * 1024 * 1024
+        const val AUDITION_BUFFER_BYTES = 16 * 1024 * 1024
 
         /**
          * The pause between releasing the audition player and swapping onto
