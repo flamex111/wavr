@@ -395,13 +395,15 @@ dependencies {
     implementation("dev.chrisbanes.haze:haze:1.3.1")
     implementation("dev.chrisbanes.haze:haze-materials:1.3.1")
 
-    // ---- QR encoding, for the party invite ----
-    // `core` only: the `android-core`/`zxing-android-embedded` artifacts bring
-    // a camera scanner and an Activity with it, and nothing here reads a code —
-    // a party is joined by tapping somebody else's link or typing six
-    // characters. This produces the bit matrix; the drawing is ours, in
-    // [com.music.wavr.ui.components.QrCode], so the result is styled like
-    // the rest of the app rather than a stock black-and-white bitmap.
+    // ---- QR codes: encoding for the party invite, scanning for pairing ----
+    // `core` produces the bit matrix for the codes we show; the drawing is
+    // ours, in [com.music.wavr.ui.components.QrCode], so the result is styled
+    // like the rest of the app rather than a stock black-and-white bitmap.
+    // `zxing-android-embedded` is the camera scanner behind Link TV &
+    // Windows ([com.music.wavr.ui.screens.WavrLinkDialog], through
+    // [com.music.wavr.ui.screens.PortraitCaptureActivity]). Its own
+    // transitive `core` is excluded so both halves decode and encode with
+    // the one version pinned here.
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0") {
         exclude(group = "com.google.zxing", module = "core")

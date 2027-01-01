@@ -424,11 +424,12 @@ object SourceResolver {
                 }
             }
         }
+        val request = requestForNow()
         val found = try {
             bestAcross(
                 sources,
                 target,
-                requestForNow(),
+                request,
                 // Strict whenever a runtime is known, by the time the rows are
                 // filtered — see [matchAndStream]'s `lengthLater`.
                 strictLength = true,
@@ -437,7 +438,14 @@ object SourceResolver {
                 lengthLater = length?.let { pending -> { pending.await() } },
                 checkFileLength = true,
                 timeoutMs = DIRECT_BUDGET_MS,
-                losslessGraceMs = DIRECT_LOSSLESS_GRACE_MS,
+                // The grace holds a lossy answer for a lossless one; only
+                // a Lossless request is owed that wait. Below it, the
+                // first good answer starts the track.
+                losslessGraceMs = if (request is StreamRequest.Lossless) {
+                    DIRECT_LOSSLESS_GRACE_MS
+                } else {
+                    null
+                },
                 stopOnLossless = true,
             )
         } finally {
@@ -1561,15 +1569,30 @@ object SourceResolver {
             if (checkFileLength && cutShort(source, match, stream, target)) continue
             val served = stream.format
             if (!wantsLossless || served.isLossless == true || served.isDolbyAtmos || served.statesNothingLossy) {
+                // An undescribed format under a Lossless request is taken —
+                // it may well be the FLAC, and refusing it would trade a
+                // maybe for a certain lesser copy — but it is not taken as
+                // *satisfying* the request. Unmarked, it ended the quality
+                // question: no below-request flag, no second look, and a
+                // lossy file behind an undescribed URL played as the final
+                // answer. Marked, the track starts on it and the second
+                // look still asks for a copy that states what it is; if
+                // this one really is lossless, worthSwapping keeps it.
+                val accepted = if (wantsLossless && served.isLossless != true && !served.isDolbyAtmos) {
+                    stream.copy(belowRequest = true)
+                } else {
+                    stream
+                }
                 TrackLog.d(
                     TAG,
                     "${source.displayName} matched '${match.title}' by '${match.artist}' " +
                         "id='${match.videoId}' album='${match.albumName ?: "?"}' " +
                         "duration=${match.durationText ?: "?"} explicit=${match.isExplicit ?: "?"} " +
-                        "→ ${served.summary}",
+                        "→ ${served.summary}" +
+                        if (accepted.belowRequest) " (format unstated; below request)" else "",
                 )
-                if (!compareRows) return stream
-                if (best == null || isBetter(stream.format, best.format)) best = stream
+                if (!compareRows) return accepted
+                if (best == null || isBetter(accepted.format, best.format)) best = accepted
                 // Rows are ordered hi-res first, so the first lossless row
                 // to answer is the one worth having; opening the remaining
                 // rows serially — a broker ticket and download each — was
@@ -1689,7 +1712,9 @@ object SourceResolver {
      *
      * Unknown is not the same as lossy, and a source that reports neither a
      * codec nor a bitrate has not failed the request — it has declined to
-     * describe it, and the decoder will say soon enough. A stated bitrate is
+     * describe it, and the decoder will say soon enough. It has not
+     * satisfied a Lossless request either, so [streamBest] takes it marked
+     * below-request rather than as the final answer. A stated bitrate is
      * different: nothing states a bitrate for a FLAC.
      */
     private val StreamFormat.statesNothingLossy: Boolean
@@ -1740,15 +1765,20 @@ object SourceResolver {
      * (2.6-3s in device logs): JioSaavn's 320 landed at ~1.5s, the
      * grace expired at ~2.3s and the FLAC search was cut before it
      * answered (Afghan Jalebi, 1.12.5), so lossless only ever arrived
-     * as a late mid-song upgrade, if at all. 2.5s covers search plus
-     * probe; a lossless answer still ends the wait at once, and the
-     * overall direct budget still caps the start delay.
+     * as a late mid-song upgrade, if at all. 2.5s still cut a cold
+     * Monochrome (search 6-12s, session mint ~9s) before it answered.
+     * 6s from the lossy answer covers a warm search plus probe, and
+     * [bestAcross] caps the wait at the race's remaining budget
+     * ([DIRECT_BUDGET_MS] overall), so a late lossy answer never extends
+     * the start delay past the budget — the grace is "the rest of the
+     * budget, at most this". A lossless answer still ends the wait at
+     * once, and every lossless source answering empty ends it too.
      */
-    private const val DIRECT_LOSSLESS_GRACE_MS = 2_500L
+    private const val DIRECT_LOSSLESS_GRACE_MS = 6_000L
 
     /** The substitute race's grace, inside its 8s budget. Same
      *  reasoning as [DIRECT_LOSSLESS_GRACE_MS]. */
-    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 2_500L
+    private const val SUBSTITUTE_LOSSLESS_GRACE_MS = 6_000L
 
     /**
      * How many of the matching rows are worth actually opening.

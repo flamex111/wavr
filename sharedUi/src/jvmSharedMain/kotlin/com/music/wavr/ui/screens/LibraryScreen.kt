@@ -92,9 +92,9 @@ fun LibraryScreen(
     onNewPlaylist: () -> Unit,
     onImportSpotifyPlaylist: (() -> Unit)? = null,
     /**
-     * A shelf's "Show all" — every shelf's row here stops at five cards (see
-     * [LibraryGridShelf]), so this is the only way to reach whatever didn't
-     * fit.
+     * A shelf's "Show all" — every shelf's row here stops at a width-derived
+     * cap, five cards at the least (see [LibraryGridShelf]), so this is the
+     * only way to reach whatever didn't fit.
      */
     onShowAll: (HomeShelf) -> Unit,
     /**
@@ -359,15 +359,25 @@ private fun PlaylistShelf(
     )
 }
 
-/** A Library shelf's preview row never swipes past this many cards. */
-private const val LIBRARY_ROW_MAX_ITEMS = 5
+/**
+ * A Library shelf's preview row never swipes past fewer than this many
+ * cards, however narrow the screen — the cap a phone has always had.
+ */
+private const val LIBRARY_ROW_MIN_ITEMS = 5
 
 /**
  * A Library shelf: a sideways-scrolling row of [SHELF_CARD_WIDTH] cards, the
- * same as every other shelf, but stopped at [LIBRARY_ROW_MAX_ITEMS] rather
- * than left to run the shelf's whole length — with a "Show all" beside the
- * title whenever there's more than that, opening the rest as a
- * vertically-scrolling grid instead. See [LibraryGridPage].
+ * same as every other shelf, but stopped at a cap rather than left to run
+ * the shelf's whole length — with a "Show all" beside the title whenever
+ * there's more than that, opening the rest as a vertically-scrolling grid
+ * instead. See [LibraryGridPage].
+ *
+ * The cap is [LIBRARY_ROW_MIN_ITEMS] on a phone, where five cards already
+ * run well past the edge and the row is swiped through. On a screen wide
+ * enough to stand more than five across at once — a large tablet, a desktop
+ * window — it rises to however many actually fit, so the preview fills the
+ * width it was given instead of stopping short of it with "Show all" as the
+ * only way to see a sixth card the screen had room for all along.
  *
  * [leadingCard], if given, occupies the first slot and counts against that
  * cap — see [PlaylistShelf].
@@ -383,13 +393,18 @@ internal fun LibraryGridShelf(
     pinnedPlaylists: List<String> = emptyList(),
 ) {
     val extraCount = (if (leadingCard != null) 1 else 0) + (if (trailingCard != null) 1 else 0)
-    val visibleItems = shelf.items.take((LIBRARY_ROW_MAX_ITEMS - extraCount).coerceAtLeast(0))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    // How many whole cards stand across this width, gutters and gaps counted.
+    val fitsAcross = ((maxWidth - PAGE_GUTTER * 2 + LIBRARY_GRID_SPACING) /
+        (SHELF_CARD_WIDTH + LIBRARY_GRID_SPACING)).toInt()
+    val rowMaxItems = maxOf(LIBRARY_ROW_MIN_ITEMS, fitsAcross)
+    val visibleItems = shelf.items.take((rowMaxItems - extraCount).coerceAtLeast(0))
     val cardKeys = remember(visibleItems) { shelfCardKeys(visibleItems) }
     Column(Modifier.padding(bottom = 30.dp)) {
         SectionHeader(
             title = shelf.title,
             subtitle = shelf.subtitle,
-            onShowAll = onShowAll.takeIf { shelf.items.size + extraCount > LIBRARY_ROW_MAX_ITEMS },
+            onShowAll = onShowAll.takeIf { shelf.items.size + extraCount > rowMaxItems },
         )
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -408,6 +423,7 @@ internal fun LibraryGridShelf(
             }
             trailingCard?.let { card -> item(key = "trailing") { card() } }
         }
+    }
     }
 }
 

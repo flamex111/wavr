@@ -591,11 +591,23 @@ private fun QuickTracks(
     val playing = tracks.map { it.item }.playingItemMatcher(currentSong)
     val colors = MaterialTheme.colorScheme
     val light = colors.background.red > .5f
+    // Two across is a phone measurement: at a tablet's width each tile would
+    // stretch to twice the size its artwork and two lines of text were drawn
+    // for, and a page of eight would stand four rows tall for no reason. The
+    // breakpoints keep a tile near its phone width — three across from
+    // 600dp, four from 840dp — and every phone, widest included, stays at
+    // the two it has always had.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = when {
+        maxWidth >= 840.dp -> 4
+        maxWidth >= 600.dp -> 3
+        else -> 2
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        tracks.chunked(2).forEach { pair ->
+        tracks.chunked(columns).forEach { rowTracks ->
             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                pair.forEach { (item, source) ->
+                rowTracks.forEach { (item, source) ->
                     val selected = playing(item)
                     val shape = RoundedCornerShape(18.dp)
                     val ink = if (selected) colors.primary else colors.onBackground
@@ -633,9 +645,12 @@ private fun QuickTracks(
                         }
                     }
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                // A short last row keeps the tiles the width of the full
+                // rows above it, rather than stretching to fill the page.
+                repeat(columns - rowTracks.size) { Spacer(Modifier.weight(1f)) }
             }
         }
+    }
     }
 }
 

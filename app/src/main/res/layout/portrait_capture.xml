@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PortraitCaptureActivity's content: the library's decorated scanner, with a
+  small square framing rect instead of the default near-full-width one.
+
+  240dp is about 62% of a typical phone's width — big enough to aim at a QR
+  code across a room, small enough that the code, not the whole preview, is
+  what has to be lined up. Both dimensions must be given: the library only
+  honours the framing size when width and height are both set. The rect is
+  the decode area as well as the drawn frame, so what is outside it is not
+  scanned.
+-->
+<com.journeyapps.barcodescanner.DecoratedBarcodeView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/portrait_barcode_scanner"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:zxing_framing_rect_width="240dp"
+    app:zxing_framing_rect_height="240dp" />

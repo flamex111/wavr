@@ -7,6 +7,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.SystemClock
 import com.music.wavr.R
+import com.music.wavr.data.NerdStats
 import com.music.wavr.data.TrackLog
 import com.music.wavr.playback.smart.AutomixAnalysisSource
 import androidx.media3.common.C
@@ -1286,6 +1287,41 @@ object AudioCache {
     }
 
     /**
+     * A below-request pin still gets its second look.
+     *
+     * Pinning a lossy answer here (read-ahead, or [settleDirectEntry]) used
+     * to end the quality question: playback's resolver branch returns the
+     * pin, and with Direct Source Stream on it did not even mark the track
+     * pending — the one path that calls [QualityUpgrade.settledForLess] for
+     * a lossy start was the resolve the pin bypassed. So a JioSaavn 320
+     * pinned under a Lossless request played to the end with no lossless
+     * search at all. Only [SourceStream.belowRequest] pins are settled: a
+     * lossy answer that *is* what was asked for (Best/Capped) stays final,
+     * exactly as Direct intends.
+     *
+     * Guarded on pending/answered because this is reached on re-opens too
+     * (a seek, a continuation fetch): without the answered guard, a second
+     * look that already came back empty would be re-marked — and re-run —
+     * on every open for the rest of the play.
+     */
+    private fun settleBelowRequestPin(
+        videoId: String,
+        target: TrackMatcher.Target,
+        stream: SourceStream,
+    ) {
+        if (!stream.belowRequest || stream.format.isLossless == true) return
+        if (target.title.isBlank()) return
+        if (QualityUpgrade.isPending(videoId) || QualityUpgrade.hasAnsweredFor(videoId)) return
+        val pending = QualityUpgrade.settledForLess(
+            mediaId = videoId,
+            target = target,
+            playing = stream.format,
+            servedBy = stream.sourceConfigId,
+        )
+        if (!pending) NerdStats.onLosslessRaceEnd(videoId)
+    }
+
+    /**
      * Direct Source Stream's half of [heldByYouTube]: a track whose entry
      * holds a lossy copy from an earlier play goes to the addon that has
      * the requested copy rather than being played from that entry.
@@ -1334,7 +1370,16 @@ object AudioCache {
         ) {
             return
         }
-        if (!DirectSourceGate.isActive() || StreamChoice.of(videoId) != null) return
+        // Already pinned (read-ahead got here first): the pin stands, but a
+        // below-request one still owes the track its second look — see
+        // [settleBelowRequestPin]. This is also the open that follows a
+        // fresh play clearing last play's verdict, so it is where a pin
+        // settled too early (before that clearing) gets settled for real.
+        StreamChoice.of(videoId)?.let { pinned ->
+            settleBelowRequestPin(videoId, SourceResolver.targetIn(uri), pinned)
+            return
+        }
+        if (!DirectSourceGate.isActive()) return
         if (QualityUpgrade.isPending(videoId) || cachedLossyRecentlySettled(videoId)) return
         val key = keyFactory.buildCacheKey(DataSpec(uri))
         val youTubeHeld = heldByYouTube(key)
@@ -1350,7 +1395,10 @@ object AudioCache {
                     .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                     .getOrNull()
                 // Read-ahead may have settled it while this waited.
-                if (StreamChoice.of(videoId) != null) return@runBlocking
+                StreamChoice.of(videoId)?.let { pinned ->
+                    settleBelowRequestPin(videoId, SourceResolver.targetIn(uri), pinned)
+                    return@runBlocking
+                }
                 // A lossless answer replaces either lossy entry. A lossy
                 // answer replaces YouTube's Opus (the old behaviour) but
                 // never a cached JioSaavn copy at a lossless tier: that
@@ -1364,6 +1412,7 @@ object AudioCache {
                     // finishing its own entry is the lesser loss.
                     if (!heldByYouTube(key) && !heldByOrigin(key, Origin.JIOSAAVN)) {
                         StreamChoice.remember(videoId, addon, substituted = true)
+                        settleBelowRequestPin(videoId, SourceResolver.targetIn(uri), addon)
                         return@runBlocking
                     }
                 }
@@ -1753,8 +1802,20 @@ object AudioCache {
                         (heldByYouTube(key) || heldByOrigin(key, Origin.JIOSAAVN))
                     ) return@launch
                     StreamChoice.remember(id, stream, substituted = addon != null)
-                    if (addon == null) DirectSourceGate.startedOnYouTube(id, upcoming.target)
+                    if (addon == null) {
+                        DirectSourceGate.startedOnYouTube(id, upcoming.target)
+                    } else {
+                        // A lossy pin under a Lossless request is a start,
+                        // not a verdict — see [settleBelowRequestPin].
+                        settleBelowRequestPin(id, upcoming.target, addon)
+                    }
+                } else {
+                    // Playback (or an earlier read-ahead) pinned it while
+                    // this lookup ran; that pin's verdict is still owed.
+                    StreamChoice.of(id)?.let { settleBelowRequestPin(id, upcoming.target, it) }
                 }
+            } else {
+                StreamChoice.of(id)?.let { settleBelowRequestPin(id, upcoming.target, it) }
             }
             fetch(id, 0, PRELOAD_BYTES)
         }

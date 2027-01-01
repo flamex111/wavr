@@ -67,6 +67,21 @@ class QualityUpgradeScopeTest {
         assertTrue(QualityUpgrade.hasAnsweredFor(mediaId))
     }
 
+    /**
+     * A refusal is a cooling-off for the play it broke, not a session
+     * verdict: a fresh play may ask again, while the marked item the
+     * recovery replays must not re-arm the swap that just failed.
+     */
+    @Test
+    fun `a fresh play clears a refusal but a marked item does not`() {
+        QualityUpgrade.refuseUpgrades(mediaId)
+        QualityUpgrade.onPlaybackStarted(mediaId, rendition = "original")
+        assertTrue(QualityUpgrade.hasRefusedFor(mediaId))
+
+        QualityUpgrade.onPlaybackStarted(mediaId, rendition = null)
+        assertFalse(QualityUpgrade.hasRefusedFor(mediaId))
+    }
+
     /** One track's replay says nothing about another's. */
     @Test
     fun `re-opening one track leaves the rest alone`() {

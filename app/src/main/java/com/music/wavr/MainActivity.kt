@@ -1779,7 +1779,10 @@ private fun WavrApp(
             // Distinct official twin only from cache. A cached self
             // answer (greedy) must re-prove itself through resolveVideo
             // on the tap, where a distinct official video outranks it.
-            val warmedTwin = YtMusicRepository.cachedVideoVersion(song.videoId)
+            // Validated read only: a warmed twin that no longer proves
+            // itself (lyrics-worded, wrong take) is evicted and the tap
+            // re-resolves instead of reusing it unchecked.
+            val warmedTwin = YtMusicRepository.cachedVideoVersion(song)
             if (warmedTwin != null) {
                 TrackLog.d(
                     "Player",
@@ -5637,9 +5640,9 @@ private fun WavrApp(
                             scope.launch { switchToMusicOnly(song, pauseWhileResolving = false) }
                         }
                         else -> {
-                            val cached = YtMusicRepository.cachedVideoVersion(song.videoId)
-                                ?: YtMusicRepository.cachedSelfVideo(song.videoId)
-                                ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong.videoId)
+                            val cached = YtMusicRepository.cachedVideoVersion(song)
+                                ?: YtMusicRepository.cachedSelfVideo(song)
+                                ?: YtMusicRepository.cachedVideoVersion(versionEffectiveSong)
                             if (cached != null &&
                                 (cached.videoId == song.videoId ||
                                     !versionAlignmentPending(cached.videoId))

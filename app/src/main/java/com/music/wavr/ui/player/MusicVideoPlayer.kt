@@ -45,6 +45,7 @@ import com.music.wavr.playback.MusicOnlyPlayback
 import com.music.wavr.playback.smart.VersionAudioAligner
 import com.music.wavr.playback.toSong
 import com.music.wavr.ui.rememberIsForeground
+import java.io.InterruptedIOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -323,6 +324,9 @@ object MusicVideoEngine {
     /** Fresh-URL re-extractions after a NewPipe refusal, by video. */
     private val newPipeRetries = HashMap<String, Int>()
 
+    /** Same-cap reloads after an interrupted range read, by video. */
+    private val interruptedRetries = HashMap<String, Int>()
+
     /** Resolve-phase retries per video; reset when a frame actually renders. */
     private val resolveRetries = HashMap<String, Int>()
 
@@ -398,6 +402,7 @@ object MusicVideoEngine {
             if (_pictureFailedId.value == decoderId) _pictureFailedId.value = null
             resolveRetries.remove(decoderId)
             newPipeRetries.remove(decoderId)
+            interruptedRetries.remove(decoderId)
             frameWatchdogRetries.remove(decoderId)
             TrackLog.d(TAG, "video: firstFrame id=$decoderId gen=$loadGeneration", about = decoderId.orEmpty())
         }
@@ -479,6 +484,26 @@ object MusicVideoEngine {
         override fun onPlayerError(error: PlaybackException) {
             val id = loadedId ?: return
             TrackLog.w(TAG, "video: playback failed at ${loadedCap}p (${error.errorCodeName})", about = id)
+            // An interrupted range read is neither a refusal nor a
+            // decoder verdict: stepping down / switching client / the
+            // unload+resolve-retry tail killed the picture for a
+            // transient socket interruption. Reload at the same cap,
+            // bounded; the stream stays cached, so this resumes at
+            // the audio position without a re-extract.
+            if (isInterrupted(error)) {
+                val retries = (interruptedRetries[id] ?: 0) + 1
+                if (retries <= MAX_INTERRUPTED_RETRIES) {
+                    interruptedRetries[id] = retries
+                    TrackLog.w(
+                        TAG,
+                        "video: interrupted read; same-cap reload $retries at ${loadedCap}p",
+                        about = id,
+                    )
+                    load(id)
+                    commitSeekPending = true
+                    return
+                }
+            }
             streams.remove(id)
             // googlevideo turned this client's URL away: the next client in
             // InnerTubeX's catalog gets a turn, as the audio's probe does.
@@ -1028,6 +1053,7 @@ object MusicVideoEngine {
         stepDown.remove(id)
         recoveryCap.remove(id)
         newPipeRetries.remove(id)
+        interruptedRetries.remove(id)
         refused.remove(id)
         resolveRetries.remove(id)
         frameWatchdogRetries.remove(id)
@@ -1056,6 +1082,11 @@ object MusicVideoEngine {
         // risk (VP9/AV1-only rungs) is not worth it on a phone.
         return if (videoId in stepDown) minOf(held, AUTO_HEIGHT) else minOf(held, 1080)
     }
+
+    /** An interrupted socket/range read anywhere in the cause chain. */
+    private fun isInterrupted(error: PlaybackException): Boolean =
+        generateSequence<Throwable>(error) { it.cause }.take(8)
+            .any { it is InterruptedIOException }
 
     /** A refusal from googlevideo itself, as opposed to a decoder or network failure. */
     private fun isRefusal(error: PlaybackException): Boolean =
@@ -1549,6 +1580,7 @@ object MusicVideoEngine {
 
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
     private const val MAX_REFUSED_CLIENTS = 3
+    private const val MAX_INTERRUPTED_RETRIES = 3
 
     /**
      * What the plain ask fails with when the age gate is why: InnerTubeX names

@@ -1823,12 +1823,26 @@ class PlaybackService : MediaLibraryService() {
                 // Only substituted, non-lossless choices need this. A pinned
                 // YouTube URL has no source result to promote, and a lossless
                 // module result already satisfies the request.
-                // Direct Source Stream plays the addon's answer as final: no
-                // second look, no mid-song swap.
-                if (!DirectSourceGate.isActive() &&
-                    StreamChoice.isSubstitute(videoId) &&
+                // Direct Source Stream plays the addon's answer as final —
+                // unless that answer is below what was asked for. A lossy
+                // pin under a Lossless request is a start, not a verdict:
+                // it gets the same second look a lossy direct resolve gets
+                // (see resolveDirect), which couldStillUpgrade alone would
+                // refuse for any Direct substitute pin. The pinning paths
+                // in AudioCache settle it first; this is the same guard for
+                // an open that reached the resolver without them, and the
+                // pending/answered checks keep re-opens from re-marking a
+                // look already running or already answered.
+                if (StreamChoice.isSubstitute(videoId) &&
                     serving.format.isLossless != true &&
-                    QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)
+                    !QualityUpgrade.isPending(videoId) &&
+                    !QualityUpgrade.hasAnsweredFor(videoId) &&
+                    if (serving.belowRequest) {
+                        SourceResolver.targetIn(dataSpec.uri).title.isNotBlank()
+                    } else {
+                        !DirectSourceGate.isActive() &&
+                            QualityUpgrade.couldStillUpgrade(videoId, dataSpec.uri)
+                    }
                 ) {
                     val pending = QualityUpgrade.settledForLess(
                         mediaId = videoId,
@@ -5124,10 +5138,14 @@ class PlaybackService : MediaLibraryService() {
         // failure and rollback paths, where a previous "no" is exactly what
         // should be kept.
         mediaItem?.mediaId?.let {
-            QualityUpgrade.onPlaybackStarted(
-                it,
-                mediaItem.localConfiguration?.uri?.let(QualityUpgrade::cacheTag),
-            )
+            val rendition = mediaItem.localConfiguration?.uri?.let(QualityUpgrade::cacheTag)
+            QualityUpgrade.onPlaybackStarted(it, rendition)
+            // The shelved-re-offer exhaustion verdict is scoped to the play
+            // that exhausted it, like the verdicts onPlaybackStarted
+            // clears: held for the session, one slow-buffering afternoon
+            // cost the track every later play's upgrade. A marked item
+            // (the swap itself, or a revert) is not a fresh play.
+            if (rendition == null) upgradeExhaustedFor.remove(it)
         }
         TrackLog.d(
             "Wavr",
@@ -6108,7 +6126,7 @@ class PlaybackService : MediaLibraryService() {
         val mediaId = item.mediaId
         val uri = item.localConfiguration?.uri
         if (mediaId in upgradeExhaustedFor) {
-            TrackLog.d("Wavr", "no upgrade look for $mediaId: exhausted this session", about = mediaId)
+            TrackLog.d("Wavr", "no upgrade look for $mediaId: exhausted this play", about = mediaId)
             return
         }
         val alreadyPending = QualityUpgrade.isPending(mediaId)
@@ -6116,7 +6134,12 @@ class PlaybackService : MediaLibraryService() {
         if (shelved == null && !alreadyPending && !QualityUpgrade.couldStillUpgrade(mediaId, uri)) {
             if (lastNoUpgradeLoggedFor != mediaId) {
                 lastNoUpgradeLoggedFor = mediaId
-                TrackLog.d("Wavr", "no upgrade look for $mediaId: couldStillUpgrade=false", about = mediaId)
+                TrackLog.d(
+                    "Wavr",
+                    "no upgrade look for $mediaId: " +
+                        (QualityUpgrade.upgradeRefusalReason(mediaId, uri) ?: "couldStillUpgrade=false"),
+                    about = mediaId,
+                )
             }
             return
         }
@@ -8382,7 +8405,7 @@ class PlaybackService : MediaLibraryService() {
 
     private fun applyMusicOnly(exoPlayer: ExoPlayer, index: Int, item: MediaItem, video: Song, audio: Song) {
         TrackLog.d("Wavr", "music-only: playing '${audio.title}' (${audio.videoId})", about = video.videoId)
-        YtMusicRepository.rememberVideoVersion(audio.videoId, video)
+        YtMusicRepository.rememberVideoVersion(audio, video)
         val replacement = QueueShuffle.withQueueMetadata(
             audio.asMusicOnlyOf(video).toMediaItem(),
             newCanonicalIndex = item.canonicalIndex,

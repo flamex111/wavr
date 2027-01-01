@@ -132,7 +132,12 @@ fun AccountProfileSelector(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp, 12.dp, 20.dp, 4.dp))
                 }
-                items(account.profiles.size) { index ->
+                items(
+                    count = account.profiles.size,
+                    // Unique across the whole column: the same profile id
+                    // can sit under two accounts.
+                    key = { "${account.accountId}:${account.profiles[it].profileId}" },
+                ) { index ->
                     val profile = account.profiles[index]
                     ProfileRow(profile, account.accountId == activeAccountId && profile.profileId == activeProfileId,
                         managing, { onSelect(account, profile); onDismiss() }, { onRemoveAccount(account) })

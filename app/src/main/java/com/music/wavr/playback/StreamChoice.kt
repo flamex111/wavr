@@ -58,13 +58,24 @@ object StreamChoice {
      * for it — or the last one was long enough ago that its URL is no longer
      * worth trusting.
      */
-    fun of(videoId: String): SourceStream? {
+    fun of(videoId: String): SourceStream? = liveChoice(videoId)?.stream
+
+    /**
+     * The choice for [videoId] if it is still inside [TTL_MS], else null —
+     * and an expired one is dropped, conditionally, so a fresher choice
+     * pinned between the read and the removal is not thrown away with it.
+     * Every reader goes through here: [isSubstitute] and [isYouTube] used to
+     * read the map directly, so an expired pin still answered for a track
+     * [of] had already released — blocking its second look (or its
+     * recovery) on the strength of a stream nobody was serving any more.
+     */
+    private fun liveChoice(videoId: String): Choice? {
         val choice = chosen[videoId] ?: return null
         if (SystemClock.elapsedRealtime() - choice.at > TTL_MS) {
-            chosen.remove(videoId)
+            chosen.remove(videoId, choice)
             return null
         }
-        return choice.stream
+        return choice
     }
 
     /**
@@ -109,10 +120,10 @@ object StreamChoice {
      * opposite right answers: the first should stop substituting, the second
      * has nothing better to try.
      */
-    fun isSubstitute(videoId: String): Boolean = chosen[videoId]?.substituted == true
+    fun isSubstitute(videoId: String): Boolean = liveChoice(videoId)?.substituted == true
 
     /** Whether [videoId] has been settled on YouTube's own copy; false when nothing has been chosen. */
-    fun isYouTube(videoId: String): Boolean = chosen[videoId]?.substituted == false
+    fun isYouTube(videoId: String): Boolean = liveChoice(videoId)?.substituted == false
 
     /**
      * Releases [videoId] to be resolved afresh.
@@ -185,7 +196,7 @@ object StreamChoice {
     fun substitutesRefused(videoId: String): Boolean {
         val at = refusedSubstitutes[videoId] ?: return false
         if (SystemClock.elapsedRealtime() - at <= REFUSAL_MS) return true
-        refusedSubstitutes.remove(videoId)
+        refusedSubstitutes.remove(videoId, at)
         return false
     }
 

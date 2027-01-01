@@ -191,6 +191,12 @@ internal fun WavrLinkDialog(
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             setPrompt("Scan the QR code on Wavr TV or Windows")
             setBeepEnabled(false)
+            // Our own capture activity, declared portrait in the manifest —
+            // the library's is sensorLandscape. orientationLocked stays
+            // false: that is what lets the manifest declaration govern,
+            // rather than locking the scanner to however the phone happens
+            // to be held when it opens. See PortraitCaptureActivity.
+            setCaptureActivity(PortraitCaptureActivity::class.java)
             setOrientationLocked(false)
         }
         qrScannerLauncher.launch(options)

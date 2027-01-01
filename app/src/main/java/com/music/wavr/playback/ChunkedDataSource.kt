@@ -239,13 +239,44 @@ class ChunkedDataSource(
         // arrive, which is also how the step to the next range happens. The
         // attempt limit is what stops a server that has decided to send
         // nothing from spinning here forever.
+        var interruptedRetries = 0
         repeat(MAX_EMPTY_RANGES) {
             if (chunkRemaining == 0L) {
                 closeChunk()
                 openChunk()
                 if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
             }
-            val read = upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            val read = try {
+                upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            } catch (e: Exception) {
+                // A read interrupted mid-range (socket timeout wrapped
+                // by OkHttpDataSource) used to surface at once and kill
+                // the picture, while an interrupted OPEN was retried.
+                // Position only advances on a successful return, so
+                // reopening the range at [position] cannot duplicate
+                // bytes. Bounded, and a genuinely cancelled thread
+                // (interrupt flag set) still throws immediately.
+                val interrupted = interruptedCause(e)
+                if (interrupted == null || Thread.currentThread().isInterrupted ||
+                    ++interruptedRetries > MAX_RANGE_RETRIES
+                ) throw e
+                TrackLog.w(
+                    TAG,
+                    "range read at $position interrupted " +
+                        "(${interrupted.message ?: interrupted.javaClass.simpleName}), " +
+                        "retry $interruptedRetries of $MAX_RANGE_RETRIES",
+                )
+                closeChunk()
+                try {
+                    Thread.sleep(RANGE_RETRY_MS * interruptedRetries)
+                } catch (sleepInterrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
+                }
+                openChunk()
+                if (bytesRemaining == 0L) return C.RESULT_END_OF_INPUT
+                return@repeat
+            }
             if (read != C.RESULT_END_OF_INPUT) {
                 position += read
                 chunkRemaining -= read

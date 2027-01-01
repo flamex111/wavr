@@ -226,10 +226,14 @@ object QualityUpgrade {
         // lookup that was still running got cancelled outright the moment
         // YouTube won the race, so a 320kbps source never finished and never
         // played. [SourceResolver.upgradeFor] applies the real quality bar.
-        if (target.title.isBlank() ||
-            mediaId in refused ||
-            !SourceResolver.canSubstituteForYouTube()
-        ) {
+        val refusal = when {
+            target.title.isBlank() -> "no title to match on"
+            mediaId in refused -> "its last upgrade broke playback (refused)"
+            !SourceResolver.canSubstituteForYouTube() -> "no source ranked above YouTube"
+            else -> null
+        }
+        if (refusal != null) {
+            TrackLog.d(TAG, "no second look for $mediaId: $refusal", about = mediaId)
             inFlight?.cancel()
             return false
         }
@@ -256,15 +260,14 @@ object QualityUpgrade {
      * A swapped-in stream that fails to serve its bytes costs a cut in the
      * audio and a recovery, and the search that produced it is deterministic —
      * ask again and the same catalogue returns the same dead URL. Nothing here
-     * expires on a timer: the entry is worth exactly as long as the player that
-     * broke on it, and [forgetLastSession] is what draws that line. It used to
-     * read "cleared with the rest when the process goes", which is a lifetime
-     * this map does not have — see there.
+     * expires on a timer: the entry stands for the rest of the play it broke,
+     * and a fresh play ([onPlaybackStarted]), a hand ask ([askByHand]) or a
+     * new session ([forgetLastSession]) is what draws the line.
      */
     private val refused = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /**
-     * Stops offering [mediaId] any further upgrades this session — its last
+     * Stops offering [mediaId] any further upgrades this play — its last
      * one is what killed it. Called from the recovery path; see
      * [PlaybackService][com.music.wavr.playback.PlaybackService].
      */
@@ -309,16 +312,33 @@ object QualityUpgrade {
      * the decoder to settle first. Everything here is a fact about the queue
      * entry and the settings; nothing here touches the network.
      */
-    fun couldStillUpgrade(mediaId: String, uri: Uri?): Boolean {
-        if (uri == null || uri.getQueryParameter("v") == null ||
-            uri.getQueryParameter("m") == "1"
-        ) return false
+    fun couldStillUpgrade(mediaId: String, uri: Uri?): Boolean =
+        upgradeRefusalReason(mediaId, uri) == null
+
+    /**
+     * Why [couldStillUpgrade] says no, or null when it says yes.
+     *
+     * Split out because the bare boolean made every refusal read the same in
+     * a log — "couldStillUpgrade=false" over a track that had already had
+     * its look, one whose upgrade broke it, and one pinned to a Direct
+     * substitute are three different bugs wearing one line. Callers that log
+     * a refusal (the progress-sample path dedupes its line) name the reason;
+     * the check itself stays silent, as it runs on resolve paths where a
+     * line per open would bury the log it is meant to explain.
+     */
+    fun upgradeRefusalReason(mediaId: String, uri: Uri?): String? {
+        if (uri == null || uri.getQueryParameter("v") == null) return "no watch URI"
+        if (uri.getQueryParameter("m") == "1") return "music-video row"
         // Already upgraded: this *is* the better copy. Except when the listener
         // has asked by hand, where the marker is on a *reverted* item and
         // saying "this is the copy that was chosen" is the very thing being
         // overruled — see [askByHand].
-        if (mediaId !in handAsked && uri.getQueryParameter(MARKER) != null) return false
-        if (mediaId in asked || mediaId in refused || pending.containsKey(mediaId)) return false
+        if (mediaId !in handAsked && uri.getQueryParameter(MARKER) != null) {
+            return "already on its upgraded/reverted rendition"
+        }
+        if (mediaId in asked) return "already had its second look this play"
+        if (mediaId in refused) return "its last upgrade broke playback (refused)"
+        if (pending.containsKey(mediaId)) return "second look already pending"
         // Direct Source Stream never swaps an addon's answer on its own. A track
         // it had to start on YouTube is still looked for, as it is with the
         // setting off. Asking by hand always works: that is the listener
@@ -327,13 +347,16 @@ object QualityUpgrade {
         // (cache/crossfade track the direct lookup never settled) used to
         // block it too, because isYouTube() is false when nothing was
         // chosen — the track then played Opus with no lossless search.
+        // A below-request pin is settled by its pinning path instead (see
+        // AudioCache), which marks it pending and so never reaches here.
         if (mediaId !in handAsked && DirectSourceGate.isActive() && StreamChoice.isSubstitute(mediaId)) {
-            return false
+            return "Direct Source Stream pinned a substitute"
         }
         // Same widening as [settledForLess]: a track playing off the cache is
         // worth a second look whenever anything outranks YouTube, not only
         // when lossless was asked for.
-        return SourceResolver.canSubstituteForYouTube()
+        if (!SourceResolver.canSubstituteForYouTube()) return "no source ranked above YouTube"
+        return null
     }
 
     /**
@@ -705,6 +728,17 @@ object QualityUpgrade {
     fun onPlaybackStarted(mediaId: String, rendition: String?) {
         if (rendition != null) return
         asked -= mediaId
+        // A refusal is scoped to the play it broke, like [asked]: the
+        // deterministic search may well hand back the same dead URL on a
+        // fresh play, but it may also have been a signature that expired
+        // between minting and use or a backend's bad minute — the same
+        // reasoning that gave [StreamChoice.refuseSubstitutes] a cooling-off
+        // period instead of a session verdict. Held for the process, one
+        // such minute cost the track its lossless copy until the app was
+        // restarted. The recovery that follows a break replays a marked
+        // (reverted) item, so it does not come through here and cannot
+        // re-arm the swap that just failed.
+        refused -= mediaId
         sessionDeferred -= mediaId
         sessionDeferCount.remove(mediaId)
         sessionRetryAfterMs.remove(mediaId)
@@ -760,6 +794,9 @@ object QualityUpgrade {
      * of [asked] testable without standing a source list up around it.
      */
     internal fun hasAnsweredFor(mediaId: String): Boolean = mediaId in asked
+
+    /** Test seam: whether [mediaId]'s upgrades stand refused — see [refuseUpgrades]. */
+    internal fun hasRefusedFor(mediaId: String): Boolean = mediaId in refused
 
     /** Test seam: puts [mediaId] in the state a completed second look leaves it. */
     internal fun markAnsweredForTest(mediaId: String) {

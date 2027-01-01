@@ -152,9 +152,16 @@ internal class GlassPillMotion(
 
     private var running = false
 
+    /**
+     * Set whenever a new travel or drag begins; the frame loop reads it as
+     * "restart the settle deadline" — see [start].
+     */
+    private var deadlineReset = true
+
     /** A tab was chosen: travel there, lifted. Re-choosing the current tab is a no-op. */
     fun animateTo(next: Int) {
         if (next == index) return
+        deadlineReset = true
         if (reduceMotion) {
             snapTo(next)
             return
@@ -194,6 +201,7 @@ internal class GlassPillMotion(
 
     /** A finger has picked the pill up where it stands. */
     fun startDrag() {
+        deadlineReset = true
         dragging = true
         travelActive = false
         lifted = !reduceMotion
@@ -217,6 +225,7 @@ internal class GlassPillMotion(
      */
     fun release(next: Int) {
         if (!dragging) return
+        deadlineReset = true
         val from = dragFollow
         dragging = false
         index = next
@@ -238,11 +247,32 @@ internal class GlassPillMotion(
         running = true
         scope.launch {
             var last = -1L
+            // The settle deadline. The springs are tuned to land in well
+            // under a second, but the loop's only exit was tick() agreeing
+            // everything had settled — a state the springs could not quite
+            // reach (a NaN velocity, a target that keeps being retargeted
+            // by something other than a finger) kept this running at frame
+            // rate, redrawing the glass lens, for as long as the bar was
+            // composed. Past the deadline the pill is snapped flat onto
+            // its tab: the picture it was travelling to, without the
+            // travel. A finger holding it is exempt — that is a person,
+            // not a stuck spring — and every new travel restarts the clock.
+            var unsettledFor = 0.0
             try {
                 while (true) {
                     val now = withFrameNanos { it }
                     val dt = if (last < 0) 0.0 else (now - last) / 1e9
                     last = now
+                    if (deadlineReset || dragging) {
+                        deadlineReset = false
+                        unsettledFor = 0.0
+                    } else {
+                        unsettledFor += dt
+                        if (unsettledFor > SETTLE_TIMEOUT_SECONDS) {
+                            snapTo(index)
+                            break
+                        }
+                    }
                     if (!tick(dt, now / 1e9)) break
                 }
             } finally {
@@ -368,6 +398,9 @@ internal class GlassPillMotion(
         /** Critically damped and four times as stiff: the glass is on long before the size settles. */
         const val MATERIAL_STIFFNESS = 1000.0
         const val MATERIAL_DAMPING = 63.3
+
+        /** Several times any honest travel; see the deadline in [start]. */
+        const val SETTLE_TIMEOUT_SECONDS = 3.0
 
         const val HANDOVER_START = 0.92
         const val HANDOVER_TAU = 0.09

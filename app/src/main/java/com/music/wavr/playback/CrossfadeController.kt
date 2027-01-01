@@ -856,7 +856,7 @@ class CrossfadeController(
                 tick()
                 delay(
                     when (phase) {
-                        Phase.IDLE -> IDLE_STEP_MS
+                        Phase.IDLE -> idleStepMs()
                         Phase.ARMING -> ARM_STEP_MS
                         Phase.FADING -> FADE_STEP_MS
                         Phase.SLEEP_FADE -> FADE_STEP_MS
@@ -867,6 +867,33 @@ class CrossfadeController(
                 )
             }
         }
+    }
+
+    /**
+     * How long the idle ticker sleeps between plans.
+     *
+     * [IDLE_STEP_MS] everywhere was four full plans a second for the whole
+     * song — planner, analysis state, mix preview — when nothing it decides
+     * can change until the transition is in reach: arming leads by
+     * [ARM_LEAD_MS], the loop mix by [LOOP_ARM_LEAD_MS], and the hold by
+     * Media3's read-ahead limit, all far inside [IDLE_FAR_MS]. So while the
+     * end is further off than that (in wall time, at the current speed), or
+     * the player is paused — where the marker re-plan is already throttled
+     * to [PAUSED_MARKER_STEP_MS] — the tick drops to [IDLE_FAR_STEP_MS].
+     * The cost is bounded: a seek or a resume into the last seconds is
+     * noticed at most that step late, still well inside the arm lead.
+     * Easing back off a beatmatch and an open mix popup keep the fast tick:
+     * both are being watched, and the ease is driven from here.
+     */
+    private fun idleStepMs(): Long {
+        if (easing != null || AppSettings.mixViewOpen.value) return IDLE_STEP_MS
+        val player = active()
+        if (!player.isPlaying) return IDLE_FAR_STEP_MS
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0L) return IDLE_STEP_MS
+        val speed = player.playbackParameters.speed.coerceAtLeast(0.25f)
+        val remainingWallMs = ((duration - player.currentPosition) / speed).toLong()
+        return if (remainingWallMs > IDLE_FAR_MS) IDLE_FAR_STEP_MS else IDLE_STEP_MS
     }
 
     fun release() {
@@ -4489,6 +4516,12 @@ class CrossfadeController(
         const val TEMPO_TOLERANCE = 0.005f
 
         const val IDLE_STEP_MS = 250L
+
+        /** The idle tick while paused or far from the end — see [idleStepMs]. */
+        const val IDLE_FAR_STEP_MS = 1_000L
+
+        /** Wall time from the end inside which the idle tick stays fast. */
+        const val IDLE_FAR_MS = 60_000L
 
         /**
          * Arming only waits on a buffer now — nothing is being converged — so

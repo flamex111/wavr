@@ -160,6 +160,44 @@ val NUMBERED_ROW_DIVIDER_INSET = PAGE_GUTTER + TRACK_NUMBER_WIDTH + PAGE_GUTTER
 val FLOATING_BAR_MAX_WIDTH = 440.dp
 
 /**
+ * How wide a page's list content — search results, settings rows, a detail
+ * page's tracks — is ever allowed to get.
+ *
+ * A list row is artwork, a title and a subtitle, or a label and its control:
+ * none of that has any use for a tablet's full width, and run right across
+ * one the space all lands between the text and the trailing control, so the
+ * row reads as two islands rather than one line. Past this the list stops
+ * growing and centres itself, the way the floating bars above it already do
+ * at [FLOATING_BAR_MAX_WIDTH].
+ *
+ * Set clear of the widest phone (448dp), so on a phone it does nothing and
+ * the list still lines up with the bars and the page's other content. Only a
+ * tablet, a foldable opened out or a wide window is held back.
+ */
+val PAGE_MAX_WIDTH = 720.dp
+
+/**
+ * Caps this content at [PAGE_MAX_WIDTH] and centres it in whatever width it
+ * was offered — see [PAGE_MAX_WIDTH] for why, and for why a phone never
+ * notices.
+ *
+ * The layout still reports the full offered width, so a parent measuring or
+ * aligning against it sees the same size as without; only the content inside
+ * is held to the cap. Modifiers chained *before* this one (a background that
+ * should run edge to edge, say) paint the full width, and modifiers chained
+ * after it paint only the centred column.
+ */
+fun Modifier.pageContent(maxWidth: Dp = PAGE_MAX_WIDTH): Modifier = layout { measurable, constraints ->
+    val cap = maxWidth.roundToPx()
+    val capped = if (constraints.hasBoundedWidth) minOf(constraints.maxWidth, cap) else cap
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = capped))
+    val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+    layout(width, placeable.height) {
+        placeable.place((width - placeable.width) / 2, 0)
+    }
+}
+
+/**
  * Width of a card in the artwork carousels — home shelves, library shelves and
  * the artist page's releases alike.
  *
@@ -380,7 +418,7 @@ val LIBRARY_GRID_SPACING = 14.dp
 private const val LIBRARY_GRID_MIN_COLUMNS = 2
 
 /** Library shelves never grow past this many across, however wide the screen. */
-private const val LIBRARY_GRID_MAX_COLUMNS = 5
+private const val LIBRARY_GRID_MAX_COLUMNS = 7
 
 /**
  * How a Library shelf's full "Show all" page lays out as a grid, in
@@ -388,7 +426,7 @@ private const val LIBRARY_GRID_MAX_COLUMNS = 5
  *
  * Columns follow from [LIBRARY_GRID_MIN_CARD_WIDTH] — as many as fit — rather
  * than from a fixed count, so a phone settles on 2 and a tablet fills out
- * towards the 5-column ceiling. This is the same arithmetic `GridCells.Adaptive`
+ * towards the 7-column ceiling. This is the same arithmetic `GridCells.Adaptive`
  * runs, at the same minimum, gutter and spacing the Local Music and Downloads
  * grids use, which is what keeps a card here the size of a card there. Every
  * width is already in dp, which is what
@@ -398,9 +436,10 @@ private const val LIBRARY_GRID_MAX_COLUMNS = 5
  * many pixels the panel happens to report.
  *
  * The shelf's own preview row on the Library page itself is unrelated — it
- * keeps the fixed [SHELF_CARD_WIDTH] every other shelf uses and a flat
- * five-card cap rather than a width-derived one, so a card is the same size
- * whether the row it's in scrolls or not. See `LibraryGridShelf`.
+ * keeps the fixed [SHELF_CARD_WIDTH] every other shelf uses, with a cap
+ * derived from how many of those fit across the width (never below five),
+ * so a card is the same size whether the row it's in scrolls or not. See
+ * `LibraryGridShelf`.
  */
 fun libraryGrid(available: Dp): LibraryGridSpec {
     val raw = ((available + LIBRARY_GRID_SPACING) / (LIBRARY_GRID_MIN_CARD_WIDTH + LIBRARY_GRID_SPACING))

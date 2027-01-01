@@ -155,6 +155,7 @@ import androidx.compose.ui.draw.drawBehind
 import com.music.wavr.ui.components.languageDisplayNameRes
 import com.music.wavr.ui.components.MessageState
 import com.music.wavr.ui.components.SearchField
+import com.music.wavr.ui.components.pageContent
 import com.music.wavr.ui.performance.resolvePerformanceRefreshRate
 import com.music.wavr.ui.performance.supportedPerformanceRefreshRates
 import com.music.wavr.data.model.Account
@@ -509,9 +510,13 @@ fun SettingsScreen(
                 halo(.12f, .94f, sea, .48f)
             })
     CompositionLocalProvider(LocalAppBackdrop provides settingsLayer, LocalSettingsFrost provides frost) {
+    // The scrolling list caps and centres on a wide screen; the halo ground
+    // behind it (above) stays edge to edge. A phone is narrower than the
+    // cap, so its settings page is unchanged.
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .pageContent()
             .verticalScroll(scrollState)
             .padding(contentPadding),
     ) {

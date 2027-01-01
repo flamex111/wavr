@@ -85,6 +85,7 @@ import com.music.wavr.data.model.SearchHistoryEntity
 import com.music.wavr.data.model.EntityType
 import com.music.wavr.ui.components.MessageState
 import com.music.wavr.ui.components.PAGE_GUTTER
+import com.music.wavr.ui.components.pageContent
 import com.music.wavr.ui.components.RowMoreButton
 import com.music.wavr.ui.components.ROW_DIVIDER_INSET
 import com.music.wavr.ui.components.SearchField
@@ -224,7 +225,10 @@ fun SearchScreen(
             if (!loadingMore && total > 0 && lastVisible >= total - 4) onLoadMore()
         }
     }
-    Column(modifier = modifier.fillMaxSize()) {
+    // The field, the filters and the results are one column of list content,
+    // so they cap and centre together on a wide screen — the field's edges
+    // stay over the rows' edges. A phone is narrower than the cap: unchanged.
+    Column(modifier = modifier.fillMaxSize().pageContent()) {
         // Search field and filter tabs stay fixed at the top, outside the
         // scrolling list, so they're always reachable rather than scrolling
         // away with the results or recent searches beneath them.

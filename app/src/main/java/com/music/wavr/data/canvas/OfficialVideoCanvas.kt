@@ -54,7 +54,7 @@ object OfficialVideoCanvas {
             // Convert to video's own pairing/extraction and broke the
             // video surface. A video Convert already proved is reused
             // from cache; otherwise the warm-up's answer stands.
-            YtMusicRepository.cachedVideoVersion(song.videoId)
+            YtMusicRepository.cachedVideoVersion(song)
                 ?: YtMusicRepository.resolveVideo(song)
         } catch (e: CancellationException) {
             throw e

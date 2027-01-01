@@ -167,6 +167,7 @@ import com.music.wavr.ui.components.ExplicitSongTitle
 import com.music.wavr.ui.components.LIBRARY_GRID_SPACING
 import com.music.wavr.ui.components.MessageState
 import com.music.wavr.ui.components.PAGE_GUTTER
+import com.music.wavr.ui.components.pageContent
 import com.music.wavr.ui.components.NUMBERED_ROW_DIVIDER_INSET
 import com.music.wavr.ui.components.RowMoreButton
 import com.music.wavr.ui.components.ROW_DIVIDER_INSET
@@ -199,6 +200,17 @@ private const val SLEEVE_FRACTION = 0.76f
 
 /** ...and of its height, so a landscape window still shows the title under it. */
 private const val SLEEVE_MAX_HEIGHT = 0.5f
+
+/**
+ * The widest the framed sleeve is ever drawn, however wide the page.
+ *
+ * The fraction above is a phone measurement: 76% of a tablet is a sleeve
+ * with nothing left to say, pushing the title and tracks off the foot of
+ * the page. 420dp clears what the widest phone asks for (76% of 448dp is
+ * 340dp), so every phone keeps the size the fraction gives it and only a
+ * tablet or a wide window is held back.
+ */
+private val SLEEVE_MAX_WIDTH = 420.dp
 
 private val SLEEVE_SHAPE = RoundedCornerShape(26.dp)
 private val SLEEVE_SHADOW = 18.dp
@@ -686,7 +698,9 @@ fun DetailScreen(
                 val artHeight = if (isArtist && artistArt == null && visibleCanvas == null) {
                     (maxWidth * .78f).coerceAtMost(maxHeight * .45f)
                 } else (maxWidth / ARTIST_PHOTO_RATIO).coerceAtMost(maxHeight * .61f)
-                val sleeveSize = (maxWidth * SLEEVE_FRACTION).coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
+                val sleeveSize = (maxWidth * SLEEVE_FRACTION)
+                    .coerceAtMost(maxHeight * SLEEVE_MAX_HEIGHT)
+                    .coerceAtMost(SLEEVE_MAX_WIDTH)
                 // An album's artwork always runs edge to edge off the top
                 // (Joi layout); the aspect cap is for the framed pages.
                 val fullBleedSleeve = page.type == BrowseType.ALBUM ||
@@ -750,7 +764,11 @@ fun DetailScreen(
                     reorder(palette)
                 } else LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize(),
+                    // The list — header, sleeve and tracks together — caps
+                    // and centres on a wide screen; the page ground and the
+                    // artist photo behind it stay edge to edge. A phone is
+                    // narrower than the cap, so its page is unchanged.
+                    modifier = Modifier.fillMaxSize().pageContent(),
                     // The artist photo runs edge-to-edge up under the glass bar;
                     // a release header clears the bar itself, see [ReleaseHeader].
                     contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 88.dp), // clear the mini-player
@@ -1211,8 +1229,14 @@ fun DetailScreen(
                     if (!allArtistSongs) artistCursor.issue?.let { Text(it, color = palette.onBackgroundVariant) }
                 }
             }
-            // Albums / Singles & EPs carousels (artist pages).
-            items(page.sections) { shelf ->
+            // Albums / Singles & EPs carousels (artist pages). Keyed by
+            // position + title: titles alone can repeat between shelves,
+            // and an unkeyed shelf kept the previous page's carousel
+            // scroll state when the sections changed under it.
+            itemsIndexed(
+                page.sections,
+                key = { index, shelf -> "section-$index-${shelf.title}" },
+            ) { _, shelf ->
                 val canShowAll = shelf.items.size > ARTIST_ROW_MAX_ITEMS
                 val displayItems = remember(shelf.items) {
                     shelf.items
@@ -1239,7 +1263,15 @@ fun DetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         flingBehavior = rememberSnapFlingBehavior(lazyListState = carouselState),
                     ) {
-                        items(displayItems) { item ->
+                        itemsIndexed(
+                            displayItems,
+                            // Index-qualified: the same release can appear
+                            // twice in one shelf, and a duplicate key is a
+                            // crash, not a warning.
+                            key = { index, item ->
+                                "card-$index-${item.browseId ?: item.videoId ?: item.title}"
+                            },
+                        ) { _, item ->
                             SectionCard(
                                 item = item,
                                 palette = palette,

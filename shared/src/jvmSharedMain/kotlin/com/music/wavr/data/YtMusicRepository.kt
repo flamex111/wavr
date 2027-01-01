@@ -65,7 +65,19 @@ object YtMusicRepository {
     // Cache for video version lookups from audio tracks. A miss lives in
     // [videoVersionMisses]: a ConcurrentHashMap cannot hold the null this
     // cache used to store, and putting one threw instead of remembering.
-    private val videoVersionCache = ConcurrentHashMap<String, Song>()
+    // Every entry carries its provenance and the source row it was proved
+    // against, so a later read can revalidate (and evict) instead of the
+    // first answer — warmed twin, music-only return — being trusted for
+    // the session with no lyrics/identity recheck.
+    private enum class VideoProvenance { PAIRING, SEARCH, SHELF, SHELF_LYRIC, MUSIC_ONLY_RETURN }
+
+    private data class CachedVideoVersion(
+        val video: Song,
+        val source: Song,
+        val provenance: VideoProvenance,
+    )
+
+    private val videoVersionCache = ConcurrentHashMap<String, CachedVideoVersion>()
 
     // Tracks proved to BE their own official video (Attention arrived
     // mislabelled as audio; no distinct twin exists). Kept apart from
@@ -146,20 +158,108 @@ object YtMusicRepository {
     private val versionTimeMaps = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
+
+    /**
+     * Identity-only read (menu state, equality checks): is a twin
+     * remembered for [videoId]? Playback decisions must use
+     * [cachedVideoVersion] with the source [Song], which revalidates.
+     */
     fun cachedVideoVersion(videoId: String): Song? =
         // A warmed square art track must never answer a convert tap:
         // the tap reuses this cache without re-resolving, so a square
         // twin cached by the warm bypassed every later veto.
-        videoVersionCache[videoId]?.takeIf {
+        videoVersionCache[videoId]?.video?.takeIf {
             it.videoId != videoId && !TrackMatcher.isSquareArtTrack(it)
         }
 
-    /** Switching [audioId] back to video returns to [video], the row it was converted from. */
-    fun rememberVideoVersion(audioId: String, video: Song) {
-        if (video.videoId == audioId || TrackMatcher.isSquareArtTrack(video)) return
-        videoVersionCache[audioId] = video
-        videoVersionMisses.remove(audioId)
-        videoResolveTransient.remove(audioId)
+    /**
+     * The remembered twin for [song], revalidated against it under the
+     * entry's provenance — or null, evicting the entry, when it no
+     * longer proves itself (lyrics-worded without official+drift,
+     * wrong take, square art). The warmed-twin shortcut and the
+     * canvas loop read through here, never the id-only overload.
+     */
+    fun cachedVideoVersion(song: Song): Song? {
+        val entry = videoVersionCache[song.videoId] ?: return null
+        if (isValidCachedVideo(song, entry)) return entry.video
+        videoVersionCache.remove(song.videoId, entry)
+        TrackLog.w(
+            TAG,
+            "video cache: evicted ${entry.video.videoId} (${entry.provenance}) " +
+                "for '${song.title}'; re-resolving",
+            song.videoId,
+        )
+        return null
+    }
+
+    /** The certified self-video for [song], revalidated: same id, OMV-typed, not lyrics/square. */
+    fun cachedSelfVideo(song: Song): Song? {
+        val entry = selfVideoCache[song.videoId] ?: return null
+        val valid = entry.videoId == song.videoId &&
+            entry.isOfficialVideoType &&
+            !TrackMatcher.isSquareArtTrack(entry) &&
+            !TrackMatcher.isLyricsWorded(entry)
+        if (valid) return entry
+        selfVideoCache.remove(song.videoId, entry)
+        TrackLog.w(TAG, "video cache: evicted self-video for '${song.title}'", song.videoId)
+        return null
+    }
+
+    private fun isValidCachedVideo(source: Song, entry: CachedVideoVersion): Boolean {
+        val video = entry.video
+        if (video.videoId == source.videoId || TrackMatcher.isSquareArtTrack(video)) return false
+        val target = TrackMatcher.targetOf(source)
+        if (TrackMatcher.isLyricsWorded(video)) {
+            // Lyrics twins re-prove as the official lyrics video
+            // (official wording + known drift + exact channel, or the
+            // artist-shelf provenance they were admitted under).
+            return TrackMatcher.officialLyricsVideoScore(
+                video, target,
+                fromArtistList = entry.provenance == VideoProvenance.SHELF_LYRIC,
+            ) != null
+        }
+        return when (entry.provenance) {
+            // YouTube's own pairing: identity is authoritative, only
+            // the wrong-take shapes are re-judged.
+            VideoProvenance.PAIRING, VideoProvenance.MUSIC_ONLY_RETURN ->
+                TrackMatcher.isPlausibleOfficialVideo(video, target)
+            VideoProvenance.SEARCH ->
+                (TrackMatcher.strictVideoScore(video, target) ?: 0) >= 500
+            VideoProvenance.SHELF ->
+                TrackMatcher.strictVideoScore(video, target) != null &&
+                    TrackMatcher.isPlausibleOfficialVideo(video, target) &&
+                    (TrackMatcher.hasProvenOfficialVideoEvidence(video, target) ||
+                        TrackMatcher.bareShelfIdentity(video, target))
+            // A shelf-lyric entry that is not lyrics-worded is not
+            // what it was admitted as.
+            VideoProvenance.SHELF_LYRIC -> false
+        }
+    }
+
+    private fun storeVideoVersion(source: Song, video: Song, provenance: VideoProvenance) {
+        val entry = CachedVideoVersion(video, source, provenance)
+        if (!isValidCachedVideo(source, entry)) {
+            TrackLog.w(
+                TAG,
+                "video cache: refusing ${video.videoId} ($provenance) for '${source.title}'",
+                source.videoId,
+            )
+            return
+        }
+        videoVersionCache[source.videoId] = entry
+        videoVersionMisses.remove(source.videoId)
+        videoResolveTransient.remove(source.videoId)
+    }
+
+    /**
+     * Switching [audio] back to video returns to [video], the row it was
+     * converted from — only when that row still proves itself against
+     * [audio] (a lyrics-worded or wrong-take row the listener happened
+     * to play is not cached as the official twin; convert re-resolves).
+     */
+    fun rememberVideoVersion(audio: Song, video: Song) {
+        if (video.videoId == audio.videoId || TrackMatcher.isSquareArtTrack(video)) return
+        storeVideoVersion(audio, video, VideoProvenance.MUSIC_ONLY_RETURN)
     }
 
     /**
@@ -763,7 +863,7 @@ object YtMusicRepository {
         // Convert tap before forceRetry could evict it, so the playing
         // (non-official) self id kept playing as "the video". Evict
         // first on an explicit tap; distinct official twin outranks self.
-        if (!forceRetry) cachedSelfVideo(song.videoId)?.let { return it }
+        if (!forceRetry) cachedSelfVideo(song)?.let { return it }
         // An explicit Convert tap is the listener saying "look again":
         // a remembered miss from the silent prefetch must not answer it.
         if (forceRetry) {
@@ -775,7 +875,7 @@ object YtMusicRepository {
             videoVersionCache.remove(song.videoId)
             selfVideoCache.remove(song.videoId)
         }
-        cachedVideoVersion(song.videoId)?.let { return it }
+        cachedVideoVersion(song)?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val running = videoVersionInFlight.computeIfAbsent(song.videoId) {
             versionScope.async { resolveVideoUncached(song) }
@@ -785,10 +885,8 @@ object YtMusicRepository {
     }
 
     private suspend fun resolveVideoUncached(song: Song): Song? {
-        selfVideoCache[song.videoId]
-            ?.takeIf { !TrackMatcher.isSquareArtTrack(it) }
-            ?.let { return it }
-        cachedVideoVersion(song.videoId)?.let { return it }
+        cachedSelfVideo(song)?.let { return it }
+        cachedVideoVersion(song)?.let { return it }
         if (videoMissFresh(song.videoId)) return null
         val target = TrackMatcher.targetOf(song)
         // A video can run far past the ordinary drift window on its
@@ -802,7 +900,7 @@ object YtMusicRepository {
         // series cost its full bound before a search even started, which
         // is most of the tap-to-video wait on a cold track. The pairing
         // still wins when it lands within a short grace of a search hit.
-        suspend fun attempt(): Pair<Song?, Boolean> = coroutineScope {
+        suspend fun attempt(): Triple<Song?, Boolean, VideoProvenance?> = coroutineScope {
             // wavr: YouTube's own pairing is a shortcut, not the answer. When it
             // throws — it can, deep inside the parser — the strict search racing
             // beside it still has a chance, so the throw is logged and swallowed
@@ -884,23 +982,16 @@ object YtMusicRepository {
                     (!TrackMatcher.isLyricsWorded(it) ||
                         TrackMatcher.officialLyricsVideoScore(it, target) != null)
             }
-            // The pairing floor is for an official pair only. A bare
-            // paired catalogue twin (Bulleya 9MhxA1pafso: exact core,
-            // credited, no official evidence) floored at 2600 beat the
-            // explicit SonyMusicIndiaVEVO "Full Video" search hit
-            // every time. Hard rule tiering: explicit official
-            // evidence outranks a bare twin wherever it came from.
+            // Evidence means provenance, not wording: OMV typing, the
+            // proven label/VEVO shape, or official wording on the exact
+            // artist channel. A "Dave Lyrics"-style channel collecting
+            // the evidence tier on run-containment + "(Official Video)"
+            // wording is the leak this closes.
             val pairEvidence = trustedPair?.let {
-                !TrackMatcher.isLyricsWorded(it) &&
-                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
-                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
-                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
+                TrackMatcher.hasProvenOfficialVideoEvidence(it, target)
             } == true
             val foundEvidence = distinctFound?.let {
-                !TrackMatcher.isLyricsWorded(it) &&
-                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
-                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
-                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
+                TrackMatcher.hasProvenOfficialVideoEvidence(it, target)
             } == true
             val pairScore = trustedPair?.let {
                 val strict = TrackMatcher.strictVideoScore(it, target) ?: 0
@@ -908,24 +999,29 @@ object YtMusicRepository {
             }
             val foundScore = distinctFound?.let { TrackMatcher.strictVideoScore(it, target) }
             TrackLog.d(TAG, "video resolve: pair=${trustedPair?.videoId} score=$pairScore evidence=$pairEvidence found=${distinctFound?.videoId} score=$foundScore evidence=$foundEvidence self=none for '${song.title}'", song.videoId)
+            // Pairing precedence: YouTube's own pairing is an answer,
+            // search/shelf are guesses. A proven pair beats every
+            // search/shelf row; a bare plausible pair beats bare
+            // search/shelf/lyrics rows. The one exception stays: a
+            // bare paired catalogue twin (Bulleya 9MhxA1pafso) must not
+            // beat an explicit proven-official search/shelf hit.
             val winner: Song?
             val winnerScore: Int?
             val winnerFailed: Boolean
-            if (trustedPair != null && !pairEvidence && distinctFound != null && foundEvidence) {
-                winner = distinctFound; winnerScore = foundScore; winnerFailed = found.second
-            } else if (trustedPair != null && (foundScore == null || (pairScore ?: 0) >= foundScore)) {
+            val winnerProvenance: VideoProvenance?
+            if (trustedPair != null && (pairEvidence || !foundEvidence)) {
                 winner = trustedPair; winnerScore = pairScore; winnerFailed = false
+                winnerProvenance = VideoProvenance.PAIRING
             } else if (distinctFound != null) {
                 winner = distinctFound; winnerScore = foundScore; winnerFailed = found.second
+                winnerProvenance = VideoProvenance.SEARCH
             } else {
                 winner = null; winnerScore = null; winnerFailed = found.second
+                winnerProvenance = null
             }
             val listed = listedAsync.await()
             val winnerEvidence = winner?.let {
-                !TrackMatcher.isLyricsWorded(it) &&
-                    (TrackMatcher.isLabelOfficialVideo(it, target) ||
-                        (TrackMatcher.hasOfficialVideoEvidence(it) &&
-                            (it.isOfficialVideoType || TrackMatcher.sharesArtistStrict(target.artist, it.artist))))
+                TrackMatcher.hasProvenOfficialVideoEvidence(it, target)
             } == true
             TrackLog.d(
                 TAG,
@@ -936,21 +1032,29 @@ object YtMusicRepository {
                 song.videoId,
             )
             when {
-                // Tier 1: BitChord-style verified official MV (explicit official + real artist/label/VEVO/OMV provenance, never lyrics).
+                // Tier 0: proven official pair — precedence over search and shelf.
+                winner != null && winnerProvenance == VideoProvenance.PAIRING && winnerEvidence ->
+                    Triple(winner, winnerFailed, winnerProvenance)
+                // Tier 1: verified official MV from search (explicit official + provenance, never lyrics).
                 winner != null && winnerEvidence && (winnerScore ?: 0) >= 3000 ->
-                    winner to winnerFailed
+                    Triple(winner, winnerFailed, winnerProvenance)
                 // Tier 1: official MV directly from the artist's own Videos shelf.
                 listed != null && !listed.second && listed.third ->
-                    return@coroutineScope listed.first to false
-                // Tier 1: verified official MV from pairing or search with provenance.
-                winner != null && winnerEvidence -> winner to winnerFailed
+                    return@coroutineScope Triple(listed.first, false, VideoProvenance.SHELF)
+                // Tier 1: verified official MV from search with provenance.
+                winner != null && winnerEvidence ->
+                    Triple(winner, winnerFailed, winnerProvenance)
+                // Tier 1, bare pair: YouTube's own pairing outranks a
+                // bare shelf row and any lyrics fallback.
+                winner != null && winnerProvenance == VideoProvenance.PAIRING ->
+                    Triple(winner, winnerFailed, winnerProvenance)
                 // Tier 1, bare: music video on the artist's own Videos shelf.
                 listed != null && !listed.second ->
-                    return@coroutineScope listed.first to false
+                    return@coroutineScope Triple(listed.first, false, VideoProvenance.SHELF)
                 // Tier 2: official lyrics ONLY from the artist's own shelf on a total MV miss.
                 listed != null && listed.second ->
-                    return@coroutineScope listed.first to false
-                else -> null to winnerFailed
+                    return@coroutineScope Triple(listed.first, false, VideoProvenance.SHELF_LYRIC)
+                else -> Triple(null, winnerFailed, null)
             }
         }
         // searchFailed is transient (no playable clients, a bad PO token,
@@ -959,7 +1063,7 @@ object YtMusicRepository {
         // backoff instead of answering "no distinct video" at once. A
         // definitive miss (searches answered, nothing matched) is not
         // retried. Official-video-only matching is unchanged per attempt.
-        var (match, searchFailed) = attempt()
+        var (match, searchFailed, matchProvenance) = attempt()
         var attemptNo = 1
         while (match == null && searchFailed && attemptNo < VIDEO_RESOLVE_ATTEMPTS) {
             val backoffMs = VIDEO_RESOLVE_BACKOFF_MS * attemptNo
@@ -974,6 +1078,7 @@ object YtMusicRepository {
             val next = attempt()
             match = next.first
             searchFailed = next.second
+            matchProvenance = next.third
         }
         if (match == null) {
             // Last word before a miss: ask YouTube what this upload IS.
@@ -1002,6 +1107,7 @@ object YtMusicRepository {
             // search failed transiently, self must not stand in for the
             // official MV that search never got to look for.
             if (!searchFailed && !TrackMatcher.isSquareArtTrack(song) &&
+                !TrackMatcher.isLyricsWorded(song) &&
                 (selfIsVideo == true || song.isOfficialVideoType)
             ) {
                 match = song.copy(isVideo = true, isOfficialVideoType = true)
@@ -1017,7 +1123,14 @@ object YtMusicRepository {
                 selfVideoCache[song.videoId] = match
                 TrackLog.d(TAG, "video resolve: self-certified official video for '${song.title}'", song.videoId)
             } else {
-                videoVersionCache[song.videoId] = match
+                // Stored with its provenance; storeVideoVersion
+                // revalidates and refuses an entry that no longer
+                // proves itself, so the cache never holds an
+                // unprovenanced twin for the warmed shortcut.
+                storeVideoVersion(
+                    song, match,
+                    matchProvenance ?: VideoProvenance.SEARCH,
+                )
                 TrackLog.d(TAG, "video resolve: found=${match.videoId} official twin for '${song.title}'", song.videoId)
             }
             videoVersionMisses.remove(song.videoId)
@@ -1177,7 +1290,10 @@ object YtMusicRepository {
             }
         }
         for (artistId in ids.distinct().take(3)) {
-            val candidates = artistVideos(artistId, song)
+            // Convert reads Videos-titled shelves only: a majority-
+            // playable shelf (Singles, Top songs) is weak provenance
+            // and must not certify its rows as official videos here.
+            val candidates = artistVideos(artistId, song, videosTitleOnly = true)
                 .filter { it.videoId != song.videoId && !TrackMatcher.isSquareArtTrack(it) }
             val match = candidates.mapNotNull { candidate ->
                 TrackMatcher.strictVideoScore(candidate, target)
@@ -1233,8 +1349,7 @@ object YtMusicRepository {
             if (match != null) return Triple(
                 match.copy(isVideo = true),
                 false,
-                TrackMatcher.hasOfficialVideoEvidence(match) ||
-                    TrackMatcher.isLabelOfficialVideo(match, target),
+                TrackMatcher.hasProvenOfficialVideoEvidence(match, target),
             )
             if (lyricMatch != null) return Triple(lyricMatch.copy(isVideo = true), true, false)
         }
@@ -1270,20 +1385,32 @@ object YtMusicRepository {
      * credited to the page's artist. Empty when the page has no video
      * shelf or cannot be read; only a non-empty listing is cached.
      */
-    private suspend fun artistVideos(artistId: String, song: Song): List<Song> {
-        artistVideoCache[artistId]?.let { return it }
-        artistVideoMissAt[artistId]?.let { at ->
+    private suspend fun artistVideos(
+        artistId: String,
+        song: Song,
+        videosTitleOnly: Boolean = false,
+    ): List<Song> {
+        // Cache/miss keyed by mode: a majority-playable listing cached
+        // for the artist page must never answer the convert path,
+        // which accepts Videos-titled shelves only.
+        val cacheKey = if (videosTitleOnly) "$artistId|videos" else artistId
+        artistVideoCache[cacheKey]?.let { return it }
+        artistVideoMissAt[cacheKey]?.let { at ->
             if (System.currentTimeMillis() - at < VIDEO_MISS_TTL_MS) return emptyList()
-            artistVideoMissAt.remove(artistId)
+            artistVideoMissAt.remove(cacheKey)
         }
         val page = artistLanding(artistId).getOrNull() ?: return emptyList()
         val videoShelves = page.sections.filter { shelf ->
-            val playable = shelf.items.count { it.videoId != null && it.browseId == null }
-            shelf.title.contains("video", ignoreCase = true) ||
-                (playable > 0 && playable * 2 > shelf.items.size)
+            if (videosTitleOnly) {
+                shelf.title.contains("video", ignoreCase = true)
+            } else {
+                val playable = shelf.items.count { it.videoId != null && it.browseId == null }
+                shelf.title.contains("video", ignoreCase = true) ||
+                    (playable > 0 && playable * 2 > shelf.items.size)
+            }
         }
         if (videoShelves.isEmpty()) {
-            artistVideoMissAt[artistId] = System.currentTimeMillis()
+            artistVideoMissAt[cacheKey] = System.currentTimeMillis()
             return emptyList()
         }
         // Only rows with video evidence become candidates: the shelf calls
@@ -1336,9 +1463,9 @@ object YtMusicRepository {
             )
         }
         if (videos.isNotEmpty()) {
-            artistVideoCache[artistId] = videos
+            artistVideoCache[cacheKey] = videos
         } else {
-            artistVideoMissAt[artistId] = System.currentTimeMillis()
+            artistVideoMissAt[cacheKey] = System.currentTimeMillis()
         }
         return videos
     }
