@@ -1181,7 +1181,7 @@ object SpotifyCatalog {
         showId: String,
         showName: String? = null,
         imageUrl: String? = null,
-    ): List<SpotifyTrack> = cachedShelf("showEpisodes:$showId", ALBUM_TTL_MS) {
+    ): List<SpotifyTrack> = cachedShelf("showEpisodes:$showId", ARTIST_TTL_MS) {
         withContext(Dispatchers.IO) {
             val cleanId = showId.removePrefix(SPOTIFY_SHOW_PREFIX).removePrefix("spotify:show:").trim()
             if (cleanId.isBlank()) return@withContext emptyList()
