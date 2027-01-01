@@ -3544,6 +3544,7 @@ private fun DetailPage.statedKindLabel(): String? =
 @Composable
 private fun DetailPage.releaseKindLabel(): String? {
     if (browseId.startsWith("local:")) return null
+    if (browseId.startsWith("spotify:show:")) return "Podcast"
     val stated = subtitle.split("•", "·").map { it.trim() }
         .firstOrNull { it.lowercase(Locale.ROOT) in KIND_WORDS }
     return (stated ?: type.localizedLabel())?.capitalizeWords()

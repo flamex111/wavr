@@ -4959,7 +4959,9 @@ class PlaybackService : MediaLibraryService() {
     ) {
         val exoPlayer = player ?: return
         lastPublishedSubtitle = null
-        exoPlayer.playlistMetadata = MediaMetadata.EMPTY
+        if (exoPlayer.playlistMetadata != MediaMetadata.EMPTY) {
+            exoPlayer.playlistMetadata = MediaMetadata.EMPTY
+        }
         syncBoundedContextCursor(exoPlayer, mediaItem)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             saveBoundedContextSnapshot(exoPlayer)
@@ -11875,7 +11877,7 @@ class PlaybackService : MediaLibraryService() {
          * Twelve seconds of history: keeps instant nudge-back without hoarding
          * ~17MB of past Hi-Res FLAC in RAM alongside AudioCache on disk.
          */
-        const val BACK_BUFFER_MS = 12 * 1000
+        const val BACK_BUFFER_MS = 20 * 1000
 
         /** Enough to cover the decoder's own latency, not seconds of dead air. */
         const val START_PLAYBACK_MS = 500

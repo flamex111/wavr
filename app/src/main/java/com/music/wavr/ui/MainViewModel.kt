@@ -41,6 +41,7 @@ import com.music.wavr.data.spotify.SPOTIFY_ALBUM_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_ARTIST_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_CATEGORY_PREFIX
 import com.music.wavr.data.spotify.SPOTIFY_PAGE_PREFIX
+import com.music.wavr.data.spotify.SPOTIFY_SHOW_PREFIX
 import com.music.wavr.data.spotify.HomeFeedStore
 import com.music.wavr.data.spotify.SpotifyAccount
 import com.music.wavr.data.spotify.SpotifyCatalog
@@ -1243,7 +1244,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Spotify-primary: the heart writes to Spotify Liked Songs when
         // this row carries a Spotify identity. Dislike has no Spotify
         // equivalent, so it only clears the local state.
-        val spotifyId = if (spotifyPrimary()) spotifyIdOf(videoId) else null
+        val spotifyPrimaryMode = spotifyPrimary()
+        val spotifyId = if (spotifyPrimaryMode) {
+            song?.spotifyId?.takeIf { it.isNotBlank() } ?: spotifyIdOf(videoId)
+        } else null
         if (spotifyId != null) {
             val previous = likeStatusOf(videoId)
             if (previous == status) {
@@ -1269,9 +1273,61 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         // in flight; put the song back on top.
                         spliceIntoLikedLists(song ?: findKnownSong(videoId, spotifyId))
                     }
-                }.onFailure {
+                }.onFailure { err ->
+                    TrackLog.w("Wavr", "Spotify setLiked failed for $spotifyId: ${err.message}")
                     LikeState.set(videoId, previous)
                     if (status == LikeStatus.LIKE) dropFromLikedLists(videoId, spotifyId)
+                }
+            }
+            return
+        }
+        // Spotify-primary user tapped Like on a Radio / Autoplay / YouTube track
+        // whose Spotify ID isn't cached yet: respond instantly, resolve on Spotify
+        // in the background, and persist to Spotify Liked Songs.
+        if (spotifyPrimaryMode) {
+            val known = song ?: findKnownSong(videoId, null)
+            val previous = likeStatusOf(videoId)
+            if (previous == status) {
+                if (status == LikeStatus.LIKE) spliceIntoLikedLists(known)
+                return
+            }
+            LikeState.set(videoId, status)
+            if (status == LikeStatus.LIKE) {
+                spliceIntoLikedLists(known)
+            } else {
+                dropFromLikedLists(videoId, null)
+            }
+            if (known != null) {
+                viewModelScope.launch {
+                    val query = listOf(known.title, known.artist)
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ")
+                    val resolvedId = runCatching {
+                        SpotifyCatalog.search(query, limit = 5).tracks.firstOrNull { candidate ->
+                            candidate.title.equals(known.title, ignoreCase = true) ||
+                                candidate.title.contains(known.title, ignoreCase = true) ||
+                                known.title.contains(candidate.title, ignoreCase = true)
+                        }?.id ?: SpotifyCatalog.search(query, limit = 1).tracks.firstOrNull()?.id
+                    }.onFailure { err ->
+                        TrackLog.w("Wavr", "Spotify lookup for Like failed ($query): ${err.message}")
+                    }.getOrNull()
+                    if (!resolvedId.isNullOrBlank()) {
+                        spotifyIdByVideoId[videoId] = resolvedId
+                        runCatching {
+                            SpotifyCatalog.setLiked(resolvedId, status == LikeStatus.LIKE)
+                        }.onSuccess {
+                            libraryStale = true
+                            if (status == LikeStatus.LIKE) {
+                                spliceIntoLikedLists(known.copy(spotifyId = resolvedId))
+                            } else {
+                                dropFromLikedLists(videoId, resolvedId)
+                            }
+                        }.onFailure { err ->
+                            TrackLog.w("Wavr", "Spotify setLiked failed for resolved $resolvedId: ${err.message}")
+                            LikeState.set(videoId, previous)
+                            if (status == LikeStatus.LIKE) dropFromLikedLists(videoId, resolvedId)
+                        }
+                    }
                 }
             }
             return
@@ -3020,7 +3076,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         podcasts.await().takeIf { it.isNotEmpty() }?.let { list ->
                             add(HomeShelf("Podcasts", list.map { show ->
                                 ShelfItem(show.name, show.publisher ?: "Podcast",
-                                    show.imageUrl, null, SPOTIFY_PAGE_PREFIX + show.id)
+                                    show.imageUrl, null, SPOTIFY_SHOW_PREFIX + show.id)
                             }))
                         }
                         radio.await().takeIf { it.isNotEmpty() }?.let { list ->
@@ -4781,7 +4837,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX) ||
             browseId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
-            browseId.startsWith(SPOTIFY_ARTIST_PREFIX)
+            browseId.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+            browseId.startsWith(SPOTIFY_SHOW_PREFIX)
         ) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return
@@ -5013,7 +5070,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * before the last song has been found.
      */
     fun canRetrySpotifyPage(id: String) = id.startsWith(SPOTIFY_PAGE_PREFIX) ||
-        id.startsWith(SPOTIFY_ALBUM_PREFIX) || id.startsWith(SPOTIFY_ARTIST_PREFIX)
+        id.startsWith(SPOTIFY_ALBUM_PREFIX) ||
+        id.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+        id.startsWith(SPOTIFY_SHOW_PREFIX)
 
     /** Replace just the release, so Back returns to the original shelf. */
     fun swipeAlbum(from: String, to: ShelfItem) {
@@ -5208,6 +5267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // once this page has asked for it. Playlists only — album and
             // artist cards already carry their art.
             val pageLimitOp = when {
+                browseId.startsWith(SPOTIFY_SHOW_PREFIX) -> "REST"
                 browseId.startsWith(SPOTIFY_ALBUM_PREFIX) -> "getAlbum"
                 browseId.startsWith(SPOTIFY_ARTIST_PREFIX) -> "queryArtistOverview"
                 browseId.startsWith(SPOTIFY_PAGE_PREFIX) -> "fetchPlaylist"
@@ -5237,6 +5297,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             val tracks = runCatching {
                 when {
+                    browseId.startsWith(SPOTIFY_SHOW_PREFIX) -> {
+                        val showId = browseId.removePrefix(SPOTIFY_SHOW_PREFIX)
+                        runCatching {
+                            SpotifyCatalog.showEpisodes(showId, showName = title, imageUrl = thumbnailUrl)
+                        }.getOrElse { failure ->
+                            val limited = failure as? com.music.wavr.data.spotify.SpotifyRateLimitedException
+                            if (failure is CancellationException || (limited?.retryAfterMs ?: 0L) > 8_000L) throw failure
+                            val waitMs = (limited?.retryAfterMs ?: 1_500L).coerceAtLeast(500L) + 250L
+                            TrackLog.w("Wavr", "show $showId failed (${failure.message}); waiting ${waitMs}ms and asking once more")
+                            kotlinx.coroutines.delay(waitMs)
+                            SpotifyCatalog.showEpisodes(showId, showName = title, imageUrl = thumbnailUrl)
+                        }.also { list ->
+                            setSongs(UiState.Success(list.map { it.asPendingSong() }))
+                        }
+                    }
                     browseId.startsWith(SPOTIFY_ALBUM_PREFIX) -> {
                         // Album tap used to land on a raw Spotify timeout
                         // (1.11.68): one patient retry like the artist page,
@@ -5765,7 +5840,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = if (browseId.startsWith(SPOTIFY_PAGE_PREFIX) ||
                 browseId.startsWith(SPOTIFY_ALBUM_PREFIX) ||
-                browseId.startsWith(SPOTIFY_ARTIST_PREFIX)
+                browseId.startsWith(SPOTIFY_ARTIST_PREFIX) ||
+                browseId.startsWith(SPOTIFY_SHOW_PREFIX)
             ) {
                 // A Spotify page's id means nothing to YouTube: asking it for
                 // the tracks (the fallthrough below) came back empty, so every
@@ -5802,6 +5878,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .ifEmpty { throw IllegalStateException(text(R.string.spotify_empty_tracks)) }
         }
         val tracks = when {
+            browseId.startsWith(SPOTIFY_SHOW_PREFIX) ->
+                SpotifyCatalog.showEpisodes(browseId.removePrefix(SPOTIFY_SHOW_PREFIX))
             browseId.startsWith(SPOTIFY_ALBUM_PREFIX) ->
                 SpotifyCatalog.albumTracks(browseId.removePrefix(SPOTIFY_ALBUM_PREFIX))
             browseId.startsWith(SPOTIFY_ARTIST_PREFIX) ->

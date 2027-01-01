@@ -45,6 +45,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 const val SPOTIFY_ALBUM_PREFIX = "spotify:album:"
 const val SPOTIFY_ARTIST_PREFIX = "spotify:artist:"
 const val SPOTIFY_CATEGORY_PREFIX = "spotify:category:"
+const val SPOTIFY_SHOW_PREFIX = "spotify:show:"
 
 data class SpotifyAlbum(
     val id: String,
@@ -969,7 +970,7 @@ object SpotifyCatalog {
                                     subtitle = show.publisher.orEmpty(),
                                     thumbnailUrl = show.imageUrl,
                                     videoId = null,
-                                    browseId = SPOTIFY_PAGE_PREFIX + show.id,
+                                    browseId = SPOTIFY_SHOW_PREFIX + show.id,
                                 ),
                             )
                         }
@@ -1168,6 +1169,100 @@ object SpotifyCatalog {
         }
         Log.d(TAG, "albumTracks $albumId via REST count=${rest.size}")
         rest
+    }
+
+    /**
+     * Episodes for a Spotify podcast/show (`spotify:show:<id>`).
+     * Tries Pathfinder `queryPodcastEpisodes` / `queryShowMetadataV2` if a hash
+     * is available, then falls back cleanly to REST `/v1/shows/{id}/episodes`
+     * (capped at 100 episodes so show pages stay fast and light on RAM).
+     */
+    suspend fun showEpisodes(
+        showId: String,
+        showName: String? = null,
+        imageUrl: String? = null,
+    ): List<SpotifyTrack> = cachedShelf("showEpisodes:$showId", ALBUM_TTL_MS) {
+        withContext(Dispatchers.IO) {
+            val cleanId = showId.removePrefix(SPOTIFY_SHOW_PREFIX).removePrefix("spotify:show:").trim()
+            if (cleanId.isBlank()) return@withContext emptyList()
+            val episodes = mutableListOf<SpotifyTrack>()
+            val seenIds = mutableSetOf<String>()
+
+            fun parseEpisodeNode(node: JsonObject?): SpotifyTrack? {
+                if (node == null) return null
+                val data = node.obj("entity")?.obj("data")
+                    ?: node.obj("data")
+                    ?: node
+                val rawUri = data.str("uri") ?: node.str("uri")
+                val id = data.str("id")
+                    ?: rawUri?.substringAfterLast(':')?.takeIf { it.isNotBlank() }
+                    ?: return null
+                val title = data.str("name")?.takeIf { it.isNotBlank() } ?: return null
+                val durationMs = data.obj("duration")?.int("totalMilliseconds")
+                    ?: data.int("duration_ms")
+                    ?: data.obj("durationMs")?.int("value")
+                    ?: 0
+                val artist = showName?.takeIf { it.isNotBlank() }
+                    ?: data.obj("podcastV2")?.obj("data")?.str("name")
+                    ?: data.obj("show")?.str("name")
+                    ?: data.str("publisher")
+                    ?: "Podcast"
+                val img = data.imageUrl() ?: imageUrl
+                return SpotifyTrack(
+                    id = id,
+                    title = title,
+                    artist = artist,
+                    album = showName ?: artist,
+                    durationMs = durationMs,
+                    imageUrl = img,
+                )
+            }
+
+            // 1. REST `/v1/shows/{id}/episodes` (works reliably with bearer token, up to 100 episodes).
+            var next: String? = "$API/shows/$cleanId/episodes?limit=50"
+            while (next != null && episodes.size < 100) {
+                val root = runCatching { get(next!!) }.onFailure { err ->
+                    if (err is SpotifyRateLimitedException) throw err
+                    Log.w(TAG, "showEpisodes REST $cleanId failed: ${err.message}")
+                }.getOrNull() ?: break
+                val items = root.arr("items").orEmpty()
+                for (el in items) {
+                    val ep = parseEpisodeNode(el as? JsonObject) ?: continue
+                    if (seenIds.add(ep.id)) episodes += ep
+                }
+                next = root.str("next")?.takeIf { it.startsWith("https://") && episodes.size < 100 }
+            }
+            if (episodes.isNotEmpty()) {
+                Log.d(TAG, "showEpisodes $cleanId via REST count=${episodes.size}")
+                return@withContext episodes
+            }
+
+            // 2. Fallback: Pathfinder `queryPodcastEpisodes` (auto-extracted hash if Spotify rotates it).
+            val vars = buildJsonObject {
+                put("uri", "spotify:show:$cleanId")
+                put("offset", 0)
+                put("limit", 50)
+            }
+            runCatching {
+                val root = retryOn429("queryPodcastEpisodes", maxWaitMs = 8_000L) {
+                    gql("queryPodcastEpisodes", vars)
+                }
+                val items = root.obj("data")?.obj("podcastUnionV2")?.obj("episodesV2")?.arr("items")
+                    ?: root.obj("data")?.obj("podcast")?.obj("episodesV2")?.arr("items")
+                    ?: root.obj("data")?.obj("show")?.obj("episodes")?.arr("items")
+                    ?: JsonArray(emptyList())
+                for (el in items) {
+                    val ep = parseEpisodeNode(el as? JsonObject) ?: continue
+                    if (seenIds.add(ep.id)) episodes += ep
+                }
+            }.onFailure { err ->
+                if (err is SpotifyRateLimitedException) throw err
+                Log.w(TAG, "showEpisodes pathfinder $cleanId failed: ${err.message}")
+            }
+
+            Log.d(TAG, "showEpisodes $cleanId total=${episodes.size}")
+            episodes
+        }
     }
 
     /** Each page is cacheable independently. Never discard an earlier page on a refusal. */
@@ -1613,7 +1708,7 @@ object SpotifyCatalog {
             return@withLock extractedHashes.toMap()
         }
         lastHashRefreshAt = now
-        val wanted = knownHashes.keys + setOf("browsePage", "browseSection")
+        val wanted = knownHashes.keys + setOf("browsePage", "browseSection", "queryPodcastEpisodes", "queryShowMetadataV2")
         runCatching {
             val homepage = fetchText(WEB_PLAYER)
                 ?: throw IllegalStateException("homepage fetch failed")
@@ -1640,7 +1735,7 @@ object SpotifyCatalog {
                 Regex("""([A-Za-z0-9~._-]+\.[a-f0-9]{8,}\.js)""")
                     .findAll(bundle)
                     .forEach { chunkNames += it.groupValues[1] }
-                Regex("\"([a-z0-9~_-]*(?:search|home|browse|genre|album|artist|library|profile)[a-z0-9~_-]*)\"\\s*:\\s*\"([a-f0-9]{8,})\"")
+                Regex("\"([a-z0-9~_-]*(?:search|home|browse|genre|album|artist|library|profile|show|podcast|episode)[a-z0-9~_-]*)\"\\s*:\\s*\"([a-f0-9]{8,})\"")
                     .findAll(bundle)
                     .forEach { chunkNames += "${it.groupValues[1]}.${it.groupValues[2]}.js" }
                 val fresh = chunkNames

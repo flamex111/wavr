@@ -90,9 +90,12 @@ internal class WavrBitmapLoader(context: Context) : BitmapLoader {
                         .allowHardware(false)
                         .build()
                     val result = runCatching { loader.execute(req) }.getOrNull()
-                    val bmp = (result as? SuccessResult)?.image?.toBitmap()
-                    if (bmp != null) {
-                        future.set(bmp)
+                    val rawBmp = (result as? SuccessResult)?.image?.toBitmap()
+                    if (rawBmp != null) {
+                        val safeBmp = runCatching {
+                            rawBmp.copy(Bitmap.Config.ARGB_8888, false)
+                        }.getOrNull() ?: rawBmp
+                        future.set(safeBmp)
                         return@launch
                     }
                 }

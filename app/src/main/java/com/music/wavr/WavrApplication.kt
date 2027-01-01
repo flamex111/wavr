@@ -415,7 +415,7 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
                 val am = context.getSystemService(android.app.ActivityManager::class.java)
                 val lowRam = am == null || am.isLowRamDevice || am.memoryClass <= 192
                 MemoryCache.Builder()
-                    .maxSizePercent(context, if (lowRam) 0.08 else 0.12)
+                    .maxSizePercent(context, if (lowRam) 0.10 else 0.16)
                     .build()
             }
             .diskCache {
@@ -425,12 +425,12 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as
-            // it scrolls; a short fade reads as them developing (off on low-RAM
-            // devices to avoid holding two bitmap buffers per tile).
+            // it scrolls; a short fade reads as them developing (off only on
+            // true low-RAM devices).
             .crossfade(
                 run {
                     val am = context.getSystemService(android.app.ActivityManager::class.java)
-                    if (am == null || am.isLowRamDevice || am.memoryClass <= 192) 0 else 60
+                    if (am?.isLowRamDevice == true) 0 else 80
                 },
             )
             .allowHardware(!emulatedGpu)
@@ -439,10 +439,7 @@ class WavrApplication : Application(), SingletonImageLoader.Factory, Configurati
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val shouldClear = level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-            level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-            level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND
-        if (shouldClear) {
+        if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
             runCatching { SingletonImageLoader.get(this).memoryCache?.clear() }
             runCatching { com.music.wavr.ui.player.clearArtworkBackdropCaches() }
             runCatching { com.music.wavr.ui.player.clearArtworkPaletteCache() }

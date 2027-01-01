@@ -575,12 +575,13 @@ private const val FULL_BLUR_SOURCE_PX = 128
 private const val FULL_BLUR_PASSES = 3
 
 /** A handful of recent covers; each entry is only 64 KiB at 128x128 ARGB. */
-internal fun cachedFullArtworkBlur(imageUrl: String?): ImageBitmap? = imageUrl?.let(fullBlurCache::get)
+internal fun cachedFullArtworkBlur(imageUrl: String?): ImageBitmap? =
+    imageUrl?.let { synchronized(fullBlurCache) { fullBlurCache[it] } }
 
 /** Frees cached blur bitmaps and mesh color tables under memory pressure. */
 fun clearArtworkBackdropCaches() {
-    fullBlurCache.clear()
-    meshCache.clear()
+    synchronized(fullBlurCache) { fullBlurCache.clear() }
+    synchronized(meshCache) { meshCache.clear() }
 }
 
 private val fullBlurCache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f, true) {
