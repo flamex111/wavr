@@ -3,4 +3,16 @@
     <style name="Theme.Wavr" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/wavr_launch_window</item>
     </style>
+
+    <!--
+      PortraitCaptureActivity's theme, defined locally so the manifest
+      reference resolves in the app module itself (the CI manifest
+      preflight checks app resources before library resources merge).
+      Same fullscreen, no-title, black-window look as the zxing library's
+      own CaptureActivity theme; orientation stays portrait via the
+      activity declaration in AndroidManifest.xml.
+    -->
+    <style name="zxing_CaptureTheme" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>
