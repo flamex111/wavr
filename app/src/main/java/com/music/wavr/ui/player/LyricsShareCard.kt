@@ -251,15 +251,15 @@ private fun layoutStory(
     if (showLogo) {
         baseline += lineH
         val brand = type.body(30f, 0x99FFFFFF.toInt(), bold = true)
-        val mark = runCatching { ResourcesCompat.getDrawable(context.resources, R.drawable.ic_logo, null) }.getOrNull()
+        val mark = runCatching { ResourcesCompat.getDrawable(context.resources, R.drawable.wavr_mark_silver_android, null)?.mutate() }.getOrNull()
         var brandX = textX
         if (mark != null) {
-            val markH = 26f
+            val markH = 30f
             val markW = markH * mark.intrinsicWidth / mark.intrinsicHeight.coerceAtLeast(1)
-            mark.setTint(0x99FFFFFF.toInt())
+            mark.alpha = 215
             mark.setBounds(
-                brandX.toInt(), (baseline - markH).toInt(),
-                (brandX + markW).toInt(), baseline.toInt(),
+                brandX.toInt(), (baseline - markH + 4f).toInt(),
+                (brandX + markW).toInt(), (baseline + 4f).toInt(),
             )
             mark.draw(canvas)
             brandX += markW + 8f

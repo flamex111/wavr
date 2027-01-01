@@ -6,6 +6,17 @@ Add a new `## vX.Y.Z` section at the top for each release; the build
 reads only the first section. A `notes` workflow input, if given,
 overrides this file.
 
+## v1.12.10
+
+- **New Liquid Glass UI**: Completely refreshed glassmorphic design across Home, Search, Library, Settings, Account, Extensions, Listening History, Drawer, and Bottom Dock with smoother animations, refined depth, and crisp spacing.
+- **Updated Wavr Logos Everywhere**: Replaced old icons with the new silver/chrome Wavr mark across the app launcher icons (adaptive & monochrome), opening animation, Home header, navigation drawer, Library, Account, widgets, notifications, and lyrics share cards.
+- **Cleaner Opening & Login Flow**: Single animated Wavr logo with SF Pro wordmark on an obsidian backdrop, instant launch splash with no double-logo flash, and no Home screen flash before login.
+- **Refined Light Theme**: High-contrast light palette (`#F6F8FC`), crisp black Wavr logos on light surfaces, readable song titles/metadata, and adaptive frosted glass pills and cards.
+- **Player, Dial & Legacy Controls Polish**: Realigned bottom bar and player controls, symmetric frosted capsule buttons, audio quality badge (`Hi-Res` / `Lossless` / `HQ`) and Lyrics Share pill inside the Dial player, strict official music video matching, and a cleaner lyrics source switcher.
+- **Artist & Radio Upgrades**: Spotify-powered **Featured on** playlists on artist pages (with proper album artwork and frosted placeholders), Popular songs capped to 10 (5 shown with inline **See more** / **Show less**), multi-artist Liked-style fan heroes, and working Spotify mixes/radio in the Radio tab.
+- **Faster & More Reliable Spotify**: Updated live Spotify query hashes, bucketed rate-limit cooldowns, single-flight fast search, stronger track/album parsers with fallback hashes, and 10× match parallelism so playlists and albums stop showing "No tracks".
+- **In-App Updates & Cleanup**: Added an in-app updates toggle and live **Check for updates** row in Settings → About using the modern `ACTION_VIEW` installer, polished Google Drive backup cards, removed broken unbundled extension link rows, and temporarily hid Listen Together while a new system is prepared.
+
 ## v1.11.86
 
 - Discord the Metrolist way: connect Discord inside wavr once (Settings, Discord, Connect Discord in wavr) and the card goes straight to Discord, with no Discord app needed on the phone; without that sign-in the card still goes through the Discord app as before. The Spotify small-logo switch is now in Discord settings too, so the wavr logo can be picked on the wavr card.
