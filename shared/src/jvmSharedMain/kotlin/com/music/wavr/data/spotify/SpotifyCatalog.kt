@@ -186,6 +186,17 @@ object SpotifyCatalog {
         "addToPlaylist" to "47b2a1234b17748d332dd0431534f22450e9ecbb3d5ddcdacbd83368636a0990",
     )
 
+    /** Previous verified hashes tried automatically if a primary hash fails (non-429). */
+    private val fallbackHashes = mapOf(
+        "home" to "5fb7da7a03ee2776c0670856609cb85a189a3cecc36cc160b91cde79063b9cf1",
+        "getAlbum" to "11c9cad9cb24c4f9e25ef9456f68621cfd6006a90f679e729c1d2f2fd70dfe16",
+        "queryArtistOverview" to "9f8134ef565e78621f1e1793555bd6633c5ac144ae0f89604ed3ae3f80b3c8e6",
+        "profileAttributes" to "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
+        "addToLibrary" to "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148",
+        "removeFromLibrary" to "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148",
+        "addToPlaylist" to "b907ad6b088d5bf7680fa81198996d58398c2d55dfcdf59fcc959e0be98a418a",
+    )
+
     /** Hashes extracted from the live web-player bundle this session. */
     private val extractedHashes = ConcurrentHashMap<String, String>()
     private val hashRefreshMutex = Mutex()
@@ -300,7 +311,7 @@ object SpotifyCatalog {
     ): T {
         val shelfCache = feed.shelves
         shelfCache[key]?.let { entry ->
-            val rlOp = when { key.startsWith("search:") -> "searchDesktop"; key.startsWith("album:") -> "getAlbum"; key.startsWith("artist:") -> "queryArtistOverview"; else -> "background" }
+            val rlOp = when { key.startsWith("search:") -> "searchDesktop"; key.startsWith("albumTracks:") || key.startsWith("album:") -> "getAlbum"; key.startsWith("releases:") || key.startsWith("artist:") -> "queryArtistOverview"; else -> "background" }
             if (System.currentTimeMillis() - entry.atMs < ttlMs || SpotifyLibrary.rateLimitRemainingMs(rlOp) > 0L) return entry.value as T
         }
         // Single-flight per shelf: eight Home shelves loading at once
@@ -1115,8 +1126,15 @@ object SpotifyCatalog {
             // (1.11.68): wait what Spotify named (capped) and ask again
             // instead of failing the tap with a timeout error.
             val page = runCatching {
-                collect(retryOn429("getAlbum", maxWaitMs = 8_000L) { gql("getAlbum", variables) })
-                    .tracks.values.toList()
+                val root = retryOn429("getAlbum", maxWaitMs = 8_000L) { gql("getAlbum", variables) }
+                val walked = collect(root).tracks.values.toList()
+                if (walked.isNotEmpty()) walked else {
+                    val items = root.obj("data")?.obj("albumUnion")?.obj("tracksV2")?.arr("items").orEmpty()
+                    items.mapNotNull { el ->
+                        val trackObj = el.jsonObject.obj("track") ?: el.jsonObject
+                        collect(trackObj).tracks.values.firstOrNull()
+                    }
+                }
             }
                 .onFailure {
                     if (it is SpotifyRateLimitedException) throw it
@@ -1223,11 +1241,15 @@ object SpotifyCatalog {
                     collect(it.obj("artistPick") ?: it.obj("pinnedItem")).albums.values.firstOrNull()
                 }
                 val popularReleases = albums.take(6)
-                val featuring = bag.playlists.values.filter { playlist ->
+                val relatedFeaturing = findObject(root) {
+                    it.obj("relatedContent")?.obj("featuringV2") != null
+                }?.obj("relatedContent")?.obj("featuringV2")?.let { collect(it).playlists.values }.orEmpty()
+                val featuring = (relatedFeaturing + bag.playlists.values.filter { playlist ->
                     val name = playlist.name.lowercase()
                     (!artistName.isNullOrBlank() && name.contains(artistName.lowercase())) ||
-                        name.contains("this is") || name.contains("radio")
-                }.distinctBy { it.id }.take(10)
+                        name.contains("this is") || name.contains("radio") ||
+                        name.contains("mix")
+                }).distinctBy { it.id }.take(16)
                 val about = findObject(root) {
                     it.str("biography") != null || it.obj("biography")?.str("text") != null
                 }?.let { it.str("biography") ?: it.obj("biography")?.str("text") }
@@ -1523,6 +1545,18 @@ object SpotifyCatalog {
                     TAG,
                     "pathfinder $operation hash=${firstHash.take(8)} failed: ${failure.message}",
                 )
+            }
+        }
+        val altHash = fallbackHashes[operation]?.takeIf { it != firstHash }
+        if (altHash != null) {
+            try {
+                return SpotifyLibrary.pathfinder(operation, altHash, variables, urgent)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: SpotifyRateLimitedException) {
+                throw failure
+            } catch (failure: Exception) {
+                Log.w(TAG, "pathfinder $operation fallback hash=${altHash.take(8)} failed: ${failure.message}")
             }
         }
         if (urgent) {

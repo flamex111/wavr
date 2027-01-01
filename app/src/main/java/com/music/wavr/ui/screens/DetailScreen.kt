@@ -1038,11 +1038,12 @@ fun DetailScreen(
                     )
                 } else if (isArtist) {
                     val loaded = state.data
-                    val shown = if (allArtistSongs) loaded else loaded.take(5)
-                    val isCurrentRow = playingRowMatcher(loaded, currentSong)
+                    val popularPool = loaded.take(10)
+                    val shown = if (allArtistSongs) popularPool else popularPool.take(5)
+                    val isCurrentRow = playingRowMatcher(popularPool, currentSong)
                     item(key = "artistTracks") {
                         SectionHeading(
-                            title = if (allArtistSongs) "Songs · " + loaded.size else "Popular",
+                            title = "Popular",
                             palette = palette,
                             horizontalPadding = ARTIST_CONTENT_GUTTER,
                         )
@@ -1051,31 +1052,24 @@ fun DetailScreen(
                         Box(Modifier.padding(horizontal = ARTIST_CONTENT_GUTTER)) {
                             CompactSongRow(
                                 song = song, palette = palette, rank = i + 1,
-                                onClick = { onSongClick(loaded, i) },
+                                onClick = { onSongClick(popularPool, i) },
                                 onLongPress = { onSongLongPress(song) },
                                 downloadedTint = downloadedTint, isCurrent = isCurrentRow(song),
                                 isPlaying = isCurrentRow(song) && isPlaying,
                             )
                         }
                     }
-                    if (loaded.size > 5 || artistCursor != null) item(key = "songPages") {
+                    if (popularPool.size > 5) item(key = "songPages") {
                         Column(Modifier.padding(horizontal = ARTIST_CONTENT_GUTTER, vertical = 10.dp)) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (allArtistSongs) "Show less" else "All songs",
-                                    color = palette.onBackground, fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.wavrGlass(CircleShape, palette.accent).clickable {
-                                        allArtistSongs = !allArtistSongs
-                                        if (allArtistSongs && artistCursor?.moreSongs == true) onMoreArtist(true)
-                                    }.padding(horizontal = 16.dp, vertical = 12.dp))
-                                if (allArtistSongs && artistCursor != null && artistCursor.moreSongs) {
-                                    Text(if (artistCursor.busy) "Loading…" else "Load more songs",
-                                        color = palette.onBackground,
-                                        modifier = Modifier.wavrGlass(CircleShape, palette.accent)
-                                            .clickable(enabled = !artistCursor.busy) { onMoreArtist(true) }
-                                            .padding(horizontal = 16.dp, vertical = 12.dp))
-                                }
-                            }
-                            if (allArtistSongs) artistCursor?.issue?.let { Text(it, color = palette.onBackgroundVariant) }
+                            Text(
+                                text = if (allArtistSongs) "Show less" else "See more",
+                                color = palette.onBackground,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .wavrGlass(CircleShape, palette.accent)
+                                    .clickable { allArtistSongs = !allArtistSongs }
+                                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                            )
                         }
                     }
                 } else {
@@ -3297,6 +3291,23 @@ private fun SectionCard(
             )
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
+        if (cardArt.isNullOrBlank()) {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        listOf(palette.accent.copy(alpha = 0.24f), palette.elevated),
+                    ),
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    WavrIcons.MusicNote,
+                    contentDescription = null,
+                    tint = palette.onBackgroundVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.size(40.dp),
+                )
+            }
+        }
         DotArtworkImage(
             model = cardArt,
             contentDescription = null,

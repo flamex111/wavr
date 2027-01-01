@@ -2627,10 +2627,63 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchMixes(identity: String?) {
-        val state: UiState<List<KeyedMix>> = YtMusicRepository.mixedForYouKeyed().fold(
-            onSuccess = { UiState.Success(it) },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
+        val state: UiState<List<KeyedMix>> = if (spotifyPrimary()) {
+            val picked = LinkedHashMap<String, KeyedMix>()
+            fun addPlaylist(id: String, name: String, owner: String?, imageUrl: String?) {
+                val cleanId = id.trim()
+                if (cleanId.isEmpty() || name.isBlank()) return
+                val browseId = SPOTIFY_PAGE_PREFIX + cleanId
+                picked.putIfAbsent(
+                    browseId,
+                    KeyedMix(
+                        item = ShelfItem(
+                            title = name,
+                            subtitle = owner?.takeIf { it.isNotBlank() } ?: "Spotify Radio",
+                            thumbnailUrl = imageUrl,
+                            videoId = null,
+                            browseId = browseId,
+                        ),
+                        englishTitle = name,
+                    ),
+                )
+            }
+            SpotifyCatalog.cachedHomeSections().forEach { (sectionTitle, row) ->
+                val isMixSection = sectionTitle.contains("radio", ignoreCase = true) ||
+                    sectionTitle.contains("mix", ignoreCase = true) ||
+                    sectionTitle.contains("made for", ignoreCase = true)
+                row.playlists.forEach { pl ->
+                    if (isMixSection || pl.name.contains("radio", ignoreCase = true) || pl.name.contains("mix", ignoreCase = true)) {
+                        addPlaylist(pl.id, pl.name, pl.owner, pl.imageUrl)
+                    }
+                }
+            }
+            runCatching { SpotifyCatalog.radioPlaylists(24) }.getOrDefault(emptyList())
+                .forEach { addPlaylist(it.id, it.name, it.owner, it.imageUrl) }
+            runCatching { SpotifyCatalog.madeForYou(20) }.getOrDefault(emptyList())
+                .forEach { addPlaylist(it.id, it.name, it.owner, it.imageUrl) }
+            if (picked.size < 6) {
+                runCatching { SpotifyCatalog.search("Radio", limit = 20, fast = true).playlists }
+                    .getOrDefault(emptyList())
+                    .forEach { addPlaylist(it.id, it.name, it.owner, it.imageUrl) }
+            }
+            if (picked.size < 6) {
+                runCatching { SpotifyCatalog.search("Daily Mix", limit = 16, fast = true).playlists }
+                    .getOrDefault(emptyList())
+                    .forEach { addPlaylist(it.id, it.name, it.owner, it.imageUrl) }
+            }
+            if (picked.isNotEmpty()) {
+                UiState.Success(picked.values.toList())
+            } else {
+                val cd = SpotifyLibrary.rateLimitRemainingMs("searchDesktop")
+                if (cd > 0L) UiState.Error(rateLimitedMessage(cd))
+                else UiState.Success(emptyList())
+            }
+        } else {
+            YtMusicRepository.mixedForYouKeyed().fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.friendly()) },
+            )
+        }
         // A switch while this was in flight has already asked for the new
         // listener's; this answer is for someone who is no longer here.
         if (identity == listenerKey()) _mixes.value = state
@@ -4577,7 +4630,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_LIMIT = 20
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
-        private const val SPOTIFY_MATCH_PARALLELISM = 6
+        private const val SPOTIFY_MATCH_PARALLELISM = 10
 
         /** Pull-to-refresh hard cap: spinner clears by then, whatever Spotify does. */
         private const val REFRESH_TIMEOUT_MS = 30_000L
@@ -5023,7 +5076,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
-                val wait = SpotifyLibrary.rateLimitRemainingMs()
+                val wait = SpotifyLibrary.rateLimitRemainingMs("queryArtistOverview")
                 cursor.issue = if (wait > 0L) rateLimitedMessage(wait) else
                     "More releases are unavailable right now. You can still open the albums shown."
             } finally {

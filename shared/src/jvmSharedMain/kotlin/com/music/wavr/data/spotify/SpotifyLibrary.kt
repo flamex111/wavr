@@ -536,20 +536,28 @@ internal fun parseTrackPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, I
         ?: throw IllegalStateException("Spotify playlist response was empty")
     val rawItems = content.arr("items").orEmpty()
     val items = rawItems.mapNotNull { element ->
-        val data = element.jsonObject.obj("itemV2")?.obj("data") ?: return@mapNotNull null
+        val row = element.jsonObject
+        val data = row.obj("itemV2")?.obj("data")
+            ?: row.obj("itemV3")?.obj("data")
+            ?: row.obj("item")?.obj("data")
+            ?: row.obj("track")
+            ?: return@mapNotNull null
         val title = data.str("name").orEmpty()
         if (title.isBlank()) return@mapNotNull null
-        val uri = data.str("uri") ?: data.str("_uri") ?: return@mapNotNull null
+        val uri = data.str("uri") ?: data.str("_uri") ?: row.obj("itemV2")?.str("_uri") ?: return@mapNotNull null
         val artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
             artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
+                ?: artist.jsonObject.str("name")?.takeIf { it.isNotBlank() }
         }.joinToString(", ")
-        val album = data.obj("albumOfTrack")
+        val album = data.obj("albumOfTrack") ?: data.obj("album")
         SpotifyTrack(
             id = uri.substringAfterLast(":"),
             title = title,
             artist = artist,
             album = album?.str("name"),
-            durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
+            durationMs = data.obj("duration")?.int("totalMilliseconds")
+                ?: data.obj("trackDuration")?.int("totalMilliseconds")
+                ?: 0,
             imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
         )
     }
