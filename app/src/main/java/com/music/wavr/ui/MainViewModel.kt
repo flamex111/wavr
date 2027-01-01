@@ -2450,7 +2450,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // A leftover APK only means "Install Now" for the session that
             // downloaded it — see AppUpdateChecker.clearCache.
             AppUpdateChecker.clearCache(getApplication())
-            AppUpdateChecker.check()
+            if (AppSettings.inAppUpdatesEnabled.value) AppUpdateChecker.check()
         }
     }
 
@@ -4863,23 +4863,77 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val state = when {
                 local != null -> local
                 resolved == BrowseType.ARTIST -> {
-                    YtMusicRepository.artistPage(browseId).fold(
-                        onSuccess = { page ->
-                            sections = page.sections
-                            artwork = page.thumbnailUrl
-                            name = page.name
-                            description = page.description
-                            subscriberCountText = page.subscriberCountText
-                            monthlyListenerCount = page.monthlyListenerCount
-                            subscription = page.subscription
-                            if (page.songs.isEmpty()) {
-                                UiState.Error(text(R.string.no_tracks_here))
-                            } else {
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                    val spotifyMatch = if (spotifyPrimary() && title.isNotBlank()) {
+                        runCatching {
+                            SpotifyCatalog.search(title, limit = 10).artists.let { list ->
+                                list.firstOrNull { it.name.equals(title.trim(), ignoreCase = true) }
+                                    ?: list.firstOrNull()
                             }
-                        },
-                        onFailure = { UiState.Error(it.friendly()) },
-                    )
+                        }.getOrNull()
+                    } else null
+                    val spotifyArtistPage = if (spotifyMatch != null) {
+                        runCatching { SpotifyCatalog.artistPage(spotifyMatch.id, artistName = spotifyMatch.name) }.getOrNull()
+                    } else null
+                    if (spotifyMatch != null && spotifyArtistPage != null &&
+                        (spotifyArtistPage.topTracks.isNotEmpty() || spotifyArtistPage.albums.isNotEmpty())
+                    ) {
+                        artwork = spotifyMatch.imageUrl ?: thumbnailUrl
+                        name = spotifyMatch.name
+                        description = spotifyArtistPage.about
+                        val relAlbums = spotifyArtistPage.albums
+                        val featPlaylists = spotifyArtistPage.featuring.ifEmpty {
+                            runCatching { SpotifyCatalog.search(spotifyMatch.name, limit = 12).playlists }
+                                .getOrDefault(emptyList())
+                        }
+                        sections = listOfNotNull(
+                            relAlbums.takeIf { it.isNotEmpty() }?.let { list ->
+                                HomeShelf("Albums", list.map { a ->
+                                    ShelfItem(a.name, a.artist, a.imageUrl, null, SPOTIFY_ALBUM_PREFIX + a.id)
+                                })
+                            },
+                            featPlaylists.takeIf { it.isNotEmpty() }?.let { list ->
+                                HomeShelf("Featured on", list.map { pl ->
+                                    ShelfItem(pl.name, pl.owner.orEmpty(), pl.imageUrl, null, SPOTIFY_PAGE_PREFIX + pl.id)
+                                })
+                            },
+                        )
+                        val rows = spotifyArtistPage.topTracks.ifEmpty { spotifyArtistPage.allTracks }
+                            .map { it.asPendingSong().also(::registerSpotifyId) }
+                        if (rows.isEmpty()) UiState.Error(text(R.string.no_tracks_here))
+                        else UiState.Success(rows)
+                    } else {
+                        YtMusicRepository.artistPage(browseId).fold(
+                            onSuccess = { page ->
+                                val baseSections = if (spotifyPrimary()) {
+                                    val spotifyFeat = runCatching {
+                                        SpotifyCatalog.search(page.name?.ifBlank { title } ?: title, limit = 12).playlists
+                                    }.getOrDefault(emptyList())
+                                    val filtered = page.sections.filterNot {
+                                        it.title.contains("featured on", ignoreCase = true) ||
+                                            it.title.contains("featuring", ignoreCase = true)
+                                    }
+                                    if (spotifyFeat.isNotEmpty()) {
+                                        filtered + HomeShelf("Featured on", spotifyFeat.map { pl ->
+                                            ShelfItem(pl.name, pl.owner.orEmpty(), pl.imageUrl, null, SPOTIFY_PAGE_PREFIX + pl.id)
+                                        })
+                                    } else filtered
+                                } else page.sections
+                                sections = baseSections
+                                artwork = page.thumbnailUrl
+                                name = page.name
+                                description = page.description
+                                subscriberCountText = page.subscriberCountText
+                                monthlyListenerCount = page.monthlyListenerCount
+                                subscription = page.subscription
+                                if (page.songs.isEmpty()) {
+                                    UiState.Error(text(R.string.no_tracks_here))
+                                } else {
+                                    UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
+                                }
+                            },
+                            onFailure = { UiState.Error(it.friendly()) },
+                        )
+                    }
                 }
                 else -> {
                     YtMusicRepository.browseSongs(browseId).fold(
@@ -5266,7 +5320,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             releaseShelf("Compilations", page.albums.filter {
                                 it.releaseType == "COMPILATION"
                             }),
-                            playlistShelf("Featuring $title", page.featuring),
+                            playlistShelf("Featured on", page.featuring.ifEmpty { runCatching { SpotifyCatalog.search(title, limit = 12).playlists }.getOrDefault(emptyList()) }),
                             page.about?.takeIf { it.isNotBlank() }?.let { about ->
                                 HomeShelf("About", listOf(ShelfItem(
                                     title = title, subtitle = about.take(280),

@@ -558,21 +558,7 @@ fun SettingsScreen(
                         onClick = onAccountScrobbling,
                     )
                 }
-                // Sits with the account rather than with Playback: a party is up to
-                // five signed-in people, and being signed in is the whole of what
-                // the row needs before it will do anything.
-                val listenTogetherTitle = stringResource(R.string.listen_together)
-                row(listenTogetherTitle, "jam", "party", "sync", "friends") {
-                    SettingsRow(
-                        icon = SfIcons.Groups,
-                        title = listenTogetherTitle,
-                        subtitle = party.code?.let {
-                            stringResource(R.string.listen_together_in_party, it)
-                        } ?: stringResource(R.string.listen_together_subtitle),
-                        badge = party.members.size.takeIf { party.inParty && it > 1 }?.toString(),
-                        onClick = onListenTogether,
-                    )
-                }
+                // Listen Together hidden temporarily while replacement system is built.
             }
 
             // The row that used to sit at the top of this group was called
@@ -2123,21 +2109,7 @@ fun SettingsScreen(
                     onClick = { AppSettings.setHideVolumeBar(!hideVolumeBar) },
                 )
             }
-            val listenTogetherButtonTitle = stringResource(R.string.show_listen_together_button)
-            row(listenTogetherButtonTitle, "party", "jam", "output", "headphones", "player") {
-                SettingsRow(
-                    icon = SfIcons.Groups,
-                    title = listenTogetherButtonTitle,
-                    subtitle = stringResource(R.string.show_listen_together_button_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = listenTogetherButton,
-                            onCheckedChange = AppSettings::setShowListenTogetherButton,
-                        )
-                    },
-                    onClick = { AppSettings.setShowListenTogetherButton(!listenTogetherButton) },
-                )
-            }
+            // Listen Together button toggle hidden temporarily.
             val hideStatusBarTitle = stringResource(R.string.hide_status_bar_in_player)
             row(hideStatusBarTitle, "status bar", "immersive", "fullscreen", "player") {
                 SettingsRow(
@@ -2253,6 +2225,38 @@ fun SettingsScreen(
         // About: what this is, and where its people are. The Discord link
         // lives here as a row of its own, not only in the colophon below.
         if (section == null) SearchableSettingsGroup(search, header = "About") {
+            val inAppUpdates by AppSettings.inAppUpdatesEnabled.collectAsStateWithLifecycle()
+            val checkingUpdate by com.music.wavr.data.AppUpdateChecker.checking.collectAsStateWithLifecycle()
+            val updateStatus by com.music.wavr.data.AppUpdateChecker.lastCheckStatus.collectAsStateWithLifecycle()
+            val updateScope = androidx.compose.runtime.rememberCoroutineScope()
+            row("In-app updates", "update", "version", "auto") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = "In-app updates",
+                    subtitle = "Automatically check for new versions on launch",
+                    trailing = {
+                        IosSwitch(
+                            checked = inAppUpdates,
+                            onCheckedChange = AppSettings::setInAppUpdatesEnabled,
+                        )
+                    },
+                    onClick = { AppSettings.setInAppUpdatesEnabled(!inAppUpdates) },
+                )
+            }
+            row("Check for updates", "update", "latest", "download") {
+                SettingsRow(
+                    icon = SfIcons.Cached,
+                    title = if (checkingUpdate) "Checking for updates…" else "Check for updates",
+                    subtitle = updateStatus ?: "Current version: $version",
+                    onClick = {
+                        if (!checkingUpdate) {
+                            updateScope.launch {
+                                com.music.wavr.data.AppUpdateChecker.check(force = true)
+                            }
+                        }
+                    },
+                )
+            }
             row("About", "wavr", "version") {
                 SettingsRow(
                     icon = SfIcons.Apps,

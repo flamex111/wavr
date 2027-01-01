@@ -61,6 +61,12 @@ object AppUpdateChecker {
     private val _available = MutableStateFlow<UpdateInfo?>(null)
     val available = _available.asStateFlow()
 
+    private val _checking = MutableStateFlow(false)
+    val checking = _checking.asStateFlow()
+
+    private val _lastCheckStatus = MutableStateFlow<String?>(null)
+    val lastCheckStatus = _lastCheckStatus.asStateFlow()
+
     /** Where this update's APK download currently stands, for the dialog's progress row. */
     sealed interface DownloadState {
         data object Idle : DownloadState
@@ -76,52 +82,67 @@ object AppUpdateChecker {
     @Volatile
     private var downloadCancelled = false
 
-    suspend fun check() = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder().url(LATEST_RELEASE_URL).build()
-            val body = Http.client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) null else response.body?.string()
-            } ?: return@runCatching
-            val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
-            val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
-            // Glass APKs use a separate application ID and signing lineage.
-            val glass = BuildConfig.VERSION_NAME.substringAfterLast("-glass", "").toIntOrNull()
-            val asset = if (glass != null) {
-                val candidate = release["assets"]?.jsonArray.orEmpty().filterIsInstance<JsonObject>()
-                    .mapNotNull { entry ->
-                        val name = entry["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                        val number = Regex("WAVR-v([0-9]+)-arm64[.]apk", RegexOption.IGNORE_CASE)
-                            .matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
-                        if (number <= glass || entry["state"]?.jsonPrimitive?.contentOrNull != "uploaded") return@mapNotNull null
-                        val href = entry["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-                        val hash = entry["digest"]?.jsonPrimitive?.contentOrNull?.removePrefix("sha256:") ?: return@mapNotNull null
-                        if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@mapNotNull null
-                        number to UpdateAsset(name, href, hash, entry["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull())
-                    }.maxByOrNull { it.first }?.second
-                if (candidate == null) {
+    suspend fun check(force: Boolean = false) = withContext(Dispatchers.IO) {
+        if (_checking.value) return@withContext
+        _checking.value = true
+        if (force) _lastCheckStatus.value = "Checking GitHub Releases…"
+        try {
+            runCatching {
+                val request = Request.Builder()
+                    .url(LATEST_RELEASE_URL)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "wavr-android/${BuildConfig.VERSION_NAME}")
+                    .build()
+                val body = Http.client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        if (force) _lastCheckStatus.value = "Update check failed (HTTP ${response.code})"
+                        null
+                    } else response.body?.string()
+                } ?: return@runCatching
+                val release = json.parseToJsonElement(body) as? JsonObject ?: return@runCatching
+                val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+                val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
+                val glass = BuildConfig.VERSION_NAME.substringAfterLast("-glass", "").toIntOrNull()
+                val asset = if (glass != null) {
+                    val candidate = release["assets"]?.jsonArray.orEmpty().filterIsInstance<JsonObject>()
+                        .mapNotNull { entry ->
+                            val name = entry["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                            val number = Regex("WAVR-v([0-9]+)-arm64[.]apk", RegexOption.IGNORE_CASE)
+                                .matchEntire(name)?.groupValues?.get(1)?.toIntOrNull() ?: return@mapNotNull null
+                            if (number <= glass || entry["state"]?.jsonPrimitive?.contentOrNull != "uploaded") return@mapNotNull null
+                            val href = entry["browser_download_url"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                            val hash = entry["digest"]?.jsonPrimitive?.contentOrNull?.removePrefix("sha256:") ?: return@mapNotNull null
+                            if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@mapNotNull null
+                            number to UpdateAsset(name, href, hash, entry["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull())
+                        }.maxByOrNull { it.first }?.second
+                    if (candidate == null) {
+                        _available.value = null
+                        _lastCheckStatus.value = "You’re on the latest version"
+                        return@runCatching
+                    }
+                    candidate
+                } else selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
+                val notes = release["body"]?.jsonPrimitive?.contentOrNull
+                val latest = if (glass != null) asset!!.name.drop(6).substringBefore("-") else tag.removePrefix("v")
+                if (glass != null || isNewer(latest, BuildConfig.VERSION_NAME)) {
+                    _available.value = UpdateInfo(
+                        version = latest,
+                        releaseUrl = url,
+                        apkUrl = asset?.url,
+                        apkSha256 = asset?.sha256,
+                        apkSize = asset?.size,
+                        notes = notes,
+                    )
+                    _lastCheckStatus.value = "Update available: v$latest"
+                } else {
                     _available.value = null
-                    return@runCatching
+                    _lastCheckStatus.value = "Up to date (v${BuildConfig.VERSION_NAME})"
                 }
-                candidate
-            } else selectUpdateApk(release, Build.SUPPORTED_ABIS.toList(), BuildConfig.UPDATE_APK_PREFIX)
-            val notes = release["body"]?.jsonPrimitive?.contentOrNull
-            val latest = if (glass != null) asset!!.name.drop(6).substringBefore("-") else tag.removePrefix("v")
-            if (glass != null || isNewer(latest, BuildConfig.VERSION_NAME)) {
-                _available.value = UpdateInfo(
-                    version = latest,
-                    releaseUrl = url,
-                    apkUrl = asset?.url,
-                    apkSha256 = asset?.sha256,
-                    apkSize = asset?.size,
-                    notes = notes,
-                )
-            } else {
-                // Nothing newer — including the release this build came
-                // from. Drop any offer an earlier check surfaced so it
-                // cannot outlive the install that satisfied it.
-                _available.value = null
+            }.onFailure { err ->
+                if (force) _lastCheckStatus.value = "Couldn’t check: ${err.message ?: "network error"}"
             }
+        } finally {
+            _checking.value = false
         }
     }
 
@@ -321,16 +342,21 @@ object AppUpdateChecker {
             }
         }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        context.startActivity(
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setDataAndType(uri, "application/vnd.android.package-archive")
-                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-                .putExtra(Intent.EXTRA_RETURN_RESULT, true)
-                .addFlags(
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                        Intent.FLAG_ACTIVITY_NEW_TASK,
-                ),
-        )
+        val launched = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK,
+                    ),
+            )
+        }
+        launched.onFailure { err ->
+            _download.value = DownloadState.Failed(
+                err.message ?: "Could not open package installer",
+            )
+        }
     }
 
     /** Whether a downloaded APK's package is the one installed; an unreadable archive is not. */

@@ -384,9 +384,6 @@ fun SongActionsMenu(
             onEqualizer?.let {
                 ActionRow(icon = SfIcons.GraphicEq, label = "Equalizer", accent = palette.accent, onClick = it)
             }
-            onListenTogether?.let {
-                ActionRow(icon = SfIcons.Radio, label = "Listen Together", accent = palette.accent, onClick = it)
-            }
             // Local files and completed downloads use the same player lyric
             // clock (including embedded synced lyrics), so they need this
             // control just as much as streamed songs do.
