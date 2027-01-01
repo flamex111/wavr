@@ -21,6 +21,7 @@ overrides this file.
 - **Background Notification Artwork Fix**: Added Coil-backed `WavrBitmapLoader` (`Dispatchers.IO`, `544px` cap, fallback URL support, safe byte downsampling) and cleared stale `playlistMetadata` on track transitions so the notification panel banner always updates in the background.
 - **Lower RAM Usage & Background Audio Stability**: Scaled ExoPlayer buffers adaptively (`96 MB → 12/20/28 MB`, audition `48 MB → 10/16 MB`, back buffer `30 s → 12 s`), lowered Coil memory cache (`20% → 8%/12%`) and disk cache (`100 MB → 64 MB`), added `onTrimMemory`/`onLowMemory` cache cleanup, trimmed `fullBlurCache`, and switched to `WAKE_MODE_NETWORK` so background audio stops breaking up when the screen turns off.
 - **Source Brand Badges & Link TV / Windows**: Added color-coded rounded brand logo badges to every working audio source, added **Link TV & Windows** pairing (6-digit code + QR on the same Wi-Fi) in Settings → Account, and removed leftover external app identifiers.
+- **Android TV Liquid Glass Overhaul**: Updated TV launcher banner, splash, top bar, and app mark to the sharp chrome Wavr logo; switched TV Dark, OLED, Midnight, `TvGlass`, and the web remote to obsidian + ice-silver Liquid Glass; and redesigned the 10-foot **Link your phone** screen with a `Wavr TV` badge, 6-digit code tiles, live LAN IP status, `New code` action, and ZXing QR card.
 
 ## v1.11.86
 

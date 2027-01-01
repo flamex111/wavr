@@ -94,6 +94,7 @@ a rebuilt obsidian & **Liquid Glass** interface.
 - **Spotify upgrades** — updated query hashes, bucketed 429 cooldowns, stronger track/album parsers, 10× match parallelism, Spotify **Featured on** on artist pages, Popular 10-track cap (`See more` / `Show less`), frame-0 Radio/Mix fan heroes, and working Spotify Radio mixes.
 - **Background reliability & lower RAM** — Coil-backed notification artwork loader (`WavrBitmapLoader`), stale `playlistMetadata` reset, `WAKE_MODE_NETWORK` Wi-Fi lock for stutter-free background playback, adaptive ExoPlayer RAM buffers (`96 MB → 12/20/28 MB`), slimmer Coil caches (`20% → 8%/12%`, `64 MB` disk), and `onTrimMemory`/`onLowMemory` cleanup.
 - **Source badges, Link TV & Windows & cleanup** — rounded brand badges for working audio sources, **Link TV & Windows** QR/6-digit code pairing in Settings, dedicated **In-app updates** toggle + live **Check for updates** row in Settings → About (`ACTION_VIEW` installer), polished Drive backup card, broken unbundled extension rows removed, and Listen Together temporarily hidden while a new system is prepared.
+- **Android TV Liquid Glass overhaul** — new chrome Wavr logo on the TV launcher banner, splash, top bar, and app mark; obsidian + ice-silver `TvTheme` & web remote; and a redesigned 10-foot **Link your phone** pairing screen with 6-digit code tiles, live LAN IP status, `New code`, and ZXing QR code.
 
 Full changelog: [RELEASE_NOTES.md](RELEASE_NOTES.md)
 
