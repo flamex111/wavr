@@ -190,10 +190,13 @@ fun TvAccountDialog(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 TvListRow(
                     title = if (spotifySignedIn) "Spotify Connected" else "Sign In with Spotify",
-                    subtitle = if (spotifySignedIn) "Home, Search and Library use your Spotify account." else "Use the remote to sign in once. Your library follows you.",
+                    // "Connected" only means a session is stored; if content
+                    // still won't load the session is stale, so this row must
+                    // stay actionable instead of swallowing the select press.
+                    subtitle = if (spotifySignedIn) "Home, Search and Library use your Spotify account. Select to sign in again if content doesn't load." else "Use the remote to sign in once. Your library follows you.",
                     leadingIcon = Icons.Rounded.Tv,
                     modifier = Modifier.tvInitialFocus(),
-                    onClick = { if (!spotifySignedIn) mode = AccountDialogMode.SignInSpotify },
+                    onClick = { mode = AccountDialogMode.SignInSpotify },
                 )
                 TvListRow(
                     title = "Link with Phone (QR / Code)",
@@ -1045,7 +1048,7 @@ private fun TvPhoneSignIn(
     onBack: () -> Unit,
     onSignedIn: () -> Unit = onBack,
 ) {
-    var serverInfo by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var serverInfo by remember { mutableStateOf<Pair<Int, String?>?>(null) }
     var code by remember { mutableStateOf((100000 + kotlin.random.Random.nextInt(900000)).toString()) }
     var connected by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -1053,9 +1056,9 @@ private fun TvPhoneSignIn(
         scope.launch {
             TvAuthServer.start(
                 expectedCode = code,
-                onSpotifyTokenReceived = { token ->
+                onSpotifyTokenReceived = { token, key ->
                     scope.launch(Dispatchers.Main) {
-                        AppSettings.setSpotifySession(token, "")
+                        AppSettings.setSpotifySession(token, key)
                         AppSettings.setSpotifyPrimaryCatalog(true)
                         com.music.wavr.data.spotify.SpotifyProfile.ensureLoaded()
                         viewModel.refresh(MainViewModel.Feed.HOME)
@@ -1091,7 +1094,9 @@ private fun TvPhoneSignIn(
                         listOf(Color(0xFF172233), Color(0xFF0A0F17), Color(0xFF05070A)),
                     ),
                 )
-                .padding(horizontal = 42.dp, vertical = 28.dp),
+                // Overscan-safe: some TVs (Haier included) crop ~5% at the
+                // edges, so keep the card inside a 58dp safe margin.
+                .padding(horizontal = 58.dp, vertical = 32.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
@@ -1189,6 +1194,7 @@ private fun TvPhoneSignIn(
                             text = when {
                                 connected -> "Connected! Syncing Spotify…"
                                 ip != null -> "Waiting for your phone · $ip:$port"
+                                serverInfo != null -> "No Wi-Fi IP found — connect the TV to the same Wi-Fi as your phone, then reopen this screen."
                                 else -> "Starting local link server…"
                             },
                             style = TvType.Caption,
@@ -1218,7 +1224,7 @@ private fun TvPhoneSignIn(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(214.dp)
+                            .size(244.dp)
                             .clip(RoundedCornerShape(22.dp))
                             .background(Color.White)
                             .border(2.dp, Color(0xFFC9D6E2), RoundedCornerShape(22.dp))
@@ -1226,7 +1232,14 @@ private fun TvPhoneSignIn(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (qrPayload != null) {
-                            TvQrCodeView(content = qrPayload, size = 190.dp)
+                            TvQrCodeView(content = qrPayload, size = 220.dp)
+                        } else if (serverInfo != null) {
+                            Text(
+                                text = "Connect TV to Wi-Fi",
+                                style = TvType.Callout,
+                                color = Color.Black,
+                                textAlign = TextAlign.Center,
+                            )
                         } else {
                             TvActivityIndicator(color = Color.Black)
                         }
@@ -1283,7 +1296,7 @@ private fun TvSpotifySignIn(viewModel: MainViewModel, onBack: () -> Unit, onSign
                         color = TvGlass.TextPrimary,
                     )
                     Text(
-                        text = "Sign in once with the remote. Press Back to cancel.",
+                        text = "Use the remote arrows to move, press OK on a field to type. Press Back to cancel.",
                         style = TvType.Caption,
                         color = TvGlass.TextTertiary,
                     )
@@ -1292,6 +1305,7 @@ private fun TvSpotifySignIn(viewModel: MainViewModel, onBack: () -> Unit, onSign
             }
             SpotifyLoginScreen(
                 modifier = Modifier.fillMaxSize(),
+                autoFocusWebView = true,
                 onConnected = { token, key ->
                     AppSettings.setSpotifySession(token, key.orEmpty())
                     AppSettings.setSpotifyPrimaryCatalog(true)
@@ -1435,6 +1449,7 @@ fun TvAboutDialog(onDismiss: () -> Unit) {
     TvDialog(title = "Wavr", message = "Version ${BuildConfig.VERSION_NAME}", onDismissRequest = onDismiss) {
         TvAppMark(size = 77.dp, modifier = Modifier.padding(bottom = 21.dp))
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            TvListRow(title = "flamex111", value = "Creator", enabled = false, onClick = {})
             TvListRow(title = "Kushagra Singh", value = "Creator", enabled = false, onClick = {})
             TvListRow(title = "Nithyanantha", value = "TV App", enabled = false, onClick = {})
         }

@@ -75,15 +75,23 @@ fun TvLibraryScreen(
 ) {
     TvChromePinned()
     val signedIn by viewModel.signedIn.collectAsState()
+    // Spotify is the TV sign-in; gating Library on the old YouTube flag left
+    // a Spotify-connected TV with only Recently Played + a Sign In row, and
+    // the library itself was never loaded on this screen.
+    val spotifyToken by com.music.wavr.data.settings.AppSettings.spotifySpdcToken.collectAsState()
+    val accountConnected = signedIn || spotifyToken.isNotBlank()
+    LaunchedEffect(accountConnected) {
+        if (accountConnected) viewModel.loadLibrary()
+    }
     val libraryState by viewModel.library.collectAsState()
     val library = (libraryState as? UiState.Success)?.data
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
 
-    val categories = remember(library, signedIn) {
+    val categories = remember(library, accountConnected) {
         buildList {
             add(LibraryCategory.RecentlyPlayed)
-            if (signedIn && library != null) {
+            if (accountConnected && library != null) {
                 if (library.likedSongs.isNotEmpty()) add(LibraryCategory.Liked)
                 if (library.librarySongs.isNotEmpty()) add(LibraryCategory.Songs)
                 library.shelves.filter { it.items.isNotEmpty() }.forEach { add(LibraryCategory.Collection(it)) }
@@ -105,9 +113,11 @@ fun TvLibraryScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                .width(240.dp)
+                .width(264.dp)
                 .fillMaxHeight(),
-            contentPadding = PaddingValues(start = TvDimensions.SafeMarginHorizontal - 10.dp, end = 6.dp, bottom = 32.dp, top = 5.dp),
+            // Full safe margin: overscan TVs were cropping the first letters
+            // of sidebar rows when this sat 10dp inside the margin.
+            contentPadding = PaddingValues(start = TvDimensions.SafeMarginHorizontal, end = 6.dp, bottom = 32.dp, top = 5.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             items(categories, key = { it.key }) { category ->
@@ -134,7 +144,7 @@ fun TvLibraryScreen(
                     onClick = { onNavigateToDetail("local:all", "On This Device", "", null, BrowseType.PLAYLIST) },
                 )
             }
-            if (!signedIn) {
+            if (!accountConnected) {
                 item(key = "signin") {
                     TvListRow(
                         title = "Sign In…",
@@ -179,7 +189,7 @@ fun TvLibraryScreen(
                 )
             }
 
-            if (signedIn && selected == LibraryCategory.RecentlyPlayed) {
+            if (accountConnected && selected == LibraryCategory.RecentlyPlayed) {
                 when (val state = libraryState) {
                     is UiState.Error -> TvLibraryBanner(message = state.message, onRetry = { viewModel.loadLibrary() })
                     else -> Unit

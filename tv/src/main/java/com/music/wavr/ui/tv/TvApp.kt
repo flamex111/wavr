@@ -586,7 +586,7 @@ private fun TvTopBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, start = 38.dp, end = 38.dp),
+            .padding(top = 24.dp, start = 58.dp, end = 58.dp),
     ) {
         // Sharp chrome Wavr mark, matching mobile's Liquid Glass identity.
         androidx.compose.foundation.Image(

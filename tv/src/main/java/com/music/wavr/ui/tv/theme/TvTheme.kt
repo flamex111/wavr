@@ -464,8 +464,10 @@ fun createTvTypography(palette: TvColorPalette): Typography = Typography(
 )
 
 object TvDimensions {
-    val SafeMarginHorizontal = 38.dp
-    val SafeMarginVertical = 22.dp
+    // ~6% of the 960dp-wide TV canvas. 38dp (~4%) was inside the overscan
+    // crop of some TVs (Haier), cutting sidebar text and the top-bar mark.
+    val SafeMarginHorizontal = 58.dp
+    val SafeMarginVertical = 30.dp
     val CardSpacing = 16.dp
     val ShelfSpacing = 24.dp
     val TopNavBarHeight = 51.dp

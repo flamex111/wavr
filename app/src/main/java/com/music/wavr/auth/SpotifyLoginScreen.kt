@@ -112,6 +112,13 @@ fun SpotifyLoginScreen(
      */
     onConnected: (String, String?) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * TV: hand the WebView real Android focus so the remote's D-pad moves
+     * inside the page and OK on a field opens the TV keyboard. Without it
+     * focus stayed on the Compose header (Cancel) and there was no way to
+     * type without a mouse. Off on phone, where touch drives the page.
+     */
+    autoFocusWebView: Boolean = false,
 ) {
     var webView by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -134,6 +141,10 @@ fun SpotifyLoginScreen(
                 // Remote/D-pad focus on TV; harmless on phone touch.
                 isFocusable = true
                 isFocusableInTouchMode = true
+                descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+                if (autoFocusWebView) {
+                    post { requestFocus() }
+                }
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
                 // The device's own mobile Chrome, minus the WebView markers. A
@@ -194,6 +205,9 @@ fun SpotifyLoginScreen(
                     override fun onPageFinished(view: WebView, url: String?) {
                         pageLoading = false
                         canGoBack = view.canGoBack()
+                        if (autoFocusWebView && !view.hasFocus()) {
+                            view.post { view.requestFocus() }
+                        }
                         if (url?.startsWith("https://open.spotify.com") == true) capture(view)
                     }
                 }

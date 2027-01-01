@@ -103,6 +103,7 @@ internal fun WavrLinkDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spDc by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val spKey by AppSettings.spotifySpKey.collectAsStateWithLifecycle()
     var target by remember { mutableStateOf(WavrLinkTarget.TV) }
     var mode by remember { mutableStateOf(WavrLinkMode.SCAN_QR) }
     var hostInput by remember { mutableStateOf("") }
@@ -128,7 +129,13 @@ internal fun WavrLinkDialog(
         when {
             endpointHost == null -> {
                 statusOk = false
-                status = "Enter a valid ${resolvedTarget.label} IP (example: 192.168.1.24:${resolvedTarget.defaultPort})."
+                // The code alone cannot reach the TV — say so plainly instead
+                // of looking like nothing happens after typing the number.
+                status = if (rawHost.filter(Char::isDigit).length == 6 && '.' !in rawHost) {
+                    "That looks like the 6-digit code. Put it in the code box below, and the ${resolvedTarget.label} IP (shown on the TV, e.g. 192.168.1.24) in the IP box."
+                } else {
+                    "Enter a valid ${resolvedTarget.label} IP (example: 192.168.1.24:${resolvedTarget.defaultPort})."
+                }
             }
             cleanCode.length != 6 -> {
                 statusOk = false
@@ -150,6 +157,7 @@ internal fun WavrLinkDialog(
                         endpointHost = endpointHost,
                         code = cleanCode,
                         spotifyToken = spDc,
+                        spotifyKey = spKey,
                     )
                     busy = false
                     statusOk = ok
@@ -661,6 +669,7 @@ private suspend fun pairWithRemoteDevice(
     endpointHost: String,
     code: String,
     spotifyToken: String,
+    spotifyKey: String,
 ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
     runCatching {
         val url = if (target == WavrLinkTarget.TV) {
@@ -679,14 +688,19 @@ private suspend fun pairWithRemoteDevice(
                 setRequestProperty("Content-Type", "application/json")
             }
         }
+        // sp_key goes with sp_dc — transferring sp_dc alone left the TV
+        // showing "Spotify Connected" while token minting (and therefore
+        // Home/Library) failed once Spotify rotated the pair.
         val payload = if (target == WavrLinkTarget.TV) {
             val encodedCookie = URLEncoder.encode(spotifyToken, "UTF-8")
-            "cookie=$encodedCookie&spotifyToken=$encodedCookie&code=$code&source=wavr_mobile"
+            val encodedKey = URLEncoder.encode(spotifyKey, "UTF-8")
+            "cookie=$encodedCookie&spotifyToken=$encodedCookie&spotifyKey=$encodedKey&code=$code&source=wavr_mobile"
         } else {
             JSONObject()
                 .put("code", code)
                 .put("source", "wavr_mobile")
                 .put("spotifyToken", spotifyToken)
+                .put("spotifyKey", spotifyKey)
                 .toString()
         }
         conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }

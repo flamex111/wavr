@@ -56,7 +56,7 @@ object TvAuthServer {
     fun getLocalIpAddress(): String? {
         try {
             val interfaces = NetworkInterface.getNetworkInterfaces() ?: return null
-            var fallbackIp: String? = null
+            val candidates = mutableListOf<String>()
             while (interfaces.hasMoreElements()) {
                 val iface = interfaces.nextElement()
                 if (iface.isLoopback || !iface.isUp) continue
@@ -64,30 +64,43 @@ object TvAuthServer {
                 while (addresses.hasMoreElements()) {
                     val addr = addresses.nextElement()
                     if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                        val host = addr.hostAddress ?: continue
-                        if (host.startsWith("192.168.") || host.startsWith("10.") || host.startsWith("172.")) {
-                            return host
-                        }
-                        if (fallbackIp == null) fallbackIp = host
+                        addr.hostAddress?.let { candidates.add(it) }
                     }
                 }
             }
-            return fallbackIp
+            // Prefer the home-LAN ranges in the order a phone on the same
+            // Wi-Fi will actually share. Returning the first private address
+            // seen could hand out a VPN/container 172.x address the phone
+            // cannot reach, which read as "code entered, nothing loads".
+            fun rank(ip: String): Int = when {
+                ip.startsWith("192.168.") -> 0
+                ip.startsWith("10.") -> 1
+                ip.startsWith("172.") &&
+                    (ip.split(".").getOrNull(1)?.toIntOrNull() ?: -1) in 16..31 -> 2
+                else -> 3
+            }
+            return candidates.minByOrNull { rank(it) }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to resolve local IP", e)
         }
         return null
     }
 
+    /**
+     * Starts the pairing server. Returns port to LAN IP; the IP is null when
+     * no LAN address could be found, but the server still runs — bailing out
+     * here left the TV showing a code/QR for a server that never started, so
+     * entering the code on the phone just timed out with nothing loading.
+     */
     suspend fun start(
         expectedCode: String? = null,
-        onSpotifyTokenReceived: ((String) -> Unit)? = null,
+        onSpotifyTokenReceived: ((String, String) -> Unit)? = null,
         onCookieReceived: ((String) -> Unit)? = null,
-    ): Pair<Int, String>? = withContext(Dispatchers.IO) {
+    ): Pair<Int, String?>? = withContext(Dispatchers.IO) {
         stop()
         expectedPairCode = expectedCode
 
-        val ip = getLocalIpAddress() ?: return@withContext null
+        val ip = getLocalIpAddress()
         try {
             val socket = try {
                 ServerSocket(DEFAULT_PORT)
@@ -126,7 +139,7 @@ object TvAuthServer {
 
     private fun handleClient(
         client: Socket,
-        onSpotifyTokenReceived: ((String) -> Unit)?,
+        onSpotifyTokenReceived: ((String, String) -> Unit)?,
         onCookieReceived: ((String) -> Unit)?,
     ) {
         Thread {
@@ -262,6 +275,15 @@ object TvAuthServer {
                             parseFormParam(requestBody, "spotifyToken")?.takeIf { it.isNotBlank() }
                                 ?: parseCookieFromBody(requestBody).orEmpty()
                         }.trim()
+                        // sp_key travels with sp_dc: the pair is what mints
+                        // reliably, and pairing used to transfer sp_dc alone,
+                        // leaving the TV "Connected" (a token was stored)
+                        // while every content request failed to mint.
+                        val spotifyKey = if (isJson) {
+                            runCatching { JSONObject(requestBody).optString("spotifyKey") }.getOrNull().orEmpty()
+                        } else {
+                            parseFormParam(requestBody, "spotifyKey").orEmpty()
+                        }.trim()
 
                         val isMobilePair = path == "/api/pair" || source == "wavr_mobile"
                         if (isMobilePair) {
@@ -275,7 +297,7 @@ object TvAuthServer {
                                 return@Thread
                             }
                             if (onSpotifyTokenReceived != null) {
-                                onSpotifyTokenReceived.invoke(spotifyToken)
+                                onSpotifyTokenReceived.invoke(spotifyToken, spotifyKey)
                             } else {
                                 onCookieReceived?.invoke(spotifyToken)
                             }
@@ -285,7 +307,7 @@ object TvAuthServer {
                                 val extracted = if (spotifyToken.contains("sp_dc=", ignoreCase = true)) {
                                     spotifyToken.substringAfter("sp_dc=").substringBefore(";").trim()
                                 } else spotifyToken
-                                onSpotifyTokenReceived?.invoke(extracted) ?: onCookieReceived?.invoke(spotifyToken)
+                                onSpotifyTokenReceived?.invoke(extracted, spotifyKey) ?: onCookieReceived?.invoke(spotifyToken)
                             } else {
                                 onCookieReceived?.invoke(spotifyToken)
                             }

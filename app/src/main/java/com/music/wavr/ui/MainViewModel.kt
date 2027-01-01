@@ -3696,15 +3696,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (spotifyPrimary()) {
             _history.value = UiState.Loading
             viewModelScope.launch {
-                val songs = runCatching {
+                // Empty and failed are different states: collapsing both into
+                // Error("Nothing played yet") made the TV show "Couldn't
+                // Load / Nothing played yet" even when the session was fine
+                // (and hid real failures behind the same message).
+                val result = runCatching {
                     SpotifyCatalog.recentlyPlayed(limit = 50).map { it.asPendingSong() }
-                }.onFailure { Log.w("Wavr", "spotify recently played failed: ${it.message}") }
-                    .getOrDefault(emptyList())
-                _history.value = if (songs.isEmpty()) {
-                    UiState.Error(text(R.string.history_empty))
-                } else {
-                    UiState.Success(songs)
                 }
+                result.onFailure { Log.w("Wavr", "spotify recently played failed: ${it.message}") }
+                _history.value = result.fold(
+                    onSuccess = { songs -> UiState.Success(songs) },
+                    onFailure = {
+                        UiState.Error("Couldn't load recently played. Check the TV's connection, or sign in to Spotify again.")
+                    },
+                )
             }
             return
         }
