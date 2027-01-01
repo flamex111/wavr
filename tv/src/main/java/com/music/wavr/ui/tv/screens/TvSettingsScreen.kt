@@ -70,6 +70,8 @@ fun TvSettingsScreen(
     TvChromePinned()
     val signedIn by viewModel.signedIn.collectAsState()
     val account by viewModel.account.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifyName by com.music.wavr.data.spotify.SpotifyProfile.displayName.collectAsState()
 
     val automix by AppSettings.smartFadeEnabled.collectAsState()
     val automixModels by com.music.wavr.playback.smart.AutomixModels.state.collectAsState()
@@ -135,10 +137,15 @@ fun TvSettingsScreen(
         ) {
             item { TvListHeader("Account") }
             item {
+                val accountValue = when {
+                    spotifyToken.isNotBlank() -> spotifyName?.takeIf { it.isNotBlank() } ?: "Connected"
+                    signedIn -> account?.name ?: "Connected"
+                    else -> "Sign In"
+                }
                 TvListRow(
-                    title = "YouTube Music",
-                    value = if (signedIn) account?.name ?: "Signed In" else "Sign In",
-                    onFocused = { blurb = "Your library, playlists and recommendations come from this account." },
+                    title = "Spotify",
+                    value = accountValue,
+                    onFocused = { blurb = "Your Spotify account powers Home, Search, Library and recommendations on TV." },
                     onClick = onOpenAccount,
                 )
             }

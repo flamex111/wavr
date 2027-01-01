@@ -6,7 +6,7 @@
         <item name="android:windowBackground">@drawable/tv_splash</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:windowSplashScreenBackground">#08080F</item>
+        <item name="android:windowSplashScreenBackground">#05070A</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenAnimationDuration">1000</item>
     </style>

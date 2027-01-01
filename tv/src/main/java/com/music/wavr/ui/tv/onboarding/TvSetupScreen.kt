@@ -205,26 +205,30 @@ private fun TvSetupButton(text: String, initialFocus: Boolean = false, onClick: 
 private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
     val signedIn by viewModel.signedIn.collectAsState()
     val account by viewModel.account.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifyName by com.music.wavr.data.spotify.SpotifyProfile.displayName.collectAsState()
+    val isConnected = spotifyToken.isNotBlank() || signedIn
     var signingIn by remember { mutableStateOf(false) }
 
     // Signing in from here moves on by itself once it lands.
-    LaunchedEffect(signedIn) {
-        if (signedIn && signingIn) {
+    LaunchedEffect(isConnected) {
+        if (isConnected && signingIn) {
             signingIn = false
             onContinue()
         }
     }
 
     TvSetupPage(
-        title = if (signedIn) "Signed In" else "Sign In to YouTube Music",
-        message = if (signedIn) {
-            "Wavr will use ${account?.name ?: "your account"}'s library and recommendations."
+        title = if (isConnected) "Signed In to Spotify" else "Sign In to Spotify",
+        message = if (isConnected) {
+            val label = spotifyName?.takeIf { it.isNotBlank() } ?: account?.name ?: "your Spotify account"
+            "Wavr will use $label's library and recommendations."
         } else {
-            "Bring your library, playlists and recommendations. You can also do this later in Settings."
+            "Link your Spotify account using your phone or TV remote. You can also do this later in Settings."
         },
         hero = { TvAppMark(size = 77.dp) },
     ) {
-        if (signedIn) {
+        if (isConnected) {
             TvSetupButton("Continue", initialFocus = true, onClick = onContinue)
         } else {
             TvSetupButton("Sign In", initialFocus = true) { signingIn = true }
@@ -232,9 +236,8 @@ private fun TvSignInStep(viewModel: MainViewModel, onContinue: () -> Unit) {
         }
     }
 
-    if (signingIn && !signedIn) {
-        // Phone (QR) sign-in is held back from setup for now; Settings still offers it.
-        TvAccountDialog(viewModel = viewModel, onDismiss = { signingIn = false }, allowPhoneSignIn = false)
+    if (signingIn && !isConnected) {
+        TvAccountDialog(viewModel = viewModel, onDismiss = { signingIn = false }, allowPhoneSignIn = true)
     }
 }
 

@@ -1,7 +1,12 @@
 package com.music.wavr.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,12 +21,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -50,9 +60,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.music.wavr.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -70,21 +83,30 @@ private enum class WavrLinkTarget(val label: String, val defaultPort: String, va
     WINDOWS("Windows", "8765", "Enter your PC IP & 6-digit code shown on Wavr Desktop"),
 }
 
+private enum class WavrLinkMode { ENTER_CODE, SCAN_QR, SHOW_QR }
+
+private data class ParsedPairPayload(
+    val target: WavrLinkTarget?,
+    val hostPort: String?,
+    val code: String?,
+)
+
 /**
  * Obsidian Liquid Glass pairing dialog for linking Android TV and Windows desktop
- * over local Wi-Fi — supports both entering the remote device's IP + 6-digit code
- * and displaying a scannable pairing QR generated with ZXing.
+ * over local Wi-Fi — supports scanning the remote QR code, entering IP + 6-digit
+ * code manually (with automatic IP:port typo normalization), and showing a pairing QR.
  */
 @Composable
 internal fun WavrLinkDialog(
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spDc by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     var target by remember { mutableStateOf(WavrLinkTarget.TV) }
+    var mode by remember { mutableStateOf(WavrLinkMode.SCAN_QR) }
     var hostInput by remember { mutableStateOf("") }
     var codeInput by remember { mutableStateOf("") }
-    var showQr by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var statusOk by remember { mutableStateOf(false) }
@@ -92,12 +114,97 @@ internal fun WavrLinkDialog(
     val pairCode = remember(target) {
         (100000 + Random.nextInt(900000)).toString()
     }
-    val qrBitmap = remember(target, localIp, pairCode, showQr) {
-        if (!showQr) null
+    val qrBitmap = remember(target, localIp, pairCode, mode) {
+        if (mode != WavrLinkMode.SHOW_QR) null
         else generateQrBitmap(
             "wavr://pair?kind=${target.name.lowercase()}&host=$localIp:${target.defaultPort}&code=$pairCode",
             size = 512,
         )
+    }
+
+    val startPairing: (WavrLinkTarget, String, String) -> Unit = { resolvedTarget, rawHost, rawCode ->
+        val endpointHost = normalizeEndpointHost(rawHost, resolvedTarget.defaultPort)
+        val cleanCode = rawCode.filter(Char::isDigit).take(6)
+        when {
+            endpointHost == null -> {
+                statusOk = false
+                status = "Enter a valid ${resolvedTarget.label} IP (example: 192.168.1.24:${resolvedTarget.defaultPort})."
+            }
+            cleanCode.length != 6 -> {
+                statusOk = false
+                status = "Enter the 6-digit code shown on ${resolvedTarget.label}."
+            }
+            resolvedTarget == WavrLinkTarget.TV && spDc.isBlank() -> {
+                statusOk = false
+                status = "Sign in to Spotify on mobile first so your account can sync to TV."
+            }
+            else -> {
+                hostInput = endpointHost
+                codeInput = cleanCode
+                busy = true
+                status = "Connecting to ${resolvedTarget.label} at $endpointHost…"
+                statusOk = true
+                scope.launch {
+                    val (ok, msg) = pairWithRemoteDevice(
+                        target = resolvedTarget,
+                        endpointHost = endpointHost,
+                        code = cleanCode,
+                        spotifyToken = spDc,
+                    )
+                    busy = false
+                    statusOk = ok
+                    status = msg
+                }
+            }
+        }
+    }
+
+    val qrScannerLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val raw = result.contents?.trim().orEmpty()
+        if (raw.isEmpty()) return@rememberLauncherForActivityResult
+        val parsed = parsePairingQr(raw, target.defaultPort)
+        val resolvedTarget = parsed?.target ?: target
+        target = resolvedTarget
+        val resolvedHost = parsed?.hostPort
+        val resolvedCode = parsed?.code
+        if (resolvedHost != null) {
+            hostInput = resolvedHost
+        }
+        if (resolvedCode != null) {
+            codeInput = resolvedCode
+        }
+        if (resolvedHost != null && resolvedCode != null) {
+            mode = WavrLinkMode.ENTER_CODE
+            startPairing(resolvedTarget, resolvedHost, resolvedCode)
+        } else if (resolvedHost != null) {
+            mode = WavrLinkMode.ENTER_CODE
+            statusOk = true
+            status = "Found ${resolvedTarget.label} at $resolvedHost. Enter the 6-digit code shown on screen."
+        } else {
+            statusOk = false
+            status = "That QR code isn't a Wavr TV or Windows pairing code."
+        }
+    }
+
+    val launchScanner: () -> Unit = {
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Scan the QR code on Wavr TV or Windows")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        }
+        qrScannerLauncher.launch(options)
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchScanner()
+        } else {
+            statusOk = false
+            status = "Camera permission is needed to scan the QR code. You can also use Enter code."
+        }
     }
 
     Dialog(
@@ -107,7 +214,8 @@ internal fun WavrLinkDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .widthIn(max = 460.dp)
+                .padding(horizontal = 20.dp, vertical = 16.dp)
                 .clip(RoundedCornerShape(28.dp))
                 .background(
                     Brush.verticalGradient(
@@ -121,6 +229,7 @@ internal fun WavrLinkDialog(
                     ),
                     RoundedCornerShape(28.dp),
                 )
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
         ) {
             Row(
@@ -136,7 +245,7 @@ internal fun WavrLinkDialog(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "Same Wi-Fi pairing · sync session & remote",
+                        text = "Same Wi-Fi pairing · sync Spotify & remote",
                         color = Color(0xFF9AA7B4),
                         fontSize = 12.5.sp,
                     )
@@ -194,173 +303,251 @@ internal fun WavrLinkDialog(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ModePill("Enter code", selected = !showQr, modifier = Modifier.weight(1f)) {
-                    showQr = false
+                ModePill("Scan QR", selected = mode == WavrLinkMode.SCAN_QR, modifier = Modifier.weight(1f)) {
+                    mode = WavrLinkMode.SCAN_QR
+                    status = null
                 }
-                ModePill("Show QR", selected = showQr, modifier = Modifier.weight(1f)) {
-                    showQr = true
+                ModePill("Enter code", selected = mode == WavrLinkMode.ENTER_CODE, modifier = Modifier.weight(1f)) {
+                    mode = WavrLinkMode.ENTER_CODE
+                    status = null
+                }
+                ModePill("Show QR", selected = mode == WavrLinkMode.SHOW_QR, modifier = Modifier.weight(1f)) {
+                    mode = WavrLinkMode.SHOW_QR
+                    status = null
                 }
             }
 
             Spacer(Modifier.height(14.dp))
 
-            if (showQr) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    if (qrBitmap != null) {
+            when (mode) {
+                WavrLinkMode.SCAN_QR -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Color.White.copy(alpha = 0.05f))
+                            .border(0.8.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                            .padding(horizontal = 18.dp, vertical = 22.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .size(196.dp)
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White)
-                                .border(2.dp, Color(0xFFC9D6E2), RoundedCornerShape(20.dp))
-                                .padding(10.dp),
+                                .size(76.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFFC9D6E2).copy(alpha = 0.14f))
+                                .border(1.dp, Color(0xFFC9D6E2).copy(alpha = 0.36f), RoundedCornerShape(22.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Image(
-                                bitmap = qrBitmap.asImageBitmap(),
-                                contentDescription = "Wavr pairing QR code",
-                                modifier = Modifier.size(176.dp),
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                tint = Color(0xFFE4ECF4),
+                                modifier = Modifier.size(38.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            text = "Scan ${target.label} QR Code",
+                            color = Color.White,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Open Settings › Account › Link with Phone on ${target.label} and point your camera at its QR code.",
+                            color = Color(0xFF9AA7B4),
+                            fontSize = 12.2.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (status != null) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = status.orEmpty(),
+                                color = if (statusOk) Color(0xFF8BE2B0) else Color(0xFFFFA5A5),
+                                fontSize = 12.5.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Button(
+                            onClick = {
+                                status = null
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    launchScanner()
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            enabled = !busy,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFE4ECF4),
+                                contentColor = Color(0xFF0A0D13),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Open Camera Scanner",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
                             )
                         }
                     }
-                    Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        pairCode.forEach { digit ->
+                }
+
+                WavrLinkMode.SHOW_QR -> {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        if (qrBitmap != null) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 36.dp, height = 44.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .border(1.dp, Color(0xFFC9D6E2).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                                    .size(196.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color.White)
+                                    .border(2.dp, Color(0xFFC9D6E2), RoundedCornerShape(20.dp))
+                                    .padding(10.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = digit.toString(),
-                                    color = Color.White,
-                                    fontSize = 19.sp,
-                                    fontWeight = FontWeight.Bold,
+                                Image(
+                                    bitmap = qrBitmap.asImageBitmap(),
+                                    contentDescription = "Wavr pairing QR code",
+                                    modifier = Modifier.size(176.dp),
                                 )
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pairCode.forEach { digit ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 36.dp, height = 44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, Color(0xFFC9D6E2).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = digit.toString(),
+                                        color = Color.White,
+                                        fontSize = 19.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Scan or enter this code in Wavr ${target.label} · $localIp",
+                            color = Color(0xFF9AA7B4),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                        )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "Scan or enter this code in Wavr ${target.label} · $localIp",
-                        color = Color(0xFF9AA7B4),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center,
-                    )
                 }
-            } else {
-                Text(
-                    text = target.hint,
-                    color = Color(0xFFB5C2CF),
-                    fontSize = 12.5.sp,
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = hostInput,
-                    onValueChange = { hostInput = it; status = null },
-                    label = { Text("${target.label} IP (or IP:port)") },
-                    placeholder = { Text("192.168.1.24:${target.defaultPort}") },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color(0xFFC9D6E2),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
-                        focusedLabelColor = Color(0xFFC9D6E2),
-                        unfocusedLabelColor = Color(0xFF9AA7B4),
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = codeInput,
-                    onValueChange = { raw ->
-                        codeInput = raw.filter(Char::isDigit).take(6)
-                        status = null
-                    },
-                    label = { Text("6-digit pairing code") },
-                    placeholder = { Text("613148") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color(0xFFC9D6E2),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
-                        focusedLabelColor = Color(0xFFC9D6E2),
-                        unfocusedLabelColor = Color(0xFF9AA7B4),
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
 
-                if (status != null) {
-                    Spacer(Modifier.height(10.dp))
+                WavrLinkMode.ENTER_CODE -> {
                     Text(
-                        text = status.orEmpty(),
-                        color = if (statusOk) Color(0xFF8BE2B0) else Color(0xFFFFA5A5),
+                        text = target.hint,
+                        color = Color(0xFFB5C2CF),
                         fontSize = 12.5.sp,
                     )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        val cleaned = hostInput.trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
-                        val endpointHost = if (':' in cleaned) cleaned else "$cleaned:${target.defaultPort}"
-                        if (cleaned.isBlank()) {
-                            statusOk = false
-                            status = "Enter the ${target.label} IP address shown on screen."
-                            return@Button
-                        }
-                        if (codeInput.length != 6) {
-                            statusOk = false
-                            status = "Enter the 6-digit code shown on ${target.label}."
-                            return@Button
-                        }
-                        busy = true
-                        status = null
-                        scope.launch {
-                            val (ok, msg) = pairWithRemoteDevice(
-                                target = target,
-                                endpointHost = endpointHost,
-                                code = codeInput,
-                                spotifyToken = spDc,
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = hostInput,
+                        onValueChange = { hostInput = it; status = null },
+                        label = { Text("${target.label} IP:port") },
+                        placeholder = { Text("192.168.1.24:${target.defaultPort}") },
+                        supportingText = {
+                            Text(
+                                text = "Use a colon (:) before port, e.g. 192.168.1.24:8765",
+                                color = Color(0xFF8C9AA8),
+                                fontSize = 11.sp,
                             )
-                            busy = false
-                            statusOk = ok
-                            status = msg
-                        }
-                    },
-                    enabled = !busy,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFE4ECF4),
-                        contentColor = Color(0xFF0A0D13),
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp),
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(
-                            color = Color(0xFF0A0D13),
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    } else {
+                        },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFFC9D6E2),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
+                            focusedLabelColor = Color(0xFFC9D6E2),
+                            unfocusedLabelColor = Color(0xFF9AA7B4),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = codeInput,
+                        onValueChange = { raw ->
+                            codeInput = raw.filter(Char::isDigit).take(6)
+                            status = null
+                        },
+                        label = { Text("6-digit pairing code") },
+                        placeholder = { Text("613148") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = Color(0xFFC9D6E2),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.24f),
+                            focusedLabelColor = Color(0xFFC9D6E2),
+                            unfocusedLabelColor = Color(0xFF9AA7B4),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    if (status != null) {
+                        Spacer(Modifier.height(10.dp))
                         Text(
-                            text = "Link ${target.label}",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
+                            text = status.orEmpty(),
+                            color = if (statusOk) Color(0xFF8BE2B0) else Color(0xFFFFA5A5),
+                            fontSize = 12.5.sp,
                         )
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    Button(
+                        onClick = { startPairing(target, hostInput, codeInput) },
+                        enabled = !busy,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE4ECF4),
+                            contentColor = Color(0xFF0A0D13),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(
+                                color = Color(0xFF0A0D13),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Text(
+                                text = "Link ${target.label}",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
+                        }
                     }
                 }
             }
@@ -391,11 +578,77 @@ private fun ModePill(
         Text(
             text = label,
             color = Color.White.copy(alpha = if (selected) 1f else 0.72f),
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
         )
     }
 }
+
+private val DOT_PORT_REGEX = Regex("""^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\.(\d{2,5})$""")
+private val HOST_PORT_REGEX = Regex("""^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*):(\d{1,5})$""")
+private val IPV4_ONLY_REGEX = Regex("""^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$""")
+
+/**
+ * Normalizes user-entered LAN addresses like "http://192.168.1.205.8765/" or
+ * "192.168.1.205" into a valid "host:port" string, catching the common dot-for-colon typo.
+ */
+private fun normalizeEndpointHost(raw: String, defaultPort: String): String? {
+    var cleaned = raw.trim()
+        .removePrefix("http://")
+        .removePrefix("https://")
+        .substringBefore('/')
+        .substringBefore('?')
+        .trim()
+    if (cleaned.isEmpty()) return null
+    val dotPort = DOT_PORT_REGEX.matchEntire(cleaned)
+    if (dotPort != null) {
+        val portNum = dotPort.groupValues[2].toIntOrNull()
+        if (portNum != null && portNum in 1..65535) {
+            cleaned = "${dotPort.groupValues[1]}:${dotPort.groupValues[2]}"
+        }
+    }
+    if (IPV4_ONLY_REGEX.matches(cleaned)) {
+        cleaned = "$cleaned:$defaultPort"
+    } else if (':' !in cleaned) {
+        cleaned = "$cleaned:$defaultPort"
+    }
+    val match = HOST_PORT_REGEX.matchEntire(cleaned) ?: return null
+    val host = match.groupValues[1]
+    val port = match.groupValues[2].toIntOrNull() ?: return null
+    if (port !in 1..65535) return null
+    if (IPV4_ONLY_REGEX.matches(host)) {
+        val octets = host.split('.').map { it.toIntOrNull() ?: return null }
+        if (octets.any { it !in 0..255 }) return null
+    }
+    return "$host:$port"
+}
+
+private fun parsePairingQr(raw: String, defaultPort: String): ParsedPairPayload? = runCatching {
+    val uri = Uri.parse(raw)
+    when (uri.scheme?.lowercase()) {
+        "wavr" -> {
+            val kind = when (uri.getQueryParameter("kind")?.lowercase()) {
+                "windows", "desktop", "pc" -> WavrLinkTarget.WINDOWS
+                "tv", "androidtv" -> WavrLinkTarget.TV
+                else -> null
+            }
+            val host = uri.getQueryParameter("host")?.let { normalizeEndpointHost(it, defaultPort) }
+            val code = uri.getQueryParameter("code")?.filter(Char::isDigit)?.take(6)?.takeIf { it.length == 6 }
+            if (host != null || code != null) ParsedPairPayload(kind, host, code) else null
+        }
+        "http", "https" -> {
+            val hostRaw = buildString {
+                append(uri.host ?: return null)
+                if (uri.port > 0) append(':').append(uri.port)
+            }
+            val host = normalizeEndpointHost(hostRaw, defaultPort) ?: return null
+            val code = uri.getQueryParameter("code")?.filter(Char::isDigit)?.take(6)?.takeIf { it.length == 6 }
+            ParsedPairPayload(null, host, code)
+        }
+        else -> null
+    }
+}.getOrNull()
 
 private suspend fun pairWithRemoteDevice(
     target: WavrLinkTarget,
@@ -411,8 +664,8 @@ private suspend fun pairWithRemoteDevice(
         }
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 4500
-            readTimeout = 4500
+            connectTimeout = 5000
+            readTimeout = 5000
             doOutput = true
             if (target == WavrLinkTarget.TV) {
                 setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
@@ -422,7 +675,7 @@ private suspend fun pairWithRemoteDevice(
         }
         val payload = if (target == WavrLinkTarget.TV) {
             val encodedCookie = URLEncoder.encode(spotifyToken, "UTF-8")
-            "cookie=$encodedCookie&code=$code&source=wavr_mobile"
+            "cookie=$encodedCookie&spotifyToken=$encodedCookie&code=$code&source=wavr_mobile"
         } else {
             JSONObject()
                 .put("code", code)
@@ -432,14 +685,28 @@ private suspend fun pairWithRemoteDevice(
         }
         conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
         val responseCode = conn.responseCode
+        val errorBody = if (responseCode !in 200..299) {
+            runCatching { conn.errorStream?.bufferedReader()?.readText() }.getOrNull().orEmpty()
+        } else ""
         conn.disconnect()
         if (responseCode in 200..299) {
-            true to "Connected to ${target.label} ($endpointHost)."
+            true to "Connected to ${target.label} ($endpointHost). Your Spotify session is syncing now."
+        } else if (responseCode == 403) {
+            false to "Invalid 6-digit code for ${target.label}. Check the code shown on screen."
         } else {
-            false to "${target.label} returned HTTP $responseCode. Verify the IP, code, and Wi-Fi."
+            val hint = errorBody.takeIf { it.isNotBlank() && it.length < 120 }?.let { " — $it" }.orEmpty()
+            false to "${target.label} returned HTTP $responseCode$hint. Verify IP, code, and Wi-Fi."
         }
     }.getOrElse { err ->
-        false to "Could not reach ${target.label} at $endpointHost (${err.message ?: "check same Wi-Fi"})."
+        val msg = err.message.orEmpty()
+        val friendly = when {
+            msg.contains("Cleartext", ignoreCase = true) ->
+                "Local Wi-Fi HTTP was blocked by the system. Please install the latest Wavr APK."
+            msg.contains("timed out", ignoreCase = true) || msg.contains("ECONNREFUSED", ignoreCase = true) ->
+                "Make sure ${target.label} is open on the Link screen and both devices are on the same Wi-Fi."
+            else -> msg.ifBlank { "check same Wi-Fi" }
+        }
+        false to "Could not reach ${target.label} at $endpointHost ($friendly)."
     }
 }
 

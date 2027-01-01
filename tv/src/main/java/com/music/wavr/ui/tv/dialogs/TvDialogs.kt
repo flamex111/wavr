@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -183,7 +184,7 @@ fun TvAccountDialog(
         }
         AccountDialogMode.SignInChoose -> TvDialog(
             title = "Sign In",
-            message = "Spotify brings your Home, Search, Library and listening history to wavr on TV.",
+            message = "Connect Spotify to bring your Home, Search, Library and listening history to wavr on TV.",
             onDismissRequest = backFromSignIn,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -195,21 +196,15 @@ fun TvAccountDialog(
                     onClick = { if (!spotifySignedIn) mode = AccountDialogMode.SignInSpotify },
                 )
                 TvListRow(
-                    title = "Sign In to Google on This TV",
-                    subtitle = "Optional, for YouTube Music library.",
-                    leadingIcon = Icons.Rounded.Tv,
-                    onClick = { mode = AccountDialogMode.SignInTv },
-                )
-                TvListRow(
-                    title = "Sign In with Your Phone",
-                    subtitle = "Scan a code with a phone on the same Wi-Fi.",
+                    title = "Link with Phone (QR / Code)",
+                    subtitle = "Scan a QR or enter a 6-digit code in Wavr mobile on the same Wi-Fi.",
                     leadingIcon = Icons.Rounded.PhoneAndroid,
                     onClick = { mode = AccountDialogMode.SignInPhone },
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
             TvDialogButton(
-                text = if (googleAccounts.isNotEmpty() || signedIn) "Back" else "Not Now",
+                text = if (googleAccounts.isNotEmpty() || signedIn || spotifySignedIn) "Back" else "Not Now",
                 onClick = backFromSignIn,
             )
         }
@@ -218,7 +213,11 @@ fun TvAccountDialog(
             onBack = backFromSignIn,
             onSignedIn = onDismiss,
         )
-        AccountDialogMode.SignInPhone -> TvPhoneSignIn(viewModel = viewModel, onBack = backFromSignIn)
+        AccountDialogMode.SignInPhone -> TvPhoneSignIn(
+            viewModel = viewModel,
+            onBack = backFromSignIn,
+            onSignedIn = onDismiss,
+        )
         AccountDialogMode.SignInTv -> TvGoogleSignIn(
             viewModel = viewModel,
             onBack = backFromSignIn,
@@ -387,7 +386,7 @@ private fun TvProfileSwitcher(
 
                 Text(
                     text = if (allProfiles.isEmpty()) {
-                        "Nobody is signed in. Add a YouTube Music account to access your music."
+                        "Nobody is signed in. Connect your Spotify account to access your music."
                     } else {
                         "Choose a profile to switch your library, playlists and recommendations."
                     },
@@ -1041,15 +1040,38 @@ private fun TvPinDialog(
 
 /** A code for the phone to open; the TV serves a page there that takes the session. */
 @Composable
-private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
+private fun TvPhoneSignIn(
+    viewModel: MainViewModel,
+    onBack: () -> Unit,
+    onSignedIn: () -> Unit = onBack,
+) {
     var serverInfo by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var code by remember { mutableStateOf((100000 + kotlin.random.Random.nextInt(900000)).toString()) }
+    var connected by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
         scope.launch {
-            TvAuthServer.start { cookie ->
-                scope.launch(Dispatchers.Main) { viewModel.onSignedIn(cookie) }
-            }?.let { info -> serverInfo = info }
+            TvAuthServer.start(
+                expectedCode = code,
+                onSpotifyTokenReceived = { token ->
+                    scope.launch(Dispatchers.Main) {
+                        AppSettings.setSpotifySession(token, "")
+                        AppSettings.setSpotifyPrimaryCatalog(true)
+                        com.music.wavr.data.spotify.SpotifyProfile.ensureLoaded()
+                        viewModel.refresh(MainViewModel.Feed.HOME)
+                        viewModel.refresh(MainViewModel.Feed.LIBRARY)
+                        connected = true
+                        onSignedIn()
+                    }
+                },
+                onCookieReceived = { cookie ->
+                    scope.launch(Dispatchers.Main) {
+                        viewModel.onSignedIn(cookie)
+                        connected = true
+                        onSignedIn()
+                    }
+                },
+            )?.let { info -> serverInfo = info }
         }
         onDispose { TvAuthServer.stop() }
     }
@@ -1069,12 +1091,13 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                         listOf(Color(0xFF172233), Color(0xFF0A0F17), Color(0xFF05070A)),
                     ),
                 )
-                .padding(horizontal = 48.dp, vertical = 34.dp),
+                .padding(horizontal = 42.dp, vertical = 28.dp),
             contentAlignment = Alignment.Center,
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 940.dp)
                     .clip(RoundedCornerShape(28.dp))
                     .background(Color(0xFF0E141E).copy(alpha = 0.86f))
                     .border(
@@ -1084,8 +1107,8 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                         ),
                         RoundedCornerShape(28.dp),
                     )
-                    .padding(horizontal = 40.dp, vertical = 34.dp),
-                horizontalArrangement = Arrangement.spacedBy(38.dp),
+                    .padding(horizontal = 36.dp, vertical = 30.dp),
+                horizontalArrangement = Arrangement.spacedBy(34.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
@@ -1130,9 +1153,9 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                         color = TvGlass.TextSecondary,
                     )
                     Spacer(Modifier.height(4.dp))
-                    TvStep(1, "Join the same Wi-Fi as this TV.")
-                    TvStep(2, "Scan the QR code with your phone camera.")
-                    TvStep(3, "Or enter this code in Settings › Link TV & Windows:")
+                    TvStep(1, "Connect phone and TV to the same Wi-Fi.")
+                    TvStep(2, "Open Wavr on mobile › Settings › Link TV & Windows › Scan QR.")
+                    TvStep(3, "Or tap Enter code and type the IP & code below:")
                     Spacer(Modifier.height(2.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         code.forEach { digit ->
@@ -1160,10 +1183,14 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(if (ip != null) Color(0xFF4ADE80) else Color(0xFF9AA7B4)),
+                                .background(if (connected || ip != null) Color(0xFF4ADE80) else Color(0xFF9AA7B4)),
                         )
                         Text(
-                            text = if (ip != null) "Waiting for your phone · $ip:$port" else "Starting local link server…",
+                            text = when {
+                                connected -> "Connected! Syncing Spotify…"
+                                ip != null -> "Waiting for your phone · $ip:$port"
+                                else -> "Starting local link server…"
+                            },
                             style = TvType.Caption,
                             color = TvGlass.TextSecondary,
                         )
@@ -1172,7 +1199,11 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         TvButton(
                             text = "New code",
-                            onClick = { code = (100000 + kotlin.random.Random.nextInt(900000)).toString() },
+                            onClick = {
+                                val next = (100000 + kotlin.random.Random.nextInt(900000)).toString()
+                                code = next
+                                TvAuthServer.expectedPairCode = next
+                            },
                         )
                         TvButton(
                             text = "Back",
@@ -1201,7 +1232,7 @@ private fun TvPhoneSignIn(viewModel: MainViewModel, onBack: () -> Unit) {
                         }
                     }
                     Text(
-                        text = "Point your phone camera here",
+                        text = "Scan with Wavr mobile app",
                         style = TvType.Caption,
                         color = TvGlass.TextSecondary,
                     )
@@ -1301,7 +1332,7 @@ private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSigne
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Sign In to YouTube Music",
+                        text = "Sign In",
                         style = TvType.Headline,
                         color = TvGlass.TextPrimary,
                     )

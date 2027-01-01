@@ -568,11 +568,14 @@ private fun TvTopBar(
     val activeProfileId by viewModel.activeProfileId.collectAsState()
     val account by viewModel.account.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsState()
+    val spotifyAvatar by com.music.wavr.data.spotify.SpotifyProfile.avatarUrl.collectAsState()
 
-    val avatarUrl = remember(googleAccounts, activeAccountId, activeProfileId, account) {
-        googleAccounts.firstOrNull { it.accountId == activeAccountId }
-            ?.profiles?.firstOrNull { it.profileId == activeProfileId }
-            ?.avatar
+    val avatarUrl = remember(googleAccounts, activeAccountId, activeProfileId, account, spotifyAvatar) {
+        spotifyAvatar?.takeIf { it.isNotBlank() }
+            ?: googleAccounts.firstOrNull { it.accountId == activeAccountId }
+                ?.profiles?.firstOrNull { it.profileId == activeProfileId }
+                ?.avatar
             ?: account?.thumbnailUrl
     }
 
@@ -596,7 +599,7 @@ private fun TvTopBar(
                 .aspectRatio(734f / 497f),
         )
         TvAvatarButton(
-            imageUrl = if (signedIn) avatarUrl else null,
+            imageUrl = if (signedIn || spotifyToken.isNotBlank()) avatarUrl else null,
             onClick = onOpenAccount,
             modifier = Modifier.align(Alignment.CenterEnd).then(downToContent),
         )
@@ -605,6 +608,7 @@ private fun TvTopBar(
                 .align(Alignment.Center)
                 .clip(CircleShape)
                 .background(TvGlass.Bar)
+                .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                 .padding(4.dp)
                 .focusRestorer(tabFocus)
                 .focusGroup(),
