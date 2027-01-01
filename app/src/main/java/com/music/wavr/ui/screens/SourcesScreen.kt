@@ -25,7 +25,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -958,24 +962,9 @@ private fun SourceRow(
                 .alpha(if (dimmed) 0.4f else 1f),
         )
         Spacer(Modifier.width(6.dp))
-        Icon(
-            imageVector = when (config.kind) {
-                SourceKind.ADDON -> SfIcons.Extension
-                SourceKind.CUSTOM_MODULE -> SfIcons.Extension
-                SourceKind.MODULE -> SfIcons.Extension
-                SourceKind.TIDAL -> SfIcons.GraphicEq
-                SourceKind.QOBUZ -> SfIcons.GraphicEq
-                SourceKind.MONOCHROME -> SfIcons.GraphicEq
-                SourceKind.NOTEBURNER -> SfIcons.GraphicEq
-                SourceKind.JIOSAAVN -> SfIcons.GraphicEq // or some other icon
-                SourceKind.YOUTUBE -> SfIcons.PlayCircle
-                SourceKind.SOUNDCLOUD -> SfIcons.GraphicEq
-            },
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier
-                .size(ICON_SIZE)
-                .alpha(if (dimmed) 0.4f else 1f),
+        SourceBrandBadge(
+            kind = config.kind,
+            dimmed = dimmed,
         )
         Spacer(Modifier.width(ICON_GAP))
         Column(
@@ -1326,3 +1315,38 @@ private fun brokerHealth(
 private fun verifiedUntilText(epochMs: Long): String =
     java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
         .format(java.util.Date(epochMs))
+
+/** Rounded Liquid-Glass brand badge for each real built-in audio source. */
+@Composable
+private fun SourceBrandBadge(
+    kind: SourceKind,
+    dimmed: Boolean,
+) {
+    val (bg, fg, label) = when (kind) {
+        SourceKind.TIDAL -> Triple(Color(0xFF0A0E14), Color.White, "T")
+        SourceKind.QOBUZ -> Triple(Color(0xFF1E3A5F), Color.White, "Q")
+        SourceKind.MONOCHROME -> Triple(Color(0xFF111318), Color.White, "M")
+        SourceKind.JIOSAAVN -> Triple(Color(0xFF138A72), Color.White, "J")
+        SourceKind.SOUNDCLOUD -> Triple(Color(0xFFD9581A), Color.White, "S")
+        SourceKind.YOUTUBE -> Triple(Color(0xFFE02020), Color.White, "▶")
+        SourceKind.NOTEBURNER -> Triple(Color(0xFF1B74E4), Color.White, "N")
+        SourceKind.ADDON, SourceKind.CUSTOM_MODULE, SourceKind.MODULE ->
+            Triple(Color(0xFF283240), Color(0xFFDCE7F2), "✦")
+    }
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .alpha(if (dimmed) 0.45f else 1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(
+            text = label,
+            color = fg,
+            fontSize = if (label == "▶") 13.sp else 15.sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+        )
+    }
+}

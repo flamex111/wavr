@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.MotionPhotosOff
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistPlay
@@ -557,6 +558,18 @@ fun SettingsScreen(
                         ),
                         onClick = onAccountScrobbling,
                     )
+                }
+                var showWavrLink by remember { mutableStateOf(false) }
+                row("Link TV & Windows", "tv", "windows", "desktop", "pair", "qr", "code", "connect") {
+                    SettingsRow(
+                        icon = Icons.Rounded.Devices,
+                        title = "Link TV & Windows",
+                        subtitle = "Pair with a 6-digit code or QR on the same Wi-Fi",
+                        onClick = { showWavrLink = true },
+                    )
+                }
+                if (showWavrLink) {
+                    WavrLinkDialog(onDismiss = { showWavrLink = false })
                 }
                 // Listen Together hidden temporarily while replacement system is built.
             }

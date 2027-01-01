@@ -216,9 +216,11 @@ jobs:
         run: |
           F=$(ls -S apk/*.apk | head -1)
           cp "$F" "wavr-mobile-${TAG}.apk"
+          ARM64=$(ls -S apk/*arm64-v8a*.apk 2>/dev/null | head -1 || true)
+          if [ -n "$ARM64" ]; then cp "$ARM64" "wavr-mobile-${TAG}-arm64.apk"; fi
           TVF=$(ls -S tvapk/*.apk 2>/dev/null | head -1 || true)
           if [ -n "$TVF" ]; then cp "$TVF" "wavr-tv-${TAG}.apk"; fi
-          sha256sum wavr-*-"${TAG}.apk" | tee SHA256.txt
+          sha256sum wavr-*-"${TAG}"*.apk | tee SHA256.txt
           cat > notes.md <<'NOTES'
 
           A free, open-source music app. Spotify login and playlist import, YouTube playback, and a rebuilt Liquid Glass interface.
@@ -227,9 +229,10 @@ jobs:
 
           | Platform | Get it |
           | --- | --- |
-          | **Android phone** | `wavr-mobile-@TAG@.apk` below. Android 8.0 or newer. |
+          | **Android phone (ARM64)** | `wavr-mobile-@TAG@-arm64.apk` below. Recommended for modern phones (~63 MB). |
+          | **Android phone (Universal)** | `wavr-mobile-@TAG@.apk` below. Android 8.0+, all ABIs. |
           | **Android TV** | `wavr-tv-@TAG@.apk` below. CI build, not tested on a real TV yet. Sideload it. |
-          | **Windows** | [wavr-1.0.48.msi](https://github.com/flamex111/wavr/releases/download/desktop-build-48/wavr-1.0.48.msi) or [wavr-1.0.48.exe](https://github.com/flamex111/wavr/releases/download/desktop-build-48/wavr-1.0.48.exe), from the [desktop-build-48 release](https://github.com/flamex111/wavr/releases/tag/desktop-build-48). Unsigned, so SmartScreen may warn. |
+          | **Windows** | [wavr-1.6.0-win-x64-setup.exe](https://github.com/flamex111/wavr-desktop/releases/download/v1.6.0/wavr-1.6.0-win-x64-setup.exe) or [MSI](https://github.com/flamex111/wavr-desktop/releases/download/v1.6.0/wavr-1.6.0-win-x64.msi), from [wavr-desktop v1.6.0](https://github.com/flamex111/wavr-desktop/releases/tag/v1.6.0). |
 
           ### What's new in @TAG@
 
@@ -242,7 +245,7 @@ jobs:
             { printf '%s\n' "$WAVR_NOTES" | sed -e 's/^[[:space:]]*//' -e '/^$/d' -e 's/^- //' -e 's/^/- /'; echo; } >> notes.md
           else
             cat >> notes.md <<'NOTES2'
-          - New Liquid Glass UI, updated Wavr logos across app/widgets/notifications, Spotify & Radio fixes, player polish, and in-app updates.
+          - New Liquid Glass UI, updated Wavr logos across app/widgets/notifications, animated Dial player cover, frame-0 Radio/Mix fan hero, background notification & Wi-Fi lock fixes, adaptive low-RAM tuning, source brand badges, Link TV & Windows, and in-app updates.
 
           NOTES2
           fi
@@ -259,5 +262,12 @@ jobs:
           [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           BN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" --jq .run_number)
           printf '\n<!-- wavr-build: %s -->\n' "$((2000 + BN))" >> notes.md
-          gh release create "$TAG" "wavr-mobile-${TAG}.apk" SHA256.txt --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --title "wavr $TAG" --notes-file notes.md
-          if [ -f "wavr-tv-${TAG}.apk" ]; then gh release upload "$TAG" "wavr-tv-${TAG}.apk" --repo "$GITHUB_REPOSITORY"; fi
+          ASSETS=("wavr-mobile-${TAG}.apk" "SHA256.txt")
+          if [ -f "wavr-mobile-${TAG}-arm64.apk" ]; then ASSETS+=("wavr-mobile-${TAG}-arm64.apk"); fi
+          if [ -f "wavr-tv-${TAG}.apk" ]; then ASSETS+=("wavr-tv-${TAG}.apk"); fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "wavr $TAG" --notes-file notes.md --latest
+          else
+            gh release create "$TAG" "${ASSETS[@]}" --repo "$GITHUB_REPOSITORY" --target "$BUILD_SHA" --title "wavr $TAG" --notes-file notes.md
+          fi

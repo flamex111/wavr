@@ -1363,7 +1363,7 @@ class ConnectSessionCoordinator(
             JsonCodec.obj(
                 "endpoint" to "play",
                 "context" to JsonCodec.obj("uri" to uri, "url" to "context://$uri", "metadata" to JsonCodec.obj()),
-                "play_origin" to JsonCodec.obj("feature_identifier" to "spotishit", "feature_version" to "connect"),
+                "play_origin" to JsonCodec.obj("feature_identifier" to "wavr", "feature_version" to "connect"),
                 "options" to JsonCodec.obj(*options.map { it.key to it.value }.toTypedArray()),
             )
         } else {

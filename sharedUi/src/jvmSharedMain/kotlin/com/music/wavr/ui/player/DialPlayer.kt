@@ -40,11 +40,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -165,12 +168,24 @@ internal fun DialPlayer(
             video()
         } else Box(Modifier.fillMaxWidth(0.92f).aspectRatio(1f).then(artMotion).clip(RoundedCornerShape(28.dp))
             .background(DialCard).border(1.dp, DialHairline, RoundedCornerShape(28.dp))) {
+            var canvasCover by remember(canvas?.url) { androidx.compose.runtime.mutableFloatStateOf(0f) }
             AutoMixCover(mixFrames, Modifier.fillMaxSize(), blur = false, revealKey = artworkUrl) { art ->
-                AsyncImage(model = artworkUrl, contentDescription = song.title,
-                    contentScale = ContentScale.Crop, modifier = art)
+                AsyncImage(
+                    model = artworkUrl,
+                    contentDescription = song.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = art.graphicsLayer { alpha = 1f - canvasCover },
+                )
             }
-            if (canvas != null) androidx.compose.runtime.key(song.videoId, canvas.url) {
-                CanvasArtworkPlayer(canvas = canvas, isPlaying = isPlaying, modifier = Modifier.fillMaxSize(), nowPlaying = true)
+            if (canvas != null) {
+                CanvasArtworkPlayer(
+                    canvas = canvas,
+                    isPlaying = isPlaying,
+                    contentMode = CanvasContentMode.CROP,
+                    onCoverChanged = { canvasCover = it },
+                    modifier = Modifier.fillMaxSize(),
+                    nowPlaying = false,
+                )
             }
         }
         }

@@ -38,7 +38,8 @@ a rebuilt obsidian & **Liquid Glass** interface.
 
 | Platform | Package | Latest Version | Notes |
 | --- | --- | --- | --- |
-| **Android phone** | [**wavr-mobile-v1.12.10.apk**](https://github.com/flamex111/wavr/releases/download/v1.12.10/wavr-mobile-v1.12.10.apk) | [**v1.12.10**](https://github.com/flamex111/wavr/releases/tag/v1.12.10) | Android 8.0+, universal APK |
+| **Android phone (ARM64)** | [**wavr-mobile-v1.12.10-arm64.apk**](https://github.com/flamex111/wavr/releases/download/v1.12.10/wavr-mobile-v1.12.10-arm64.apk) | [**v1.12.10**](https://github.com/flamex111/wavr/releases/tag/v1.12.10) | Recommended for modern phones (~63 MB) |
+| **Android phone (Universal)** | [**wavr-mobile-v1.12.10.apk**](https://github.com/flamex111/wavr/releases/download/v1.12.10/wavr-mobile-v1.12.10.apk) | [**v1.12.10**](https://github.com/flamex111/wavr/releases/tag/v1.12.10) | Android 8.0+, all ABIs (~108 MB) |
 | **Android TV** | [**wavr-tv-v1.12.10.apk**](https://github.com/flamex111/wavr/releases/download/v1.12.10/wavr-tv-v1.12.10.apk) | [**v1.12.10**](https://github.com/flamex111/wavr/releases/tag/v1.12.10) | Sideload on Android TV (D-pad ready) |
 | **Windows desktop** | [**wavr-1.6.0-win-x64-setup.exe**](https://github.com/flamex111/wavr-desktop/releases/download/v1.6.0/wavr-1.6.0-win-x64-setup.exe) | [**v1.6.0**](https://github.com/flamex111/wavr-desktop/releases/tag/v1.6.0) | Separate repo: [flamex111/wavr-desktop](https://github.com/flamex111/wavr-desktop) |
 
@@ -46,8 +47,9 @@ a rebuilt obsidian & **Liquid Glass** interface.
 
 ### Quick install
 
-- **Android:** Download `wavr-mobile-v1.12.10.apk`, open it, and allow **Install unknown apps** if prompted. Official releases are signed with the permanent CI key, so **v1.12.10 updates directly over v1.12.9** and earlier official builds.
+- **Android:** Download `wavr-mobile-v1.12.10-arm64.apk` (or the universal APK for older 32-bit devices), open it, and allow **Install unknown apps** if prompted. Official releases are signed with the permanent CI key, so **v1.12.10 updates directly over v1.12.9** and earlier official builds.
 - **In-app updates:** Toggle automatic update checks or tap **Check for updates** anytime in **Settings → About**.
+- **Android TV & Windows pairing:** Use **Settings → Link TV & Windows** to pair with a 6-digit code or QR over the same Wi-Fi.
 - **Android TV:** Sideload `wavr-tv-v1.12.10.apk` via USB or a file transfer app. Includes its own launcher banner, splash, and D-pad controls.
 - **Windows:** Grab the latest installer (`.exe` or `.msi`) from [wavr-desktop releases](https://github.com/flamex111/wavr-desktop/releases/latest).
 
@@ -61,22 +63,22 @@ a rebuilt obsidian & **Liquid Glass** interface.
 - **Unified Glass Design:** Frosted liquid-glass cards, translucent pill controls, circular floating bottom dock, glass navigation drawer, and smooth spring transitions across Home, Search, Library, Artist, Album, Settings, Account, Extensions, and Listening History.
 - **New Chrome / Silver Wavr Brand:** Updated sharp silver `W` mark across adaptive & monochrome launcher icons, obsidian launch opening (SF Pro Display), Home header, drawer, Library, Account, widgets, notifications, and lyrics share cards.
 - **Refined Dark & Light Themes:** Deep obsidian dark mode with album-tinted ambience alongside a crisp, high-contrast light mode (`#F6F8FC`) featuring black Wavr logos and readable metadata.
-- **Multiple Player Themes:** Switch between **Legacy** (refined frosted capsule controls), **Dial** (with live audio quality badge and one-tap Lyrics Share), **Poster**, and **Dot Matrix**.
+- **Multiple Player Themes:** Switch between **Legacy** (refined frosted capsule controls), **Dial** (with live audio quality badge, animated album art, and one-tap Lyrics Share), **Poster**, and **Dot Matrix**.
 
 ### Lossless / Hi-Res Audio
-- Plays matching tracks in **Lossless** or **Hi-Res Lossless** via Tidal, Qobuz, Monochrome, and built-in sources, with automatic fallback and honest quality labels (`Hi-Res`, `Lossless`, `HQ`).
+- Plays matching tracks in **Lossless** or **Hi-Res Lossless** via Tidal, Qobuz, Monochrome, and built-in sources (with color-coded rounded brand logo badges), automatic fallback, and honest quality labels (`Hi-Res`, `Lossless`, `HQ`).
 - **Automix & Smart Radio:** DJ-style track transitions powered by bundled ONNX beat & vocal analysis models, plus seamless Spotify-powered mixes in the Radio tab.
 - **Equalizer, Offline & Local Files:** Full EQ, gapless/crossfade, sleep timer, Wi-Fi-only or manual offline downloads, and local library playback.
 
 ### Fast Spotify Integration
 - **Your Spotify Library:** Sign in once to bring your playlists, Liked Songs, Recently Played, Charts, New Releases, and Made For You right into wavr with zero ads.
 - **Instant Typeahead Search:** Single-flight live search with updated Spotify hashes and bucketed rate-limit cooldowns so browsing stays fast and reliable.
-- **Artist & Album Polish:** Spotify-powered **Featured on** shelves with full covers, artist **Popular** list (5 shown with inline **See more** up to 10), multi-artist Liked-style fan heroes, and hardened track/album parsers.
+- **Artist & Album Polish:** Spotify-powered **Featured on** shelves with full covers, artist **Popular** list (5 shown with inline **See more** up to 10), multi-artist Liked-style fan heroes rendered from frame 0, and hardened track/album parsers.
 
 ### Lyrics, Video & Social
 - **Word-Synced Lyrics:** Smoothly scrolling word-by-word lyrics with translation, romanization, source switcher, and styled **Lyrics Share** cards stamped with the new silver Wavr mark.
-- **Official Video & Animated Art:** Convert-to-video switches strictly to official music videos (or official lyric videos) at the exact playback position; animated album art loops where available.
-- **Discord, Last.fm & Backup:** Rich Presence (Spotify or wavr card), Last.fm scrobbling, Chromecast, home-screen widgets (5 resizable styles), Listening History & Wrapped stories, and backup export/import (including Google Drive file backup).
+- **Official Video & Animated Art:** Convert-to-video switches strictly to official music videos (or official lyric videos) at the exact playback position; animated album art loops across album pages and players (including the Dial player).
+- **Link TV & Windows, Discord, Last.fm & Backup:** Pair Android TV and Windows desktop with a 6-digit code or QR over local Wi-Fi, Rich Presence (Spotify or wavr card), Last.fm scrobbling, Chromecast, home-screen widgets (5 resizable styles), Listening History & Wrapped stories, and backup export/import (including Google Drive file backup).
 
 ---
 
@@ -88,9 +90,10 @@ a rebuilt obsidian & **Liquid Glass** interface.
 - **Updated Wavr Logos everywhere** — launcher icons (adaptive & monochrome), opening animation, Home, drawer, Library, Account, widgets, notifications, and lyrics share cards.
 - **Single-logo SF Pro opening & login flow** with zero double-logo or Home-screen flash before login.
 - **High-contrast Light Theme** with black Wavr logos and readable song titles/controls.
-- **Player, Dial & Legacy polish** — symmetric capsule controls, Dial quality badge (`Hi-Res`/`Lossless`/`HQ`), Dial Lyrics Share pill, official MV matching, and clean lyrics source switching.
-- **Spotify upgrades** — updated query hashes, bucketed 429 cooldowns, stronger track/album parsers, 10× match parallelism, Spotify **Featured on** on artist pages, Popular 10-track cap (`See more` / `Show less`), and working Spotify Radio mixes.
-- **In-app updates & cleanup** — dedicated **In-app updates** toggle + live **Check for updates** row in Settings → About (`ACTION_VIEW` installer), polished Drive backup card, broken unbundled extension rows removed, and Listen Together temporarily hidden while a new system is prepared.
+- **Player, Dial & Legacy polish** — symmetric capsule controls, Dial quality badge (`Hi-Res`/`Lossless`/`HQ`), Dial Lyrics Share pill, fixed animated album art on Dial player, official MV matching, and clean lyrics source switching.
+- **Spotify upgrades** — updated query hashes, bucketed 429 cooldowns, stronger track/album parsers, 10× match parallelism, Spotify **Featured on** on artist pages, Popular 10-track cap (`See more` / `Show less`), frame-0 Radio/Mix fan heroes, and working Spotify Radio mixes.
+- **Background reliability & lower RAM** — Coil-backed notification artwork loader (`WavrBitmapLoader`), stale `playlistMetadata` reset, `WAKE_MODE_NETWORK` Wi-Fi lock for stutter-free background playback, adaptive ExoPlayer RAM buffers (`96 MB → 12/20/28 MB`), slimmer Coil caches (`20% → 8%/12%`, `64 MB` disk), and `onTrimMemory`/`onLowMemory` cleanup.
+- **Source badges, Link TV & Windows & cleanup** — rounded brand badges for working audio sources, **Link TV & Windows** QR/6-digit code pairing in Settings, dedicated **In-app updates** toggle + live **Check for updates** row in Settings → About (`ACTION_VIEW` installer), polished Drive backup card, broken unbundled extension rows removed, and Listen Together temporarily hidden while a new system is prepared.
 
 Full changelog: [RELEASE_NOTES.md](RELEASE_NOTES.md)
 

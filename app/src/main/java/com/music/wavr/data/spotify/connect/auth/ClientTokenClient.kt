@@ -32,7 +32,7 @@ interface ClientTokenStore {
 class ClientTokenClient(
     private val store: ClientTokenStore,
     private val clientId: String = DEFAULT_WEB_CLIENT_ID,
-    private val softwareVersion: String = "1.2.80.0.spotishit",
+    private val softwareVersion: String = "1.2.80.0.wavr",
     private val clockEpochMs: () -> Long = { System.currentTimeMillis() },
     private val transport: (url: String, body: ByteArray) -> Pair<Int, String> = ::defaultHttpPost,
 ) {

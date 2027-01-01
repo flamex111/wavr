@@ -16,6 +16,11 @@ overrides this file.
 - **Artist & Radio Upgrades**: Spotify-powered **Featured on** playlists on artist pages (with proper album artwork and frosted placeholders), Popular songs capped to 10 (5 shown with inline **See more** / **Show less**), multi-artist Liked-style fan heroes, and working Spotify mixes/radio in the Radio tab.
 - **Faster & More Reliable Spotify**: Updated live Spotify query hashes, bucketed rate-limit cooldowns, single-flight fast search, stronger track/album parsers with fallback hashes, and 10× match parallelism so playlists and albums stop showing "No tracks".
 - **In-App Updates & Cleanup**: Added an in-app updates toggle and live **Check for updates** row in Settings → About using the modern `ACTION_VIEW` installer, polished Google Drive backup cards, removed broken unbundled extension link rows, and temporarily hid Listen Together while a new system is prepared.
+- **Animated Album Art on Dial Player**: Fixed animated cover art (Canvas / Motion Art) on the iPod-style Dial player by removing the nested key reset, using the direct non-pooled decoder, and smoothly fading out the still cover via `onCoverChanged`.
+- **Frame-0 Radio & Mix Fan Hero**: Fixed the 1–2s straight-to-styled flash when opening Radio / Mix / Spotify playlists so `CacheFan` renders immediately from frame 0 with smooth `AnimatedContent` crossfading.
+- **Background Notification Artwork Fix**: Added Coil-backed `WavrBitmapLoader` (`Dispatchers.IO`, `544px` cap, fallback URL support, safe byte downsampling) and cleared stale `playlistMetadata` on track transitions so the notification panel banner always updates in the background.
+- **Lower RAM Usage & Background Audio Stability**: Scaled ExoPlayer buffers adaptively (`96 MB → 12/20/28 MB`, audition `48 MB → 10/16 MB`, back buffer `30 s → 12 s`), lowered Coil memory cache (`20% → 8%/12%`) and disk cache (`100 MB → 64 MB`), added `onTrimMemory`/`onLowMemory` cache cleanup, trimmed `fullBlurCache`, and switched to `WAKE_MODE_NETWORK` so background audio stops breaking up when the screen turns off.
+- **Source Brand Badges & Link TV / Windows**: Added color-coded rounded brand logo badges to every working audio source, added **Link TV & Windows** pairing (6-digit code + QR on the same Wi-Fi) in Settings → Account, and removed leftover external app identifiers.
 
 ## v1.11.86
 
