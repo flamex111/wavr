@@ -1563,10 +1563,14 @@ private fun ReleaseHeader(
 
         Spacer(Modifier.height(if (bleed) 4.dp else 16.dp))
         if (useFanHero) {
-            Text(titleOverride ?: page.title, fontSize = 29.sp, lineHeight = 32.sp,
-                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, color = palette.onBackground,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            WavrBrushTitle(
+                text = titleOverride ?: page.title,
+                color = palette.onBackground,
+                accent = palette.accent,
+                fontSize = 32.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            )
             if (meta.isNotBlank()) Text(meta, color = palette.onBackgroundVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
             if (isCache) Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp),
@@ -1580,20 +1584,14 @@ private fun ReleaseHeader(
                 }
             }
         } else {
-            Text(
+            // Album and playlist share the brush display voice; ink stays
+            // white, accent only as the marker-stroke shadow under it.
+            WavrBrushTitle(
                 text = titleOverride ?: page.title,
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = if (isAlbum) 42.sp else 36.sp,
-                    lineHeight = if (isAlbum) 40.sp else 38.sp,
-                    fontWeight = if (isAlbum) FontWeight.ExtraBold else FontWeight.Bold,
-                    fontStyle = if (isAlbum) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
-                    letterSpacing = if (isAlbum) (-1.6).sp else (-0.8).sp,
-                ),
-                // Premium: title stays white; accent only on pill/play.
                 color = palette.onBackground,
+                accent = palette.accent,
+                fontSize = if (isAlbum) 42.sp else 38.sp,
                 textAlign = TextAlign.Start,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = headerGutter),
             )
             // A requested audio quality is not a property of an unplayed album.
@@ -2212,21 +2210,7 @@ private fun ArtistHeader(
                     .padding(start = HEADER_GUTTER, end = HEADER_GUTTER, top = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
-                    text = page.title,
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = if (page.title.length > 16) 44.sp else 58.sp,
-                        lineHeight = if (page.title.length > 16) 46.sp else 58.sp,
-                        fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-1.2).sp,
-                    ),
-                    color = palette.onBackground,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                WavrArtistTitle(text = page.title, color = palette.onBackground)
                 // Decorative stroke for the offline wordmark, never labelled as an autograph.
                 androidx.compose.foundation.Canvas(Modifier.width(112.dp).height(12.dp)) {
                     val sweep = androidx.compose.ui.graphics.Path().apply {
@@ -2240,6 +2224,90 @@ private fun ArtistHeader(
             }
         }
     }
+}
+
+
+/**
+ * Wavr's own display lettering, drawn in code (no bundled brush face exists
+ * in the repo — fonts arrive from the legacy fetch at CI time).
+ *
+ * Album + playlist share one voice: heavy italic capitals with a hand-set
+ * baseline — each letter sits a touch high or low on a fixed cycle, the
+ * whole line leans a degree, and an accent shadow offsets like a marker
+ * stroke under the ink. Artist pages keep a different voice entirely:
+ * flowing cursive signature case with a gentler wave. Neither copies the
+ * reference screenshots; both stay readable at two lines with ellipsis.
+ */
+private fun wavrHandSet(text: String, shifts: List<Float>) = buildAnnotatedString {
+    append(text)
+    text.forEachIndexed { i, ch ->
+        if (!ch.isWhitespace()) {
+            addStyle(
+                SpanStyle(baselineShift = androidx.compose.ui.text.style.BaselineShift(shifts[i % shifts.size])),
+                i, i + 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WavrBrushTitle(
+    text: String,
+    color: Color,
+    accent: Color,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    textAlign: TextAlign,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = wavrHandSet(text.uppercase(), listOf(0f, 0.055f, -0.035f, 0.03f, -0.015f)),
+        style = MaterialTheme.typography.headlineLarge.copy(
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.04f,
+            fontWeight = FontWeight.ExtraBold,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            letterSpacing = (-0.6).sp,
+            shadow = androidx.compose.ui.graphics.Shadow(
+                color = accent.copy(alpha = 0.55f),
+                offset = Offset(2.5f, 3.5f),
+                blurRadius = 0f,
+            ),
+        ),
+        color = color,
+        textAlign = textAlign,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.graphicsLayer { rotationZ = -1.1f },
+    )
+}
+
+@Composable
+private fun WavrArtistTitle(
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = wavrHandSet(text, listOf(0f, 0.04f, 0.015f, -0.025f)),
+        style = MaterialTheme.typography.displayLarge.copy(
+            fontSize = if (text.length > 16) 46.sp else 60.sp,
+            lineHeight = if (text.length > 16) 48.sp else 60.sp,
+            fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
+            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.8).sp,
+            shadow = androidx.compose.ui.graphics.Shadow(
+                color = color.copy(alpha = 0.35f),
+                offset = Offset(0f, 4f),
+                blurRadius = 10f,
+            ),
+        ),
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.graphicsLayer { rotationZ = 0.7f },
+    )
 }
 
 /** "1.2M monthly listeners" centered under the artist's signature/name. */
