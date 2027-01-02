@@ -398,7 +398,7 @@ private fun FeatureCard(
                 .clip(shape)
                 .border(1.dp, WavrIce.copy(alpha = 0.24f), shape)
                 .background(palette.wash)
-                .longPressMenuClickable(onClick = onClick, onLongClick = onLongClick)
+                .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
                 .contextClick(onLongPress),
         ) {
             DotArtworkImage(
