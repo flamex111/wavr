@@ -175,6 +175,7 @@ import com.music.wavr.data.sources.DeviceCodecs
 import com.music.wavr.data.settings.AudioQuality
 import com.music.wavr.data.settings.DownloadQuality
 import com.music.wavr.data.settings.ThemeMode
+import com.music.wavr.data.settings.LayoutMode
 import com.music.wavr.data.settings.AppFont
 import com.music.wavr.data.settings.PlayerTheme
 import com.music.wavr.data.stats.Backup
@@ -286,6 +287,7 @@ fun SettingsScreen(
     val lyricsSources by AppSettings.lyricsSources.collectAsStateWithLifecycle()
     val translationLanguage by AppSettings.translationLanguage.collectAsStateWithLifecycle()
     val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
+    val layoutMode by AppSettings.layoutMode.collectAsStateWithLifecycle()
     val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
     val sessionId by AppSettings.audioSessionId.collectAsStateWithLifecycle()
     val outputPcmMode by AppSettings.outputPcmMode.collectAsStateWithLifecycle()
@@ -1227,6 +1229,15 @@ fun SettingsScreen(
                     options = ThemeMode.entries.map { it.localizedLabel() },
                     selectedIndex = ThemeMode.entries.indexOf(theme),
                     onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
+                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                )
+            }
+            row("Layout", "tablet", "mobile", "auto", "screen size") {
+                SettingsRow(icon = SfIcons.Apps, title = "Layout", subtitle = "Auto follows screen width")
+                SegmentedControl(
+                    options = LayoutMode.entries.map { it.label },
+                    selectedIndex = LayoutMode.entries.indexOf(layoutMode),
+                    onSelect = { AppSettings.setLayoutMode(LayoutMode.entries[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }

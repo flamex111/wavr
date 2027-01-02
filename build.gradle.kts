@@ -55,7 +55,7 @@ buildscript {
  */
 extra["wavrVersionCode"] =
     System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(2000) ?: 77
-extra["wavrVersionName"] = "1.12.11"
+extra["wavrVersionName"] = "1.12.12"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
@@ -76,7 +76,7 @@ extra["wavrVersionName"] = "1.12.11"
  * the phone compares the watch's installed APK with the one it carries, so a
  * beta watch app shows "Update available" as soon as the phone has the release.
  */
-extra["wavrBetaSuffix"] = "beta3"
+extra["wavrBetaSuffix"] = "beta1"
 
 plugins {
     id("com.android.application") version "8.10.1" apply false

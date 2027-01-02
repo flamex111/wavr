@@ -217,7 +217,15 @@ object MusicVideoEngine {
         if (map != null) return map.map(pos) - pos
         if (pictureOffsetForId == pictureId) return pictureOffsetMs
         val offset = VersionAudioAligner.getCachedOffsetMs(row.videoId, pictureId)
-            ?: 0L
+        if (offset == null) {
+            // Unmeasured is not zero: alignment may still be waiting for
+            // bytes on disk (Ashke: target head short, measurement null).
+            // Freezing 0 here held the picture at the raw audio position
+            // for the whole song even after a later measurement landed,
+            // so mouth and song stayed apart. Return 0 for this tick only
+            // and re-check the cache on the next sync tick.
+            return 0L
+        }
         pictureOffsetMs = offset
         pictureOffsetForId = pictureId
         return offset

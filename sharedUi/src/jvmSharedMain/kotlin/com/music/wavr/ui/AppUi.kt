@@ -5,7 +5,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.wavr.data.canvas.CanvasArtwork
 import com.music.wavr.data.model.LikeStatus
 import com.music.wavr.data.model.Song
+import com.music.wavr.data.settings.LayoutMode
 import com.music.wavr.data.settings.LibrarySort
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -18,6 +20,9 @@ import kotlinx.coroutines.flow.StateFlow
 interface AppUiHost {
     /** A swipe on a track row plays it next rather than adding it to the end of the queue. */
     val swipeToPlayNext: StateFlow<Boolean>
+
+    /** Auto / Mobile / Tablet layout choice; desktop stays Auto. */
+    val layoutMode: StateFlow<LayoutMode> get() = MutableStateFlow(LayoutMode.AUTO)
 
     /** Playlist browse ids pinned to the front of the Library's Playlists shelf, in pin order. */
     val pinnedPlaylists: StateFlow<List<String>>

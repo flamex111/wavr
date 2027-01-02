@@ -50,6 +50,7 @@ import com.music.wavr.data.model.MoodGenreSection
 import com.music.wavr.data.model.ShelfItem
 import com.music.wavr.data.model.UiState
 import com.music.wavr.ui.components.MessageState
+import com.music.wavr.ui.components.rememberTabletLayout
 import com.music.wavr.ui.components.PAGE_GUTTER
 import com.music.wavr.ui.components.WavrIce
 import com.music.wavr.ui.components.WavrIceDeep
@@ -81,7 +82,7 @@ fun ExploreScreen(
         modifier = modifier,
     ) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val columns = moodColumns(maxWidth)
+            val columns = moodColumns(maxWidth, rememberTabletLayout())
             LazyColumn(
                 state = listState,
                 // Extra foot room so the last row clears the mini-player glass.
@@ -323,9 +324,9 @@ private val MOOD_MIN_CARD_WIDTH = 220.dp
 
 private const val MOOD_MAX_COLUMNS = 6
 
-private fun moodColumns(available: Dp): Int {
+private fun moodColumns(available: Dp, tablet: Boolean = false): Int {
     val row = available - PAGE_GUTTER * 2
-    return ((row + MOOD_SPACING) / (MOOD_MIN_CARD_WIDTH + MOOD_SPACING)).toInt().coerceIn(2, MOOD_MAX_COLUMNS)
+    return ((row + MOOD_SPACING) / (MOOD_MIN_CARD_WIDTH + MOOD_SPACING)).toInt().coerceIn(if (tablet) 3 else 2, MOOD_MAX_COLUMNS)
 }
 
 @Composable

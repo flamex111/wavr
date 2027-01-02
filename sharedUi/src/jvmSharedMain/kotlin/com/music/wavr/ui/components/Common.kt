@@ -7,6 +7,7 @@ import com.music.wavr.ui.player.rememberDotMatrixTheme
 import androidx.compose.ui.layout.ContentScale
 import com.music.wavr.ui.LocalPullToRefreshEnabled
 import com.music.wavr.ui.AppUiHost
+import androidx.compose.ui.platform.LocalWindowInfo
 import com.music.wavr.ui.AppUi
 import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -176,6 +177,19 @@ val FLOATING_BAR_MAX_WIDTH = 440.dp
  */
 val PAGE_MAX_WIDTH = 720.dp
 
+/** Wider list cap in Tablet layout; Mobile keeps the phone column. */
+val TABLET_PAGE_MAX_WIDTH = 980.dp
+
+/** True when Tablet layout is effective (Auto >=600dp, or forced). */
+@Composable
+fun rememberTabletLayout(): Boolean {
+    val mode by AppUi.host.layoutMode.collectAsStateWithLifecycle()
+    val widthDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+        LocalWindowInfo.current.containerSize.width.toDp().value.toInt()
+    }
+    return mode.isTablet(widthDp)
+}
+
 /**
  * Caps this content at [PAGE_MAX_WIDTH] and centres it in whatever width it
  * was offered — see [PAGE_MAX_WIDTH] for why, and for why a phone never
@@ -187,13 +201,17 @@ val PAGE_MAX_WIDTH = 720.dp
  * should run edge to edge, say) paint the full width, and modifiers chained
  * after it paint only the centred column.
  */
-fun Modifier.pageContent(maxWidth: Dp = PAGE_MAX_WIDTH): Modifier = layout { measurable, constraints ->
-    val cap = maxWidth.roundToPx()
+@Composable
+fun Modifier.pageContent(maxWidth: Dp = PAGE_MAX_WIDTH): Modifier {
+    val effective = if (rememberTabletLayout() && maxWidth == PAGE_MAX_WIDTH) TABLET_PAGE_MAX_WIDTH else maxWidth
+    return layout { measurable, constraints ->
+    val cap = effective.roundToPx()
     val capped = if (constraints.hasBoundedWidth) minOf(constraints.maxWidth, cap) else cap
     val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = capped))
     val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
     layout(width, placeable.height) {
         placeable.place((width - placeable.width) / 2, 0)
+    }
     }
 }
 
@@ -441,10 +459,10 @@ private const val LIBRARY_GRID_MAX_COLUMNS = 7
  * so a card is the same size whether the row it's in scrolls or not. See
  * `LibraryGridShelf`.
  */
-fun libraryGrid(available: Dp): LibraryGridSpec {
+fun libraryGrid(available: Dp, tablet: Boolean = false): LibraryGridSpec {
     val raw = ((available + LIBRARY_GRID_SPACING) / (LIBRARY_GRID_MIN_CARD_WIDTH + LIBRARY_GRID_SPACING))
         .toInt()
-    val columns = raw.coerceIn(LIBRARY_GRID_MIN_COLUMNS, LIBRARY_GRID_MAX_COLUMNS)
+    val columns = raw.coerceIn(if (tablet) 3 else LIBRARY_GRID_MIN_COLUMNS, LIBRARY_GRID_MAX_COLUMNS)
     val cardWidth = (available - LIBRARY_GRID_SPACING * (columns - 1)) / columns
     return LibraryGridSpec(columns, cardWidth)
 }
@@ -818,11 +836,26 @@ private fun SongRowContent(
                     style = MaterialTheme.typography.titleMedium,
                 )
             } else {
-                ExplicitSongTitle(
-                    song = song,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = titleColor,
-                )
+                if (albumStyle) {
+                    // Album rows: smaller title, wraps to 2 lines instead of
+                    // truncating early ("I Really Do...").
+                    Text(
+                        text = song.title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 15.sp, lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = titleColor,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    ExplicitSongTitle(
+                        song = song,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = titleColor,
+                    )
+                }
             }
             Spacer(Modifier.height(2.dp))
             val subtitle = listOfNotNull(
@@ -919,7 +952,7 @@ private fun SongRowContent(
                     ),
                     tint = when {
                         albumStyle && liked -> activeTint
-                        albumStyle -> activeTint.copy(alpha = 0.85f)
+                        albumStyle -> subtitleColor.copy(alpha = 0.85f)
                         liked -> MaterialTheme.colorScheme.primary
                         else -> subtitleColor
                     },

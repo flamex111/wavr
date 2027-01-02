@@ -169,8 +169,21 @@ object VersionAudioAligner {
         val cached = offsetCache[sourceSong.videoId to targetSong.videoId]
         if (cached != null) return@withContext cached
 
-        val sourceDs = openDataSource(context, sourceSong)
-        val targetDs = openDataSource(context, targetSong)
+        // Bytes may still be arriving via read-ahead when convert is tapped
+        // (Ashke: source head on disk, target head short). One instant
+        // check gave up with null and the picture ran unshifted. Retry a
+        // few times so the measurement gets its bytes instead of failing.
+        var sourceDs = openDataSource(context, sourceSong)
+        var targetDs = openDataSource(context, targetSong)
+        var byteWait = 0
+        while ((sourceDs == null || targetDs == null) && byteWait < 6) {
+            safeClose(sourceDs)
+            safeClose(targetDs)
+            kotlinx.coroutines.delay(1_500L)
+            sourceDs = openDataSource(context, sourceSong)
+            targetDs = openDataSource(context, targetSong)
+            byteWait++
+        }
 
         if (sourceDs == null || targetDs == null) {
             safeClose(sourceDs)

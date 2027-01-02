@@ -3,6 +3,7 @@ package com.music.wavr.ui.screens
 import com.music.wavr.ui.player.DotArtworkImage
 
 import com.music.wavr.ui.components.trackArtSize
+import com.music.wavr.ui.components.rememberTabletLayout
 import android.os.Build
 import com.music.wavr.R
 
@@ -709,7 +710,7 @@ fun DetailScreen(
                     maxWidth <= maxHeight * FULL_BLEED_MAX_HEIGHT)
                 // A folder's grid view: the same column count the Library's
                 // "Show all" grids reach at this width.
-                val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2).columns
+                val gridColumns = libraryGrid(maxWidth - PAGE_GUTTER * 2, rememberTabletLayout()).columns
 
                 // The artist photo is drawn behind the list rather than in it, so
                 // both need to agree on its height without being able to ask each
@@ -1582,13 +1583,13 @@ private fun ReleaseHeader(
             Text(
                 text = titleOverride ?: page.title,
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = if (isAlbum) 38.sp else 36.sp,
-                    lineHeight = if (isAlbum) 40.sp else 38.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = if (isAlbum) 34.sp else 36.sp,
+                    lineHeight = if (isAlbum) 38.sp else 38.sp,
+                    fontWeight = FontWeight.Bold,
                     letterSpacing = (-0.8).sp,
                 ),
-                // Joi: the album title itself is the artwork accent colour.
-                color = if (isAlbum) palette.accent else palette.onBackground,
+                // Premium: title stays white; accent only on pill/play.
+                color = palette.onBackground,
                 textAlign = TextAlign.Start,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1671,14 +1672,14 @@ private fun ReleaseHeader(
                                 .size(if (isAlbum) 30.dp else 36.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (isAlbum) palette.accent else palette.accent.copy(alpha = 0.22f),
+                                    palette.accent.copy(alpha = 0.22f),
                                     CircleShape,
                                 )
                                 .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.Rounded.Person, contentDescription = null,
-                                tint = if (isAlbum) palette.background else palette.onBackground,
+                                tint = palette.onBackground,
                                 modifier = Modifier.size(18.dp))
                             if (!failed && photo != null) {
                                 AsyncImage(
@@ -1723,7 +1724,7 @@ private fun ReleaseHeader(
                 Text(
                     text = shownMeta,
                     style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 0.4.sp),
-                    color = if (isAlbum) palette.accent.copy(alpha = 0.9f) else palette.onBackgroundVariant,
+                    color = palette.onBackgroundVariant,
                     textAlign = TextAlign.Start,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1771,9 +1772,9 @@ private fun ReleaseHeader(
                         haptic = if (saved) Haptic.ToggleOff else Haptic.ToggleOn,
                         size = 46.dp,
                         enabled = library != null,
-                        tint = if (saved) palette.background else palette.accent,
+                        tint = if (saved) palette.background else palette.onBackground,
                         containerColor = if (saved) palette.accent else null,
-                        borderColor = if (saved) Color.White.copy(alpha = 0.48f) else palette.accent.copy(alpha = 0.45f),
+                        borderColor = Color.White.copy(alpha = 0.48f),
                     )
                     if (onDownloadAll != null) {
                         CircleIconButton(
@@ -1781,8 +1782,8 @@ private fun ReleaseHeader(
                             contentDescription = stringResource(R.string.download_all),
                             onClick = onDownloadAll,
                             size = 42.dp,
-                            tint = palette.accent.copy(alpha = 0.92f),
-                            borderColor = palette.accent.copy(alpha = 0.32f),
+                            tint = palette.onBackground.copy(alpha = 0.92f),
+                            borderColor = Color.White.copy(alpha = 0.32f),
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -1797,7 +1798,7 @@ private fun ReleaseHeader(
                         Icon(
                             imageVector = WavrIcons.Shuffle,
                             contentDescription = stringResource(R.string.shuffle),
-                            tint = palette.accent,
+                            tint = palette.onBackground,
                             modifier = Modifier.size(23.dp),
                         )
                     }
@@ -3493,7 +3494,7 @@ private fun ArtistShelfGridPage(
 ) {
     val gridState = rememberLazyGridState()
     BoxWithConstraints(modifier.fillMaxSize().background(palette.background)) {
-        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2, rememberTabletLayout())
         LazyVerticalGrid(
             columns = GridCells.Fixed(grid.columns),
             state = gridState,

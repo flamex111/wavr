@@ -9,6 +9,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.music.wavr.ui.components.WavrIce
+import com.music.wavr.ui.components.rememberTabletLayout
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1620,7 +1621,7 @@ fun MoodGridPage(
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2)
+        val grid = libraryGrid(maxWidth - PAGE_GUTTER * 2, rememberTabletLayout())
         LazyVerticalGrid(
             columns = GridCells.Fixed(grid.columns),
             state = gridState,

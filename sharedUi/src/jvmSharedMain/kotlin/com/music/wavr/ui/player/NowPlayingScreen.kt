@@ -151,6 +151,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.music.wavr.ui.components.ExplicitBadge
+import com.music.wavr.ui.components.rememberTabletLayout
 import com.music.wavr.ui.components.VideoThumbnails
 import com.music.wavr.ui.components.menuAnchor
 import com.music.wavr.ui.theme.HideStatusBar
@@ -3713,7 +3714,7 @@ fun NowPlayingScreen(
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
-                            .widthIn(max = PLAYER_MAX_WIDTH)
+                            .widthIn(max = if (rememberTabletLayout()) 860.dp else PLAYER_MAX_WIDTH)
                             .fillMaxWidth()
                             .padding(top = ART_BOX_TOP_PAD, bottom = 18.dp),
                     ) {
@@ -4943,7 +4944,7 @@ fun NowPlayingScreen(
                     ) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = PLAYER_MAX_WIDTH)
+                            .widthIn(max = if (rememberTabletLayout()) 860.dp else PLAYER_MAX_WIDTH)
                             .fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {

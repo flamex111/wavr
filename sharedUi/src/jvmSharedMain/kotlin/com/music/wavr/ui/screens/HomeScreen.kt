@@ -7,6 +7,7 @@ import com.music.wavr.ui.player.rememberDotMatrixTheme
 import com.music.wavr.ui.player.DotArtworkImage
 
 import com.music.wavr.ui.components.trackArtSize
+import com.music.wavr.ui.components.rememberTabletLayout
 import com.music.wavr.ui.components.contextClick
 import com.music.wavr.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -606,10 +607,11 @@ private fun QuickTracks(
     // 600dp, four from 840dp — and every phone, widest included, stays at
     // the two it has always had.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val tablet = rememberTabletLayout()
     val columns = when {
+        !tablet -> 2
         maxWidth >= 840.dp -> 4
-        maxWidth >= 600.dp -> 3
-        else -> 2
+        else -> 3
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {

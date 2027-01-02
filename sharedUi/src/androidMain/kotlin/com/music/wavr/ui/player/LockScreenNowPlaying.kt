@@ -12,6 +12,11 @@ import coil3.request.ImageRequest
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import kotlin.math.sin
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -220,6 +225,19 @@ private fun LockScrubber(positionMs: () -> Long, durationMs: Long, onSeek: (Long
             color = timeColor,
             modifier = Modifier.widthIn(min = 36.dp).brightRowChrome(true),
         )
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        // Waveform bars under the scrubber; played part white.
+        Canvas(Modifier.fillMaxWidth().height(28.dp)) {
+            val bars = 48; val gap = size.width / bars
+            for (i in 0 until bars) {
+                val h = size.height * (0.35f + 0.6f * kotlin.math.abs(sin(i * 1.7f)))
+                drawRoundRect(
+                    color = if (i.toFloat() / bars <= fraction) Color.White else Color.White.copy(alpha = 0.30f),
+                    topLeft = Offset(i * gap + gap * 0.25f, (size.height - h) / 2f),
+                    size = Size(gap * 0.5f, h), cornerRadius = CornerRadius(gap * 0.25f),
+                )
+            }
+        }
         ThinSlider(
             value = fraction.coerceIn(0f, 1f),
             onValueChange = { scrub = it },
@@ -233,8 +251,9 @@ private fun LockScrubber(positionMs: () -> Long, durationMs: Long, onSeek: (Long
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
             markerColor = ink?.marker ?: Color.White.copy(alpha = 0.5f),
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
+        }
         Text(
             text = "-" + lockTime((duration - played).coerceAtLeast(0L)),
             style = timeStyle.copy(textAlign = TextAlign.End),

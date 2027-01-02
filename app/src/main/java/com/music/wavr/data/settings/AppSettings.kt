@@ -135,6 +135,8 @@ enum class DownloadQuality(
     ),
 }
 
+typealias LayoutMode = com.music.wavr.data.settings.LayoutMode
+
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
@@ -488,6 +490,7 @@ object AppSettings {
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
     val themeMode = MutableStateFlow(ThemeMode.DARK)
+    val layoutMode = MutableStateFlow(LayoutMode.AUTO)
     val appFont = MutableStateFlow(AppFont.DEFAULT)
 
     /** Keep playing similar music once the queue runs out. */
@@ -1302,6 +1305,9 @@ object AppSettings {
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
         }.getOrDefault(ThemeMode.DARK)
+        layoutMode.value = runCatching {
+            LayoutMode.valueOf(prefs.getString(KEY_LAYOUT_MODE, null) ?: LayoutMode.AUTO.name)
+        }.getOrDefault(LayoutMode.AUTO)
         appFont.value = runCatching {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
@@ -1851,6 +1857,11 @@ object AppSettings {
     fun setThemeMode(value: ThemeMode) {
         themeMode.value = value
         prefs.edit().putString(KEY_THEME, value.name).apply()
+    }
+
+    fun setLayoutMode(value: LayoutMode) {
+        layoutMode.value = value
+        prefs.edit().putString(KEY_LAYOUT_MODE, value.name).apply()
     }
 
     fun setAppFont(value: AppFont) {
@@ -2901,6 +2912,7 @@ object AppSettings {
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
+    private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"

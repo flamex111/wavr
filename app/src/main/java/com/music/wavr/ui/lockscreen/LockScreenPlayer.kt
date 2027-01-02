@@ -19,6 +19,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -315,6 +320,13 @@ internal fun LockScreenPlayer(
                 Box(
                     Modifier
                         .fillMaxSize()
+                        .pointerInput(song.videoId) {
+                            detectTapGestures(onDoubleTap = {
+                                controller?.sendCustomCommand(
+                                    SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY), Bundle.EMPTY,
+                                )
+                            })
+                        }
                         .lockScreenTrackSwipe(
                             swipe = swipe,
                             song = song,
@@ -703,7 +715,21 @@ private fun LockScreenChrome(
                     exit = fadeOut(tween(200)),
                     modifier = Modifier.align(Alignment.TopCenter),
                 ) {
-                    LockScreenClock(largeClock, haze, Modifier.padding(top = clockTop()))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(contentAlignment = Alignment.Center) {
+                            // Artwork glow behind the (unchanged) clock.
+                            Canvas(Modifier.size(340.dp, 220.dp)) {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        listOf(Color.White.copy(alpha = 0.20f), Color.Transparent),
+                                    ),
+                                    radius = size.minDimension / 2f,
+                                )
+                            }
+                            LockScreenClock(largeClock, haze, Modifier.padding(top = clockTop()))
+                        }
+                        LockKaraokeLine(song, durationMs, position)
+                    }
                 }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = lyricsOpen,
@@ -988,6 +1014,28 @@ private val clockGlassStyle = HazeStyle(
     noiseFactor = 0f,
     fallbackTint = HazeTint(Color.White.copy(alpha = 0.6f)),
 )
+
+/** One karaoke line under the clock; sung words white, rest dim. */
+@Composable
+private fun LockKaraokeLine(song: Song, durationMs: Long, position: PlaybackPosition) {
+    val lyrics = rememberLockScreenLyrics(song, durationMs)
+    val lines = lyrics.lines ?: return
+    val now = position.positionMs
+    val line = lines.lastOrNull { it.timeMs <= now && it.text.isNotBlank() } ?: return
+    val next = lines.firstOrNull { it.timeMs > line.timeMs }?.timeMs ?: (line.timeMs + 4000L)
+    val frac = if (next > line.timeMs) ((now - line.timeMs).toFloat() / (next - line.timeMs)).coerceIn(0f, 1f) else 1f
+    val sung = (line.text.length * frac).toInt()
+    Text(
+        text = buildAnnotatedString {
+            withStyle(SpanStyle(color = Color.White)) { append(line.text.take(sung)) }
+            withStyle(SpanStyle(color = Color.White.copy(alpha = 0.45f))) { append(line.text.drop(sung)) }
+        },
+        style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.W700),
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp),
+    )
+}
 
 /** The glass card, holding the main player's own credits, scrubber and transport. */
 @Composable

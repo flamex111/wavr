@@ -20,6 +20,7 @@ object AndroidAppUiHost : AppUiHost {
     override val swipeToPlayNext = AppSettings.swipeToPlayNext
     override val pinnedPlaylists = AppSettings.pinnedPlaylists
     override val librarySort = AppSettings.librarySort
+    override val layoutMode = AppSettings.layoutMode
 
     @Composable
     override fun downloadedIds(): Set<String> {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import com.music.wavr.ui.components.WavrIce
+import com.music.wavr.ui.components.rememberTabletLayout
 import com.music.wavr.ui.components.WavrIceDeep
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -224,7 +225,8 @@ private fun StationGrid(
             .padding(horizontal = PAGE_GUTTER)
             .padding(bottom = 34.dp),
     ) {
-        val columns = if (maxWidth >= WIDE_GRID_WIDTH) 6 else 3
+        val tablet = rememberTabletLayout()
+        val columns = if (tablet) 6 else 3
         Column(verticalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
@@ -383,64 +385,46 @@ private fun FeatureCard(
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
     val shape = RoundedCornerShape(FEATURE_CORNER)
-    // Full-artwork card: cover fills the frame, caption floats in glass
-    // tinted from the cover's own palette.
-    Box(
-        modifier = modifier
-            .aspectRatio(0.82f)
-            .clip(shape)
-            .border(1.dp, WavrIce.copy(alpha = 0.24f), shape)
-            .background(palette.wash)
-            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-            .contextClick(onLongPress),
-    ) {
-        DotArtworkImage(
-            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-        )
+    // Like the cards outside this page: artwork on top, caption below it
+    // on the page — not a glass band over the cover. Spotify mix covers
+    // already carry their title in the artwork ("Mix Karan Aujla"), so the
+    // overlay caption printed the same title twice. Size stays big:
+    // same FEATURE_CARD_WIDTH, artwork keeps its tall ratio.
+    Column(modifier = modifier) {
         Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.62f to palette.background.copy(alpha = 0.45f),
-                        1f to Color.Black.copy(alpha = 0.80f),
-                    ),
-                ),
-        )
-        Column(
-            Modifier
-                .align(Alignment.BottomStart)
+            modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.Black.copy(alpha = 0.38f))
-                .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .aspectRatio(0.82f)
+                .clip(shape)
+                .border(1.dp, WavrIce.copy(alpha = 0.24f), shape)
+                .background(palette.wash)
+                .longPressMenuClickable(onClick = onClick, onLongClick = onLongClick)
+                .contextClick(onLongPress),
         ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = localizeCardSubtitle(item.subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.85f),
-                // Two lines held even when the credit is short, so every card
-                // in the row stands the same height.
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            DotArtworkImage(
+                model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             )
         }
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        Text(
+            text = localizeCardSubtitle(item.subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
