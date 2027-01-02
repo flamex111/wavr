@@ -53,6 +53,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -1554,7 +1558,7 @@ private fun ReleaseHeader(
         if (useFanHero) {
             WavrDisplayTitle(
                 text = titleOverride ?: page.title,
-                color = palette.onBackground,
+                palette = palette,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = headerGutter),
             )
             if (meta.isNotBlank()) Text(meta, color = palette.onBackgroundVariant,
@@ -1572,7 +1576,7 @@ private fun ReleaseHeader(
         } else {
             WavrDisplayTitle(
                 text = titleOverride ?: page.title,
-                color = palette.onBackground,
+                palette = palette,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = headerGutter),
             )
             // A requested audio quality is not a property of an unplayed album.
@@ -2059,8 +2063,8 @@ internal fun List<Song>.matching(query: String): List<IndexedValue<Song>> {
     return all.filter { (_, song) -> song.matchesSearch(query) }
 }
 
-private val ArtistTitleFont = FontFamily(Font(R.font.wavr_great_vibes))
-private val CollectionTitleFont = FontFamily(Font(R.font.wavr_bodoni_italic))
+private val ArtistTitleFont = FontFamily(Font(R.font.wavr_cinzel))
+private val CollectionTitleFont = FontFamily(Font(R.font.wavr_outfit))
 
 @Composable
 private fun ArtistHeader(page: DetailPage, palette: ArtworkPalette, artHeight: Dp) {
@@ -2069,7 +2073,7 @@ private fun ArtistHeader(page: DetailPage, palette: ArtworkPalette, artHeight: D
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(artHeight + 4.dp))
-        WavrDisplayTitle(page.title, palette.onBackground, artist = true)
+        WavrDisplayTitle(page.title, palette, artist = true)
         ArtistListenersLine(page, palette)
     }
 }
@@ -2077,25 +2081,32 @@ private fun ArtistHeader(page: DetailPage, palette: ArtworkPalette, artHeight: D
 @Composable
 private fun WavrDisplayTitle(
     text: String,
-    color: Color,
+    palette: ArtworkPalette,
     modifier: Modifier = Modifier,
     artist: Boolean = false,
 ) {
-    val size = when {
-        artist -> if (text.length > 20) 34 else 42
-        else -> if (text.length > 24) 30 else 36
+    val ink = remember(palette) {
+        val accent = palette.accent.copy(alpha = .96f)
+        val highlight = androidx.compose.ui.graphics.lerp(accent, palette.onBackground, .68f)
+        Brush.linearGradient(listOf(accent, highlight, accent))
     }
-    Text(
-        text = text,
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        color = color,
-        fontFamily = if (artist) ArtistTitleFont else CollectionTitleFont,
-        fontWeight = FontWeight.Normal,
-        fontSize = size.sp,
-        lineHeight = (size * 1.3f).sp,
-        letterSpacing = 0.sp,
-        textAlign = TextAlign.Center,
-        maxLines = 2,
+    BasicText(
+        text = if (artist) text.uppercase() else text,
+        modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
+        style = TextStyle(
+            brush = ink,
+            fontFamily = if (artist) ArtistTitleFont else CollectionTitleFont,
+            lineHeight = 1.24.em,
+            letterSpacing = if (artist) 0.em else (-.02f).em,
+            textAlign = if (artist) TextAlign.Center else TextAlign.Start,
+        ),
+        autoSize = TextAutoSize.StepBased(
+            minFontSize = 16.sp,
+            maxFontSize = if (artist) 40.sp else 34.sp,
+            stepSize = 1.sp,
+        ),
+        maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
     )
 }

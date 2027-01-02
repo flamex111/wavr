@@ -188,7 +188,6 @@ fun OnboardingScreen(
                                     signedIn = signedIn,
                                     onSignIn = onSignIn,
                                     onContinue = { page = PAGE_ALMOST },
-                                    onSkip = { page = PAGE_ALMOST },
                                 )
                                 PAGE_ALMOST -> AlmostPage(
                                     onBack = { page = PAGE_CONNECT },
@@ -293,7 +292,6 @@ private fun ColumnScope.ConnectPage(
     signedIn: Boolean,
     onSignIn: () -> Unit,
     onContinue: () -> Unit,
-    onSkip: () -> Unit,
 ) {
     if (!signedIn) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 26.dp),
@@ -307,8 +305,6 @@ private fun ColumnScope.ConnectPage(
                 lineHeight = 22.sp, modifier = Modifier.rise(180))
             Spacer(Modifier.height(30.dp))
             Box(Modifier.rise(300)) { PillButton("Continue with Spotify", onSignIn, primary = true) }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.rise(400)) { PillButton("Explore without signing in", onSkip, primary = false) }
         }
         return
     }
