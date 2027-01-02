@@ -336,7 +336,7 @@ internal fun LockScreenPlayer(
                             hasNext = player.hasNext,
                             currentSong = { liveSong.value },
                             onPrevious = { controller?.seekToPreviousMediaItem() },
-                            onNext = { controller?.seekToNextMediaItem() },
+                            onNext = { if (hasNext) controller?.seekToNextMediaItem() else if (durationMs > 0) controller?.seekTo(durationMs) },
                         ),
                 ) {
                     LockScreenSleeve(
@@ -1020,7 +1020,12 @@ private val clockGlassStyle = HazeStyle(
 private fun LockKaraokeLine(song: Song, durationMs: Long, position: PlaybackPosition) {
     val lyrics = rememberLockScreenLyrics(song, durationMs)
     val lines = lyrics.lines ?: return
-    val now = position.positionMs
+    val offsetMs by AppSettings.lyricsOffsetMs.collectAsStateWithLifecycle()
+    var tick by remember(song.videoId) { mutableStateOf(position.positionMs) }
+    LaunchedEffect(song.videoId) {
+        while (true) { tick = position.positionMs; delay(100L) }
+    }
+    val now = tick + offsetMs
     val line = lines.lastOrNull { it.timeMs <= now && it.text.isNotBlank() } ?: return
     val next = lines.firstOrNull { it.timeMs > line.timeMs }?.timeMs ?: (line.timeMs + 4000L)
     val frac = if (next > line.timeMs) ((now - line.timeMs).toFloat() / (next - line.timeMs)).coerceIn(0f, 1f) else 1f
@@ -1069,7 +1074,7 @@ private fun MediaCard(
         durationMs = durationMs,
         liked = liked,
         canLike = signedIn || song.usesDeviceLikes(signedIn = false),
-        hasNext = hasNext,
+        hasNext = true,
         onToggleLike = {
             controller?.sendCustomCommand(SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)
         },
@@ -1086,7 +1091,7 @@ private fun MediaCard(
                 }
             }
         },
-        onNext = { controller?.seekToNextMediaItem() },
+        onNext = { if (hasNext) controller?.seekToNextMediaItem() else if (durationMs > 0) controller?.seekTo(durationMs) },
         onSeek = { controller?.seekTo(it) },
         lyricsOpen = lyricsOpen,
         onToggleLyrics = onToggleLyrics,

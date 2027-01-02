@@ -185,7 +185,10 @@ private val LOCK_CREDIT_SIZE = 18.sp
 @Composable
 private fun LockQualityBadge() {
     val stats by NerdStats.current.collectAsStateWithLifecycle()
-    val word = stats?.qualityWord ?: return
+    val word = stats?.qualityWord ?: stats?.let { s ->
+        val codec = s.mimeType?.substringAfter('/')?.uppercase()
+        listOfNotNull(codec, s.bitrateKbps?.let { "$it kbps" }).joinToString(" · ").ifBlank { null }
+    } ?: return
     val highQuality = stats?.isHiQuality == true
     Row(
         Modifier.fillMaxWidth().padding(top = 4.dp),
