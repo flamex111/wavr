@@ -112,6 +112,8 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -253,19 +255,6 @@ private val ABOUT_GUTTER = PAGE_GUTTER + 6.dp
 
 /** The artist bio and everything below it: the page edge every page shares. */
 private val ARTIST_CONTENT_GUTTER = PAGE_GUTTER
-
-/**
- * How far past the foot of the artist photo the name is allowed to hang.
- *
- * Sat flush to the bottom of the picture it lands wherever the picture happens
- * to be busy, and on a photo with anything going on down there the name reads
- * as part of it rather than as a caption to it. Dropped clear, it sits on the
- * blurred colour instead, which has nothing in it to compete.
- */
-private val HEADER_DROP = 44.dp
-
-/** How far the artist name/logo and everything under it sit above the usual [HEADER_DROP]. */
-private val ARTIST_HEADER_LIFT = 64.dp
 
 /** The artist action row: a large Play flanked by two smaller glass circles. */
 private val ARTIST_PLAY_BUTTON = 70.dp
@@ -776,7 +765,7 @@ fun DetailScreen(
                 ) {
             item(key = "header") {
                 if (isArtist) {
-                    ArtistHeader(page = page, palette = palette, artHeight = artHeight, appleArt = appleArt, signature = signature)
+                    ArtistHeader(page, palette, artHeight)
                 } else {
                     ReleaseHeader(
                         artistCards = artistCards,
@@ -992,8 +981,8 @@ fun DetailScreen(
             // The artist's counts close it, under the text, so a page whose blurb is
             // empty still gets the section for them.
             val hasStats = isArtist && page.subscriberCountText != null
-            // The header holds Apple's logo here, so the ink goes at the foot of the page instead.
-            val aboutSignature = if (isArtist && appleArt?.logoUrl != null) signature else null
+            // Keep scanned signatures in About, clear of the typeset title.
+            val aboutSignature = if (isArtist) signature else null
             val showAbout = (!pageDescription.isNullOrBlank() &&
                 (page.type == BrowseType.ALBUM || isArtist)) || hasStats || aboutSignature != null
             fun LazyListScope.aboutItem() {
@@ -1563,13 +1552,10 @@ private fun ReleaseHeader(
 
         Spacer(Modifier.height(if (bleed) 4.dp else 16.dp))
         if (useFanHero) {
-            WavrBrushTitle(
+            WavrDisplayTitle(
                 text = titleOverride ?: page.title,
                 color = palette.onBackground,
-                accent = palette.accent,
-                fontSize = 32.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = headerGutter),
             )
             if (meta.isNotBlank()) Text(meta, color = palette.onBackgroundVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp))
@@ -1584,15 +1570,10 @@ private fun ReleaseHeader(
                 }
             }
         } else {
-            // Album and playlist share the brush display voice; ink stays
-            // white, accent only as the marker-stroke shadow under it.
-            WavrBrushTitle(
+            WavrDisplayTitle(
                 text = titleOverride ?: page.title,
                 color = palette.onBackground,
-                accent = palette.accent,
-                fontSize = if (isAlbum) 42.sp else 38.sp,
-                textAlign = TextAlign.Start,
-                modifier = Modifier.padding(horizontal = headerGutter),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = headerGutter),
             )
             // A requested audio quality is not a property of an unplayed album.
             val kindLabel = if (isAlbum && page.statedKindLabel() == null) {
@@ -2078,235 +2059,44 @@ internal fun List<Song>.matching(query: String): List<IndexedValue<Song>> {
     return all.filter { (_, song) -> song.matchesSearch(query) }
 }
 
-/**
- * An artist: their name across the foot of the photo [PageBackground] is
- * drawing behind this.
- *
- * The photograph itself is not here — it is pinned behind the list while this
- * scrolls over it. What this item holds in its place is a spacer of exactly
- * the picture's height, which is what keeps the two in step: the list
- * reserves the room, the background fills it.
- */
+private val ArtistTitleFont = FontFamily(Font(R.font.wavr_great_vibes))
+private val CollectionTitleFont = FontFamily(Font(R.font.wavr_bodoni_italic))
+
 @Composable
-private fun ArtistHeader(
-    page: DetailPage,
-    palette: ArtworkPalette,
-    artHeight: Dp,
-    appleArt: AppleArtistArt?,
-    signature: ArtistSignature?,
-) {
-    Box(Modifier.fillMaxWidth()) {
-        Spacer(Modifier.fillMaxWidth().height(artHeight + HEADER_DROP - ARTIST_HEADER_LIFT))
-        val logoUrl = appleArt?.logoUrl
-        // Secondary provider: drawn only when Apple has no title logo.
-        val signatureUrl = signature?.imageUrl.takeIf { logoUrl == null }
-        val imageUrl = logoUrl ?: signatureUrl
-        // Signature vectors are dark ink on transparency — over a dark artist
-        // photo they vanish, so they are tinted white like the web UI's
-        // inverted plate. Scanned photos (jpeg/png) keep their own pixels:
-        // tinting an opaque light scan would flatten it into a white blob.
-        val tint = if (logoUrl == null && signature?.format == "svg") {
-            ColorFilter.tint(Color.White)
-        } else {
-            null
-        }
-        // Whether the logo has actually been drawn. Until it has — a first fetch
-        // of an Apple logo is a few hundred KB the CDN may still be resizing — the
-        // name stands in for it, so the header is never left with nothing in it.
-        var logoShown by remember(imageUrl) { mutableStateOf(false) }
-        if (imageUrl != null) {
-            val context = LocalPlatformContext.current
-            var attempt by remember(imageUrl) { mutableIntStateOf(0) }
-            var failed by remember(imageUrl) { mutableStateOf(false) }
-            val isSignatureSvg = logoUrl == null && signature?.format == "svg"
-            // Scanned paper (jpeg/png) goes through the ink transformation
-            // (white paper to transparency, strokes to white); vectors are
-            // tinted at draw time instead.
-            val isSignatureScan = logoUrl == null && signature != null && !isSignatureSvg
-            val aspect = (if (logoUrl != null) appleArt?.logoAspect else signature?.aspect)
-                ?.coerceIn(0.4f, 6f) ?: 1f
-            // Remembered, and at the size the URL already names: nothing about the
-            // load waits on layout to decide how big to decode, and a recomposition
-            // can't hand Coil a new request that cancels the one in flight.
-            // Vectors decode small (Charlie Puth's is 213px) and would upscale
-            // ~3x into a blur, so SVGs render large; rasters keep ORIGINAL
-            // since decoding past their pixels only spends memory.
-            val request = remember(imageUrl, attempt) {
-                ImageRequest.Builder(context).data(imageUrl).apply {
-                    if (isSignatureSvg) {
-                        size(SVG_DECODE_WIDTH, (SVG_DECODE_WIDTH / aspect).roundToInt())
-                    } else {
-                        size(coil3.size.Size.ORIGINAL)
-                    }
-                    if (isSignatureScan) transformations(SignatureInkTransformation)
-                }.build()
-            }
-            // A dropped fetch gets two more tries before the name is left in place.
-            LaunchedEffect(failed) {
-                if (failed && attempt < LOGO_RETRIES) {
-                    delay(LOGO_RETRY_DELAY_MS)
-                    failed = false
-                    attempt++
-                }
-            }
-            // Apple's own title logo stands in for the name, laid over its photo.
-            // Capped in height as well as width: a logo set on two or three
-            // lines is nearly square, and by width alone it would swallow the
-            // photograph it is meant to sit on. A signature is a panoramic ink
-            // strip and reads best smaller than a title logo.
-            val isSignature = logoUrl == null && signature != null
-            val sizeFactor = if (isSignature) SIGNATURE_SCALE else 1f
-            val maxLogoHeight = artHeight * ARTIST_LOGO_MAX_HEIGHT * sizeFactor
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = HEADER_GUTTER),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-            AsyncImage(
-                model = request,
-                contentDescription = page.title,
-                contentScale = ContentScale.Fit,
-                colorFilter = tint,
-                onState = { state ->
-                    when (state) {
-                        is AsyncImagePainter.State.Success -> logoShown = true
-                        is AsyncImagePainter.State.Error -> {
-                            val cause = (state as? AsyncImagePainter.State.Error)
-                                ?.result?.throwable?.let { "${it.javaClass.simpleName}: ${it.message}" }
-                            Log.d("ArtistHeader", "image load failed: $imageUrl attempt $attempt cause=$cause")
-                            failed = true
-                        }
-                        else -> Unit
-                    }
-                },
-                modifier = Modifier
-                    .padding(top = 14.dp, bottom = if (isSignature) 6.dp else 10.dp)
-                    .layout { measurable, constraints ->
-                        val widest = constraints.maxWidth * ARTIST_LOGO_WIDTH * sizeFactor
-                        val height = minOf(widest / aspect, maxLogoHeight.toPx()).roundToInt()
-                        val width = (height * aspect).roundToInt()
-                        val placeable = measurable.measure(Constraints.fixed(width, height))
-                        layout(width, height) { placeable.place(0, 0) }
-                    },
-            )
-            if (isSignature && logoShown) {
-                SignedByCaption(
-                    name = page.title,
-                    palette = palette,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            if (logoShown) ArtistListenersLine(page = page, palette = palette)
-            }
-        }
-        if (!logoShown) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(start = HEADER_GUTTER, end = HEADER_GUTTER, top = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                WavrArtistTitle(text = page.title, color = palette.onBackground)
-                // Decorative stroke for the offline wordmark, never labelled as an autograph.
-                androidx.compose.foundation.Canvas(Modifier.width(112.dp).height(12.dp)) {
-                    val sweep = androidx.compose.ui.graphics.Path().apply {
-                        moveTo(0f, size.height * .75f)
-                        cubicTo(size.width * .31f, 0f, size.width * .92f, 0f, size.width, size.height * .44f)
-                    }
-                    drawPath(sweep, palette.onBackground.copy(alpha = .65f),
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()))
-                }
-                ArtistListenersLine(page = page, palette = palette)
-            }
-        }
-    }
-}
-
-
-/**
- * Wavr's own display lettering, drawn in code (no bundled brush face exists
- * in the repo — fonts arrive from the legacy fetch at CI time).
- *
- * Album + playlist share one voice: heavy italic capitals with a hand-set
- * baseline — each letter sits a touch high or low on a fixed cycle, the
- * whole line leans a degree, and an accent shadow offsets like a marker
- * stroke under the ink. Artist pages keep a different voice entirely:
- * flowing cursive signature case with a gentler wave. Neither copies the
- * reference screenshots; both stay readable at two lines with ellipsis.
- */
-private fun wavrHandSet(text: String, shifts: List<Float>) = buildAnnotatedString {
-    append(text)
-    text.forEachIndexed { i, ch ->
-        if (!ch.isWhitespace()) {
-            addStyle(
-                SpanStyle(baselineShift = androidx.compose.ui.text.style.BaselineShift(shifts[i % shifts.size])),
-                i, i + 1,
-            )
-        }
+private fun ArtistHeader(page: DetailPage, palette: ArtworkPalette, artHeight: Dp) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = HEADER_GUTTER),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(artHeight + 4.dp))
+        WavrDisplayTitle(page.title, palette.onBackground, artist = true)
+        ArtistListenersLine(page, palette)
     }
 }
 
 @Composable
-private fun WavrBrushTitle(
-    text: String,
-    color: Color,
-    accent: Color,
-    fontSize: androidx.compose.ui.unit.TextUnit,
-    textAlign: TextAlign,
-    modifier: Modifier = Modifier,
-) {
-    Text(
-        text = wavrHandSet(text.uppercase(), listOf(0f, 0.055f, -0.035f, 0.03f, -0.015f)),
-        style = MaterialTheme.typography.headlineLarge.copy(
-            fontSize = fontSize,
-            lineHeight = fontSize * 1.04f,
-            fontWeight = FontWeight.ExtraBold,
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-            letterSpacing = (-0.6).sp,
-            shadow = androidx.compose.ui.graphics.Shadow(
-                color = accent.copy(alpha = 0.55f),
-                offset = Offset(2.5f, 3.5f),
-                blurRadius = 0f,
-            ),
-        ),
-        color = color,
-        textAlign = textAlign,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier.graphicsLayer { rotationZ = -1.1f },
-    )
-}
-
-@Composable
-private fun WavrArtistTitle(
+private fun WavrDisplayTitle(
     text: String,
     color: Color,
     modifier: Modifier = Modifier,
+    artist: Boolean = false,
 ) {
+    val size = when {
+        artist -> if (text.length > 20) 34 else 42
+        else -> if (text.length > 24) 30 else 36
+    }
     Text(
-        text = wavrHandSet(text, listOf(0f, 0.04f, 0.015f, -0.025f)),
-        style = MaterialTheme.typography.displayLarge.copy(
-            fontSize = if (text.length > 16) 46.sp else 60.sp,
-            lineHeight = if (text.length > 16) 48.sp else 60.sp,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
-            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = (-0.8).sp,
-            shadow = androidx.compose.ui.graphics.Shadow(
-                color = color.copy(alpha = 0.35f),
-                offset = Offset(0f, 4f),
-                blurRadius = 10f,
-            ),
-        ),
+        text = text,
+        modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         color = color,
+        fontFamily = if (artist) ArtistTitleFont else CollectionTitleFont,
+        fontWeight = FontWeight.Normal,
+        fontSize = size.sp,
+        lineHeight = (size * 1.3f).sp,
+        letterSpacing = 0.sp,
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.graphicsLayer { rotationZ = 0.7f },
     )
 }
 
