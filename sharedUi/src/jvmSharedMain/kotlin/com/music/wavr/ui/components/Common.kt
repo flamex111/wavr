@@ -462,7 +462,8 @@ private const val LIBRARY_GRID_MAX_COLUMNS = 7
 fun libraryGrid(available: Dp, tablet: Boolean = false): LibraryGridSpec {
     val raw = ((available + LIBRARY_GRID_SPACING) / (LIBRARY_GRID_MIN_CARD_WIDTH + LIBRARY_GRID_SPACING))
         .toInt()
-    val columns = raw.coerceIn(if (tablet) 3 else LIBRARY_GRID_MIN_COLUMNS, LIBRARY_GRID_MAX_COLUMNS)
+    // Forced Tablet on a phone: never force columns the actual width cannot hold.
+    val columns = raw.coerceIn(if (tablet && available >= 600.dp) 3 else LIBRARY_GRID_MIN_COLUMNS, LIBRARY_GRID_MAX_COLUMNS)
     val cardWidth = (available - LIBRARY_GRID_SPACING * (columns - 1)) / columns
     return LibraryGridSpec(columns, cardWidth)
 }

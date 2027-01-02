@@ -609,7 +609,7 @@ private fun QuickTracks(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val tablet = rememberTabletLayout()
     val columns = when {
-        !tablet -> 2
+        !tablet || maxWidth < 600.dp -> 2
         maxWidth >= 840.dp -> 4
         else -> 3
     }

@@ -1583,10 +1583,11 @@ private fun ReleaseHeader(
             Text(
                 text = titleOverride ?: page.title,
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = if (isAlbum) 34.sp else 36.sp,
-                    lineHeight = if (isAlbum) 38.sp else 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.8).sp,
+                    fontSize = if (isAlbum) 42.sp else 36.sp,
+                    lineHeight = if (isAlbum) 40.sp else 38.sp,
+                    fontWeight = if (isAlbum) FontWeight.ExtraBold else FontWeight.Bold,
+                    fontStyle = if (isAlbum) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                    letterSpacing = if (isAlbum) (-1.6).sp else (-0.8).sp,
                 ),
                 // Premium: title stays white; accent only on pill/play.
                 color = palette.onBackground,
@@ -2214,12 +2215,12 @@ private fun ArtistHeader(
                 Text(
                     text = page.title,
                     style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = if (page.title.length > 16) 36.sp else 46.sp,
-                        lineHeight = if (page.title.length > 16) 39.sp else 49.sp,
+                        fontSize = if (page.title.length > 16) 44.sp else 58.sp,
+                        lineHeight = if (page.title.length > 16) 46.sp else 58.sp,
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Cursive,
                         fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-.6).sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = (-1.2).sp,
                     ),
                     color = palette.onBackground,
                     textAlign = TextAlign.Center,

@@ -961,7 +961,13 @@ fun Song.toMediaItem(): MediaItem {
             // YouTube cover goes at the size every video has: a larger one is a
             // 404 for an old upload, and a blank lock screen. It is also read
             // back as the queue row's thumbnail, which wants no 1280px copy.
-            .setArtworkUri(artworkAt(NOTIFICATION_ART_PX)?.let { youTubeThumbnailFallback(it) ?: it }?.toUri())
+            .setArtworkUri(
+                (artworkAt(NOTIFICATION_ART_PX)?.takeIf { it.isNotBlank() }
+                    ?.let { youTubeThumbnailFallback(it) ?: it }
+                    // Spotishit-style: notification always gets a cover, even
+                    // when the row carried no thumbnailUrl.
+                    ?: videoId.takeIf { it.length == 11 }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" })?.toUri()
+            )
             // System media surfaces (One UI's Now Bar, Android Auto, Assistant)
             // classify a session by its media type; untyped sessions get treated
             // as generic audio and lose the music-specific card.

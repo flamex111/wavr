@@ -230,7 +230,7 @@ private fun StationGrid(
             .padding(bottom = 34.dp),
     ) {
         val tablet = rememberTabletLayout()
-        val columns = if (tablet) 6 else 3
+        val columns = if (tablet && maxWidth >= 840.dp) 6 else if (tablet && maxWidth >= 600.dp) 4 else 3
         Column(verticalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(TILE_SPACING)) {
