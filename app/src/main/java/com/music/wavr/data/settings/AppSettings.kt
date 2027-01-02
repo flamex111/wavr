@@ -135,8 +135,6 @@ enum class DownloadQuality(
     ),
 }
 
-typealias LayoutMode = com.music.wavr.data.settings.LayoutMode
-
 enum class ThemeMode(val label: String) {
     SYSTEM("System"), LIGHT("Light"), DARK("Dark")
 }
