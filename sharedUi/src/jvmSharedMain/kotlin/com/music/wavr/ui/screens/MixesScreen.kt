@@ -25,6 +25,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.layout.height
+import kotlin.math.abs
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -350,6 +354,7 @@ private fun StationTile(
  * own artwork — Apple Music's On Air Now, at a fixed width so a tablet shows
  * more of them rather than the same few blown up.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FeatureCarousel(
     title: String,
@@ -359,18 +364,22 @@ private fun FeatureCarousel(
 ) {
     Column(Modifier.padding(bottom = 34.dp)) {
         SectionHeader(title)
-        ShelfRow(
-            contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            items(items, key = { it.browseId ?: it.title }) { item ->
-                FeatureCard(
-                    item = item,
-                    onClick = { onItemClick(item) },
-                    onLongPress = onItemLongPress?.let { { it(item) } },
-                    modifier = Modifier.width(FEATURE_CARD_WIDTH),
-                )
-            }
+        val pager = rememberPagerState(pageCount = { items.size })
+        HorizontalPager(
+            state = pager,
+            contentPadding = PaddingValues(horizontal = 36.dp),
+            pageSpacing = 14.dp,
+            modifier = Modifier.fillMaxWidth().height(430.dp),
+        ) { page ->
+            val item = items[page]
+            val offset = abs((pager.currentPage - page) + pager.currentPageOffsetFraction)
+            val scale = 1f - (offset.coerceAtMost(1f) * 0.14f)
+            FeatureCard(
+                item = item,
+                onClick = { onItemClick(item) },
+                onLongPress = onItemLongPress?.let { { it(item) } },
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; alpha = 1f - offset.coerceAtMost(1f) * 0.35f },
+            )
         }
     }
 }
@@ -384,47 +393,40 @@ private fun FeatureCard(
     modifier: Modifier = Modifier,
 ) {
     val palette = rememberArtworkPalette(item.thumbnailUrl, artPx = HEADER_ART_PX)
-    val shape = RoundedCornerShape(FEATURE_CORNER)
-    // Like the cards outside this page: artwork on top, caption below it
-    // on the page — not a glass band over the cover. Spotify mix covers
-    // already carry their title in the artwork ("Mix Karan Aujla"), so the
-    // overlay caption printed the same title twice. Size stays big:
-    // same FEATURE_CARD_WIDTH, artwork keeps its tall ratio.
-    Column(modifier = modifier) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.82f)
-                .clip(shape)
-                .border(1.dp, WavrIce.copy(alpha = 0.24f), shape)
-                .background(palette.wash)
-                .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
-                .contextClick(onLongPress),
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+            .background(palette.wash)
+            .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
+            .contextClick(onLongPress),
+    ) {
+        DotArtworkImage(
+            model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Glass blur caption inside, bottom — reference style.
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(14.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color.Black.copy(alpha = 0.38f))
+                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            DotArtworkImage(
-                model = item.thumbnailUrl.artworkAt(HEADER_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            )
+            Text(item.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(localizeCardSubtitle(item.subtitle), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.clip(CircleShape).background(Color.White).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Play", color = Color.Black, fontWeight = FontWeight.Bold)
+                }
+                Box(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.22f)).border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text("Radio", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            }
         }
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 10.dp),
-        )
-        Text(
-            text = localizeCardSubtitle(item.subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = Color.White.copy(alpha = 0.7f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
