@@ -336,7 +336,7 @@ internal fun LockScreenPlayer(
                             hasNext = player.hasNext,
                             currentSong = { liveSong.value },
                             onPrevious = { controller?.seekToPreviousMediaItem() },
-                            onNext = { if (hasNext) controller?.seekToNextMediaItem() else if (durationMs > 0) controller?.seekTo(durationMs) },
+                            onNext = { if (player.hasNext) controller?.seekToNextMediaItem() else if (player.durationMs > 0) controller?.seekTo(player.durationMs) },
                         ),
                 ) {
                     LockScreenSleeve(
